@@ -412,35 +412,12 @@ function sourcePatterns(line, words) {
   }));
 }
 
-/** Whether some text the quote stands for is part of some text the source pattern makes: both are patterns with wildcards. */
-function patternsMeet(quote, source) {
-  const q = [STAR, ...quote, STAR];
-  const t = source;
-  const n = q.length;
-  const m = t.length;
-  let next = new Uint8Array(m + 1);
-  next[m] = 1;
-  for (let j = m - 1; j >= 0; j--) next[j] = t[j] === STAR && next[j + 1] ? 1 : 0;
-  for (let i = n - 1; i >= 0; i--) {
-    const row = new Uint8Array(m + 1);
-    row[m] = q[i] === STAR && next[m] ? 1 : 0;
-    for (let j = m - 1; j >= 0; j--) {
-      const a = q[i];
-      const b = t[j];
-      row[j] = ((a === STAR && (next[j] || (b !== STAR && row[j + 1])))
-        || (b === STAR && (row[j + 1] || (a !== STAR && next[j])))
-        || (a !== STAR && b !== STAR && a === b && next[j + 1])) ? 1 : 0;
-    }
-    next = row;
-  }
-  return next[0] === 1;
-}
-
 /**
  * The texts quoted errors are looked for in, with their escapes undone and, once more, with
- * every kit flag written as its parameter, the way a result shows a kit's message; and the
+ * every kit flag written as its parameter, the way a result shows a kit's message; the
  * messages each source line builds from parts, as patterns, for an error a topic quotes the
- * way a result shows it, like "<tool> makes the brand folder in <folder> again".
+ * way a result shows it, like "<tool> makes the brand folder in <folder> again"; and every
+ * word of those texts, as a quote with a word none of them holds is no message of theirs.
  */
 function corpusOf(texts, definitions) {
   const flags = new Map(definitions.flatMap(kit => [...flagWords(kit)]));
@@ -450,95 +427,97 @@ function corpusOf(texts, definitions) {
   for (const entry of texts) {
     for (const line of entry.split('\n')) {
       if (line.length > 600 || !/\$\{|["'`]\s*\+|\+\s*["'`]/.test(line)) continue;
-      for (const pattern of sourcePatterns(line, words)) if (pattern.words.length && pattern.tokens.includes(STAR)) patterns.push({ ...pattern, line: words(line) });
+      for (const pattern of sourcePatterns(line, words)) if (pattern.tokens.includes(STAR)) patterns.push(pattern);
     }
   }
-  return { texts: [...plain, ...plain.map(words)], patterns };
+  const all = [...plain, ...plain.map(words)];
+  const vocabulary = new Set();
+  for (const entry of all) for (const [word] of entry.matchAll(WORD)) vocabulary.add(word);
+  return { texts: all, patterns, words: [vocabulary] };
 }
 
-const asWord = word => new RegExp(`(?<![\\w])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`);
+/** A word, as a quote and the texts it is looked for in are read for theirs. */
+const WORD = /[\p{L}\p{N}]+/gu;
 
 /**
- * Whether the quote fills each wildcard of a source message the way the source can: with a
- * value written out, with a message of its own made elsewhere, or with one <...> part and only
- * such words beside it as the source's line has where the wildcard is, like " (near: <names>)"
- * for a ${...} that writes " (near: ...)". In "Tool <tool> was not found" the wildcard of
- * `Tool ${name} not found` would have to take "was", which its line does not hold. A wildcard
- * that starts or ends the message is not held to this: it often stands for a message of its own.
+ * A quote's runs of words between its <...> parts, a <...> part at either end left out with the
+ * punctuation that joins it, as it says nothing about where the text is, and each run without
+ * the white space, brackets and quote marks right beside a <...> part, which may be the
+ * variable's own, as in " (<reasons>)" for a ${...} that writes " (" and ")" itself.
  */
-function fillsWildcards(quote, source) {
-  // The source's literal parts, short ones like " as " too, each between two of its wildcards.
-  const parts = source.tokens.map(token => (token === STAR ? '\u0000' : token)).join('').split('\u0000').filter(Boolean);
-  // A <...> part with what is joined to it, like <folder>/brand, is the value; a word apart from it is the quote's own.
-  // A stretch with two of them or more is a message the wildcard holds, made elsewhere.
-  const fits = stretch => (stretch.match(/<[^<>]*>/g) ?? []).length !== 1
-    || (stretch.replace(/\S*<[^<>]*>\S*/g, ' ').match(/[A-Za-z][\w']*/g) ?? []).every(word => asWord(word).test(source.line));
-  let at = 0;
-  let first;
-  let last;
-  for (let i = 0; i < parts.length; i++) {
-    const found = quote.indexOf(parts[i], at);
-    if (found < 0) continue;
-    // Between two parts, and before the first one found when the quote starts inside the message, a wildcard stands.
-    if (first === undefined ? i > 0 && !fits(quote.slice(0, found)) : !fits(quote.slice(at, found))) return false;
-    first ??= i;
-    last = i;
-    at = found + parts[i].length;
-  }
-  // And after the last one found when the quote ends inside the message.
-  return last === undefined || last === parts.length - 1 || fits(quote.slice(at));
-}
-
-/** The words a quote writes right beside one of its <...> parts, a space between them, like "was" in "Tool <tool> was not found". */
-function besideVariables(quote) {
-  const found = [...quote.matchAll(/(?:^|\s)([^\s<>]+) <[^<>]*>/g), ...quote.matchAll(/<[^<>]*> ([^\s<>]+)/g)].map(match => match[1]);
-  return found.map(word => word.replace(/^[("'`]+|[)"'`.,:;!?]+$/g, '')).filter(word => /[A-Za-z]/.test(word));
+function quoteRuns(quote) {
+  const runs = quote.replace(/^(?:<[^<>]*>[\s:;,]*)+/, '').replace(/(?:[\s:;,]*<[^<>]*>)+$/, '').split(/<[^<>]*>/);
+  return runs.map((run, i) => run.replace(i > 0 ? /^[\s()[\]{}"'`]+/ : /$^/, '').replace(i < runs.length - 1 ? /[\s()[\]{}"'`]+$/ : /$^/, ''));
 }
 
 /**
- * Whether a quoted error is one of the corpus's: as a pattern over its texts, or put together
- * from messages of the kits' source that it fits, each quoted from its start or whole, with
- * 15 of their characters in the quote between them, as a message built in two places is. A
- * source's variable may stand for a value the quote writes out, like a tool's name, but a word
- * the quote writes beside one of its own <...> parts is a word of the lines it comes from, so
- * a word added there, as in "Tool <tool> was not found", is no message of the kit's.
+ * The words of a quote outside its <...> parts that touch none of them: each has to be a word
+ * of the texts it is looked for in, whole, while one joined to a <...> part may be the rest of
+ * a word the message makes with its variable, as in "<n>s".
+ */
+function quoteWords(quote) {
+  const found = [];
+  const parts = quote.split(/<[^<>]*>/);
+  parts.forEach((part, i) => {
+    for (const match of part.matchAll(WORD)) {
+      if ((i > 0 && match.index === 0) || (i < parts.length - 1 && match.index + match[0].length === part.length)) continue;
+      found.push(match[0]);
+    }
+  });
+  return found;
+}
+
+/** Whether a quote's runs are in a source message's own words, in their order, none of them across a variable part of the message. */
+function wholeIn(runs, tokens) {
+  let from = 0;
+  for (const run of runs) {
+    const chars = [...run];
+    if (!chars.length) continue;
+    let found = -1;
+    for (let i = from; i + chars.length <= tokens.length && found < 0; i++) {
+      if (chars.every((char, j) => tokens[i + j] === char)) found = i;
+    }
+    if (found < 0) return false;
+    from = found + chars.length;
+  }
+  return true;
+}
+
+/**
+ * Whether a quoted error is one of the corpus's, the whole of it, its <...> parts aside: its
+ * runs of words found in their order in one text, a <...> part standing for at most 240
+ * characters there, or in one message a source line builds, each variable part of that
+ * message inside one of the quote's. A run is never matched in part, and a word of the quote
+ * that touches none of its <...> parts is a word of the corpus, so a quote changed by one
+ * letter is none, as is one put together from two messages or one that writes out a value the
+ * message gets from a variable.
  */
 function knownError(quote, corpus) {
+  const runs = quoteRuns(quote);
+  if (!runs.some(run => /[\p{L}\p{N}]/u.test(run))) return false;
+  if (!quoteWords(quote).every(word => corpus.words.some(set => set.has(word)))) return false;
   const pattern = quotedPattern(quote);
   if (corpus.texts.some(entry => pattern.test(entry))) return true;
-  const tokens = [];
-  const trimmed = quote.replace(/^(?:<[^<>]*>\s*)+/, '').replace(/(?:\s*<[^<>]*>)+$/, '');
-  for (const part of trimmed.split(/(<[^<>]*>)/)) {
-    if (/^<[^<>]*>$/.test(part)) tokens.push(STAR);
-    else for (const char of part) tokens.push(char);
+  return corpus.patterns.some(source => wholeIn(runs, source.tokens));
+}
+
+/**
+ * A quote with one letter changed, once for each of its words of three letters or more outside
+ * its <...> parts: the letter at the middle of the word made a q, or a z where it is a q.
+ */
+function oneLetterChanges(quote) {
+  const changes = [];
+  for (const match of quote.matchAll(/<[^<>]*>|\p{L}{3,}/gu)) {
+    if (match[0].startsWith('<')) continue;
+    const at = match.index + Math.floor(match[0].length / 2);
+    changes.push(`${quote.slice(0, at)}${/q/i.test(quote[at]) ? 'z' : 'q'}${quote.slice(at + 1)}`);
   }
-  const covered = new Uint8Array(quote.length);
-  // The source lines of the messages the quote is made of, for the words it writes beside its variable parts.
-  const used = [];
-  // A name the quote writes where the source has a variable, like "beats" in "<key>" is missing, is not covered.
-  for (const source of corpus.patterns) {
-    const present = source.words.map(word => quote.includes(word));
-    const share = source.words.reduce((sum, word, i) => sum + (present[i] ? word.length : 0), 0) / source.words.join('').length;
-    const fromStart = present[0] && present.indexOf(false) !== 0;
-    if (!(fromStart || share >= 0.9) || !patternsMeet(tokens, source.tokens) || !fillsWildcards(quote, source)) continue;
-    source.words.forEach((word, i) => {
-      if (!present[i] || (!fromStart && share < 0.9)) return;
-      if (present.slice(0, i).includes(false) && share < 0.9) return;
-      used.push(source.line);
-      for (let at = quote.indexOf(word); at >= 0; at = quote.indexOf(word, at + 1)) covered.fill(1, at, at + word.length);
-    });
-  }
-  const literal = quote.replace(/<[^<>]*>/g, '').length;
-  if (covered.reduce((sum, value) => sum + value, 0) < Math.min(15, Math.ceil(literal * 0.6))) return false;
-  const lines = used.join('\n');
-  return besideVariables(quote).every(word => asWord(word).test(lines));
+  return changes;
 }
 
 /** An error as a topic quotes it, with <...> for its variable parts, as a pattern over the kits' own text. */
 function quotedPattern(quote) {
-  // A variable part at either end, with the punctuation that joins it, says nothing about where the text is.
-  const trimmed = quote.replace(/^(?:<[^<>]*>[\s:;,]*)+/, '').replace(/(?:[\s:;,]*<[^<>]*>)+$/, '');
-  const parts = trimmed.split(/<[^<>]*>/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const parts = quoteRuns(quote).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return new RegExp(parts.join('[\\s\\S]{0,240}?'));
 }
 
@@ -604,20 +583,28 @@ function quotedErrors(markdown) {
 
 /**
  * The kits whose code a quote on `line`, in a topic of `topicKit`, is looked up in: those of the
- * kit tools the line names, else the topic's own kit, each with a kit its tools run (uses), as
- * launch-film passes on easybrandkit's reason; and every kit for a line of one of makersmcp's own
- * topics that names no kit's tool, like the setup's line on a missing ffmpeg, which quotes
- * several kits. `words` says which, for a problem, and is null for every kit. Looked up in every
- * kit's code together, a quote passed on another kit's words: troubleshooting quoted "Cannot
- * read <file>: ffmpeg does not know this format" for analyze_music, which musicfit 0.2.3 never
- * says and reframekit 0.1.3 does.
+ * kit tools the line names, else the kits the line names by name with the topic's own kit, each
+ * with a kit its tools run (uses), as launch-film passes on easybrandkit's reason; and every
+ * kit for a line of one of makersmcp's own topics that names no kit and no kit's tool, like the
+ * setup's line on a browser that is not found, which several kits say. `words` says which, for
+ * a problem, and is null for every kit. Looked up in every kit's code together, a quote passed
+ * on another kit's words: troubleshooting quoted "Cannot read <file>: ffmpeg does not know this
+ * format" for analyze_music, which musicfit 0.2.3 never says and reframekit 0.1.3 does, and its
+ * line on easyscreenshotkit's browser quoted "preloads pages", which easybrandkit says too.
  */
 function quoteKits(line, topicKit, definitions) {
   const tools = definitions.flatMap(kit => kit.tools.map(tool => ({ kit, tool })));
   const named = tools.filter(({ tool }) => hasWord(line, tool.name));
-  const own = named.length ? named : tools.filter(({ kit }) => kit.kit === topicKit);
+  // A kit's name counts outside the line's quotes: in "musicfit needs ffmpeg" the kit's own message names it.
+  const bare = line.replace(/"[^"]*"/g, ' ');
+  const byName = named.length ? [] : definitions.filter(kit => kit.kit !== topicKit && hasWord(bare, kit.kit));
+  const own = named.length ? named : tools.filter(({ kit }) => kit.kit === topicKit || byName.includes(kit));
   if (!own.length) return { kits: definitions.map(kit => kit.kit), words: null };
   const kits = [...new Set(own.flatMap(({ kit, tool }) => [kit.kit, ...Object.values(tool.uses ?? {})]))].filter(kit => definitions.some(entry => entry.kit === kit));
+  if (!named.length && byName.length) {
+    const ownKit = own.some(({ kit }) => kit.kit === topicKit) ? ', with the kit of this topic' : '';
+    return { kits, words: `the kit${byName.length > 1 ? 's' : ''} its line names${ownKit}` };
+  }
   const of = named.length ? `${[...new Set(named.map(({ tool }) => tool.name))].join(' and ')}, which its line names` : 'this topic';
   return { kits, words: `the kit${kits.length > 1 ? 's' : ''} of ${of}` };
 }
@@ -719,8 +706,9 @@ function argumentsFor(schema) {
  * id, of which a quote is looked up only in its own kit's (quoteKits), and `shared`, makersmcp's
  * own and the hosted services' texts, which any quote may come from; `budgets` the lengths.
  */
-async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new Set(), held = [] }) {
+async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new Set(), held = [], mutate = false }) {
   // held: the sets of tools a service holds back, each a config of its own, like [['check_video', 'fit_music'], ['fit_music']].
+  // mutate: also try each quote that passes with one letter changed in each of its words, each of which has to fail.
   const problems = [];
   const add = (where, message) => problems.push(`${where}: ${message}`);
   const {
@@ -755,10 +743,20 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
   const corpusFor = kits => {
     const key = kits.join(',');
     if (!corpora.has(key)) {
-      const own = kits.map(kit => ownCode.get(kit) ?? { texts: [], patterns: [] });
-      corpora.set(key, { texts: [...shared.texts, ...own.flatMap(entry => entry.texts)], patterns: [...shared.patterns, ...own.flatMap(entry => entry.patterns)] });
+      const own = kits.map(kit => ownCode.get(kit) ?? { texts: [], patterns: [], words: [] });
+      corpora.set(key, { texts: [...shared.texts, ...own.flatMap(entry => entry.texts)], patterns: [...shared.patterns, ...own.flatMap(entry => entry.patterns)], words: [...shared.words, ...own.flatMap(entry => entry.words)] });
     }
     return corpora.get(key);
+  };
+  // A quote the corpus holds is one it would not hold with a letter changed, so the lint reads all of it.
+  const tried = new Set();
+  const changedPasses = (where, quote, kits) => {
+    const key = `${kits.join(',')}\u0000${quote}`;
+    if (!mutate || tried.has(key)) return;
+    tried.add(key);
+    for (const changed of oneLetterChanges(quote)) {
+      if (knownError(changed, corpusFor(kits))) add(where, `the error "${quote}" passes with a letter changed too, as "${changed}"`);
+    }
   };
 
   // Every kit owns a topic.
@@ -980,7 +978,10 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
         // Errors quoted as a result shows them, each looked up in the code of the kit it is of.
         for (const { quote, line } of quotedErrors(markdown)) {
           const { kits, words } = quoteKits(line, topic?.kit, definitions);
-          if (knownError(quote, corpusFor(kits))) continue;
+          if (knownError(quote, corpusFor(kits))) {
+            changedPasses(where, quote, kits);
+            continue;
+          }
           add(where, `the error "${quote}" is in no ${words ? `code of ${kits.join(' or ')} (${words})` : "kit's code"}, not in makersmcp's src and not in tests/fixtures/hosted-errors.json`);
         }
       }
@@ -1100,7 +1101,11 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
       for (const field of ['next', 'hostedNext']) {
         for (const [state, sentences] of Object.entries(tool[field] ?? {})) {
           for (const quote of sentences.flatMap(sentence => doubleQuoted(sentence.replace(/\{[^{}]*\}/g, '<x>')))) {
-            if (quote.length < 12 || !/\s/.test(quote) || knownError(quote, corpusFor(kits))) continue;
+            if (quote.length < 12 || !/\s/.test(quote)) continue;
+            if (knownError(quote, corpusFor(kits))) {
+              changedPasses(`${tool.name}.${field}.${state}`, quote, kits);
+              continue;
+            }
             add(`${tool.name}.${field}.${state}`, `the error "${quote}" is in no code of ${kits.join(' or ')}, not in makersmcp's src and not in tests/fixtures/hosted-errors.json`);
           }
         }
@@ -1196,7 +1201,7 @@ function brokenCopy(change) {
 }
 
 test('the fixture kits and their playbooks pass every check of the lint', async () => {
-  const problems = await lint({ definitions: fixtureKits(), dir: path.join(FIXTURES, 'topics'), corpus: fixtureCorpus(), budgets: FIXTURE_BUDGETS });
+  const problems = await lint({ definitions: fixtureKits(), dir: path.join(FIXTURES, 'topics'), corpus: fixtureCorpus(), budgets: FIXTURE_BUDGETS, mutate: true });
   assert.deepEqual(problems, []);
 });
 
@@ -1226,6 +1231,11 @@ test('the lint finds each kind of fault in a fixture broken one rule at a time',
     [{ 'painting.md': text => text.replace('description: Paints a picture', 'description: Mixes with mix_sound. Paints a picture') }, /the resource makersmcp:\/\/playbooks\/painting's title and description, local, paintkit alone: names mix_sound/],
     // A word written beside a variable part is a word of the kit's own message.
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> then could not be read as a picture"') }, /the error "<file> then could not be read as a picture" is in no code of paintkit \(the kit of this topic\)/],
+    // A quote is known whole or not at all: with one letter changed, put together from two of the kit's messages, or with a
+    // value written out where the message has a variable.
+    [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> could not be read as a pqcture"') }, /the error "<file> could not be read as a pqcture" is in no code of paintkit \(the kit of this topic\)/],
+    [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> could not be read as a picture, so no picture was painted."') }, /the error "<file> could not be read as a picture, so no picture was painted\." is in no code of paintkit/],
+    [{ 'painting.md': text => text.replace('"<url> answered <status>, so no picture was painted."', '"https://paint.example answered 404, so no picture was painted."') }, /the error "https:\/\/paint\.example answered 404, so no picture was painted\." is in no code of paintkit/],
     // A quote's words in a kit's comment or in a Markdown file beside its code are prose, not a message of the kit.
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> is cut down to its widest side first"') }, /the error "<file> is cut down to its widest side first" is in no code of paintkit \(the kit of this topic\)/],
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> keeps the last good copy of a picture"') }, /the error "<file> keeps the last good copy of a picture" is in no code of paintkit \(the kit of this topic\)/],
@@ -1389,7 +1399,7 @@ test('the kits in kits/ and the topics in playbooks/ pass every check of the lin
   // workers of MakersMCP-Api hold check_video and fit_music back for a release whose loudness filter their ffmpeg cannot run,
   // both or each alone, and launch-film's four film tools until launch-film's security fix is on makersmcp.com (KITS_HELD_TOOLS
   // in Inferne-Deploy's setup/makersmcp-env.js), with check_video or without it.
-  const problems = await lint({ definitions, dir: PLAYBOOKS_DIR, corpus, extraNames: launchFilmNames(), held: heldSets() });
+  const problems = await lint({ definitions, dir: PLAYBOOKS_DIR, corpus, extraNames: launchFilmNames(), held: heldSets(), mutate: true });
   // The size of each topic, so one past 8,000 characters is seen.
   try {
     const playbooks = loadPlaybooks();
@@ -1426,6 +1436,13 @@ test('a quoted error is looked up in the code of the kit whose tool its line nam
   assert.deepEqual(quoteKits(`- "${said}": ask the user for another file.`, 'musicfit', definitions), { kits: ['musicfit'], words: 'the kit of this topic' });
   assert.deepEqual(quoteKits('- "not the brand\'s own site": ask for the product\'s own site.', 'launch-film', definitions), { kits: ['launch-film', 'easybrandkit'], words: 'the kits of this topic' });
   assert.deepEqual(quoteKits('- "musicfit needs ffmpeg": the troubleshooting topic.', 'makersmcp', definitions), { kits: definitions.map(kit => kit.kit), words: null });
+  // A line that names a kit outside its quotes, and no tool, takes that kit, in a kit's topic with the topic's own: "preloads
+  // pages", which easybrandkit says too, is easyscreenshotkit's on a line about easyscreenshotkit's browser.
+  const preloads = '- easyscreenshotkit stops with "preloads pages": tell the user what it says.';
+  assert.deepEqual(quoteKits(preloads, 'makersmcp', definitions), { kits: ['easyscreenshotkit'], words: 'the kit its line names' });
+  assert.equal(knownError('preloads pages', corpus(['easyscreenshotkit'])), true);
+  assert.equal(knownError('preloads pages', corpus(['musicfit'])), false);
+  assert.deepEqual(quoteKits('- launch-film says "x y z w"', 'easybrandkit', definitions), { kits: ['easybrandkit', 'launch-film'], words: 'the kit its line names, with the kit of this topic' });
   // A line that names tools of two kits takes both, a tool that runs another kit that one too.
   assert.deepEqual(quoteKits('- `make_launch_film` and then `fit_music`: "x y z w"', 'makersmcp', definitions).kits, ['launch-film', 'easybrandkit', 'musicfit']);
 });
@@ -4186,7 +4203,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   }
   // The setting's own last lines say "holds": locally the user fixes the setting in this server's entry, and hosted the service's
   // setting is wrong, so no address the user gives helps.
-  assert.ok(knownError('MAKERSMCP_REFUSE_ADDRESSES holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
+  assert.ok(knownError('<setting> holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
   assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server\'s entry.\n'));
   assert.ok(read.hosted.includes('With "holds", the service\'s own setting is wrong, which only the service can fix: tell the user.\n'));
   assert.ok(read.hosted.includes("- A last line that says the browser did not answer, ended, refused or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
