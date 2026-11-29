@@ -10,7 +10,7 @@ order: 30
 ---
 # Brand kits from a website
 
-`make_brand_kit` opens a website in Chrome, reads it the way it is drawn and saves its brand in one folder, with `facts` also the site's own claims with their pages. One call makes the kit. Then read `BRAND.md`, check the name, the logo and the colors, and show `card.png` before anything is built on the kit.
+`make_brand_kit` opens a website in Chrome, reads it the way it is drawn and saves its brand in one folder, with `facts` also the site's own claims with their pages. One call makes the kit. Then check it as the steps say, and show `card.png` before anything is built on it.
 
 ## Decide first
 
@@ -62,7 +62,7 @@ make_brand_kit {"url": "https://linear.app", "facts": true}
 
 - `BRAND.md`, also in the result: the colors with where the site uses each, the heading and body fonts, "Words on the page" (the title, the description, the headings and the button labels), each logo with its background and size, the store assets, links and notes.
 - `brand.json`, the same for tools, and `_brand.yml`, the name, logo, colors and fonts for Quarto and Shiny.
-- `card.png`, the whole kit on one picture, {fact:easybrandkit.card_size}. `screen-01.png`, the first screen at 2x, {fact:easybrandkit.screen_size}, without cookie bars and chat bubbles.
+- `card.png`, the whole kit on one picture, {fact:easybrandkit.card_size}. `screen-01.png`, the first screen at 2x, {fact:easybrandkit.screen_size}.
 - `logo-01.png` and on: each logo cut on its real background, with no transparency, at least {fact:easybrandkit.logo_min_side} px on its short side, header logos first. `logo-01.svg` and the like: the same logo as a vector with no background, when the page draws it as SVG.
 - `appstore-icon.png`, `appstore-shot-01.png`, `googleplay-icon.png` and the like for apps, and `x-profile.jpg` and the like for profiles.
 - With `facts`: `FACTS.md`, also in the result, each claim quoted with its page; `facts.json` for tools; `pages/home.md` and a file like it for each other page read, its text without the menu and the footer.
@@ -106,7 +106,7 @@ The name, the logo and the colors in `BRAND.md` are the brand's, read from the p
 Each error as the result shows it, then the fix.
 
 <!-- local -->
-- "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": ask the user to install Chrome, or to set CHROME_PATH in this server's entry in the MCP client's settings and start the client again. A CHROME_PATH that `check_setup` lists as no program file, like a folder, stops the call before it starts with that same line, even when `check_setup` finds a browser elsewhere: ask the user to fix the setting, as the troubleshooting topic says.
+- "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": ask the user to install Chrome, or to set CHROME_PATH in this server's entry and restart the client; for one `check_setup` lists as no program file, see the troubleshooting topic.
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made. Get the logo and colors from the site in a normal browser.": ask the user for the logo file and the main colors.
 <!-- end -->
 <!-- hosted -->
@@ -116,12 +116,46 @@ Each error as the result shows it, then the fix.
 <!-- end -->
 <!-- end -->
 - "<url> still shows no content after 30 s, so nothing was read. Try again, or check the page in a browser.": run once more with `timeout_seconds` {fact:easybrandkit.slow_timeout}, then ask the user to check the page.
+<!-- local -->
+  For an address of this machine whose page is filled from another port, do not run again: have the user serve the site whole from one port.
+<!-- end -->
+<!-- local -->
+- "Could not open <url>: <reason>": the address does not answer, as with net::ERR_NAME_NOT_RESOLVED; check it with the user.
+- "does not use the proxy": the network may reach the web only through a proxy the kit does not use; tell the user.
+<!-- end -->
+<!-- hosted -->
 - "Could not open <url>: <reason>": the address does not answer, as with net::ERR_NAME_NOT_RESOLVED. Check it with the user.
+<!-- end -->
 - "<url> answered <status>, so no kit was made.": the page answered an error, like 404, whose page is no brand's. Check the address with the user.
 - "<url> is a page on <host>, not the brand's own site. Give the brand's website, or its App Store or Google Play listing.": find the product's own site, or ask for it.
-- "<url> could not be read: <reason>.": a store listing that is removed, private or not answering. Give the product's website instead.
+- "<url> could not be read: <reason>.": a store listing that is removed, private, not answering or whose host the kit does not open. Give the product's website instead.
+- "<url> led to <address>, which <reason>, so no kit was made.": that address failed, or the kit does not open it; check it with the user.
 <!-- local -->
-- "<folder> is not empty and holds no earlier brand kit. Pick another folder with out_dir.": the folder holds other files, and the kit never mixes into them. Give another `out_dir`.
+  With "on port", "not on the public internet" or "of this machine" and no "whose name answers", call with it as `url` once the user says it is their site; else ask for the public address.
+<!-- end -->
+<!-- hosted -->
+  With "on port", "not on the public internet" or "of this machine", ask the user for the product's own public address.
+<!-- end -->
+- "<url> is on a host whose name could not be looked up": check the address with the user.
+<!-- local -->
+- "answers with an address on the public internet": the kit opens no such name, even as `url`, until a line of the hosts file gives that name the address meant alone: tell the user.
+<!-- end -->
+<!-- hosted -->
+- "answers with an address on the public internet": the kit opens no such name, even as `url`; ask the user for the product's own public address.
+<!-- end -->
+- "tried in its place": check the address, or try again if the tab stopped answering.
+<!-- local -->
+- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server's entry.
+- "easybrandkit's proxy", "though its profile asks it not to" or "say whether it preloads pages" with no word of the run's time: a Chrome policy or the CHROME_PATH program changes the browser; have the user lift it or point CHROME_PATH at the browser itself.
+- "The browser refused the kit's": set CHROME_PATH to Google Chrome; "did not answer the kit's", "did not say whether it preloads pages" or "ended before it took the kit's": run again with a longer `timeout_seconds`.
+- "could not connect to the proxy", "could not start the proxy", "could not check that the browser's WebRTC" or "network interfaces could not be read": the kit cannot run its checks here; tell the user why. Another "was not started:" names a temp folder: do what it says, or have the user set another TMPDIR.
+<!-- end -->
+<!-- hosted -->
+- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the server refuses that address for every page; ask the user for the product's own public address. With "holds", the service's own setting is wrong, which only the service can fix: tell the user.
+- A last line that says the browser did not answer, ended, refused or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.
+<!-- end -->
+<!-- local -->
+- "<folder> is not empty and holds no earlier brand kit. Pick another folder with out_dir.": give another `out_dir`.
 <!-- end -->
 
 Notes in a finished result:
@@ -132,8 +166,13 @@ Notes in a finished result:
 <!-- hosted -->
 - "No logo was found on the page itself.": a deeper page of the same site gives the same brand kit, so tell the user and ask for another address or whether to go on without a logo, as step 4 says.
 <!-- end -->
-- "<url> is not the home page, so <home> was read instead: the home page carries the brand's own header and colors.": nothing to fix, unless <home> is a language or country chooser; then ask for the site's home page in the user's language, as step 4 says.
+- "<url> is not the home page, so <home> was read instead: the home page carries the brand's own header and colors.": nothing to fix, unless <home> is a language or country chooser, as step 4 says.
 - "<url> is a store listing that names no website, so only the listing was read: the kit has the app icon and screenshots but no logos, colors or fonts. Give the product's website for those.": make the kit again from the website.
+- "the browser asked for <address>, which <reason>: it was not reached." or "<page> tried to open <address>, which <reason>: it was not opened.", and the count of the rest: the page was read without it.
+<!-- local -->
+  For this machine on another port or name, after the user's local site: show `card.png`; if wrong, offer `url` under that name on the port given, else have it all served on one port and name.
+<!-- end -->
+- "was read in its place": nothing to fix.
 - A note that starts "Did not read" names a fact page left out. With "the site's robots.txt asks tools not to read it", the kit kept to robots.txt, so `FACTS.md` holds nothing from that page. With "too little of the run's time was left to read it", run again with a longer `timeout_seconds`.
 
 ## Files

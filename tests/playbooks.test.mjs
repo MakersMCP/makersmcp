@@ -2742,8 +2742,9 @@ test('a wrong brand, a bot check or a missing logo is answered with another addr
       for (const line of pointing) assert.match(line, /as step 4 says|as above/, label);
     }
     const brand = await read(options, 'brand');
-    // The note a deeper page gets names the case where the root it was read from is no home page of the brand.
-    assert.match(brand, /was read instead: the home page carries the brand's own header and colors\.": nothing to fix, unless <home> is a language or country chooser; then ask for the site's home page in the user's language, as step 4 says\./, side);
+    // The note a deeper page gets names the case where the root it was read from is no home page of the brand, and points to
+    // step 4, which says what to ask for then.
+    assert.match(brand, /was read instead: the home page carries the brand's own header and colors\.": nothing to fix, unless <home> is a language or country chooser, as step 4 says\./, side);
     // launch-kit points to the brand topic for the ask, so the brand topic makes it: in step 4 on both sides, and hosted in
     // its bot check line too, where no tool takes the logo or the colors instead.
     const own = "ask for the product's own site when this address is not it";
@@ -4096,4 +4097,61 @@ test('jobs-and-files, troubleshooting and the README say which paths makersmcp p
   }
   const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
   assert.ok(readme.includes("They print as they are some paths and names that no call gives: the folder makersmcp saves in and the folders on its path, wherever its lines name a path in it, and, in a refusal, a file a film.json names or a file or a folder in a `brand/` folder."));
+});
+
+// easybrandkit 0.4.3 opens an address it was not given only on port 80 or 443 of the public internet, and never one of this
+// machine or of its networks, and sends every request of its browser through a proxy of its own on 127.0.0.1, which it stops
+// a run for when the browser goes past it or cannot reach it. Its last lines and notes say so, and make_brand_kit's failed Next
+// line sends the assistant to the brand topic, which had no line for any of them: it answers each on the side it can come on.
+test('brand answers each last line and note easybrandkit 0.4.3 gives for an address its rule refuses, its browser and its proxy, on the side each comes on, in words of the kit\'s code', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const corpus = corpusOf([...code.shared, ...code.kits.easybrandkit], definitions);
+  const read = { local: await readTopics({}, ['brand']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['brand']) };
+  const linesOf = side => read[side].split('\n');
+  // Each line: the words it quotes, all of them the kit's, and what it says to do on each side, or null where it is not.
+  const lines = [
+    [['<url> could not be read: <reason>.'], { local: 'a store listing that is removed, private, not answering or whose host the kit does not open', hosted: 'a store listing that is removed, private, not answering or whose host the kit does not open' }],
+    [['<url> led to <address>, which <reason>, so no kit was made.'], { local: 'that address failed, or the kit does not open it; check it with the user.', hosted: 'that address failed, or the kit does not open it; check it with the user.' }],
+    [['not on the public internet', 'of this machine', 'whose name answers'], { local: 'call with it as `url` once the user says it is their site; else ask for the public address.', hosted: null }],
+    [['not on the public internet', 'of this machine'], { local: null, hosted: "ask the user for the product's own public address." }],
+    [['<url> is on a host whose name could not be looked up'], { local: 'check the address with the user.', hosted: 'check the address with the user.' }],
+    [['answers with an address on the public internet'], { local: 'until a line of the hosts file gives that name the address meant alone: tell the user.', hosted: "the kit opens no such name, even as `url`; ask the user for the product's own public address." }],
+    [['tried in its place'], { local: 'check the address, or try again if the tab stopped answering.', hosted: 'check the address, or try again if the tab stopped answering.' }],
+    [['does not use the proxy'], { local: 'the network may reach the web only through a proxy the kit does not use; tell the user.', hosted: null }],
+    [["easybrandkit's proxy", 'though its profile asks it not to', 'say whether it preloads pages'], { local: 'a Chrome policy or the CHROME_PATH program changes the browser', hosted: null }],
+    [["The browser refused the kit's", "did not answer the kit's", 'did not say whether it preloads pages', "ended before it took the kit's"], { local: 'run again with a longer `timeout_seconds`.', hosted: null }],
+    [['could not connect to the proxy', 'could not start the proxy', "could not check that the browser's WebRTC", 'network interfaces could not be read', 'was not started:'], { local: 'the kit cannot run its checks here; tell the user why.', hosted: null }],
+    [['the browser asked for <address>, which <reason>: it was not reached.', '<page> tried to open <address>, which <reason>: it was not opened.'], { local: 'and the count of the rest: the page was read without it.', hosted: 'and the count of the rest: the page was read without it.' }],
+    [['was read in its place'], { local: 'nothing to fix.', hosted: 'nothing to fix.' }],
+  ];
+  for (const [quotes, sides] of lines) {
+    for (const quote of quotes) assert.ok(knownError(quote, corpus), `easybrandkit does not say "${quote}"`);
+    for (const [side, fix] of Object.entries(sides)) {
+      // A line of one side only is not on the other, with its fix.
+      const other = sides[side === 'local' ? 'hosted' : 'local'];
+      const has = words => linesOf(side).some(line => quotes.every(quote => line.includes(`"${quote}"`)) && line.includes(words));
+      if (fix !== null) assert.ok(has(fix), `${side}: ${quotes.join(', ')}: ${fix}`);
+      else assert.ok(!has(other), `${side} has the line of the other side: ${quotes.join(', ')}: ${other}`);
+    }
+  }
+  // The setting's own last lines say "holds": locally the user fixes the setting in this server's entry, and hosted the service's
+  // setting is wrong, so no address the user gives helps.
+  assert.ok(knownError('MAKERSMCP_REFUSE_ADDRESSES holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
+  assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server\'s entry.\n'));
+  assert.ok(read.hosted.includes('With "holds", the service\'s own setting is wrong, which only the service can fix: tell the user.\n'));
+  assert.ok(read.hosted.includes("- A last line that says the browser did not answer, ended, refused or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
+  // A local site whose own page another port fills shows the kit no content every time, as the kit refuses that port: run
+  // again it does not help. A note of this machine on another port or name, after the user's local site, offers the run under
+  // that name first. Neither holds hosted, where the site is public.
+  assert.ok(knownError('<url> still shows no content after 30 s, so nothing was read.', corpus));
+  const filled = '  For an address of this machine whose page is filled from another port, do not run again: have the user serve the site whole from one port.\n';
+  const named = '  For this machine on another port or name, after the user\'s local site: show `card.png`; if wrong, offer `url` under that name on the port given, else have it all served on one port and name.\n';
+  for (const words of [filled, named]) assert.deepEqual([read.local.includes(words), read.hosted.includes(words)], [true, false], words);
+  // How a page is read is 0.4.2's (the kit's README names the pages it reads poorly), so the brand topic no longer says that
+  // screen-01.png comes without cookie bars and chat bubbles.
+  for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /without cookie bars and chat bubbles/, side);
+  // Through a launch film on this machine, a kit read from a local site comes without what another port or name serves it.
+  const film = await readTopics({}, ['launch-film']);
+  assert.match(film, /^ {2}A logo, styles or scripts from another port or name of this machine are left out of its kit, /m);
 });

@@ -61,7 +61,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "easybrandkit": "^0.4.2",
+    "easybrandkit": "^0.4.3",
     "easycaptionkit": "^0.1.5",
     "easyfontkit": "^0.1.5",
     "easyscreenshotkit": "^0.1.3",
