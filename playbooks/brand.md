@@ -10,11 +10,11 @@ order: 30
 ---
 # Brand kits from a website
 
-`make_brand_kit` opens a website in Chrome, reads it the way it is drawn and saves its brand in one folder, with `facts` also the site's own claims with their pages. One call makes the kit. Then check it as the steps say, and show `card.png` before anything is built on it.
+`make_brand_kit` opens a website in Chrome, reads it the way it is drawn and saves its brand in one folder, with `facts` also the site's own claims with their pages. One call makes the kit.
 
 ## Decide first
 
-- The address, as `url`. Give the product's home page, like https://linear.app. A deeper page, or a blog, docs or help subdomain, is read from the home page at the site's root, since those often wear another theme. For an app, its App Store or Google Play listing works: the icon and screenshots come from the listing, the rest from the website it names. A profile on X, Instagram, Facebook, LinkedIn, YouTube, TikTok, Threads or Pinterest is refused. When the user names a product but no address, ask for it.
+- The address, as `url`. Give the product's home page, like https://linear.app. A deeper page, or a blog, docs or help subdomain, is read from the home page at the site's root, since those often wear another theme. For an app, its App Store listing at apps.apple.com or itunes.apple.com, or its Google Play listing, works: the icon and screenshots come from the listing, the rest from the website it names. A profile on X, Instagram, Facebook, LinkedIn, YouTube, TikTok, Threads or Pinterest is refused. When the user names a product but no address, ask for it.
 - `facts`, for work that needs what the site says about itself: numbers, testimonials, customers, prices, integrations or security standards, as in launch copy, a comparison page or a pricing table. It also reads the pricing, customers, security, integrations and about pages the home page links to, where robots.txt allows, and takes longer. A launch film does not read the facts: it reads the page itself.
 - `stores` false skips the icons, screenshots and profile pictures of the apps and social pages the site links to.
 <!-- with easyfontkit -->
@@ -99,14 +99,14 @@ Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Pyth
 
 ## Check before you hand it over
 
-The name, the logo and the colors in `BRAND.md` are the brand's, read from the page the user meant; `card.png` was shown; and every note in the result is understood, as the next section explains them.
+Steps 2 and 3 are done, and every note in the result is understood, as the next section explains them.
 
 ## When something goes wrong
 
 Each error as the result shows it, then the fix.
 
 <!-- local -->
-- "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": ask the user to install Chrome, or to set CHROME_PATH in this server's entry and restart the client; for one `check_setup` lists as no program file, see the troubleshooting topic.
+- "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": ask the user to install Chrome, or to set CHROME_PATH in this server's entry and restart the client; troubleshooting has the rest.
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made. Get the logo and colors from the site in a normal browser.": ask the user for the logo file and the main colors.
 <!-- end -->
 <!-- hosted -->
@@ -115,9 +115,9 @@ Each error as the result shows it, then the fix.
   From an App Store listing, a plan with no `brand` is made from the listing alone when the site the listing names cannot be read like this.
 <!-- end -->
 <!-- end -->
-- "<url> still shows no content after 30 s, so nothing was read. Try again, or check the page in a browser.": run once more with `timeout_seconds` {fact:easybrandkit.slow_timeout}, then ask the user to check the page.
+- "<url> still shows no content after 30 s, so nothing was read. Try again, or check the page in a browser." or "shows no content yet and the run has no time left to wait for it": run once more with `timeout_seconds` {fact:easybrandkit.slow_timeout}, then ask the user to check the page.
 <!-- local -->
-  For an address of this machine whose page is filled from another port, do not run again: have the user serve the site whole from one port.
+  For an address of this machine, first ask the user whether another port fills its page, which the kit does not open; if so, have it served from one port.
 <!-- end -->
 <!-- local -->
 - "Could not open <url>: <reason>": the address does not answer, as with net::ERR_NAME_NOT_RESOLVED; check it with the user.
@@ -167,7 +167,7 @@ Notes in a finished result:
 - "No logo was found on the page itself.": a deeper page of the same site gives the same brand kit, so tell the user and ask for another address or whether to go on without a logo, as step 4 says.
 <!-- end -->
 - "<url> is not the home page, so <home> was read instead: the home page carries the brand's own header and colors.": nothing to fix, unless <home> is a language or country chooser, as step 4 says.
-- "<url> is a store listing that names no website, so only the listing was read: the kit has the app icon and screenshots but no logos, colors or fonts. Give the product's website for those.": make the kit again from the website.
+- "<url> is a store listing that names no website, <so only the listing was read: what it has> Give the product's website for those.": make the kit again from the website. With "and the website it names, <page>, <reason>" in its place: ask the user for an address of the site that opens.
 - "the browser asked for <address>, which <reason>: it was not reached." or "<page> tried to open <address>, which <reason>: it was not opened.", and the count of the rest: the page was read without it.
 <!-- local -->
   For this machine on another port or name, after the user's local site: show `card.png`; if wrong, offer `url` under that name on the port given, else have it all served on one port and name.

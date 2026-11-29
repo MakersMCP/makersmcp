@@ -3702,7 +3702,10 @@ test('hosted, the refusals past a person\'s job limits and of a job whose files 
   ]) assert.ok(errors.includes(entry), entry);
   assert.ok(!errors.some(entry => /today's <n> jobs|Wait for one of them to end\. Try again|makersmcp\.com said: <text>|a few days|is doing\. Call wait_for_job|keeps running there|the most kept at once|Wait for older jobs' files to expire/.test(entry)));
   const read = await readTopics({ where: 'hosted', limits: LIMITS }, ['jobs-and-files', 'troubleshooting']);
-  assert.equal(read.split('"You have started the <n> jobs allowed in any 24 hours."').length - 1, 2);
+  // jobs-and-files quotes the day's form as it starts, and troubleshooting what each form of it shares, after "You have" or
+  // "You have also".
+  assert.equal(read.split('"You have started the <n> jobs allowed in any 24 hours."').length - 1, 1);
+  assert.equal(read.split('"started the <n> jobs allowed in any 24 hours."').length - 1, 1);
   assert.match(read, /at most 29 jobs can start in any 24 hours, /);
   assert.doesNotMatch(read, /today's|in a day\b/);
   // A wait that could not reach makersmcp.com, or could not read how the job is doing, may have lost a job that ended: the agent
@@ -4165,6 +4168,10 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
     [["The browser refused the kit's", "did not answer the kit's", 'did not say whether it preloads pages', "ended before it took the kit's"], { local: 'run again with a longer `timeout_seconds`.', hosted: null }],
     [['could not connect to the proxy', 'could not start the proxy', "could not check that the browser's WebRTC", 'network interfaces could not be read', 'was not started:'], { local: 'the kit cannot run its checks here; tell the user why.', hosted: null }],
     [['the browser asked for <address>, which <reason>: it was not reached.', '<page> tried to open <address>, which <reason>: it was not opened.'], { local: 'and the count of the rest: the page was read without it.', hosted: 'and the count of the rest: the page was read without it.' }],
+    // A run with too little time left for the page to fill says so in words of its own, and a listing whose website did not open
+    // or is refused gives a kit of the listing's alone.
+    [['<url> still shows no content after 30 s, so nothing was read. Try again, or check the page in a browser.', 'shows no content yet and the run has no time left to wait for it'], { local: 'run once more with `timeout_seconds` 240, then ask the user to check the page.', hosted: 'run once more with `timeout_seconds` 240, then ask the user to check the page.' }],
+    [["<url> is a store listing that names no website, <so only the listing was read: what it has> Give the product's website for those.", 'and the website it names, <page>, <reason>'], { local: 'ask the user for an address of the site that opens.', hosted: 'ask the user for an address of the site that opens.' }],
     [['was read in its place'], { local: 'nothing to fix.', hosted: 'nothing to fix.' }],
   ];
   for (const [quotes, sides] of lines) {
@@ -4187,7 +4194,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   // again it does not help. A note of this machine on another port or name, after the user's local site, offers the run under
   // that name first. Neither holds hosted, where the site is public.
   assert.ok(knownError('<url> still shows no content after 30 s, so nothing was read.', corpus));
-  const filled = '  For an address of this machine whose page is filled from another port, do not run again: have the user serve the site whole from one port.\n';
+  const filled = '  For an address of this machine, first ask the user whether another port fills its page, which the kit does not open; if so, have it served from one port.\n';
   const named = '  For this machine on another port or name, after the user\'s local site: show `card.png`; if wrong, offer `url` under that name on the port given, else have it all served on one port and name.\n';
   for (const words of [filled, named]) assert.deepEqual([read.local.includes(words), read.hosted.includes(words)], [true, false], words);
   // How a page is read is 0.4.2's (the kit's README names the pages it reads poorly), so the brand topic no longer says that
@@ -4277,24 +4284,37 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['screenshots', "- A site on the user's machine or network whose app, data or files another port or private host of it serves comes out without them, often on its loading screen: say so first.\n", true, false],
     ['screenshots', 'A `page` at the address of a page already taken is left out with a note, and one that redirects to a page already taken is taken again.', true, true],
     ['screenshots', 'What it did not read, as a screenshot on another port than 80 and 443 away from the host and port of the address given, is under "Not checked:" with why, and the check does not pass: tell the user.', true, true],
-    ['screenshots', '- "hide takes a CSS selector, and <selector> is not one: <reason>": nothing ran; fix that selector or leave it out.\n', true, true],
+    ['screenshots', '- "hide takes a CSS selector" with "<selector> is not one: <reason>": nothing ran; fix that selector or leave it out.\n', true, true],
+    ['screenshots', '- MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server\'s entry, or tell the user what it says.\n', true, false],
+    ['screenshots', '- MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran, and only the service can fix its own setup: tell the user.\n', false, true],
+    ['screenshots', '- "it tried to open <address>, which is <reason>", then "it was not opened": the page was taken where it was.\n', true, true],
     ['screenshots', '- "page <page> is not a page of <site>": give that page\'s site as `url`.', true, true],
     ['screenshots', 'when it shows a spinner and the page\'s notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.', true, false],
     ['screenshots', 'when it does and the page\'s notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.', false, true],
     ['screenshots', "or one the kit does not open, as one on another port than 80 and 443 away from `url`'s own: tell the user why, and do not give it again.", true, true],
     ['screenshots', '- "it asked for <address>, which is <reason>: nothing was sent there": that page\'s pictures, scripts, styles or data there were not fetched', true, true],
-    ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", call again with that address as `manifest`.', true, true],
+    ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", call again with that address as `manifest`.', true, false],
+    ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", that manifest is on another port, and makersmcp.com reads a manifest only on ports 80 and 443: tell the user.', false, true],
     ['demo-video', '- A local or intranet site is recorded without files another port or private host serves: say so first.\n', true, false],
     ['demo-video', "Each visit in a tour's `demo.yaml` is a whole address: for another site, record a tour of it.", true, true],
     ['demo-video', "- `visit`: a path like /pricing, read from the page it is on, or an address the kit opens, as one on port 80 or 443 of most public hosts or on `url`'s own scheme, host and port; any other stops the demo.", true, true],
     ['demo-video', 'End on a `wait` to hold the last screen.', true, true],
     ['demo-video', '`pages`, each with its `start` and `end`, a view by its #route a page of its own;', true, true],
     ['demo-video', '  - "Could not open <url>: it is <reason>.": check one "on a host whose name could not be looked up" with the user, and leave any other visit out.\n', true, true],
-    ['demo-video', '- "hide takes a CSS selector, and <selector> is not one: <reason>": fix `hide`.\n', true, true],
+    ['demo-video', '- "hide takes a CSS selector" with "<selector> is not one: <reason>": fix `hide`.\n', true, true],
+    ['demo-video', '- "opening <url>: <reason>" or "Could not open <url>: <reason>": the page at `url` did not open; check the address.\n', true, true],
+    ['demo-video', 'naming the file, and the step where one is at fault,', true, true],
+    ['demo-video', 'Fix that step, or the file\'s hide.\n', true, true],
+    ['demo-video', '"A page asked for <address>, which is <reason>: nothing was sent there." and "the run does not open: nothing was sent there." mean the video shows that page without what was asked for: tell the user.', true, true],
+    ['demo-video', '- MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server\'s entry, or tell the user what it says.\n', true, false],
+    ['demo-video', '- MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran, and only the service can fix its own setup: tell the user.\n', false, true],
     ['demo-video', '"a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors",', true, true],
     ['troubleshooting', 'Exit code 2 means it refused an argument or a setting before it changed anything.', true, true],
     ['troubleshooting', 'a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.', true, true],
     ['troubleshooting', '- easyscreenshotkit stops with "preloads pages", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],
+    // A kit that could not be started, as a spawn with no file, process or memory left fails: nothing ran.
+    ['troubleshooting', '- "spawn <program> <code> (<words>)", with a code like EMFILE, ENFILE, EAGAIN or ENOMEM: makersmcp had no file, process or memory left to start the kit, and nothing ran. Let running jobs end (`list_jobs`), then call once more; if it comes back, the user frees memory or raises the limit of open files, and restarts the client.\n', true, false],
+    ['troubleshooting', '- "spawn <program> <code> (<words>)": the service had no file, process or memory left to start the kit, and nothing ran: try again in a while, and tell the user if it comes back.\n', false, true],
   ]) {
     assert.deepEqual([topics[`${name} local`].includes(words), topics[`${name} hosted`].includes(words)], [local, hosted], `${name}: ${words}`);
   }
@@ -4342,7 +4362,8 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
     ['A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1].\n', true, true],
     ["  A logo, styles, scripts or data from another port or name of this machine are left out of its kit and `words.json`, and a kit with no logo has no logo close: have the user serve it all on one port and name.\n", true, false],
     ['from `make_launch_stills`: the host has no dot, like localhost, or is an IPv6 address.\n', true, true],
-    ["- `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user.\n", true, true],
+    ["- `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user. So is `While launch-film read <page>, the browser asked for <address>, which <reason>: it was not reached.`, with `not reached either` for the rest: the words were read without it.\n", true, true],
+    ["- `url` is the product's website, or its App Store listing at apps.apple.com or itunes.apple.com or its Google Play listing,", true, true],
     ["- `the page <url> could not be read (<reason>)` and what to give: a plan read no words of the page. With `a kit you already have with brand and the page's words with words`, the address given was not opened, and only a plan given both goes on.\n", true, true],
     ["  For the page a kit in `brand` names, refused on another port, off the public internet or as this machine's, plan with it as `url` once the user says it is their own site. On a network that reaches the web only through a proxy no page is read, as launch-film uses none: plan on another network.\n", true, false],
     ['- "network interfaces could not be read", or MAKERSMCP_REFUSE_ADDRESSES with "holds": nothing ran; tell the user what it says.\n', true, false],
@@ -4350,6 +4371,14 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
     ['Where one asks for more time, as `give it more time with --timeout`, which a plan does not take, make the brand kit with `make_brand_kit` and `timeout_seconds` 240, then plan with it as `brand`.\n', true, true],
   ]) assert.deepEqual([local.includes(words), hosted.includes(words)], [onLocal, onHosted], words);
   for (const read of [local, hosted]) assert.doesNotMatch(read, /Not on Google Fonts/);
+  // An App Store listing is read at those two hosts alone: here a link at another host is read as Apple's own website, and on
+  // makersmcp.com it is refused with the listing's own address, as easybrandkit's url says too.
+  const brandKit = definitions.find(kit => kit.kit === 'easybrandkit').tools.find(entry => entry.name === 'make_brand_kit');
+  for (const tool of [...definition.tools.filter(entry => ['plan_launch_film', 'make_launch_film'].includes(entry.name)), brandKit]) {
+    assert.match(tool.params.url.description, /An App Store listing is read at apps\.apple\.com or itunes\.apple\.com, and a link to one at another host, like geo\.itunes\.apple\.com, is read as Apple's own website\./, tool.name);
+    assert.match(tool.params.url.hostedDescription, /An App Store listing is read at apps\.apple\.com or itunes\.apple\.com, and a link to one at another host is refused with the listing's own address\./, tool.name);
+  }
+  assert.match(definition.tools.find(entry => entry.name === 'make_launch_stills').params.source.hostedDescription, /The address needs a dot in its host, and an IPv6 address is refused\./);
   // Without easybrandkit no tool makes a brand kit, so the topic does not send the assistant to one.
   assert.doesNotMatch(await readTopics({ kits: ['launch-film'] }, ['launch-film']), /make_brand_kit/);
 });
@@ -4357,11 +4386,15 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
 // MakersMCP Pro, live on makersmcp.com since 2026-11-23 (MakersMCP-Api 923e964, MakersMCP-Server f689295), gives every refusal of
 // a start at a limit in words that name each limit that is full, with a time a start passes at once those limits have passed,
 // and for a Free account that can buy Pro now Pro's value of them and MakersMCP-Server's pointer to upgrade_to_pro. Hosted,
-// troubleshooting answers each form, where makersmcp 0.2.2 quoted two of them, and has the assistant call upgrade_to_pro only
-// when the user asks for Pro; locally nothing of it shows.
+// troubleshooting answers each form the fixture holds, where makersmcp 0.2.2 quoted two of them, and has the assistant call
+// upgrade_to_pro only when the user wants what upgrade_to_pro's description names, never on its own; locally nothing of it
+// shows. A failed job's sentence on Pro's value comes in the note after makersmcp's block of the job's words, with the pointer.
 test('hosted, troubleshooting answers every form of a start refused at a limit, with Pro\'s value, as MakersMCP-Api and MakersMCP-Server word them, and nothing of it shows locally', async () => {
-  // Each form as MakersMCP-Api 923e964's createKitService gives it, over a store in memory for each refused state, with Free's
-  // limits and, where the account can buy Pro now, Pro's, and MakersMCP-Server f689295's pointer and time to try again.
+  // The forms the fixture holds whole, as MakersMCP-Api 923e964's createKitService gives them over a store in memory for each
+  // refused state, with Free's limits, and MakersMCP-Server f689295's time to try again: the jobs at once, the day and the files
+  // kept, each alone and the files with each of the others or both, and of the forms that carry Pro's value, the one at the jobs
+  // at once, whose pointer comes before the time; the sentences on Pro's value after the day's and the files' words, apart; and
+  // the note after a failed job's block, which holds the API's sentence on Pro's value and the pointer.
   const errors = readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors.map(entry => entry.text);
   for (const entry of [
     "You have <n> jobs running or waiting. Wait for one of them to end. Your account page, <url>, shows them. Try again in 30 seconds.",
@@ -4375,20 +4408,27 @@ test('hosted, troubleshooting answers every form of a start refused at a limit, 
     "You have started the 1 job allowed in any 24 hours. Your account page, <url>, shows your usage. Try again in <time>, after <date> UTC.",
     "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. Try again in <time>, after <date> UTC.",
     "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. You also have <n> jobs running or waiting, so a new job can start only once one of them has ended. You have also started the <n> jobs allowed in any 24 hours. Try again in <time>, after <date> UTC.",
+    "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. You also have <n> jobs running or waiting, so a new job can start only once one of them has ended. Try again in <time>, after <date> UTC.",
+    "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. You have also started the <n> jobs allowed in any 24 hours. Try again in <time>, after <date> UTC.",
     "You have <n> jobs running or waiting. Wait for one of them to end. Your account page, <url>, shows them. Pro allows <n> jobs running or waiting at once. If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it. Try again in 30 seconds.",
     "Pro allows <n> jobs in any 24 hours.",
     "Pro allows <size> of finished jobs' files kept at once, <n> jobs running or waiting at once and <n> jobs in any 24 hours.",
-    "The file is over <n> MB. Pro allows <n> MB for each file a job downloads.",
-    "It ran longer than <n> minutes and was stopped. Pro allows <n> minutes for each job.",
+    "Pro allows <n> MB for each file a job downloads. If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.",
+    "Pro allows <n> minutes for each job. If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.",
+    "The file is over <n> MB.",
+    "It ran longer than <n> minutes and was stopped.",
     "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.",
   ]) assert.ok(errors.includes(entry), entry);
   const lines = [
     '- A start past a limit is refused with words that name each limit that is full, then the time to try again:\n',
     '  - "Wait for one of them to end.", "Wait for <k> of them to end." or "Wait for it to end.": wait for that many running jobs to end with `wait_for_job`, then start again.\n',
-    '  - "You have started the <n> jobs allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.\n',
-    '  - "You are keeping <size> of finished jobs\' files": deleting finished jobs\' files on the account page lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.\n',
-    '  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro\'s price and a link to buy it.", there or after a failed job\'s words: tell the user what the result says, Pro\'s value among it, and call upgrade_to_pro only when the user asks for Pro, never on your own.\n',
+    '  - "started the <n> jobs allowed in any 24 hours.", "started the 1 job allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.", after "You have" or "You have also": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.\n',
+    '  - "You are keeping <size> of finished jobs\' files": deleting enough of them on the account page to come under the size it names lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.\n',
+    '  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro\'s price and a link to buy it.", there or after a failed job\'s words: tell the user what the result says, Pro\'s value among it, and call upgrade_to_pro only when the user wants Pro, more jobs a day or at once, longer jobs, bigger files for a job to download, or more files kept or kept longer, never on your own.\n',
+    // An account that is closed or suspended, as one is for good once a withdrawal from Pro is refunded, starts nothing.
+    '- "This makersmcp.com account is closed or suspended.": nothing started, and trying again cannot help: tell the user.\n',
   ];
+  assert.ok(errors.includes('This makersmcp.com account is closed or suspended.'));
   for (const limits of [LIMITS, SERVER_LIMITS]) {
     const trouble = await readTopics({ where: 'hosted', limits }, ['troubleshooting']);
     for (const line of lines) assert.ok(trouble.includes(line), `${JSON.stringify(limits)}: ${line}`);

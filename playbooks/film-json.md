@@ -115,14 +115,14 @@ Words between asterisks take the accent color, as in `Notes that think with *you
 
 `render_launch_film` and `make_launch_stills` read the whole file first and list every problem after `film.json has problems:`, before anything renders. A clip in this list counts from 0, so `clips[0]` is the first, while a render error's `clip <n>` counts from 1.
 
-- `"look" must be one of launch, aurora, gridline, pop, journal` and `"aspect" must be "16:9" or "9:16"`: use one of those values.
+- `"look" must be one of <looks>` and `"aspect" must be "16:9" or "9:16"`: use one of the values it names.
 - `the brand could not be read from <path>: <why>`: give `brand` as a path from the folder of `film.json`.
-- `"clips" is empty`, or `clips[<i>].kind must be one of scene, screen, phone, scroll, shots, logo`.
-- `clips[<i>] must last 2-12 seconds (it is <n>)`: change its `bars` or `seconds`.
-- `clips[<i>].image "<path>" is not a file`, also for `images[<k>]`, `logo` and `icon`: the path is read from the folder of `film.json`.
-- `clips[<i>].images must list 1-3 pictures` and `clips[<i>].box must be [x, y, w, h] in the picture's pixels for a zoom`.
-- `clips[<i>].scene: "<field>" is missing`, `is longer than <n> characters`, or `a <type> scene takes <n> "items"`: as `launch_film_guide` types and the limits above say.
-- `clips[<i>].scene: items[<k>].icon "<name>" is not an icon (near: <names>); search with: launch-film icons <word>`: take a name from the near list, since that search has no tool here.
+- `"clips" is empty`, or `<clips[i]>.kind must be one of <kinds>`, scene, screen, phone, scroll, shots or logo.
+- `<clips[i]> must last 2-12 seconds (it is <n>)`: change its `bars` or `seconds`.
+- `<clips[i]>.<field> "<path>" is not a file`, for `image`, `images[<k>]`, `logo` or `icon`: the path is read from the folder of `film.json`.
+- `<clips[i]>.images must list 1-3 pictures` and `<clips[i]>.box must be [x, y, w, h] in the picture's pixels for a zoom`.
+- `<clips[i]>.scene: <problem>`, like `"<field>" is missing`, `is longer than <n> characters` or `a <type> scene takes <n> "items"`: as `launch_film_guide` types and the limits above say.
+- `"<name>" is not an icon <(near: names)>; search with: launch-film icons <word>`, for an item's icon: take a name from the near list, since that search has no tool here.
 - `the film would last <n> s; keep it under 90`: drop a clip or shorten some.
 - `<file> is not valid JSON: <why>`: a comma or a quote is wrong at the place it names.
 <!-- end -->

@@ -14,7 +14,7 @@ Read the result before anything else: its first line says what happened, and the
 
 ## What the first line says
 
-- "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected number to be >=30" wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes, and nothing starts.
+- "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected <type> to be <bound>", like >=30, wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes, and nothing starts.
 - "Tool <tool> not found": that tool is not on this server. `check_setup` lists the kits that are on.
 - "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed. The reason follows.
 - "<title>: failed after <time> (exit code <n>)": the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything.
@@ -46,10 +46,11 @@ Read the result before anything else: its first line says what happened, and the
 - "<kit> is not running on makersmcp.com right now. Try again later.", "<tool> is not available on makersmcp.com right now. Try again later." or "<tool> is not available right now: <why>.", for a tool held back for now: tell the user, and try again later. `check_setup` lists what runs now.
 - A start past a limit is refused with words that name each limit that is full, then the time to try again:
   - "Wait for one of them to end.", "Wait for <k> of them to end." or "Wait for it to end.": wait for that many running jobs to end with `wait_for_job`, then start again.
-  - "You have started the <n> jobs allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.
-  - "You are keeping <size> of finished jobs' files": deleting finished jobs' files on the account page lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.
-  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.", there or after a failed job's words: tell the user what the result says, Pro's value among it, and call upgrade_to_pro only when the user asks for Pro, never on your own.
+  - "started the <n> jobs allowed in any 24 hours.", "started the 1 job allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.", after "You have" or "You have also": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.
+  - "You are keeping <size> of finished jobs' files": deleting enough of them on the account page to come under the size it names lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.
+  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.", there or after a failed job's words: tell the user what the result says, Pro's value among it, and call upgrade_to_pro only when the user wants Pro, more jobs a day or at once, longer jobs, bigger files for a job to download, or more files kept or kept longer, never on your own.
 - "The kits are not available right now. Try again later.": tell the user.
+- "This makersmcp.com account is closed or suspended.": nothing started, and trying again cannot help: tell the user.
 - A refusal that names an argument, like "<param> is required.", says what to change in it.
 - "makersmcp.com could not be reached, so it is not known whether <title> started. Check list_jobs before you start it again.", or one that starts "It is not known whether <title> started": the job may be running. Call `list_jobs`, wait for it there, and start it again only when it is not listed.
 - "makersmcp.com could not be reached to wait for job <job_id>. It is not known whether the job still runs: call wait_for_job again in a minute, never the tool that started it.", or one that starts "makersmcp.com could not say how job <job_id> is doing.": the job may still run, so call `wait_for_job` again in a minute, and never the tool that started it, which can start a second job. A `list_jobs` or `cancel_job` that could not reach it says to try again in a minute.
@@ -57,12 +58,13 @@ Read the result before anything else: its first line says what happened, and the
 
 ## Failed jobs
 
-- Read the kit's own words after the first line: they name what was wrong and, mostly, the fix. The topic of the tool that failed lists its errors.
 <!-- local -->
 - A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too: every kit puts a run's files in place only once it has ended well.
+- "spawn <program> <code> (<words>)", with a code like EMFILE, ENFILE, EAGAIN or ENOMEM: makersmcp had no file, process or memory left to start the kit, and nothing ran. Let running jobs end (`list_jobs`), then call once more; if it comes back, the user frees memory or raises the limit of open files, and restarts the client.
 <!-- end -->
 <!-- hosted -->
 - "It ran longer than <time> and was stopped.": a job here stops after {limit:job_minutes}, so ask for less, like fewer pages or a shorter film. "Something went wrong on our side. Try again in a while.": tell the user. A failed job keeps no files.
+- "spawn <program> <code> (<words>)": the service had no file, process or memory left to start the kit, and nothing ran: try again in a while, and tell the user if it comes back.
 <!-- with easycaptionkit, reframekit -->
 - A video too large for a job here, in a form other than 4:2:0 at 8 or 10 bits as a ProRes or 4:4:4 master is, with more streams than a job reads, or too long to end in the job's time even as easy footage, fails before its kit starts, and the failure names what fits. Tell the user, and offer a smaller copy in H.264 or HEVC with one picture and one sound, a shorter cut or a run on their own machine. A video that passed that check can still be stopped at the job's time limit, as footage with grain takes two to three times as long as easy footage. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A failure that says the time this job has left "is too little for <tool> to start on it" means its inputs took the rest of the job's time to come in: start it again, with a link that downloads faster if one was slow.
 <!-- end -->
@@ -98,7 +100,7 @@ Read the result before anything else: its first line says what happened, and the
 <!-- local -->
 ## The setup
 
-`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. makersmcp gives the programs those lines name to every kit, except where a kit reads a program from a setting `check_setup` lists as no program file: a tool that would run that program then does not start (below). A setting names a program by its path, or by a command name that is on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
+`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. makersmcp gives the programs those lines name to every kit. A setting names a program by its path, or by a command name that is on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
 
 - Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary." Ask the user to install one, or to set CHROME_PATH to the browser's program.
 <!-- with launch-film -->
@@ -116,7 +118,7 @@ Read the result before anything else: its first line says what happened, and the
   easycaptionkit says "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe", and without a Chrome "easycaptionkit needs Chrome to draw the captions, and none was found".
 <!-- end -->
   Ask the user to install ffmpeg, or to set FFMPEG_PATH.
-- A line "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": that setting leads to a folder, like a whole Google Chrome.app, to no file, or to a command name that is not on PATH. makersmcp then starts no tool that reads a program from it, even while the line above names a program found elsewhere: the call ends "<title>: not started" with that same line, and nothing changed. A tool that reads no program from that setting still runs. Ask the user to point the setting at the program itself, or to take it out.
+- A line "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": that setting leads to a folder, like a whole Google Chrome.app, to no file, or to a command name that is not on PATH. makersmcp then starts no tool that reads a program from it, even while the line above names a program found elsewhere: the call ends "<title>: not started" with that same line, and nothing changed. A tool that reads no program from that setting still runs.
 <!-- with launch-film, reframekit, easycaptionkit -->
 - ffprobe "not found beside ffmpeg or on PATH.": the kits that line names read videos with it, and makersmcp gives every kit the ffprobe that line names once there is one. Ask the user for an ffmpeg that comes with ffprobe, or to set FFPROBE_PATH to it, then run the tool again.
 <!-- end -->
