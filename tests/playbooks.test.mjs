@@ -1092,6 +1092,21 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
       }
     }
   }
+  // Errors a Next line quotes, as a topic's are: each text in double quotes, looked up in the code of the tool's own kit and of
+  // a kit it runs, so a Next line never sends the assistant after words its kit does not say.
+  for (const definition of definitions) {
+    for (const tool of definition.tools) {
+      const kits = [definition.kit, ...Object.values(tool.uses ?? {})].filter(kit => kitIds.includes(kit));
+      for (const field of ['next', 'hostedNext']) {
+        for (const [state, sentences] of Object.entries(tool[field] ?? {})) {
+          for (const quote of sentences.flatMap(sentence => doubleQuoted(sentence.replace(/\{[^{}]*\}/g, '<x>')))) {
+            if (quote.length < 12 || !/\s/.test(quote) || knownError(quote, corpusFor(kits))) continue;
+            add(`${tool.name}.${field}.${state}`, `the error "${quote}" is in no code of ${kits.join(' or ')}, not in makersmcp's src and not in tests/fixtures/hosted-errors.json`);
+          }
+        }
+      }
+    }
+  }
   return [...new Set(problems)];
 }
 
@@ -1256,6 +1271,22 @@ test('the lint finds a kit without a topic, a Next line that names a file its to
   assert.ok(problems.some(problem => /quietkit: no topic has this kit as its kit/.test(problem)), problems.join('\n'));
   assert.ok(problems.some(problem => /mix_sound\.next: \{file:loud\.wav\} is not in mix_sound's writes/.test(problem)), problems.join('\n'));
   assert.ok(problems.some(problem => /paint_picture's description, local, paintkit alone: names mix\.wav, which no tool this server lists writes/.test(problem)), problems.join('\n'));
+});
+
+// A Next line that quotes a kit's words sends the assistant after them, as a topic's line does: the lint holds such a quote to
+// the code of the tool's own kit too, where it held only the topics' quotes and a Next line could quote words no kit says.
+test('the lint holds a text a Next line quotes to the code of the tool\'s own kit, so one its kit never says, or only another kit says, fails', async () => {
+  const kits = fixtureKits();
+  const paint = kits[0].tools[0];
+  paint.next.failed = [...paint.next.failed, 'With "<file> could not be read as a picture", ask the user for another picture.'];
+  paint.hostedNext.failed = ['With "<file> could not be read as a picture", ask the user for another picture.'];
+  const run = () => lint({ definitions: kits, dir: path.join(FIXTURES, 'topics'), corpus: fixtureCorpus(), budgets: FIXTURE_BUDGETS });
+  assert.deepEqual(await run(), []);
+  paint.next.failed.push('With "<file> could not be opened as a picture", ask the user for another picture.');
+  paint.hostedNext.failed.push('With "The sound is silent", ask the user for another picture.');
+  const problems = await run();
+  assert.ok(problems.some(problem => /^paint_picture\.next\.failed: the error "<file> could not be opened as a picture" is in no code of paintkit,/.test(problem)), problems.join('\n'));
+  assert.ok(problems.some(problem => /^paint_picture\.hostedNext\.failed: the error "The sound is silent" is in no code of paintkit,/.test(problem)), problems.join('\n'));
 });
 
 test('the lint finds a text whose first sentence names a tool that is off, and a Next sentence that cannot be filled stops the server', async () => {
