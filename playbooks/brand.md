@@ -60,7 +60,7 @@ make_brand_kit {"url": "https://linear.app", "facts": true}
 
 ## What it writes
 
-- `BRAND.md`, also in the result: the colors with where the site uses each, the heading and body fonts, "Words on the page" (the title, the description, the headings and the button labels), each logo with its background and size, the store assets, links and notes.
+- `BRAND.md`: the colors with where the site uses each, the heading and body fonts, "Words on the page" (the title, the description, the headings and the button labels), each logo with its background and size, the store assets, links and notes.
 - `brand.json`, the same for tools, and `_brand.yml`, the name, logo, colors and fonts for Quarto and Shiny.
 - `card.png`, the whole kit on one picture, {fact:easybrandkit.card_size}. `screen-01.png`, the first screen at 2x, {fact:easybrandkit.screen_size}.
 - `logo-01.png` and on: each logo cut on its real background, with no transparency, at least {fact:easybrandkit.logo_min_side} px on its short side, header logos first. `logo-01.svg` and the like: the same logo as a vector with no background, when the page draws it as SVG.
@@ -99,12 +99,13 @@ Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Pyth
 
 ## Check before you hand it over
 
-Steps 2 and 3 are done, and every note in the result is understood, as the next section explains them.
+Steps 2 and 3 are done, and every note in the result is understood, as the next section explains.
 
 ## When something goes wrong
 
 Each error as the result shows it, then the fix.
 
+- "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
 - "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": ask the user to install Chrome, or to set CHROME_PATH in this server's entry and restart the client; troubleshooting has the rest.
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made. Get the logo and colors from the site in a normal browser.": ask the user for the logo file and the main colors.

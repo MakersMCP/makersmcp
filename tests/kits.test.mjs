@@ -1407,6 +1407,9 @@ const SITE = 'https://acme.example.com/';
 const BAD_STEPS = 'steps:\n  - click: { target: "#x", zoom: 9 }\n';
 const REFUSALS = [
   ['make_brand_kit', "not the brand's own site", { url: 'https://x.com/acme' }, EARLIER.brand],
+  // An App Store link under www., m. or mobile. is no listing, and easybrandkit refuses it as a page of Apple's, as its url says.
+  ['make_brand_kit', "not the brand's own site", { url: 'https://m.itunes.apple.com/us/app/acme/id1234567890' }, EARLIER.brand],
+  ['make_brand_kit', "not the brand's own site", { url: 'https://www.apps.apple.com/us/app/acme/id1234567890' }, EARLIER.brand],
   ['make_brand_kit', 'holds no earlier brand kit', { url: SITE }, { 'notes.txt': 'mine' }],
   ['make_brand_kit', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.brand],
   ['make_font_kit', 'holds no earlier font kit', { url: SITE }, { 'notes.txt': 'mine' }],

@@ -81,7 +81,7 @@ take_screenshots {"url": "https://linear.app", "pages": 3, "page": ["/pricing"],
 
 ## What it writes
 
-- `SCREENSHOTS.md`, which step 2 reads, and `manifest.json` for tools, with `candidates` and `skipped`.
+- `SCREENSHOTS.md` and `manifest.json` for tools, with `candidates` and `skipped`.
 - `sheet.png`, every page on one picture.
 - A PNG for each page and size, named <nn>-<page>-<size>.png, like `01-home-desktop.png` or `02-pricing-1270x760.png`, and `01-home-desktop-dark.png` with `theme` dark or both.
 - With `pwa`: `pwa/manifest-screenshots.json`, `pwa/screenshots/wide-01.png` and on at {fact:easyscreenshotkit.pwa.wide}, and `pwa/screenshots/narrow-01.png` and on at {fact:easyscreenshotkit.pwa.narrow}.
@@ -101,7 +101,10 @@ A launch film can show them: a screen, phone or scroll clip in film.json names a
 
 Chrome's rules, as the check applies them: PNG or JPEG; sides from {fact:easyscreenshotkit.pwa.side_min} to {fact:easyscreenshotkit.pwa.side_max} pixels, the long one at most {fact:easyscreenshotkit.pwa.ratio_max} times the short one; desktops show the entries whose form_factor is wide and phones the rest, one shape each; only the first {fact:easyscreenshotkit.pwa.max} entries count, and DevTools warns past {fact:easyscreenshotkit.pwa.phone_max} on a phone; sizes must be the file's own. Screens behind a sign-in are the user's to take, at the same two sizes.
 
-`manifest` takes the manifest's file or address, or the site's address when its page links the manifest. The report is the result: which entries a desktop and a phone show, then "To fix:" with each problem, or "Nothing to fix: Chrome shows them as they are.". What it did not read, as a screenshot on another port than 80 and 443 away from the host and port of the address given, is under "Not checked:" with why, and the check does not pass: tell the user. A failed check is a normal result, with `passed` false.
+`manifest` takes the manifest's file or address, or the site's address when its page links the manifest. The report is the result: which entries a desktop and a phone show, then "To fix:" with each problem, or "Nothing to fix: Chrome shows them as they are.". What it did not read, as a screenshot on another port than 80 and 443 away from the host and port of the address given, is under "Not checked:" with why, and the check does not pass: tell the user.
+<!-- hosted -->
+For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there.
+<!-- end -->
 
 <!-- local -->
 ```call
@@ -121,6 +124,7 @@ check_pwa_screenshots {"manifest": "https://linear.app"}
 
 Each error as the result shows it, then the fix.
 
+- "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "<url> answered <status>, so no screenshots were taken." or "Could not open <url>: <reason>": check the address with the user.
 - "<url> answered with a bot check ("<title>") instead of its page, so no screenshots were taken. Open the site in a normal browser to check it.": ask the user for screenshots. Never try to get past a bot check: the site asked for a person.
 - "No page could be captured.": try once more, then ask the user for screenshots.

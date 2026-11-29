@@ -166,13 +166,14 @@ For a film already made, say which cuts `check_video` found off the beat.
 A run puts its files in place once it has ended well, replacing those an earlier run wrote there; one that fails, is refused or is canceled leaves the folder as it was. A file there of the user's under a name it writes stops it.
 <!-- end -->
 <!-- hosted -->
-Each job has a folder of its own and lists links to its files. Pass a file on as job:<job_id>/<path>, like job:<job_id>/cues.json.
+Pass a file on as job:<job_id>/<path>, like job:<job_id>/cues.json.
 <!-- end -->
-`fit_music` writes `fitted.wav`, the track at `length`, {fact:musicfit.sample_rate} Hz {fact:musicfit.channels}, at `lufs`; `mix.wav` with a `voice`; `video.mp4` with a `video`; `seams.png`, the track, the result and each seam; `FIT.md`, which comes back in the result; and `cues.json`, with `beats`, `bars` and `hits` (the drop and the track's last hit) as frames at `fps` and in seconds under `times`. That of `analyze_music` lists the drop candidates under `source.dropCandidates`.
+`fit_music` writes `fitted.wav`, the track at `length`, {fact:musicfit.sample_rate} Hz {fact:musicfit.channels}, at `lufs`; `mix.wav` with a `voice`; `video.mp4` with a `video`; `seams.png`, the track, the result and each seam; `FIT.md`; and `cues.json`, with `beats`, `bars` and `hits` (the drop and the track's last hit) as frames at `fps` and in seconds under `times`. That of `analyze_music` lists the drop candidates under `source.dropCandidates`.
 
 ## When something goes wrong
 
 A failed `fit_music` or `analyze_music` job gives its reason:
+- "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "hit has to fall inside length" or "hit has to leave at least half a second after it": an earlier `hit`.
 - "<length, hit or drop> takes a time such as 32, 32.5s, 960f or 1:05": one of those forms.
 - "No drop found to land on hit": give `drop`, or leave `hit` out.

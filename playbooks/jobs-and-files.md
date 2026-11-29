@@ -23,6 +23,7 @@ Every kit tool call starts one job, which runs the kit, saves files and ends don
 - `wait_seconds` 0 returns at once with the `job_id`: start several jobs that way, then wait for each in turn.
 - While a tool waits, it sends the kit's progress lines to a client that asks for them, at most one a second.
 - `wait_for_job` returns the job in any state. For a job that has ended it returns the whole result again, notes included, so it also reads an earlier result.
+- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too: a line of the kit's there may name a flag, like --hide, --page or --timeout, for the tool's parameter, hide, page or timeout_seconds, as the troubleshooting topic's list of the kits' flags says.
 
 ## A call that ended with no result
 

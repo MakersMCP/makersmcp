@@ -17,7 +17,7 @@ Read the result before anything else: its first line says what happened, and the
 - "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected <type> to be <bound>", like >=30, wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes, and nothing starts.
 - "Tool <tool> not found": that tool is not on this server. `check_setup` lists the kits that are on.
 - "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed. The reason follows.
-- "<title>: failed after <time> (exit code <n>)": the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything.
+- "<title>: failed after <time>", with "(exit code <n>)" when the kit gave one: the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything.
 - A first line that says "failed the check": a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.
 - "No job <job_id>": `wait_for_job` or `cancel_job` got an id it does not know. `list_jobs` shows the jobs there are.
 
@@ -33,7 +33,7 @@ Read the result before anything else: its first line says what happened, and the
 <!-- with launch-film -->
   `render_launch_film`, `make_launch_stills` given a film.json, and a check of a film that job is writing, whatever its `out_dir`, get that second ending.
 <!-- end -->
-- "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": a setting this tool reads a program from names none, and the setup below has the fix.
+- "<setting>: <value> is no program file": a setting this tool reads a program from names none, as the setup below says.
 - "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help. The --out it names is makersmcp's own option, set in the client's settings like MAKERSMCP_OUT, and the setup below has the fix.
 <!-- with launch-film -->
 - "<param>: the kit cannot read a link. Give the text itself, or a file.", for `cuts` of `check_video`: give the seconds as text, like 3.2,7.5, or a file on this machine.
@@ -60,11 +60,11 @@ Read the result before anything else: its first line says what happened, and the
 
 <!-- local -->
 - A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too: every kit puts a run's files in place only once it has ended well.
-- "spawn <program> <code> (<words>)", with a code like EMFILE, ENFILE, EAGAIN or ENOMEM: makersmcp had no file, process or memory left to start the kit, and nothing ran. Let running jobs end (`list_jobs`), then call once more; if it comes back, the user frees memory or raises the limit of open files, and restarts the client.
+- "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more, and if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.
 <!-- end -->
 <!-- hosted -->
 - "It ran longer than <time> and was stopped.": a job here stops after {limit:job_minutes}, so ask for less, like fewer pages or a shorter film. "Something went wrong on our side. Try again in a while.": tell the user. A failed job keeps no files.
-- "spawn <program> <code> (<words>)": the service had no file, process or memory left to start the kit, and nothing ran: try again in a while, and tell the user if it comes back.
+- "spawn <program> <code> (<words>)": the service could not start the kit, and nothing ran. With E2BIG an argument is longer than the system takes: give a shorter value, or the text at a link. With any other code try again in a while, and tell the user if it comes back.
 <!-- with easycaptionkit, reframekit -->
 - A video too large for a job here, in a form other than 4:2:0 at 8 or 10 bits as a ProRes or 4:4:4 master is, with more streams than a job reads, or too long to end in the job's time even as easy footage, fails before its kit starts, and the failure names what fits. Tell the user, and offer a smaller copy in H.264 or HEVC with one picture and one sound, a shorter cut or a run on their own machine. A video that passed that check can still be stopped at the job's time limit, as footage with grain takes two to three times as long as easy footage. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A failure that says the time this job has left "is too little for <tool> to start on it" means its inputs took the rest of the job's time to come in: start it again, with a link that downloads faster if one was slow.
 <!-- end -->
@@ -100,9 +100,9 @@ Read the result before anything else: its first line says what happened, and the
 <!-- local -->
 ## The setup
 
-`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. makersmcp gives the programs those lines name to every kit. A setting names a program by its path, or by a command name that is on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
+`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. makersmcp gives the programs those lines name to every kit. A setting names a program by its path, or by a command name that is on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
 
-- Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary." Ask the user to install one, or to set CHROME_PATH to the browser's program.
+- Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary."
 <!-- with launch-film -->
   launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another browser, which a line "launch-film's Chrome: <path>" then shows.
 <!-- end -->
@@ -117,13 +117,12 @@ Read the result before anything else: its first line says what happened, and the
 <!-- with easycaptionkit -->
   easycaptionkit says "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe", and without a Chrome "easycaptionkit needs Chrome to draw the captions, and none was found".
 <!-- end -->
-  Ask the user to install ffmpeg, or to set FFMPEG_PATH.
 - A line "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": that setting leads to a folder, like a whole Google Chrome.app, to no file, or to a command name that is not on PATH. makersmcp then starts no tool that reads a program from it, even while the line above names a program found elsewhere: the call ends "<title>: not started" with that same line, and nothing changed. A tool that reads no program from that setting still runs.
 <!-- with launch-film, reframekit, easycaptionkit -->
 - ffprobe "not found beside ffmpeg or on PATH.": the kits that line names read videos with it, and makersmcp gives every kit the ffprobe that line names once there is one. Ask the user for an ffmpeg that comes with ffprobe, or to set FFPROBE_PATH to it, then run the tool again.
 <!-- end -->
 <!-- with launch-film -->
-  launch-film reads pictures with it too. Without one, its check says "<file> could not be read as a video", and a render stops at its logo clip with "clip <n>: no logo could close the film: <reasons>", each reason saying "could not be read as a picture". The launch pictures of `make_launch_stills` stop with that same error when `for` holds ph, as it does by default, since those are drawn from the film's clips; for places without ph, like og, x, play or chrome, they end done with the note "No logo could be used (<reasons>), so the name stands in for it." and lack the logo and the screen, so make them again once it is fixed. A line "launch-film's ffmpeg: <path>" means LAUNCH_FILM_FFMPEG names another ffmpeg than FFMPEG_PATH, and launch-film runs that one, and "launch-film's ffprobe: <path>" that LAUNCH_FILM_FFPROBE names another ffprobe than FFPROBE_PATH.
+  launch-film reads pictures with it too. Without one, its check says "<file> could not be read as a video", and a render stops at its logo clip with "clip <n>: no logo could close the film: <reasons>", each reason saying "could not be read as a picture". The launch pictures of `make_launch_stills` stop the same way, or lack the logo and the screen, as the launch-film topic says: make them again once it is fixed. A line "launch-film's ffmpeg: <path>" means LAUNCH_FILM_FFMPEG names another ffmpeg than FFMPEG_PATH, and launch-film runs that one, and "launch-film's ffprobe: <path>" that LAUNCH_FILM_FFPROBE names another ffprobe than FFPROBE_PATH.
 <!-- end -->
 - "It cannot be written to, so no kit can save there." or "It does not exist, and it cannot be made in <folder>.", after the folder: every job fails, before it starts or with an error that names EACCES. Ask the user to set MAKERSMCP_OUT to a folder they can write to.
 - A kit "turned off by --kits" has no tools here. The user turns it on in the --kits list, or MAKERSMCP_KITS, of this server's entry.
@@ -137,7 +136,7 @@ Nothing needs installing: the kits run on makersmcp.com. `check_setup` lists the
 
 ## The kits' own words
 
-Kit messages can name the kit's command line flags, like --timeout or --page. A result writes them as the parameters they stand for, but a file a kit wrote may still hold them. Each flag whose parameter has another name:
+Kit messages can name the kit's command line flags, like --timeout or --page. A result writes them as the parameters they stand for, but not in a doc that quotes the site, and a file a kit wrote may still hold them. Each flag whose parameter has another name:
 
 {flags}
 

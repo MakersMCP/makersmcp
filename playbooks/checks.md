@@ -124,8 +124,9 @@ Its sound is set to {fact:launch-film.lufs_target} LUFS with its true peak at {f
 
 ## When the check cannot run
 
-The job fails with the kit's reason, then `The check could not run: the kit wrote <no CHECK.md>.`:
+The job fails with the kit's reason, then `The check could not run: the kit wrote <no CHECK.md>.`, but for one whose kit could not start:
 
+- `spawn <program> <code> (<words>)`: the troubleshooting topic.
 - `expect "<x>" should look like 1920x1080@30`, `seconds "<x>" should be a length like 30, or a range like 28-32` and `allow "<x>" should be a stretch in seconds, like 27-30`: write the value in that form.
 - `<file> could not be read as a video`: the file is not a video ffmpeg reads.
 <!-- local -->

@@ -70,6 +70,7 @@ The closest free font is a hand-picked lookalike of a known paid font, or the fr
 
 Each error as the result shows it, then the fix.
 
+- "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
 - "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": ask the user to install Chrome, or to set CHROME_PATH in this server's entry in the MCP client's settings and start the client again.
 <!-- end -->

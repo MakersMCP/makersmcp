@@ -128,6 +128,7 @@ For a launch film, it copies the film's timeline beside the result as captioned.
 ## When something goes wrong
 
 A failed job gives its reason, and the folder is as it was:
+- "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "Every word starts after the video ends": the words are another video's, or their times are in milliseconds. Ask for the right file.
 <!-- local -->
 - "holds words fixed by hand": the folder's words.json has fixes this run would lose. Give that words.json as `words`, or caption into another folder.

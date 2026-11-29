@@ -4318,6 +4318,8 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['screenshots', '- "it asked for <address>, which is <reason>: nothing was sent there": that page\'s pictures, scripts, styles or data there were not fetched', true, true],
     ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", call again with that address as `manifest`.', true, false],
     ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", that manifest is on another port, and makersmcp.com reads a manifest only on ports 80 and 443: tell the user.', false, true],
+    // MakersMCP-Api puts its own words in place of the kit's advice for a manifest file's screenshot it did not read.
+    ['screenshots', 'For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there.\n', false, true],
     ['demo-video', '- A local or intranet site is recorded without files another port or private host serves: say so first.\n', true, false],
     ['demo-video', "Each visit in a tour's `demo.yaml` is a whole address: for another site, record a tour of it.", true, true],
     ['demo-video', "- `visit`: a path like /pricing, read from the page it is on, or an address the kit opens, as one on port 80 or 443 of most public hosts or on `url`'s own scheme, host and port; any other stops the demo.", true, true],
@@ -4335,14 +4337,45 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['troubleshooting', 'Exit code 2 means it refused an argument or a setting before it changed anything.', true, true],
     ['troubleshooting', 'a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.', true, true],
     ['troubleshooting', '- easyscreenshotkit stops with "preloads pages", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],
-    // A kit that could not be started, as a spawn with no file, process or memory left fails: nothing ran.
-    ['troubleshooting', '- "spawn <program> <code> (<words>)", with a code like EMFILE, ENFILE, EAGAIN or ENOMEM: makersmcp had no file, process or memory left to start the kit, and nothing ran. Let running jobs end (`list_jobs`), then call once more; if it comes back, the user frees memory or raises the limit of open files, and restarts the client.\n', true, false],
-    ['troubleshooting', '- "spawn <program> <code> (<words>)": the service had no file, process or memory left to start the kit, and nothing ran: try again in a while, and tell the user if it comes back.\n', false, true],
+    // A kit that could not be started: what each code of the spawn means, on each side.
+    ['troubleshooting', '- "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more, and if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.\n', true, false],
+    ['troubleshooting', '- "spawn <program> <code> (<words>)": the service could not start the kit, and nothing ran. With E2BIG an argument is longer than the system takes: give a shorter value, or the text at a link. With any other code try again in a while, and tell the user if it comes back.\n', false, true],
   ]) {
     assert.deepEqual([topics[`${name} local`].includes(words), topics[`${name} hosted`].includes(words)], [local, hosted], `${name}: ${words}`);
   }
   // What 0.1.3 let them say and 0.1.4 makes false is gone: a visit that opens any address, and a page left out without a word.
   for (const [key, read] of Object.entries(topics)) assert.doesNotMatch(read, /or any address\.|still opens that address|left out without a word|a #route change staying one page|since the video stops where the last step ends/, key);
+});
+
+// A result shows a doc that quotes the site as the kit wrote it, a line of the kit's in it with its flags too, so jobs-and-files
+// says how such a flag reads and troubleshooting that a result writes none of them as parameters there, on both sides; and the
+// setup's list of what check_setup shows names the setting's line.
+test('jobs-and-files and troubleshooting say that a doc that quotes the site is shown as the kit wrote it, and how its flags read', async () => {
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const read = await readTopics(options, ['jobs-and-files', 'troubleshooting']);
+    assert.ok(read.includes("\n- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too: a line of the kit's there may name a flag, like --hide, --page or --timeout, for the tool's parameter, hide, page or timeout_seconds, as the troubleshooting topic's list of the kits' flags says.\n"), options.where ?? 'local');
+    assert.ok(read.includes('A result writes them as the parameters they stand for, but not in a doc that quotes the site, and a file a kit wrote may still hold them.'), options.where ?? 'local');
+  }
+  const words = (await readTopics({}, ['troubleshooting']));
+  assert.ok(words.includes('with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set.'));
+  // The flags the jobs-and-files line names are those of the kits' tools, as their kit files map them.
+  const flags = new Map(loadKitDefinitions().flatMap(kit => [...flagWords(kit)]));
+  assert.deepEqual(['--hide', '--page', '--timeout'].map(flag => flags.get(flag)), ['hide', 'page', 'timeout_seconds']);
+});
+
+// A kit that could not be started ends failed with the spawn's own words, and its Next line names the topic of its tool, so
+// each such topic sends those words on to troubleshooting, which says what each code means, on both sides.
+test('every topic a failed job points to sends "spawn <program> <code> (<words>)" on to troubleshooting, on both sides', async () => {
+  const definitions = loadKitDefinitions();
+  const topics = [...new Set(definitions.flatMap(kit => kit.tools.map(tool => tool.playbook)).filter(Boolean))];
+  assert.deepEqual(topics.sort(), ['brand', 'captions', 'checks', 'demo-video', 'fonts', 'launch-film', 'music', 'reframe', 'screenshots']);
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    for (const topic of topics) {
+      const read = await readTopics(options, [topic]);
+      const line = topic === 'checks' ? '\n- `spawn <program> <code> (<words>)`: the troubleshooting topic.\n' : '\n- "spawn <program> <code> (<words>)": the troubleshooting topic.\n';
+      assert.ok(read.includes(line), `${topic}, ${options.where ?? 'local'}: ${line.trim()}`);
+    }
+  }
 });
 
 // launch-film 0.3.2 opens, away from the address given, only ports 80 and 443 of the public internet, for a page's words too,
@@ -4394,13 +4427,20 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
     ['Where one asks for more time, as `give it more time with --timeout`, which a plan does not take, make the brand kit with `make_brand_kit` and `timeout_seconds` 240, then plan with it as `brand`.\n', true, true],
   ]) assert.deepEqual([local.includes(words), hosted.includes(words)], [onLocal, onHosted], words);
   for (const read of [local, hosted]) assert.doesNotMatch(read, /Not on Google Fonts/);
-  // An App Store listing is read at those two hosts alone: here a link at another host is read as Apple's own website, and on
-  // makersmcp.com it is refused with the listing's own address, as easybrandkit's url says too.
+  // An App Store listing is read at those two hosts alone, by easybrandkit and by launch-film, which hands an address to it: a
+  // link at geo.itunes.apple.com is read as Apple's own website, and one under www., m. or mobile. is refused as a page of
+  // Apple's. On makersmcp.com MakersMCP-Api refuses a link at another host with the listing's own address for launch-film's
+  // tools alone, so make_brand_kit's url says on both sides what it says here.
+  const noListing = /An App Store listing is read at apps\.apple\.com or itunes\.apple\.com, and a link to one at another host is no listing: one at geo\.itunes\.apple\.com is read as Apple's own website, and one under www\., m\. or mobile\. is refused\./;
   const brandKit = definitions.find(kit => kit.kit === 'easybrandkit').tools.find(entry => entry.name === 'make_brand_kit');
-  for (const tool of [...definition.tools.filter(entry => ['plan_launch_film', 'make_launch_film'].includes(entry.name)), brandKit]) {
-    assert.match(tool.params.url.description, /An App Store listing is read at apps\.apple\.com or itunes\.apple\.com, and a link to one at another host, like geo\.itunes\.apple\.com, is read as Apple's own website\./, tool.name);
+  assert.match(brandKit.params.url.description, noListing);
+  assert.equal(brandKit.params.url.hostedDescription, undefined);
+  for (const tool of definition.tools.filter(entry => ['plan_launch_film', 'make_launch_film'].includes(entry.name))) {
+    assert.match(tool.params.url.description, noListing, tool.name);
     assert.match(tool.params.url.hostedDescription, /An App Store listing is read at apps\.apple\.com or itunes\.apple\.com, and a link to one at another host is refused with the listing's own address\./, tool.name);
   }
+  // launch-film takes no such link for a listing of its own, and hands it to easybrandkit, which refuses it (tests/kits.test.mjs).
+  for (const host of ['geo.itunes.apple.com', 'www.apps.apple.com', 'm.itunes.apple.com', 'mobile.apps.apple.com']) assert.equal(appStoreId(`https://${host}/us/app/acme/id1234567890`), null, host);
   assert.match(definition.tools.find(entry => entry.name === 'make_launch_stills').params.source.hostedDescription, /The address needs a dot in its host, and an IPv6 address is refused\./);
   // Without easybrandkit no tool makes a brand kit, so the topic does not send the assistant to one.
   assert.doesNotMatch(await readTopics({ kits: ['launch-film'] }, ['launch-film']), /make_brand_kit/);

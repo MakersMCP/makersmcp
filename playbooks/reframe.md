@@ -171,6 +171,7 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 
 ## When something goes wrong
 
+- "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
 - "is not empty and holds no earlier reframekit run": give another `out_dir`, or the default one.
 - "holds a run for <one video>, not for <another>": that folder is another video's; give another `out_dir`.
