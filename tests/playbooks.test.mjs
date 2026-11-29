@@ -3654,7 +3654,7 @@ test('hosted, the refusals past a person\'s job limits and of a job whose files 
   for (const entry of [
     'You have <n> jobs running or waiting. Wait for one of them to end. Your account page, <url>, shows them. Try again in 30 seconds.',
     'You have started the <n> jobs allowed in any 24 hours. Your account page, <url>, shows your usage. Try again in <time>, after <date> UTC.',
-    "You are keeping <n> MB of finished jobs' files, the most kept at once. Wait for older jobs' files to expire (<time> after their jobs end). Your account page, <url>, shows your usage. Try again in <time>, after <date> UTC.",
+    "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. Try again in <time>, after <date> UTC.",
     'It is not known whether <title> started. Check list_jobs before you start it again.',
     "There is no job <job_id> with files to use. list_jobs shows your jobs; a job's files can be used until the time its result gave.",
     // MakersMCP-Server's wait, when no word of the job comes for a job no request of the process saw running (its 96ba831): it
@@ -3662,10 +3662,10 @@ test('hosted, the refusals past a person\'s job limits and of a job whose files 
     'makersmcp.com could not say how job <job_id> is doing. It is not known whether the job still runs: call wait_for_job again in a minute, never the tool that started it.',
     'makersmcp.com could not be reached to wait for job <job_id>. It is not known whether the job still runs: call wait_for_job again in a minute, never the tool that started it.',
   ]) assert.ok(errors.includes(entry), entry);
-  assert.ok(!errors.some(entry => /today's <n> jobs|Wait for one of them to end\. Try again|makersmcp\.com said: <text>|a few days|is doing\. Call wait_for_job|keeps running there/.test(entry)));
+  assert.ok(!errors.some(entry => /today's <n> jobs|Wait for one of them to end\. Try again|makersmcp\.com said: <text>|a few days|is doing\. Call wait_for_job|keeps running there|the most kept at once|Wait for older jobs' files to expire/.test(entry)));
   const read = await readTopics({ where: 'hosted', limits: LIMITS }, ['jobs-and-files', 'troubleshooting']);
   assert.equal(read.split('"You have started the <n> jobs allowed in any 24 hours."').length - 1, 2);
-  assert.match(read, /at most 29 jobs can start in any 24 hours\./);
+  assert.match(read, /at most 29 jobs can start in any 24 hours, /);
   assert.doesNotMatch(read, /today's|in a day\b/);
   // A wait that could not reach makersmcp.com, or could not read how the job is doing, may have lost a job that ended: the agent
   // waits again and never calls the tool that started it, which can start a second job, and is not told the job runs.
@@ -3697,10 +3697,10 @@ test('hosted, music says the fit itself counts toward a job\'s memory as MakersM
   assert.equal(counted.length, 9);
   for (const entry of counted) assert.ok(entry.includes(', each sound counted as long as its file states. '), entry);
   assert.ok(!errors.some(entry => /a few times over|whole in memory|a longer one needs more than a job has here/.test(entry)));
-  // That change is on no branch yet, so the about text says where it waits and names no branch as holding it.
+  // That change is live in MakersMCP-Api since f7ab4f7, and the about text says so, where it said it waited as a patch.
   const { about } = readJson(path.join(here, 'fixtures', 'hosted-errors.json'));
-  assert.match(about, /as the change to MakersMCP-Api for musicfit 0\.2\.3 words them, which no branch holds on [\d-]+: it waits as a patch, api-musicfit-023\.patch,/);
-  assert.doesNotMatch(about, /feature\/makersmcp-022/);
+  assert.match(about, /as the change to MakersMCP-Api for musicfit 0\.2\.3 words them, which MakersMCP-Api took in f7ab4f7, live since [\d-]+, and 923e964 holds/);
+  assert.doesNotMatch(about, /feature\/makersmcp-022|api-musicfit-023\.patch/);
   // The numbers come from MakersMCP-Api's figures (video-bounds.js SOUND_SECONDS, FIT_HELD_SECONDS, FIT_SECONDS, FIT_SHARE and
   // fitCopies), as tests/fixtures/hosted-errors.json records them.
   const { soundSeconds, fitHeldSeconds, fitSeconds, fitShare, fitCopies } = hostedBounds();
@@ -4314,4 +4314,50 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
   for (const read of [local, hosted]) assert.doesNotMatch(read, /Not on Google Fonts/);
   // Without easybrandkit no tool makes a brand kit, so the topic does not send the assistant to one.
   assert.doesNotMatch(await readTopics({ kits: ['launch-film'] }, ['launch-film']), /make_brand_kit/);
+});
+
+// MakersMCP Pro, live on makersmcp.com since 2026-11-23 (MakersMCP-Api 923e964, MakersMCP-Server f689295), gives every refusal of
+// a start at a limit in words that name each limit that is full, with a time a start passes at once those limits have passed,
+// and for a Free account that can buy Pro now Pro's value of them and MakersMCP-Server's pointer to upgrade_to_pro. Hosted,
+// troubleshooting answers each form, where makersmcp 0.2.2 quoted two of them, and has the assistant call upgrade_to_pro only
+// when the user asks for Pro; locally nothing of it shows.
+test('hosted, troubleshooting answers every form of a start refused at a limit, with Pro\'s value, as MakersMCP-Api and MakersMCP-Server word them, and nothing of it shows locally', async () => {
+  // Each form as MakersMCP-Api 923e964's createKitService gives it, over a store in memory for each refused state, with Free's
+  // limits and, where the account can buy Pro now, Pro's, and MakersMCP-Server f689295's pointer and time to try again.
+  const errors = readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors.map(entry => entry.text);
+  for (const entry of [
+    "You have <n> jobs running or waiting. Wait for one of them to end. Your account page, <url>, shows them. Try again in 30 seconds.",
+    "You have <n> jobs running or waiting. Wait for <k> of them to end. Your account page, <url>, shows them. Try again in 30 seconds.",
+    "You have 1 job running or waiting. Wait for it to end. Your account page, <url>, shows it. Try again in 30 seconds.",
+    "You have <n> jobs running or waiting, so a new job can start only once one of them has ended. Your account page, <url>, shows them. You have also started the <n> jobs allowed in any 24 hours. Try again in <time>, after <date> UTC.",
+    "You have <n> jobs running or waiting, so a new job can start only once <k> of them have ended. Your account page, <url>, shows them. You have also started <c> jobs in the last 24 hours, more than the <n> allowed in any 24 hours. Try again in <time>, after <date> UTC.",
+    "You have 1 job running or waiting, so a new job can start only once it has ended. Your account page, <url>, shows it. You have also started the 1 job allowed in any 24 hours. Try again in <time>, after <date> UTC.",
+    "You have started the <n> jobs allowed in any 24 hours. Your account page, <url>, shows your usage. Try again in <time>, after <date> UTC.",
+    "You have started <c> jobs in the last 24 hours, more than the <n> allowed in any 24 hours. Your account page, <url>, shows your usage. Try again in <time>, after <date> UTC.",
+    "You have started the 1 job allowed in any 24 hours. Your account page, <url>, shows your usage. Try again in <time>, after <date> UTC.",
+    "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. Try again in <time>, after <date> UTC.",
+    "You are keeping <size> of finished jobs' files, and a new job can start only while they come to less than <cap>. They go as their keep times end, or sooner when you delete them. Your account page, <url>, shows them, and you can delete them there. You also have <n> jobs running or waiting, so a new job can start only once one of them has ended. You have also started the <n> jobs allowed in any 24 hours. Try again in <time>, after <date> UTC.",
+    "You have <n> jobs running or waiting. Wait for one of them to end. Your account page, <url>, shows them. Pro allows <n> jobs running or waiting at once. If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it. Try again in 30 seconds.",
+    "Pro allows <n> jobs in any 24 hours.",
+    "Pro allows <size> of finished jobs' files kept at once, <n> jobs running or waiting at once and <n> jobs in any 24 hours.",
+    "The file is over <n> MB. Pro allows <n> MB for each file a job downloads.",
+    "It ran longer than <n> minutes and was stopped. Pro allows <n> minutes for each job.",
+    "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.",
+  ]) assert.ok(errors.includes(entry), entry);
+  const lines = [
+    '- A start past a limit is refused with words that name each limit that is full, then the time to try again:\n',
+    '  - "Wait for one of them to end.", "Wait for <k> of them to end." or "Wait for it to end.": wait for that many running jobs to end with `wait_for_job`, then start again.\n',
+    '  - "You have started the <n> jobs allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.\n',
+    '  - "You are keeping <size> of finished jobs\' files": deleting finished jobs\' files on the account page lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.\n',
+    '  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro\'s price and a link to buy it.", there or after a failed job\'s words: tell the user what the result says, Pro\'s value among it, and call upgrade_to_pro only when the user asks for Pro, never on your own.\n',
+  ];
+  for (const limits of [LIMITS, SERVER_LIMITS]) {
+    const trouble = await readTopics({ where: 'hosted', limits }, ['troubleshooting']);
+    for (const line of lines) assert.ok(trouble.includes(line), `${JSON.stringify(limits)}: ${line}`);
+    const jobs = await readTopics({ where: 'hosted', limits }, ['jobs-and-files']);
+    assert.ok(jobs.includes('Past one of them a start is refused with words that name each limit that is full, as "You have <n> jobs running or waiting.", "You have started the <n> jobs allowed in any 24 hours." or "You are keeping <size> of finished jobs\' files", and the time to try again: the troubleshooting topic says what to do for each.'), JSON.stringify(limits));
+    assert.doesNotMatch(`${trouble}\n${jobs}`, /You are keeping <n> MB|the most kept at once/);
+  }
+  const local = await readTopics({}, ['jobs-and-files', 'troubleshooting']);
+  assert.doesNotMatch(local, /upgrade_to_pro|Pro allows|You are keeping/);
 });

@@ -44,7 +44,11 @@ Read the result before anything else: its first line says what happened, and the
 <!-- end -->
 <!-- hosted -->
 - "<kit> is not running on makersmcp.com right now. Try again later.", "<tool> is not available on makersmcp.com right now. Try again later." or "<tool> is not available right now: <why>.", for a tool held back for now: tell the user, and try again later. `check_setup` lists what runs now.
-- "You have <n> jobs running or waiting. Wait for one of them to end.": wait for a running job with `wait_for_job` first. "You have started the <n> jobs allowed in any 24 hours.": the result says when a job can start again; tell the user.
+- A start past a limit is refused with words that name each limit that is full, then the time to try again:
+  - "Wait for one of them to end.", "Wait for <k> of them to end." or "Wait for it to end.": wait for that many running jobs to end with `wait_for_job`, then start again.
+  - "You have started the <n> jobs allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.
+  - "You are keeping <size> of finished jobs' files": deleting finished jobs' files on the account page lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.
+  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.", there or after a failed job's words: tell the user what the result says, Pro's value among it, and call upgrade_to_pro only when the user asks for Pro, never on your own.
 - "The kits are not available right now. Try again later.": tell the user.
 - A refusal that names an argument, like "<param> is required.", says what to change in it.
 - "makersmcp.com could not be reached, so it is not known whether <title> started. Check list_jobs before you start it again.", or one that starts "It is not known whether <title> started": the job may be running. Call `list_jobs`, wait for it there, and start it again only when it is not listed.

@@ -47,7 +47,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - `list_jobs` lists the user's 50 newest jobs. Jobs belong to the user and keep running when the connection closes. One waiting for a free worker, or for the user's own earlier job, shows running, with "Waiting for a free worker" as its last line.
 - A user's jobs run one at a time, in the order they were started, so jobs started together run one after another.
 - `cancel_job` stops a running job, and its files are deleted.
-- At most {limit:jobs_at_once} can run or wait at once, and at most {limit:jobs_a_day} can start in any 24 hours. Past that a start is refused with "You have <n> jobs running or waiting. Wait for one of them to end." or "You have started the <n> jobs allowed in any 24 hours.", and the time to try again.
+- At most {limit:jobs_at_once} can run or wait at once, and at most {limit:jobs_a_day} can start in any 24 hours, and the finished jobs' files kept count toward a size of their own. Past one of them a start is refused with words that name each limit that is full, as "You have <n> jobs running or waiting.", "You have started the <n> jobs allowed in any 24 hours." or "You are keeping <size> of finished jobs' files", and the time to try again: the troubleshooting topic says what to do for each.
 - A job is stopped after {limit:job_minutes}, counted from when a worker takes it, the downloads of its links included: "It ran longer than <time> and was stopped." A job that failed, was canceled or was stopped keeps no files.
 <!-- end -->
 
