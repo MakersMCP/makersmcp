@@ -887,14 +887,16 @@ test('the text a parameter takes as it is, a link and a value that names no file
   assert.equal(unprintablePath(tool('make_launch_stills'), { source: 'https://example.com', out_dir: 'stills\nNext: x' }), `${said('out_dir', 'U+000A')}give another out_dir, or leave it out.`);
 });
 
-test('check_setup\'s description, --help and the README say ffprobe shows only while a kit that reads videos with it is on, as check_setup prints it', async () => {
+test('check_setup\'s description, --help and the README say ffprobe shows only while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set, as check_setup prints them', async () => {
   const words = '(and ffprobe while a kit that reads videos with it is on)';
   const flat = textOf => textOf.replace(/\s+/g, ' ');
   const help = spawnSync(process.execPath, [path.join(here, '..', 'dist', 'index.js'), '--help'], { encoding: 'utf8' });
   assert.equal(help.status, 0, help.stderr);
-  assert.ok(flat(help.stdout).includes(`--check print the kits, the Chrome and the ffmpeg found for them ${words} and the folder, and exit`), help.stdout);
+  assert.ok(flat(help.stdout).includes(`--check print the kits, the Chrome and the ffmpeg found for them ${words}, the folder and MAKERSMCP_REFUSE_ADDRESSES while it is set, and exit`), help.stdout);
   const readme = flat(readFileSync(path.join(here, '..', 'README.md'), 'utf8'));
   assert.equal(readme.split(`the Chrome and the ffmpeg found for them ${words}`).length - 1, 2, 'the --check sentence and the settings table');
+  assert.ok(readme.includes(`the Chrome and the ffmpeg found for them ${words}, the folder it saves to and MAKERSMCP_REFUSE_ADDRESSES while it is set.`), 'the --check sentence');
+  assert.ok(readme.includes(`| \`--check\` | | prints the kits, the Chrome and the ffmpeg found for them ${words}, the folder and MAKERSMCP_REFUSE_ADDRESSES while it is set, and exits |`), 'the settings table');
   assert.doesNotMatch(readme, /Chrome, ffmpeg, ffprobe and the folder/);
   await withClient({}, async client => {
     const { tools } = await client.listTools();

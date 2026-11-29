@@ -87,7 +87,17 @@ const FFPROBE_READ: Record<string, string[]> = {
  * opens an address while it does not parse. check_setup shows it while it is set.
  */
 const REFUSE_SETTING = 'MAKERSMCP_REFUSE_ADDRESSES';
-const REFUSE_READ = ['easybrandkit', 'easyscreenshotkit', 'launch-film'];
+/**
+ * The kits that read it, each with the file beside its script that reads it and the function there
+ * that says why a value does not parse: easyscreenshotkit's refusalsProblem() gives the words or "",
+ * and easybrandkit's and launch-film's refusedAddresses() throws them, all three by the same rule.
+ * check_setup shows the words of the first that is there, easyscreenshotkit's when it is.
+ */
+const REFUSE_READERS: ReadonlyArray<{ kit: string; file: string[]; read: string }> = [
+  { kit: 'easyscreenshotkit', file: ['lib', 'address.js'], read: 'refusalsProblem' },
+  { kit: 'easybrandkit', file: ['lib', 'address.js'], read: 'refusedAddresses' },
+  { kit: 'launch-film', file: ['..', 'src', 'address.js'], read: 'refusedAddresses' },
+];
 /** The addresses of a long MAKERSMCP_REFUSE_ADDRESSES that check_setup writes out, before the count of the rest. */
 const REFUSE_SHOWN = 10;
 
@@ -283,39 +293,57 @@ export function folderProblem(dir: string): string | undefined {
 }
 
 /**
- * Why a MAKERSMCP_REFUSE_ADDRESSES does not parse, in easyscreenshotkit's own words, which the
- * refusalsProblem() of its lib/address.js gives, or "" when it parses: those of the
- * easyscreenshotkit that runs, a checkout --kit-path names among them. easybrandkit and
- * launch-film read it by the same rule. undefined when that kit is not there or gives none.
+ * The kits here that read MAKERSMCP_REFUSE_ADDRESSES, each with what it says of a value: why it does
+ * not parse, in the kit's own words, or "" when it parses. A kit is one of them when it runs here, a
+ * checkout --kit-path names among them, and the file beside its script that reads the setting has
+ * the function that says so: a kit from before that setting reads none, and refuses no more.
  */
-function refusalsProblem(value: string, kits: Array<InstalledKit | MissingKit>): string | undefined {
-  const kit = kits.find(entry => entry.definition.kit === 'easyscreenshotkit');
-  if (!kit || !isInstalled(kit)) return undefined;
-  try {
-    const address = createRequire(kit.script)(path.join(path.dirname(kit.script), 'lib', 'address.js')) as { refusalsProblem?: (value: string) => unknown };
-    return typeof address.refusalsProblem === 'function' ? String(address.refusalsProblem(value) ?? '') : undefined;
-  } catch {
-    // A checkout that does not load.
-    return undefined;
+function refusalReaders(kits: Array<InstalledKit | MissingKit>): Array<{ kit: string; problem: (value: string) => string }> {
+  const readers: Array<{ kit: string; problem: (value: string) => string }> = [];
+  for (const { kit: name, file, read } of REFUSE_READERS) {
+    const kit = kits.find(entry => entry.definition.kit === name);
+    if (!kit || !isInstalled(kit)) continue;
+    let parse: unknown;
+    try {
+      parse = (createRequire(kit.script)(path.join(path.dirname(kit.script), ...file)) as Record<string, unknown>)[read];
+    } catch {
+      // A checkout that does not load it.
+      continue;
+    }
+    if (typeof parse !== 'function') continue;
+    readers.push({
+      kit: name,
+      problem: value => {
+        try {
+          const said = parse(value);
+          return read === 'refusalsProblem' ? String(said ?? '') : '';
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      },
+    });
   }
+  return readers;
 }
 
 /**
  * check_setup's line for a MAKERSMCP_REFUSE_ADDRESSES that holds an address or anything else,
  * or undefined: the addresses, the first REFUSE_SHOWN of a long list, with what the kits that
- * read it do with them, or easyscreenshotkit's words for why it does not parse, which show a
- * value cut and with every character but printable ASCII escaped. An entry the kit takes is an
+ * read it do with them, or the words of the first of them for why it does not parse, which show
+ * a value cut and with every character but printable ASCII escaped. An entry the kits take is an
  * IP address or a CIDR range, which holds no such character.
  */
 function refusalsLine(value: string | undefined, kits: Array<InstalledKit | MissingKit>): string | undefined {
   const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
   if (!entries.length) return undefined;
-  const readers = inWords(REFUSE_READ);
-  const problem = refusalsProblem(value!, kits);
-  if (problem === undefined) return `${REFUSE_SETTING} is set, and no easyscreenshotkit here says whether it parses.`;
-  if (problem) return `${problem} Until then, ${readers} stop on it before any work that opens an address.`;
+  const readers = refusalReaders(kits);
+  if (!readers.length) return `${REFUSE_SETTING} is set, and no kit here that reads it says whether it parses.`;
+  const names = inWords(readers.map(reader => reader.kit).sort());
+  const one = readers.length === 1;
+  const problem = readers[0]!.problem(value!);
+  if (problem) return `${problem} Until then, ${names} ${one ? 'stops' : 'stop'} on it before any work that opens an address.`;
   const more = entries.length > REFUSE_SHOWN ? ` and ${entries.length - REFUSE_SHOWN} more` : '';
-  return `${REFUSE_SETTING}: ${entries.slice(0, REFUSE_SHOWN).join(',')}${more}. ${readers} refuse these addresses besides their own rule, the address they are given included.`;
+  return `${REFUSE_SETTING}: ${entries.slice(0, REFUSE_SHOWN).join(',')}${more}. ${names} ${one ? 'refuses' : 'refuse'} these addresses besides ${one ? 'its' : 'their'} own rule, the address ${one ? 'it is' : 'they are'} given included.`;
 }
 
 /**

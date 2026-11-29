@@ -435,22 +435,35 @@ function docPlace(view: JobView, doc: JobDoc, hosted: boolean): { path?: string;
 }
 
 /**
+ * A kit's summary with its flags written as its tools' parameters, but for the lines that quote the
+ * website, those that start, after their indent, with one of the tool's siteLines, which are shown as
+ * the kit wrote them, as a doc that quotes the site is.
+ */
+function summaryInParameterWords(summary: string, words: Map<string, string>, siteLines: string[]): string {
+  if (!siteLines.length) return inParameterWords(summary, words);
+  return summary.split('\n').map(line => (siteLines.some(start => line.trimStart().startsWith(start)) ? line : inParameterWords(line, words))).join('\n');
+}
+
+/**
  * The docs as the result shows them: each under its heading, in a fence under the site note
  * for a doc that quotes the website or DOC_NOTE for the others, JSON fenced as json and
- * Markdown as markdown, the kit's flags written as its tools' parameters, and all of them
- * inside `budget`, each cut with where the rest is, outside its fence.
+ * Markdown as markdown, the kit's flags in the others written as its tools' parameters, and
+ * all of them inside `budget`, each cut with where the rest is, outside its fence.
  */
 function docsShown(view: JobView, context: ResultContext | undefined, budget: number): ShownDoc[] {
   const docs = view.docs ?? [];
   if (!docs.length) return [];
   const hosted = context?.text.where === 'hosted';
   const words = resultFlagWords(context);
-  const texts = docs.map(doc => (/\.json$/i.test(doc.name) ? doc.text.trim() : inParameterWords(doc.text.trim(), words)));
+  // A doc that quotes the website is shown as the kit wrote it: words of the site's that look like the kit's flags, like a
+  // developer tool's "npx acme init --out ./app", are the site's own.
+  const quotesSite = (name: string) => (context?.tool ? docEntry(context.tool, name)?.site === true : false);
+  const texts = docs.map(doc => (/\.json$/i.test(doc.name) || quotesSite(doc.name) ? doc.text.trim() : inParameterWords(doc.text.trim(), words)));
   const overhead = texts.reduce((sum, text) => sum + DOC_OVERHEAD + longFence(text), 0);
   const allowed = shares(texts.map(text => text.length), budget - overhead);
   return docs.map((doc, i) => {
     const place = docPlace(view, doc, hosted);
-    const site = context?.tool ? docEntry(context.tool, doc.name)?.site === true : false;
+    const site = quotesSite(doc.name);
     const whole = texts[i]!;
     const shown = cutAt(whole, allowed[i]!);
     // Cut here, or already when it was read.
@@ -535,7 +548,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   // summary and the docs; a summary too long for both is cut first.
   const room = RESULT_BUDGET - heading.length - nextLine.length - filesPart.length - 100;
   const docsLength = (view.docs ?? []).reduce((sum, doc) => sum + doc.text.length + DOC_OVERHEAD + longFence(doc.text), 0);
-  const said = inParameterWords(view.summary ?? '', words).trim();
+  const said = summaryInParameterWords(view.summary ?? '', words, context?.tool?.siteLines ?? []).trim();
   const summaryRoom = Math.max(Math.floor(room / 4), room - Math.min(DOCS_BUDGET, docsLength)) - BLOCK_OVERHEAD - longFence(said);
   const cut = said.length > summaryRoom;
   const summary = !said ? '' : `${fenced(SUMMARY_NOTE, cut ? cutAt(said, summaryRoom) : said)}${cut ? '\n\n(the rest of the summary is cut)' : ''}`;

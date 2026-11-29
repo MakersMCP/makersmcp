@@ -31,6 +31,7 @@
         "stores": { "type": "boolean", "flag": "--no-stores", "when": false, "default": true, "description": "Also save the icon and screenshots of the App Store and Google Play apps the site links to, and the profile pictures of its X, YouTube, LinkedIn, Threads and Pinterest pages (default {default:make_brand_kit.stores}). Set to false to skip them." },
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 30, "max": 600, "default": 120, "description": "Give up after this many seconds (default {default:make_brand_kit.timeout_seconds}, or {fact:easybrandkit.facts_timeout} with facts). A slow site, or a kit made from a loading screen, can need {fact:easybrandkit.slow_timeout}." }
       },
+      "siteLines": ["Saved the "],
       "docs": [
         { "file": "BRAND.md", "site": true },
         { "file": "FACTS.md", "site": true }

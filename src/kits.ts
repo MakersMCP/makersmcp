@@ -183,6 +183,13 @@ export interface ToolDefinition {
    * data. A .json file is shown as JSON.
    */
   docs?: Array<string | DocEntry>;
+  /**
+   * The start of each line of the kit's summary that quotes the website, like "Saved the " of
+   * easybrandkit's "Saved the <name> brand kit to <folder>", whose name the site's title gives:
+   * the result shows such a line as the kit wrote it, its words that look like the kit's flags
+   * too, as it shows a doc that `site` marks.
+   */
+  siteLines?: string[];
   /** Exit code 1 is a failed check, a normal result, not an error. */
   check?: boolean;
   /**
@@ -491,6 +498,10 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     }
     if (tool.writes !== undefined && !(Array.isArray(tool.writes) && tool.writes.every(file => typeof file === 'string' && staysInside(file)))) {
       fail(`${tool.name}.writes lists the files it writes in its folder, like card.png or logo-*.png`);
+    }
+    if (tool.siteLines !== undefined && !(Array.isArray(tool.siteLines) && tool.siteLines.length
+      && tool.siteLines.every(start => typeof start === 'string' && start.trim().length >= 4 && !start.includes('\n')))) {
+      fail(`${tool.name}.siteLines lists the starts of the summary's lines that quote the website, like "Saved the "`);
     }
     if (tool.docs !== undefined) {
       if (!Array.isArray(tool.docs)) fail(`${tool.name}.docs is a list`);

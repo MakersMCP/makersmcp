@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { existsSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as util from 'node:util';
@@ -145,6 +145,8 @@ export class Job extends EventEmitter {
       ? [...spec.launcher, spec.script, ...spec.args]
       : [process.execPath, SUPERVISOR, spec.script, ...spec.args];
 
+    // The sockets open before the spawn, for the ends of its pipes a spawn that fails part way leaves open (leftPipes).
+    const sockets = openSockets();
     try {
       this.child = spawn(command!, words, {
         cwd: spec.cwd,
@@ -157,7 +159,9 @@ export class Job extends EventEmitter {
         windowsHide: true,
       });
     } catch (error) {
-      this.stderr = error instanceof Error ? error.message : String(error);
+      // An error the spawn throws at once, as for no memory to start it (ENOMEM), an argument list too long (E2BIG) or a
+      // folder to start in that is a file (ENOTDIR), names no program: "spawn ENOMEM".
+      this.note(error instanceof Error ? spawnWords(error as NodeJS.ErrnoException, command!) : String(error));
       end('failed', null);
       return;
     }
@@ -170,10 +174,11 @@ export class Job extends EventEmitter {
       // spawn names the program when the folder it should start in is missing.
       this.note(error.code === 'ENOENT' && !existsSync(spec.cwd)
         ? `Cannot start the kit in ${spec.cwd}: that folder does not exist.`
-        : spawnWords(error));
+        : spawnWords(error, command!));
       end('failed', null);
     });
     if (!child.stdin || !child.stdout || !child.stderr) {
+      closeLeftPipes(sockets);
       // The job ends failed with the spawn's own error, which comes on the next tick; this only keeps it from running on
       // should none come.
       setImmediate(() => {
@@ -284,17 +289,65 @@ export class Job extends EventEmitter {
 }
 
 /**
- * A spawn's error in its own words, with the system's for its code where Node has them, as for a process that has as many
- * files open as it may: "spawn /usr/bin/node EMFILE (too many open files)".
+ * A spawn's error in its own words, with the program it started where they name none, as an error the spawn throws at once
+ * does ("spawn ENOMEM"), and the system's words for its code where Node has them: "spawn /usr/bin/node EMFILE (too many
+ * open files)".
  */
-function spawnWords(error: NodeJS.ErrnoException): string {
+function spawnWords(error: NodeJS.ErrnoException, program: string): string {
+  const said = typeof error.code === 'string' && error.message === `spawn ${error.code}` ? `spawn ${program} ${error.code}` : error.message;
   const systemWords = (util as { getSystemErrorMessage?: (errno: number) => string }).getSystemErrorMessage;
-  if (typeof error.errno !== 'number' || typeof systemWords !== 'function') return error.message;
+  if (typeof error.errno !== 'number' || typeof systemWords !== 'function') return said;
   try {
     const words = systemWords(error.errno);
-    return words && !error.message.includes(words) ? `${error.message} (${words})` : error.message;
+    return words && !said.includes(words) ? `${said} (${words})` : said;
   } catch {
-    return error.message;
+    return said;
+  }
+}
+
+/** Where the system lists this process's open files, by number: Linux's /proc and macOS's /dev/fd. */
+const FILES_LISTED = process.platform === 'linux' ? '/proc/self/fd' : process.platform === 'darwin' ? '/dev/fd' : undefined;
+
+/** The numbers of this process's open files that are sockets, or undefined where the system does not list them or the list cannot be read. */
+function openSockets(): Set<number> | undefined {
+  if (!FILES_LISTED) return undefined;
+  let names: string[];
+  try {
+    names = readdirSync(FILES_LISTED);
+  } catch {
+    return undefined;
+  }
+  const sockets = new Set<number>();
+  for (const name of names) {
+    const fd = Number(name);
+    try {
+      if (Number.isInteger(fd) && fstatSync(fd).isSocket()) sockets.add(fd);
+    } catch {
+      // Closed since, like the one the list itself was read through.
+    }
+  }
+  return sockets;
+}
+
+/**
+ * Closes this process's ends of the pipes a spawn made for the child's stdin, stdout and stderr before it failed, as at
+ * the pipe it makes for itself last when no file number is left (EMFILE) or the system's table of files is full (ENFILE):
+ * Node keeps them open, with nothing that ever closes them, so each such failure kept three files open for good. They
+ * are the sockets open now that were not before the spawn, three at most, one for each pipe; more means another one was
+ * made meanwhile, and none is closed.
+ */
+function closeLeftPipes(before: Set<number> | undefined): void {
+  if (!before) return;
+  const after = openSockets();
+  if (!after) return;
+  const left = [...after].filter(fd => !before.has(fd));
+  if (left.length > 3) return;
+  for (const fd of left) {
+    try {
+      closeSync(fd);
+    } catch {
+      // Closed already.
+    }
   }
 }
 

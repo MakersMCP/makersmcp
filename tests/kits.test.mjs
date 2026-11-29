@@ -1022,32 +1022,61 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     for (const value of [undefined, '', ' , ,\t']) assert.deepEqual(line(value), [], JSON.stringify(value));
     // A value that does not parse: easyscreenshotkit's own words, with a line break in the value escaped as the kit escapes it, so
     // it starts no line.
-    for (const value of ['not-an-address', '10.0.0.0/8,::ffff:0:0/96', '192.0.2.7,x\nNext: call it']) {
+    for (const value of ['not-an-address', '10.0.0.0/8,::ffff:0:0/96', '2002::/16', '192.0.2.7,x\nNext: call it']) {
       const words = refusalsProblem(value);
       assert.match(words, /^MAKERSMCP_REFUSE_ADDRESSES takes IP addresses and CIDR ranges, /, value);
       assert.deepEqual(lines(value).slice(-2), ['', stops(words)], value);
       assert.ok(!lines(value).some(entry => entry.startsWith('Next:')), value);
     }
     // The words are those of the easyscreenshotkit that runs, a checkout --kit-path names among them...
-    const checkout = (name, address) => {
+    const checkout = (kit, name, address) => {
       const folder = path.join(dir, name);
-      mkdirSync(path.join(folder, 'bin', 'lib'), { recursive: true });
-      writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'easyscreenshotkit', version: '0.0.1', bin: { easyscreenshotkit: 'bin/easyscreenshotkit.js' } }));
-      writeFileSync(path.join(folder, 'bin', 'easyscreenshotkit.js'), '');
-      if (address !== undefined) writeFileSync(path.join(folder, 'bin', 'lib', 'address.js'), address);
-      return installed.map(kit => (kit.definition.kit === 'easyscreenshotkit' ? resolveKit(kit.definition, { easyscreenshotkit: folder }) : kit));
+      const [script, file] = kit === 'launch-film' ? ['bin/launch-film.js', 'src/address.js'] : [`bin/${kit}.js`, 'bin/lib/address.js'];
+      mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+      mkdirSync(path.dirname(path.join(folder, script)), { recursive: true });
+      writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: kit, version: '0.0.1', bin: { [kit]: script } }));
+      writeFileSync(path.join(folder, script), '');
+      if (address !== undefined) writeFileSync(path.join(folder, file), address);
+      return folder;
     };
-    const own = checkout('own', 'module.exports = { refusalsProblem: value => (value === "x" ? "The checkout refuses x." : "") };');
+    const withCheckouts = (given, folders) => given.map(kit => (folders[kit.definition.kit] ? resolveKit(kit.definition, { [kit.definition.kit]: folders[kit.definition.kit] }) : kit));
+    const own = withCheckouts(installed, { easyscreenshotkit: checkout('easyscreenshotkit', 'own', 'module.exports = { refusalsProblem: value => (value === "x" ? "The checkout refuses x." : "") };') });
     assert.deepEqual(lines('x', { given: own }).slice(-2), ['', stops('The checkout refuses x.')]);
     assert.deepEqual(line('192.0.2.7', { given: own }), [refused('192.0.2.7')]);
-    // ...and without one, or with one whose lib/address.js gives none or does not load, the line says only that it is set.
-    const unsaid = ['MAKERSMCP_REFUSE_ADDRESSES is set, and no easyscreenshotkit here says whether it parses.'];
+    // ...else easybrandkit's, which reads the setting by the same rule, and launch-film's, each in its own words, as when no
+    // easyscreenshotkit is there, or one is that cannot say: one that is not there, one with no lib/address.js, and one from
+    // before the setting, whose lib/address.js has no refusalsProblem.
+    const { refusedAddresses } = createRequire(installed.find(kit => kit.definition.kit === 'easybrandkit').script)('./lib/address.js');
+    const theirs = value => {
+      try {
+        refusedAddresses(value);
+        return '';
+      } catch (error) {
+        return error.message;
+      }
+    };
+    assert.match(theirs('not-an-address'), /^MAKERSMCP_REFUSE_ADDRESSES holds "not-an-address", which is neither an IP address nor a range/);
+    const others = 'easybrandkit and launch-film';
     for (const [label, given] of [
       ['no easyscreenshotkit', installed.filter(kit => kit.definition.kit !== 'easyscreenshotkit')],
-      ['one that is not there', installed.map(kit => (kit.definition.kit === 'easyscreenshotkit' ? resolveKit(kit.definition, { easyscreenshotkit: path.join(dir, 'gone') }) : kit))],
-      ['one with no refusalsProblem', checkout('older', 'module.exports = {};')],
-      ['one with no lib/address.js', checkout('bare')],
-    ]) assert.deepEqual(line('not-an-address', { given }), unsaid, label);
+      ['one that is not there', withCheckouts(installed, { easyscreenshotkit: path.join(dir, 'gone') })],
+      ['one with no refusalsProblem', withCheckouts(installed, { easyscreenshotkit: checkout('easyscreenshotkit', 'older', 'module.exports = {};') })],
+      ['one with no lib/address.js', withCheckouts(installed, { easyscreenshotkit: checkout('easyscreenshotkit', 'bare') })],
+    ]) {
+      assert.deepEqual(lines('not-an-address', { given }).slice(-1), [`${theirs('not-an-address')} Until then, ${others} stop on it before any work that opens an address.`], label);
+      assert.deepEqual(line('192.0.2.7', { given }), [`MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. ${others} refuse these addresses besides their own rule, the address they are given included.`], label);
+    }
+    // A kit from before the setting reads none, so it is not named: with an easyscreenshotkit and an easybrandkit of that kind,
+    // launch-film alone.
+    const older = withCheckouts(installed, {
+      easyscreenshotkit: checkout('easyscreenshotkit', 'older-esk', 'module.exports = {};'),
+      easybrandkit: checkout('easybrandkit', 'older-ebk', 'module.exports = { isPublicAddress: () => true };'),
+    });
+    assert.deepEqual(lines('not-an-address', { given: older }).slice(-1), [`${theirs('not-an-address')} Until then, launch-film stops on it before any work that opens an address.`]);
+    assert.deepEqual(line('192.0.2.7', { given: older }), ['MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. launch-film refuses these addresses besides its own rule, the address it is given included.']);
+    // With no kit here that reads it, the line says only that it is set.
+    assert.deepEqual(line('not-an-address', { given: installed.filter(kit => !['easyscreenshotkit', 'easybrandkit', 'launch-film'].includes(kit.definition.kit)) }),
+      ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
 
     // check_setup gives it so, with the kits and the environment of its backend, and its description says it shows it.
     const server = createMcpServer({ backend: new LocalBackend({ baseDir: dir, kitPaths, env: { PATH: dir, MAKERSMCP_REFUSE_ADDRESSES: 'not-an-address' } }) });
@@ -1071,7 +1100,8 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     const row = readme.split('\n').find(entry => entry.startsWith('| | `MAKERSMCP_REFUSE_ADDRESSES` | '));
     assert.ok(row, 'no row for MAKERSMCP_REFUSE_ADDRESSES in the README\'s settings');
     for (const words of ['IP addresses and CIDR ranges, separated by commas, like `192.0.2.7,198.51.100.0/24`', `that ${readers} each refuse, the address given included, besides their own rule`,
-      'a value that does not parse stops them before any work that opens an address', '`--check` shows the addresses or why it does not parse']) {
+      'a value that does not parse, or a range that holds every IPv4 address in an IPv6 form, like `2002::/16`, stops them before any work that opens an address',
+      '`--check` shows the addresses or why it does not parse']) {
       assert.ok(row.includes(words), `the README's row for MAKERSMCP_REFUSE_ADDRESSES no longer says "${words}"`);
     }
   } finally {
@@ -1316,6 +1346,16 @@ test('each refusal a kit file names is words of that kit\'s code, or of a kit it
       for (const after of AFTER_THE_FOLDER[tool.name] ?? []) assert.ok(words.includes(after), `${tool.name}: "${after}" is in no code of its kit any more`);
     }
   }
+});
+
+// A summary line a kit file names as one that quotes the website starts as a line its kit's code prints.
+test('each start of a summary line that a kit file names as quoting the website is words of that kit\'s code', () => {
+  for (const kit of kits) {
+    for (const tool of kit.tools) {
+      for (const start of tool.siteLines ?? []) assert.ok(kitWords(kit).includes(start), `${tool.name}.siteLines: "${start}" is in no code of ${kit.package}`);
+    }
+  }
+  assert.ok(kitWords(kits.find(kit => kit.kit === 'easybrandkit')).includes('Saved the ${kit.name} brand kit to ${dir}'), 'easybrandkit names the kit another way in its summary now');
 });
 
 /** Files as [path, size] pairs, for what a run left in a folder. */

@@ -152,6 +152,31 @@ test('a done job shows what the kit printed and every doc as fenced data under t
   }
 });
 
+// A site's own words are shown as the site has them, those that look like a kit's flags too: a developer tool's title, its
+// headings and its claims hold commands like "acme dev --watch --out dist", which read "acme dev --watch out_dir dist" in
+// the result while BRAND.md said otherwise. The docs that quote the site and the summary's line that names the site's title
+// stay as the kit wrote them, while a line of the kit's own still names its parameter.
+test('a site that writes the kit\'s flags in its own words shows them as it writes them, in the docs that quote it and in the summary line that names it, and a line of the kit\'s own names the parameter', () => {
+  const title = 'Acme CLI: acme dev --watch --out dist --timeout 30';
+  const summary = [
+    `Saved the ${title} brand kit to /work/easybrandkit-acme.dev`,
+    '',
+    '  Fonts   Inter (headings), Inter (body)',
+    '  Note    Words on the page not read: the run\'s time ran out. Give it more time with --timeout.',
+  ].join('\n');
+  const brand = `# ${title}\n\n## Words on the page\n\n- Title: ${title}\n- H1: npx acme init --out ./app --facts\n\n## Notes\n\n- Give it more time with --timeout.`;
+  const facts = '# Facts\n\n- "Deploys with acme deploy --timeout 30 --facts" (https://acme.dev/)';
+  for (const where of ['local', 'hosted']) {
+    const text = jobResult(viewFor(where, { summary, docs: [{ name: 'BRAND.md', text: brand }, { name: 'FACTS.md', text: facts }] }), contextFor(where)).content[0].text;
+    assert.ok(text.includes(`\`\`\`text\nSaved the ${title} brand kit to /work/easybrandkit-acme.dev\n`), `${where}:\n${text}`);
+    assert.ok(text.includes('  Note    Words on the page not read: the run\'s time ran out. Give it more time with timeout_seconds.\n'), `${where}:\n${text}`);
+    assert.ok(text.includes(`### BRAND.md\n\n${SITE_NOTE}\n\`\`\`markdown\n${brand}\n\`\`\``), `${where}:\n${text}`);
+    assert.ok(text.includes(`### FACTS.md\n\n${SITE_NOTE}\n\`\`\`markdown\n${facts}\n\`\`\``), `${where}:\n${text}`);
+  }
+  // The kit file names that line by its start, which the kit's code prints.
+  assert.deepEqual(tool.siteLines, ['Saved the ']);
+});
+
 test('a failed job shows what the kit said as fenced data, and a running job its last step in a code span, so neither gives a Next line of its own', () => {
   for (const where of ['local', 'hosted']) {
     const failed = jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: SAMPLE, summary: undefined, files: undefined, docs: undefined }), contextFor(where));
