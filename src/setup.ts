@@ -330,14 +330,19 @@ function refusalReaders(kits: Array<InstalledKit | MissingKit>): Array<{ kit: st
  * check_setup's line for a MAKERSMCP_REFUSE_ADDRESSES that holds an address or anything else,
  * or undefined: the addresses, the first REFUSE_SHOWN of a long list, with what the kits that
  * read it do with them, or the words of the first of them for why it does not parse, which show
- * a value cut and with every character but printable ASCII escaped. An entry the kits take is an
+ * a value cut and with every character but printable ASCII escaped; that no kit that is on reads
+ * it, when `kits`, the kits that are on, hold none of REFUSE_READERS'. An entry the kits take is an
  * IP address or a CIDR range, which holds no such character.
  */
 function refusalsLine(value: string | undefined, kits: Array<InstalledKit | MissingKit>): string | undefined {
   const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
   if (!entries.length) return undefined;
   const readers = refusalReaders(kits);
-  if (!readers.length) return `${REFUSE_SETTING} is set, and no kit here that reads it says whether it parses.`;
+  if (!readers.length) {
+    // With none of those kits on, the setting changes nothing here; with one from before the setting on, nothing says.
+    const on = REFUSE_READERS.some(({ kit: name }) => kits.some(entry => entry.definition.kit === name));
+    return on ? `${REFUSE_SETTING} is set, and no kit here that reads it says whether it parses.` : `${REFUSE_SETTING} is set, and no kit that is on here reads it.`;
+  }
   const names = inWords(readers.map(reader => reader.kit).sort());
   const one = readers.length === 1;
   const problem = readers[0]!.problem(value!);

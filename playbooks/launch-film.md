@@ -212,7 +212,7 @@ A run writes only the places it is given, and `stills/STILLS.md` lists only thos
 - `The brand could not be read: ask for the logo file and the main colors, or give a kit with brand.` ends the reason when the site answered with a bot check. No tool here takes a logo file or colors in place of the site's own, and a brand kit of the same site stops the same way, so ask for the product's own site when the address is not it, or for an app its App Store listing: a plan from it with no `brand` is made from the listing alone when the site it names cannot be read.
 <!-- end -->
 <!-- local -->
-- `replaces the <brand> folder in <folder> with a copy of <kit>, deleting what is there`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again`: nothing was deleted; give another `out_dir`, or give `brand` as that brand/ folder to use it where it is.
+- `replaces the <brand> folder in <folder> with a copy of <kit>, deleting what is there`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again, which replaces a kit's own files there`: nothing was deleted; give another `out_dir`, or that brand/ folder as `brand`.
 - `<kit> is that same folder under another name`, then `Give <brand> as <folder> to use it where it is.`
 - `out_dir: with these arguments <tool> saves in <folder> and cannot save anywhere else. Leave out_dir out.`
 <!-- end -->

@@ -14,7 +14,7 @@ Read the result before anything else: its first line says what happened, and the
 
 ## What the first line says
 
-- "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected <type> to be <bound>", like >=30, wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes, and nothing starts.
+- "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected <type> to be <bound>", like >=30, wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes.
 - "Tool <tool> not found": that tool is not on this server. `check_setup` lists the kits that are on.
 - "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed. The reason follows.
 - "<title>: failed after <time>", with "(exit code <n>)" when the kit gave one: the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything.
@@ -34,7 +34,7 @@ Read the result before anything else: its first line says what happened, and the
   `render_launch_film`, `make_launch_stills` given a film.json, and a check of a film that job is writing, whatever its `out_dir`, get that second ending.
 <!-- end -->
 - "<setting>: <value> is no program file": a setting this tool reads a program from names none, as the setup below says.
-- "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help. The --out it names is makersmcp's own option, set in the client's settings like MAKERSMCP_OUT, and the setup below has the fix.
+- "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help. The --out it names is makersmcp's own option, set in the client's settings like MAKERSMCP_OUT.
 <!-- with launch-film -->
 - "<param>: the kit cannot read a link. Give the text itself, or a file.", for `cuts` of `check_video`: give the seconds as text, like 3.2,7.5, or a file on this machine.
 - "<param>: the kit takes <value> for a file, not for an address, and cannot download one." and "<param>: the kit takes <value> for an address, not for a file.", for `source` of `make_launch_stills`: it reads a value that ends in .json as a film.json on this machine, and any other value as a site's address.
@@ -43,12 +43,12 @@ Read the result before anything else: its first line says what happened, and the
 <!-- end -->
 <!-- end -->
 <!-- hosted -->
-- "<kit> is not running on makersmcp.com right now. Try again later.", "<tool> is not available on makersmcp.com right now. Try again later." or "<tool> is not available right now: <why>.", for a tool held back for now: tell the user, and try again later. `check_setup` lists what runs now.
+- "<kit> is not running on makersmcp.com right now. Try again later.", "<tool> is not available on makersmcp.com right now. Try again later." or "<tool> is not available right now: held back", for a tool held back for now: tell the user, and try again later. `check_setup` lists what runs now.
 - A start past a limit is refused with words that name each limit that is full, then the time to try again:
   - "Wait for one of them to end.", "Wait for <k> of them to end." or "Wait for it to end.": wait for that many running jobs to end with `wait_for_job`, then start again.
   - "started the <n> jobs allowed in any 24 hours.", "started the 1 job allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.", after "You have" or "You have also": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.
   - "You are keeping <size> of finished jobs' files": deleting enough of them on the account page to come under the size it names lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.
-  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.", there or after a failed job's words: tell the user what the result says, Pro's value among it, and call upgrade_to_pro only when the user wants Pro, more jobs a day or at once, longer jobs, bigger files for a job to download, or more files kept or kept longer, never on your own.
+  - Pro's value, like "Pro allows <n> jobs in any 24 hours.", and "If the user wants Pro, call upgrade_to_pro: it gives Pro's price and a link to buy it.", there or after a failed job's words: tell the user what the result says, Pro's value among it, and call upgrade_to_pro only when the user wants Pro, more jobs a day or at once, longer jobs, bigger files for a job to download, or more files kept or kept longer, never on your own.
 - "The kits are not available right now. Try again later.": tell the user.
 - "This makersmcp.com account is closed or suspended.": nothing started, and trying again cannot help: tell the user.
 - A refusal that names an argument, like "<param> is required.", says what to change in it.
@@ -106,9 +106,9 @@ Read the result before anything else: its first line says what happened, and the
 <!-- with launch-film -->
   launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another browser, which a line "launch-film's Chrome: <path>" then shows.
 <!-- end -->
-- "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found and did not start. Try once more, then ask the user to point CHROME_PATH at another browser's program.
+- "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found and did not start. Try once more before you ask the user to.
 <!-- with easyscreenshotkit -->
-- easyscreenshotkit stops with "preloads pages", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
+- easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
 <!-- end -->
 - ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop, with "musicfit needs ffmpeg", "The demo needs ffmpeg, and none was found", a crash that names spawn ffmpeg ENOENT, or "<file> could not be read as a video" from a check.
 <!-- with reframekit -->

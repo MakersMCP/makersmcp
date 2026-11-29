@@ -1016,9 +1016,9 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     assert.deepEqual(lines(' 192.0.2.7, ,198.51.100.0/24\n,2001:db8::/32').slice(-2), ['', refused('192.0.2.7,198.51.100.0/24,2001:db8::/32')]);
     assert.deepEqual(line('10.0.0.0/8'), [refused('10.0.0.0/8')]);
     // A kit turned off by --kits runs nothing here, so it is not named: with launch-film alone of them on, launch-film alone, and
-    // with none of them on, the line says only that it is set.
+    // with none of them on, the line says that no kit that is on reads it, a value that does not parse too.
     assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(['launch-film', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES: 10.0.0.0/8. launch-film refuses these addresses besides its own rule, the address it is given included.']);
-    assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(['easyfontkit', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
+    for (const value of ['10.0.0.0/8', 'not-an-address']) assert.deepEqual(line(value, { enabled: new Set(['easyfontkit', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.'], value);
     // Of a long list, the first ten and how many more.
     const many = Array.from({ length: 12 }, (_, i) => `198.51.100.${i}`);
     assert.deepEqual(line(many.join(',')), [refused(`${many.slice(0, 10).join(',')} and 2 more`)]);
@@ -1078,9 +1078,12 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     });
     assert.deepEqual(lines('not-an-address', { given: older }).slice(-1), [`${theirs('not-an-address')} Until then, launch-film stops on it before any work that opens an address.`]);
     assert.deepEqual(line('192.0.2.7', { given: older }), ['MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. launch-film refuses these addresses besides its own rule, the address it is given included.']);
-    // With no kit here that reads it, the line says only that it is set.
+    // With none of those kits here, no kit that is on reads it; with each of them from before the setting, which reads none, no
+    // kit here says whether it parses.
     assert.deepEqual(line('not-an-address', { given: installed.filter(kit => !['easyscreenshotkit', 'easybrandkit', 'launch-film'].includes(kit.definition.kit)) }),
-      ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
+      ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.']);
+    const oldest = withCheckouts(older, { 'launch-film': checkout('launch-film', 'older-lf', 'module.exports = {};') });
+    assert.deepEqual(line('not-an-address', { given: oldest }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
 
     // check_setup gives it so, with the kits and the environment of its backend, and its description says it shows it.
     const server = createMcpServer({ backend: new LocalBackend({ baseDir: dir, kitPaths, env: { PATH: dir, MAKERSMCP_REFUSE_ADDRESSES: 'not-an-address' } }) });

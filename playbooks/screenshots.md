@@ -103,7 +103,7 @@ Chrome's rules, as the check applies them: PNG or JPEG; sides from {fact:easyscr
 
 `manifest` takes the manifest's file or address, or the site's address when its page links the manifest. The report is the result: which entries a desktop and a phone show, then "To fix:" with each problem, or "Nothing to fix: Chrome shows them as they are.". What it did not read, as a screenshot on another port than 80 and 443 away from the host and port of the address given, is under "Not checked:" with why, and the check does not pass: tell the user.
 <!-- hosted -->
-For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there.
+For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there. With `pwa` true, `take_screenshots` notes "The site's manifest could not be checked" for a site whose page links its manifest on another port, then "It can be checked only on your own machine, by giving the check there the manifest's own address, <address>": tell the user the same.
 <!-- end -->
 
 <!-- local -->
@@ -162,7 +162,7 @@ From `check_pwa_screenshots`, each followed by a line saying the check could not
   When it says "To have it read, give the check the manifest's own address", call again with that address as `manifest`.
 <!-- end -->
 <!-- hosted -->
-  When it says "To have it read, give the check the manifest's own address", that manifest is on another port, and makersmcp.com reads a manifest only on ports 80 and 443: tell the user.
+  When it ends "It can be checked only on your own machine, by giving the check there the manifest's own address, <address>", that manifest is on another port: tell the user, who can check it there.
 <!-- end -->
 
 ## Files

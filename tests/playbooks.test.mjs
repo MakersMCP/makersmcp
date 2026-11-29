@@ -3852,7 +3852,7 @@ test('hosted, the refusals past a person\'s job limits and of a job whose files 
   assert.doesNotMatch(read, /keeps running there|the job keeps running/);
   // A tool held back for now is refused with why, and nothing starts: a 409 of MakersMCP-Api, as for a video's shown size.
   assert.ok(errors.includes("<tool> is not available right now: held back while this service cannot measure a video's shown size before a job starts."));
-  assert.ok(read.includes('or "<tool> is not available right now: <why>.", for a tool held back for now: tell the user, and try again later.'));
+  assert.ok(read.includes('or "<tool> is not available right now: held back", for a tool held back for now: tell the user, and try again later.'));
 });
 
 test('hosted, music says the fit itself counts toward a job\'s memory as MakersMCP-Api bounds it, a fit under a video as long as the video, by the length its file states for its picture, a Matroska or WebM picture counting as the whole file, a length musicfit refuses refused as the call is made, and troubleshooting what to do when a job\'s inputs left its kit no time', async () => {
@@ -4390,7 +4390,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
   // network that leads on to another address of its own or to another program.
   for (const entry of [shots, demo, pwa]) {
     says(entry.next.failed, 'With "does not use the proxy", check the address with the user', `${entry.name}.next.failed`);
-    says(entry.next.failed, '"leads to <address>, which is" a reason ending "and not on the host and port given" sends its visitors on to that address', `${entry.name}.next.failed`);
+    says(entry.next.failed, 'refused with "it leads to <address>, which is" and a reason ending "and not on the host and port given" sends its visitors on to that address', `${entry.name}.next.failed`);
     for (const line of [...(entry.hostedNext.failed ?? []), ...(entry.hostedNext.check_failed ?? [])]) assert.doesNotMatch(line, /does not use the proxy|leads to <address>|machine or network/, entry.name);
   }
   says(shots.hostedNext.failed, 'is one the service does not open: tell the user.', 'take_screenshots.hostedNext.failed');
@@ -4432,9 +4432,10 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['screenshots', "or one the kit does not open, as one on another port than 80 and 443 away from `url`'s own: tell the user why, and do not give it again.", true, true],
     ['screenshots', '- "it asked for <address>, which is <reason>: nothing was sent there": that page\'s pictures, scripts, styles or data there were not fetched', true, true],
     ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", call again with that address as `manifest`.', true, false],
-    ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", that manifest is on another port, and makersmcp.com reads a manifest only on ports 80 and 443: tell the user.', false, true],
-    // MakersMCP-Api puts its own words in place of the kit's advice for a manifest file's screenshot it did not read.
-    ['screenshots', 'For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there.\n', false, true],
+    // MakersMCP-Api puts its own words in place of the kit's advice for a manifest file's screenshot it did not read, and for a
+    // page's manifest on another port.
+    ['screenshots', 'When it ends "It can be checked only on your own machine, by giving the check there the manifest\'s own address, <address>", that manifest is on another port: tell the user, who can check it there.', false, true],
+    ['screenshots', 'For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there. With `pwa` true, `take_screenshots` notes "The site\'s manifest could not be checked" for a site whose page links its manifest on another port, then "It can be checked only on your own machine, by giving the check there the manifest\'s own address, <address>": tell the user the same.\n', false, true],
     ['demo-video', '- A local or intranet site is recorded without files another port or private host serves: say so first.\n', true, false],
     ['demo-video', "Each visit in a tour's `demo.yaml` is a whole address: for another site, record a tour of it.", true, true],
     ['demo-video', "- `visit`: a path like /pricing, read from the page it is on, or an address the kit opens, as one on port 80 or 443 of most public hosts or on `url`'s own scheme, host and port; any other stops the demo.", true, true],
@@ -4451,7 +4452,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['demo-video', '"a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors",', true, true],
     ['troubleshooting', 'Exit code 2 means it refused an argument or a setting before it changed anything.', true, true],
     ['troubleshooting', 'a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.', true, true],
-    ['troubleshooting', '- easyscreenshotkit stops with "preloads pages", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],
+    ['troubleshooting', '- easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],
     // A kit that could not be started: what each code of the spawn means, on each side.
     ['troubleshooting', '- "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more, and if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.\n', true, false],
     ['troubleshooting', '- "spawn <program> <code> (<words>)": the service could not start the kit, and nothing ran. With E2BIG an argument is longer than the system takes: give a shorter value, or the text at a link. With any other code try again in a while, and tell the user if it comes back.\n', false, true],
@@ -4463,13 +4464,25 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
 });
 
 // A result shows a doc that quotes the site as the kit wrote it, a line of the kit's in it with its flags too, so jobs-and-files
-// says how such a flag reads and troubleshooting that a result writes none of them as parameters there, on both sides; and the
-// setup's list of what check_setup shows names the setting's line.
-test('jobs-and-files and troubleshooting say that a doc that quotes the site is shown as the kit wrote it, and how its flags read', async () => {
+// says how such a flag reads, with the kits on whose tools show such docs and the flags of those, and troubleshooting that a
+// result writes none of them as parameters there, on both sides; and the setup's list of what check_setup shows names the
+// setting's line.
+test('jobs-and-files and troubleshooting say that a doc that quotes the site is shown as the kit wrote it, and how its flags read, with the kits whose tools show one', async () => {
+  const shown = "\n- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too: a flag a line of the kit's names there stands for the tool's parameter, as the troubleshooting topic's list of the kits' flags says.\n";
+  const timeout = '\n  So --timeout there means timeout_seconds.\n';
+  const hidePage = '\n  And --hide and --page mean hide and page.\n';
   for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
     const read = await readTopics(options, ['jobs-and-files', 'troubleshooting']);
-    assert.ok(read.includes("\n- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too: a line of the kit's there may name a flag, like --hide, --page or --timeout, for the tool's parameter, hide, page or timeout_seconds, as the troubleshooting topic's list of the kits' flags says.\n"), options.where ?? 'local');
+    assert.deepEqual([shown, timeout, hidePage].map(words => read.includes(words)), [true, true, true], options.where ?? 'local');
     assert.ok(read.includes('A result writes them as the parameters they stand for, but not in a doc that quotes the site, and a file a kit wrote may still hold them.'), options.where ?? 'local');
+    // The tools that show a doc that quotes the site are easybrandkit's, easyfontkit's, easyscreenshotkit's and launch-film's,
+    // and --hide and --page are easyscreenshotkit's alone.
+    const site = loadKitDefinitions().filter(kit => kit.tools.some(tool => (tool.docs ?? []).some(doc => typeof doc === 'object' && doc.site))).map(kit => kit.kit);
+    assert.deepEqual(site.sort(), ['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'launch-film']);
+    for (const [kits, lines] of [[['musicfit'], [false, false, false]], [['reframekit', 'easycaptionkit'], [false, false, false]], [['easyfontkit'], [true, true, false]], [['easybrandkit'], [true, true, false]], [['easyscreenshotkit'], [true, true, true]], [['launch-film'], [true, false, false]]]) {
+      const alone = await readTopics({ ...options, kits }, ['jobs-and-files']);
+      assert.deepEqual([shown, timeout, hidePage].map(words => alone.includes(words)), lines, `${options.where ?? 'local'}, ${kits.join(' and ')}`);
+    }
   }
   const words = (await readTopics({}, ['troubleshooting']));
   assert.ok(words.includes('with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set.'));
@@ -4602,7 +4615,7 @@ test('hosted, troubleshooting answers every form of a start refused at a limit, 
     '  - "Wait for one of them to end.", "Wait for <k> of them to end." or "Wait for it to end.": wait for that many running jobs to end with `wait_for_job`, then start again.\n',
     '  - "started the <n> jobs allowed in any 24 hours.", "started the 1 job allowed in any 24 hours." or "more than the <n> allowed in any 24 hours.", after "You have" or "You have also": the result says when a job can start again; tell the user, and start again then. With "so a new job can start only once" before it, the jobs it names have to end as well.\n',
     '  - "You are keeping <size> of finished jobs\' files": deleting enough of them on the account page to come under the size it names lets a job start at once; else start again at the time the result gives. With "You also have" or "You have also started" after it, the jobs and the day it names have to pass too: tell the user what has to happen first.\n',
-    '  - "Pro allows <what>." and "If the user wants Pro, call upgrade_to_pro: it gives Pro\'s price and a link to buy it.", there or after a failed job\'s words: tell the user what the result says, Pro\'s value among it, and call upgrade_to_pro only when the user wants Pro, more jobs a day or at once, longer jobs, bigger files for a job to download, or more files kept or kept longer, never on your own.\n',
+    '  - Pro\'s value, like "Pro allows <n> jobs in any 24 hours.", and "If the user wants Pro, call upgrade_to_pro: it gives Pro\'s price and a link to buy it.", there or after a failed job\'s words: tell the user what the result says, Pro\'s value among it, and call upgrade_to_pro only when the user wants Pro, more jobs a day or at once, longer jobs, bigger files for a job to download, or more files kept or kept longer, never on your own.\n',
     // An account that is closed or suspended, as one is for good once a withdrawal from Pro is refunded, starts nothing.
     '- "This makersmcp.com account is closed or suspended.": nothing started, and trying again cannot help: tell the user.\n',
   ];
