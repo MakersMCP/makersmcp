@@ -2,7 +2,7 @@
 // tools running the fake kit: what happens to the jobs when the client goes away.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -259,7 +259,8 @@ test('a spawn that throws at once ends its job failed with the program and the s
 });
 
 const prlimit = process.platform === 'linux' && spawnSync('prlimit', ['--version'], { stdio: 'ignore' }).status === 0;
-test('with no file left to open for a kit\'s pipes, a call ends as a failed job in the spawn\'s own words, makersmcp keeps none of the pipes it made, and it goes on answering', { skip: !prlimit && 'needs Linux and prlimit' }, async () => {
+test('with too few file numbers free for a kit\'s pipes, a call ends as a failed job in the spawn\'s own words before any spawn, nothing of it is left open, and makersmcp goes on answering', { skip: !prlimit && 'needs Linux and prlimit' }, async () => {
+  const { SPAWN_ROOM } = await import('../dist/jobs.js');
   const out = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-stdio-'));
   let client;
   let server;
@@ -282,36 +283,33 @@ test('with no file left to open for a kit\'s pipes, a call ends as a failed job 
       }
       return held();
     };
-    const sockets = () => held().filter(fd => {
-      try {
-        return readlinkSync(`/proc/${server}/fd/${fd}`).startsWith('socket:');
-      } catch {
-        return false;
-      }
-    }).length;
     // A call under a limit with `count` numbers free below it, which makersmcp's own files leave it: a limit counted from how
-    // many files are open left room for the whole spawn while files of the first job held numbers above it.
+    // many files are open left room for the whole spawn while files of the first job held numbers above it. What it holds
+    // open before and after.
     const starved = async (count, folder) => {
-      const open = new Set(await settled());
+      const open = await settled();
       const free = [];
-      for (let fd = 0; free.length <= count; fd++) if (!open.has(fd)) free.push(fd);
-      const before = sockets();
+      for (let fd = 0; free.length <= count; fd++) if (!open.includes(fd)) free.push(fd);
       setSoft(free[count]);
       const result = await brand(folder);
-      await settled();
-      return { result, kept: sockets() - before };
+      setSoft(soft);
+      return { result, before: open.join(), after: (await settled()).join() };
     };
-    // With two numbers free, the spawn makes the pipe for the kit's stdin and finds no number for the next one; with six or
-    // seven it makes all three and finds none for a pipe of its own, and Node kept this process's ends of the three open.
-    for (const count of [2, 6, 7]) {
-      const { result, kept } = await starved(count, `starved-${count}`);
+    // Under SPAWN_ROOM numbers free, makersmcp starts no kit: with two, a spawn made the pipe of the kit's stdin and found no
+    // number for the next one, and with six or seven it made all three and found none for a pipe of its own, which left this
+    // process's ends of the three open for good.
+    for (const count of [2, 6, 7, SPAWN_ROOM - 1]) {
+      const { result, before, after } = await starved(count, `starved-${count}`);
       assert.equal(result.structuredContent?.status, 'failed', `${count}: ${text(result)}`);
       // In the spawn's own words, with the system's for its code where Node has them, as from 22.12.
       assert.match(text(result), typeof util.getSystemErrorMessage === 'function' ? /spawn \S+ EMFILE \(too many open files\)/ : /spawn \S+ EMFILE/, String(count));
       assert.doesNotMatch(text(result), /Cannot read properties/);
-      assert.equal(kept, 0, `${count} numbers free: makersmcp kept ${kept} sockets of the spawn that failed`);
-      setSoft(soft);
+      assert.equal(after, before, `${count} numbers free: makersmcp holds other files open after the call`);
     }
+    // At SPAWN_ROOM numbers free, the kit starts and runs, and its pipes are closed once it has ended.
+    const room = await starved(SPAWN_ROOM, 'at-the-room');
+    assert.equal(room.result.structuredContent?.status, 'done', text(room.result));
+    assert.equal(room.after, room.before, 'makersmcp holds other files open after the job');
     // makersmcp answers the next call and lists the jobs, and with room again a kit runs.
     assert.match(text(await client.callTool({ name: 'list_jobs', arguments: {} })), /make_brand_kit, failed/);
     const third = await brand('third');

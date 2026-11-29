@@ -426,7 +426,8 @@ export function setupReport(options: {
       ...unusable(FFPROBE_SETTINGS),
     );
   }
-  const refusals = refusalsLine(env[REFUSE_SETTING], options.kits);
+  // Of the kits that are on: one turned off by --kits runs nothing here, so it refuses nothing.
+  const refusals = refusalsLine(env[REFUSE_SETTING], options.kits.filter(kit => options.enabled.has(kit.definition.kit)));
   if (refusals) lines.push('', refusals);
   return lines.join('\n');
 }

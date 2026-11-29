@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { closeSync, existsSync, fstatSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as util from 'node:util';
@@ -145,8 +146,14 @@ export class Job extends EventEmitter {
       ? [...spec.launcher, spec.script, ...spec.args]
       : [process.execPath, SUPERVISOR, spec.script, ...spec.args];
 
-    // The sockets open before the spawn, for the ends of its pipes a spawn that fails part way leaves open (leftPipes).
-    const sockets = openSockets();
+    // Too few file numbers free for the spawn: one that makes the kit's three pipes and then finds no number for its own
+    // leaves this process's ends of them open for good, so the kit is not started.
+    const free = freeFileNumbers();
+    if (free !== undefined && free < SPAWN_ROOM) {
+      this.note(spawnWords(Object.assign(new Error(`spawn ${command} EMFILE`), { code: 'EMFILE', errno: -os.constants.errno.EMFILE, syscall: 'spawn' }), command!));
+      end('failed', null);
+      return;
+    }
     try {
       this.child = spawn(command!, words, {
         cwd: spec.cwd,
@@ -178,7 +185,6 @@ export class Job extends EventEmitter {
       end('failed', null);
     });
     if (!child.stdin || !child.stdout || !child.stderr) {
-      closeLeftPipes(sockets);
       // The job ends failed with the spawn's own error, which comes on the next tick; this only keeps it from running on
       // should none come.
       setImmediate(() => {
@@ -305,49 +311,27 @@ function spawnWords(error: NodeJS.ErrnoException, program: string): string {
   }
 }
 
-/** Where the system lists this process's open files, by number: Linux's /proc and macOS's /dev/fd. */
-const FILES_LISTED = process.platform === 'linux' ? '/proc/self/fd' : process.platform === 'darwin' ? '/dev/fd' : undefined;
-
-/** The numbers of this process's open files that are sockets, or undefined where the system does not list them or the list cannot be read. */
-function openSockets(): Set<number> | undefined {
-  if (!FILES_LISTED) return undefined;
-  let names: string[];
-  try {
-    names = readdirSync(FILES_LISTED);
-  } catch {
-    return undefined;
-  }
-  const sockets = new Set<number>();
-  for (const name of names) {
-    const fd = Number(name);
-    try {
-      if (Number.isInteger(fd) && fstatSync(fd).isSocket()) sockets.add(fd);
-    } catch {
-      // Closed since, like the one the list itself was read through.
-    }
-  }
-  return sockets;
-}
+/**
+ * The file numbers a spawn takes at most: a pipe for each of the kit's stdin, stdout and stderr, two numbers each, and the
+ * pipe libuv makes for itself, with room to spare for what the process opens meanwhile.
+ */
+export const SPAWN_ROOM = 12;
 
 /**
- * Closes this process's ends of the pipes a spawn made for the child's stdin, stdout and stderr before it failed, as at
- * the pipe it makes for itself last when no file number is left (EMFILE) or the system's table of files is full (ENFILE):
- * Node keeps them open, with nothing that ever closes them, so each such failure kept three files open for good. They
- * are the sockets open now that were not before the spawn, three at most, one for each pipe; more means another one was
- * made meanwhile, and none is closed.
+ * How many file numbers this process has free below its limit of open files, read from Linux's /proc: the soft limit of
+ * /proc/self/limits less the numbers under it in /proc/self/fd, but for the one the list itself was read through.
+ * undefined where the system does not say, as on macOS and Windows, or where it cannot be read.
  */
-function closeLeftPipes(before: Set<number> | undefined): void {
-  if (!before) return;
-  const after = openSockets();
-  if (!after) return;
-  const left = [...after].filter(fd => !before.has(fd));
-  if (left.length > 3) return;
-  for (const fd of left) {
-    try {
-      closeSync(fd);
-    } catch {
-      // Closed already.
-    }
+function freeFileNumbers(): number | undefined {
+  if (process.platform !== 'linux') return undefined;
+  try {
+    const soft = /^Max open files\s+(\d+|unlimited)\s/m.exec(readFileSync('/proc/self/limits', 'utf8'))?.[1];
+    if (!soft || soft === 'unlimited') return undefined;
+    const limit = Number(soft);
+    const below = readdirSync('/proc/self/fd').map(Number).filter(fd => Number.isInteger(fd) && fd < limit).length;
+    return limit - below + 1;
+  } catch {
+    return undefined;
   }
 }
 

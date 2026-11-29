@@ -1005,8 +1005,8 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
   const dir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refusals-'));
   try {
     const readers = 'easybrandkit, easyscreenshotkit and launch-film';
-    // With musicfit alone on, as with every kit on: the line names the kits that read the setting.
-    const lines = (value, { given = installed, enabled = new Set(['musicfit']) } = {}) => setupReport({
+    // With every kit on: the line names the kits that read the setting.
+    const lines = (value, { given = installed, enabled = new Set(kits.map(kit => kit.kit)) } = {}) => setupReport({
       version: '9.9.9', baseDir: dir, kits: given, enabled, env: { PATH: dir, ...(value === undefined ? {} : { MAKERSMCP_REFUSE_ADDRESSES: value }) }, places: { chrome: [], ffmpeg: [] },
     }).split('\n');
     const line = (value, options) => lines(value, options).filter(entry => entry.startsWith('MAKERSMCP_REFUSE_ADDRESSES'));
@@ -1014,7 +1014,11 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     const stops = words => `${words} Until then, ${readers} stop on it before any work that opens an address.`;
     // The addresses as the kits take them, without the white space and the empty entries, in a paragraph of their own at the end.
     assert.deepEqual(lines(' 192.0.2.7, ,198.51.100.0/24\n,2001:db8::/32').slice(-2), ['', refused('192.0.2.7,198.51.100.0/24,2001:db8::/32')]);
-    assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(kits.map(kit => kit.kit)) }), [refused('10.0.0.0/8')]);
+    assert.deepEqual(line('10.0.0.0/8'), [refused('10.0.0.0/8')]);
+    // A kit turned off by --kits runs nothing here, so it is not named: with launch-film alone of them on, launch-film alone, and
+    // with none of them on, the line says only that it is set.
+    assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(['launch-film', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES: 10.0.0.0/8. launch-film refuses these addresses besides its own rule, the address it is given included.']);
+    assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(['easyfontkit', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
     // Of a long list, the first ten and how many more.
     const many = Array.from({ length: 12 }, (_, i) => `198.51.100.${i}`);
     assert.deepEqual(line(many.join(',')), [refused(`${many.slice(0, 10).join(',')} and 2 more`)]);
