@@ -340,100 +340,186 @@ function codeTexts(dir, into = []) {
 
 const STAR = 0;
 
-/**
- * The messages a line of a kit's source builds, as patterns: the text of its string and
- * template literals, each ${...} and each join with + a wildcard, and the code between
- * them left out. Each comes with its words, the parts between wildcards.
- */
-function sourcePatterns(line, words) {
-  const patterns = [];
-  let tokens = [];
-  let quote;
-  let depth = 0;
-  let at = 0;
-  const end = () => {
-    if (tokens.some(token => token !== STAR)) patterns.push(tokens);
-    tokens = [];
-  };
-  const text = chunk => {
-    for (const char of words(chunk)) tokens.push(char);
-  };
-  let chunk = '';
-  while (at < line.length) {
-    const char = line[at];
-    if (quote) {
-      if (char === '\\') {
-        chunk += line[at + 1] ?? '';
-        at += 2;
-        continue;
-      }
-      if (quote === '`' && line.startsWith('${', at)) {
-        text(chunk);
-        chunk = '';
-        tokens.push(STAR);
-        // To the brace that closes it, nested templates and braces included.
-        for (depth = 0; at < line.length; at++) {
-          if (line[at] === '{') depth++;
-          else if (line[at] === '}' && --depth === 0) break;
-        }
-        at++;
-        continue;
-      }
-      if (char === quote) {
-        text(chunk);
-        chunk = '';
-        quote = undefined;
-        at++;
-        // A join with + goes on with the next literal, the part between it a wildcard.
-        const join = /^\s*\+\s*(?:[^"'`;,)]+?\s*\+\s*)?(?=["'`])/.exec(line.slice(at));
-        if (join) {
-          if (/\+[\s\S]*\+/.test(join[0])) tokens.push(STAR);
-          at += join[0].length;
-        } else {
-          end();
-        }
-        continue;
-      }
-      chunk += char;
-      at++;
-      continue;
-    }
-    if (char === '"' || char === "'" || char === '`') {
-      // A literal that a variable joins from the left starts with a wildcard.
-      if (/\+\s*$/.test(line.slice(0, at))) tokens.push(STAR);
-      quote = char;
-    }
-    at++;
+const ESCAPES = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
+
+/** At a backslash of a literal: the character it stands for and where its escape ends. */
+function unescaped(source, at) {
+  const next = source[at + 1] ?? '';
+  if (next === 'u') {
+    const braces = /^\{([0-9a-fA-F]+)\}/.exec(source.slice(at + 2, at + 12));
+    if (braces) return [String.fromCodePoint(parseInt(braces[1], 16)), at + 2 + braces[0].length];
+    const hex = /^[0-9a-fA-F]{4}/.exec(source.slice(at + 2, at + 6));
+    if (hex) return [String.fromCharCode(parseInt(hex[0], 16)), at + 6];
   }
-  end();
-  return patterns.map(pattern => ({
-    tokens: pattern,
-    words: pattern.map(token => (token === STAR ? '\u0000' : token)).join('').split('\u0000').filter(part => part.trim().length >= 4),
-  }));
+  if (next === 'x') {
+    const hex = /^[0-9a-fA-F]{2}/.exec(source.slice(at + 2, at + 4));
+    if (hex) return [String.fromCharCode(parseInt(hex[0], 16)), at + 4];
+  }
+  if (next === '\n') return ['', at + 2];
+  return [ESCAPES[next] ?? next, at + 2];
 }
 
 /**
- * The texts quoted errors are looked for in, with their escapes undone and, once more, with
- * every kit flag written as its parameter, the way a result shows a kit's message; the
- * messages each source line builds from parts, as patterns, for an error a topic quotes the
- * way a result shows it, like "<tool> makes the brand folder in <folder> again"; and every
- * word of those texts, as a quote with a word none of them holds is no message of theirs.
+ * The tokens of a source, comments blanked, from `at`: each string and template literal as its
+ * characters, its escapes undone and each ${...} a wildcard, and the code between literals as
+ * text, a regular expression skipped as code. The literals inside a ${...} go to `nested` as
+ * messages of their own. With `close` it stops at the brace that closes a ${...}.
+ */
+function literalTokens(source, at, close, nested) {
+  const out = [];
+  const n = source.length;
+  let codeStart = at;
+  let last = '';
+  let word = '';
+  let depth = 0;
+  const code = end => {
+    if (end > codeStart) out.push({ code: source.slice(codeStart, end) });
+  };
+  while (at < n) {
+    const char = source[at];
+    word = /[\w$]/.test(last) ? word : '';
+    if (close && char === '}' && depth === 0) {
+      code(at);
+      return { tokens: out, at: at + 1 };
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      code(at);
+      const tokens = [];
+      let i = at + 1;
+      while (i < n && source[i] !== char && (char === '`' || source[i] !== '\n')) {
+        if (source[i] === '\\') {
+          const [text, end] = unescaped(source, i);
+          for (const c of text) tokens.push(c);
+          i = end;
+        } else if (char === '`' && source[i] === '$' && source[i + 1] === '{') {
+          tokens.push(STAR);
+          const inner = literalTokens(source, i + 2, true, nested);
+          nested.push(...messagesJoined(inner.tokens));
+          i = inner.at;
+        } else {
+          tokens.push(source[i]);
+          i++;
+        }
+      }
+      out.push({ tokens });
+      at = i + 1;
+      codeStart = at;
+      last = char;
+      continue;
+    }
+    if (char === '/' && (last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(last) || BEFORE_PATTERN.has(word))) {
+      let inClass = false;
+      let i = at + 1;
+      for (; i < n && source[i] !== '\n'; i++) {
+        if (source[i] === '\\') i++;
+        else if (source[i] === '[') inClass = true;
+        else if (source[i] === ']') inClass = false;
+        else if (source[i] === '/' && !inClass) break;
+      }
+      for (i++; i < n && /[a-z]/i.test(source[i]); i++);
+      at = i;
+      last = '/';
+      continue;
+    }
+    if (char === '{') depth++;
+    else if (char === '}') depth--;
+    if (/[\w$]/.test(char)) word = /[\w$]/.test(last) ? word + char : char;
+    if (!/\s/.test(char)) last = char;
+    at++;
+  }
+  code(at);
+  return { tokens: out, at };
+}
+
+// Two literals with a + alone between them, or a + then a name, a member or a number, then a +, as in "a " + url + " b".
+const JOIN = /^\s*\+\s*$/;
+const JOIN_THROUGH = /^\s*\+\s*[\w$.]+\s*\+\s*$/;
+
+/**
+ * The messages of a list of literal tokens: each literal alone, or with the literals the code joins
+ * to it with +, a wildcard where a name between them, or one on the left or the right of the whole,
+ * gives its part. A part the code puts together in any other way, as with join() or a call of a
+ * function, is a message of its own, so no quote of the parts together passes.
+ */
+function messagesJoined(tokens) {
+  const messages = [];
+  let current = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!token.tokens) continue;
+    if (!current) {
+      current = [];
+      if (/\+\s*$/.test(tokens[i - 1]?.code ?? '')) current.push(STAR);
+    }
+    current.push(...token.tokens);
+    const between = tokens[i + 1]?.code;
+    const next = tokens[i + 2];
+    if (between !== undefined && next?.tokens && JOIN.test(between)) continue;
+    if (between !== undefined && next?.tokens && JOIN_THROUGH.test(between)) {
+      current.push(STAR);
+      continue;
+    }
+    if (between !== undefined && /^\s*\+/.test(between)) current.push(STAR);
+    messages.push(current);
+    current = null;
+  }
+  return messages.filter(message => message.some(token => token !== STAR));
+}
+
+/** The messages of a source whose comments are blanked: its literals, alone or as the code joins them, and those inside each ${...}. */
+function messagesOf(source) {
+  const nested = [];
+  const { tokens } = literalTokens(source, 0, false, nested);
+  return [...messagesJoined(tokens), ...nested];
+}
+
+/**
+ * The messages a quoted error is looked for in, for each source text the kits' messages: the
+ * literals of code, alone or as the code joins them, each ${...} a wildcard, and each entry given
+ * as { message }, like tests/fixtures/hosted-errors.json's, with its <...> parts as wildcards; each
+ * message with its escapes undone and, once more, with every kit flag written as its parameter, the
+ * way a result shows a kit's message. A quote is looked up in one message at a time, so no part of
+ * it stands for code, a comment or a second message. They come with every word of theirs, as a
+ * quote with a word none of them holds is no message of theirs, and an index of their words for
+ * finding the messages a quote's run is in.
  */
 function corpusOf(texts, definitions) {
   const flags = new Map(definitions.flatMap(kit => [...flagWords(kit)]));
-  const words = entry => entry.replace(/(?<![\w-])--[a-z][a-z0-9-]*(?![\w-])/g, flag => flags.get(flag) ?? flag);
-  const plain = texts.map(entry => entry.replace(/\\(['"`])/g, '$1'));
-  const patterns = [];
+  const flagged = chars => [...chars.join('').replace(/(?<![\w-])--[a-z][a-z0-9-]*(?![\w-])/g, flag => flags.get(flag) ?? flag)];
+  const messages = [];
+  const seen = new Set();
+  const add = tokens => {
+    // The same message with the kit's flags as its parameters, run by run between its wildcards.
+    const runs = [[]];
+    for (const token of tokens) {
+      if (token === STAR) runs.push(STAR, []);
+      else runs[runs.length - 1].push(token);
+    }
+    const rewritten = runs.flatMap(run => (run === STAR ? [STAR] : flagged(run)));
+    for (const message of [tokens, rewritten]) {
+      const key = message.map(token => (token === STAR ? '\u0000' : token)).join('');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      messages.push({ tokens: message, text: key });
+    }
+  };
   for (const entry of texts) {
-    for (const line of entry.split('\n')) {
-      if (line.length > 600 || !/\$\{|["'`]\s*\+|\+\s*["'`]/.test(line)) continue;
-      for (const pattern of sourcePatterns(line, words)) if (pattern.tokens.includes(STAR)) patterns.push(pattern);
+    if (typeof entry === 'object' && entry !== null && typeof entry.message === 'string') {
+      add(entry.message.split(/(<[^<>]*>)/).flatMap(part => (/^<[^<>]*>$/.test(part) ? [STAR] : [...part])));
+    } else {
+      for (const message of messagesOf(entry)) add(message);
     }
   }
-  const all = [...plain, ...plain.map(words)];
+  // One text of every message, each after a \u0001, and where each starts, for finding the messages a run is in.
+  const starts = [];
+  let index = '';
+  for (const message of messages) {
+    starts.push(index.length + 1);
+    index += `\u0001${message.text}`;
+  }
   const vocabulary = new Set();
-  for (const entry of all) for (const [word] of entry.matchAll(WORD)) vocabulary.add(word);
-  return { texts: all, patterns, words: [vocabulary] };
+  for (const message of messages) for (const [word] of message.text.matchAll(WORD)) vocabulary.add(word);
+  return { parts: [{ messages, starts, index }], words: [vocabulary] };
 }
 
 /** A word, as a quote and the texts it is looked for in are read for theirs. */
@@ -467,7 +553,14 @@ function quoteWords(quote) {
   return found;
 }
 
-/** Whether a quote's runs are in a source message's own words, in their order, none of them across a variable part of the message. */
+/** A letter or a digit, which a run of a quote never starts or ends in the middle of a word with. */
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether a quote's runs are in a message's own words, in their order, none across a variable part
+ * of the message, and each with whole words at its edges: a run that starts or ends with a letter or
+ * a digit has no letter or digit of the message's beside it there, so "et" is never found in "return".
+ */
 function wholeIn(runs, tokens) {
   let from = 0;
   for (const run of runs) {
@@ -475,7 +568,12 @@ function wholeIn(runs, tokens) {
     if (!chars.length) continue;
     let found = -1;
     for (let i = from; i + chars.length <= tokens.length && found < 0; i++) {
-      if (chars.every((char, j) => tokens[i + j] === char)) found = i;
+      if (!chars.every((char, j) => tokens[i + j] === char)) continue;
+      const before = tokens[i - 1];
+      const after = tokens[i + chars.length];
+      if (WORD_CHAR.test(chars[0]) && typeof before === 'string' && WORD_CHAR.test(before)) continue;
+      if (WORD_CHAR.test(chars[chars.length - 1]) && typeof after === 'string' && WORD_CHAR.test(after)) continue;
+      found = i;
     }
     if (found < 0) return false;
     from = found + chars.length;
@@ -484,21 +582,34 @@ function wholeIn(runs, tokens) {
 }
 
 /**
- * Whether a quoted error is one of the corpus's, the whole of it, its <...> parts aside: its
- * runs of words found in their order in one text, a <...> part standing for at most 240
- * characters there, or in one message a source line builds, each variable part of that
- * message inside one of the quote's. A run is never matched in part, and a word of the quote
- * that touches none of its <...> parts is a word of the corpus, so a quote changed by one
- * letter is none, as is one put together from two messages or one that writes out a value the
- * message gets from a variable.
+ * Whether a quoted error is one of the corpus's messages, the whole of it, its <...> parts aside:
+ * its runs of words found in their order in one message, a <...> part standing for what the message
+ * has there, its own words or its variables, and never for code or a second message. A run is
+ * never matched in part or inside a word, and a word of the quote that touches none of its <...>
+ * parts is a word of the corpus, so a quote changed by one letter is none, as is one put together
+ * from two messages or one that writes out a value the message gets from a variable.
  */
 function knownError(quote, corpus) {
-  const runs = quoteRuns(quote);
+  const runs = quoteRuns(quote).filter(run => run.length);
   if (!runs.some(run => /[\p{L}\p{N}]/u.test(run))) return false;
   if (!quoteWords(quote).every(word => corpus.words.some(set => set.has(word)))) return false;
-  const pattern = quotedPattern(quote);
-  if (corpus.texts.some(entry => pattern.test(entry))) return true;
-  return corpus.patterns.some(source => wholeIn(runs, source.tokens));
+  const longest = runs.reduce((a, b) => (b.length > a.length ? b : a));
+  for (const part of corpus.parts) {
+    for (let at = part.index.indexOf(longest); at >= 0; at = part.index.indexOf(longest, at + 1)) {
+      // The message that holds that place, by the start before it.
+      let low = 0;
+      let high = part.starts.length - 1;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (part.starts[middle] <= at) low = middle;
+        else high = middle - 1;
+      }
+      const message = part.messages[low];
+      if (wholeIn(runs, message.tokens)) return true;
+      at = part.starts[low] + message.text.length;
+    }
+  }
+  return false;
 }
 
 /**
@@ -745,8 +856,8 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
   const corpusFor = kits => {
     const key = kits.join(',');
     if (!corpora.has(key)) {
-      const own = kits.map(kit => ownCode.get(kit) ?? { texts: [], patterns: [], words: [] });
-      corpora.set(key, { texts: [...shared.texts, ...own.flatMap(entry => entry.texts)], patterns: [...shared.patterns, ...own.flatMap(entry => entry.patterns)], words: [...shared.words, ...own.flatMap(entry => entry.words)] });
+      const own = kits.map(kit => ownCode.get(kit) ?? { parts: [], words: [] });
+      corpora.set(key, { parts: [...shared.parts, ...own.flatMap(entry => entry.parts)], words: [...shared.words, ...own.flatMap(entry => entry.words)] });
     }
     return corpora.get(key);
   };
@@ -1238,6 +1349,10 @@ test('the lint finds each kind of fault in a fixture broken one rule at a time',
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> could not be read as a pqcture"') }, /the error "<file> could not be read as a pqcture" is in no code of paintkit \(the kit of this topic\)/],
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> could not be read as a picture, so no picture was painted."') }, /the error "<file> could not be read as a picture, so no picture was painted\." is in no code of paintkit/],
     [{ 'painting.md': text => text.replace('"<url> answered <status>, so no picture was painted."', '"https://paint.example answered 404, so no picture was painted."') }, /the error "https:\/\/paint\.example answered 404, so no picture was painted\." is in no code of paintkit/],
+    // A <...> part stands for what one message has there, never for the code between two of them, and a run is found whole
+    // words at its edges, never ending in the middle of one.
+    [{ 'painting.md': text => text.replace('"<url> answered <status>, so no picture was painted."', '"<url> answered <status>, so no picture was painted. <x> could not be read as a picture"') }, /the error "<url> answered <status>, so no picture was painted\. <x> could not be read as a picture" is in no code of paintkit/],
+    [{ 'painting.md': text => text.replace('"<url> answered <status>, so no picture was painted."', '"<url> answered <status>, so no picture was paint"') }, /the error "<url> answered <status>, so no picture was paint" is in no code of paintkit/],
     // A quote's words in a kit's comment or in a Markdown file beside its code are prose, not a message of the kit.
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> is cut down to its widest side first"') }, /the error "<file> is cut down to its widest side first" is in no code of paintkit \(the kit of this topic\)/],
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> keeps the last good copy of a picture"') }, /the error "<file> keeps the last good copy of a picture" is in no code of paintkit \(the kit of this topic\)/],
@@ -1390,13 +1505,13 @@ test('the kits in kits/ and the topics in playbooks/ pass every check of the lin
   }
   const corpus = {
     kits: code.kits,
-    shared: [...code.shared, ...readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors.map(entry => entry.text)],
+    shared: [...code.shared, ...readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors.map(entry => ({ message: entry.text }))],
   };
   // The SDK puts a schema's refusal together from two of its files: the tool in mcp.js, each reason with its place in zod-compat.js.
   const sdk = name => readFileSync(requireHere.resolve(`@modelcontextprotocol/sdk/server/${name}`), 'utf8');
   assert.ok(sdk('mcp.js').includes('`Input validation error: Invalid arguments for tool ${toolName}: ${errorMessage}`'), 'the SDK words a refused call another way now');
   assert.ok(sdk('zod-compat.js').includes('`${i.message} at ${getDotPath(i.path)}`'), 'the SDK words a refusal\'s place another way now');
-  corpus.shared.push('Input validation error: Invalid arguments for tool <tool>: <reason> at <path>');
+  corpus.shared.push({ message: 'Input validation error: Invalid arguments for tool <tool>: <reason> at <path>' });
   // Each set of tools the texts leave out by themselves (TEXTS_LEAVE_OUT), alone and beside each set of the other kit. The
   // workers of MakersMCP-Api hold check_video and fit_music back for a release whose loudness filter their ffmpeg cannot run,
   // both or each alone, and launch-film's four film tools until launch-film's security fix is on makersmcp.com (KITS_HELD_TOOLS
