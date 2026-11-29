@@ -17,8 +17,8 @@ Read the result before anything else: its first line says what happened, and the
 - "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected number to be >=30" wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes, and nothing starts.
 - "Tool <tool> not found": that tool is not on this server. `check_setup` lists the kits that are on.
 - "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed. The reason follows.
-- "<title>: failed after <time> (exit code <n>)": the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument before it changed anything.
-- A first line that says "failed the check": a check ran and found faults. That is a normal result, with `passed` false: read its report and fix what it lists.
+- "<title>: failed after <time> (exit code <n>)": the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything.
+- A first line that says "failed the check": a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.
 - "No job <job_id>": `wait_for_job` or `cancel_job` got an id it does not know. `list_jobs` shows the jobs there are.
 
 ## Not started
@@ -101,6 +101,9 @@ Read the result before anything else: its first line says what happened, and the
   launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another browser, which a line "launch-film's Chrome: <path>" then shows.
 <!-- end -->
 - "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found and did not start. Try once more, then ask the user to point CHROME_PATH at another browser's program.
+<!-- with easyscreenshotkit -->
+- easyscreenshotkit stops with "preloads pages", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
+<!-- end -->
 - ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop, with "musicfit needs ffmpeg", "The demo needs ffmpeg, and none was found", a crash that names spawn ffmpeg ENOENT, or "<file> could not be read as a video" from a check.
 <!-- with reframekit -->
   reframekit says "reframekit needs ffmpeg and ffprobe", and needs an ffmpeg built with --enable-gpl, as Ubuntu's is.

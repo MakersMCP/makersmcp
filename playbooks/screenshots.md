@@ -20,6 +20,9 @@ order: 50
 - The Google Play feature graphic, Chrome Web Store tiles, an og:image and an X picture are drawn pictures, not screenshots: `make_launch_stills` makes them (the launch-film topic). The launch-kit topic maps every place of a launch.
 <!-- end -->
 - A view of a web app by its #route, like /app/#/plants, is a page of its own: give it as `url` or in `page`, and `pages` 1 takes only those, as for three views of an app for store screenshots. Set `clean` false for an app's own screens. A view behind a click is out of reach: record it with `record_demo_video` and a steps file (the demo-video topic).
+<!-- local -->
+- A site on the user's machine or network whose app, data or files another port or private host of it serves comes out without them, often on its loading screen: say so first.
+<!-- end -->
 - Never draw, retype or invent a screen, and never present a screenshot as the product's when it came neither from this tool nor from the user: the user would publish a screen the product does not have.
 
 ## Steps
@@ -45,7 +48,7 @@ take_screenshots {"url": "https://linear.app", "pages": 3, "page": ["/pricing"],
 - `pages` ({bounds:take_screenshots.pages}, default {default:take_screenshots.pages}) counts every page taken. Above 1, the first is the home page at the site's root, even when `url` is a deeper page; then `url` itself when it is deeper; then each `page`; then pages from the site's menu, buttons and sitemap until `pages` is reached.
 - Each `page` is taken even past `pages`: `pages` 2 with two `page` entries gave three pages.
 - With `pages` 1, only `url` and each `page` are taken, as given; a `page` that is not of the site stops the run.
-- A #route (#/ or #!) in `url` or `page` is kept: the page opens on that view, waits for its data and is named after it, like 02-app-plants-desktop.png. A `page` of only a route, like #/plants, is that view of `url`. Any other fragment, like #pricing, is left out with a note. A `page` that comes out the same as a page already taken is left out without a word.
+- A #route (#/ or #!) in `url` or `page` is kept: the page opens on that view, waits for its data and is named after it, like 02-app-plants-desktop.png. A `page` of only a route, like #/plants, is that view of `url`. Any other fragment, like #pricing, is left out with a note. A `page` at the address of a page already taken is left out with a note, and one that redirects to a page already taken is taken again.
 - Among the pages it finds, it leaves out sign-in pages, an app or a dashboard (counted as sign-in pages), legal pages, careers, contact and help, single blog posts, pages in another language, what robots.txt asks crawlers to skip, and redirects to a sign-in page or to the home page. Give such a page as `url` or `page` to take it.
 
 ## Sizes
@@ -99,7 +102,7 @@ A launch film can show them: a screen, phone or scroll clip in film.json names a
 
 Chrome's rules, as the check applies them: PNG or JPEG; sides from {fact:easyscreenshotkit.pwa.side_min} to {fact:easyscreenshotkit.pwa.side_max} pixels, the long one at most {fact:easyscreenshotkit.pwa.ratio_max} times the short one; desktops show the entries whose form_factor is wide and phones the rest, one shape each; only the first {fact:easyscreenshotkit.pwa.max} entries count, and DevTools warns past {fact:easyscreenshotkit.pwa.phone_max} on a phone; sizes must be the file's own. Screens behind a sign-in are the user's to take, at the same two sizes.
 
-`manifest` takes the manifest's file or address, or the site's address when its page links the manifest. The report is the result: which entries a desktop and a phone show, then "To fix:" with each problem, or "Nothing to fix: Chrome shows them as they are.". A failed check is a normal result, with `passed` false.
+`manifest` takes the manifest's file or address, or the site's address when its page links the manifest. The report is the result: which entries a desktop and a phone show, then "To fix:" with each problem, or "Nothing to fix: Chrome shows them as they are.". What it did not read, as a screenshot on another port than 80 and 443 away from the host and port of the address given, is under "Not checked:" with why, and the check does not pass: tell the user. A failed check is a normal result, with `passed` false.
 
 <!-- local -->
 ```call
@@ -123,7 +126,8 @@ Each error as the result shows it, then the fix.
 - "<url> answered with a bot check ("<title>") instead of its page, so no screenshots were taken. Open the site in a normal browser to check it.": ask the user for screenshots. Never try to get past a bot check: the site asked for a person.
 - "No page could be captured.": try once more, then ask the user for screenshots.
 - "Unknown size: <size>. Use desktop, mobile, iphone, full, mobile-full or WxH, each with an optional @scale", "<size>: width and height go from 240 to 3840", "<size>: a scale goes from 0.5 to 4" or "<size> is given twice in sizes": fix `sizes`.
-- "page <page> is not a page of <site>": give paths of the same site. "lang takes a language code such as tr or pt-BR, not <lang>": fix `lang`.
+- "hide takes a CSS selector, and <selector> is not one: <reason>": nothing ran; fix that selector or leave it out.
+- "page <page> is not a page of <site>": give that page's site as `url`. "lang takes a language code such as tr or pt-BR, not <lang>": fix `lang`.
 <!-- local -->
 - "<folder> is not empty and holds no earlier easyscreenshotkit run. Pick another folder with out_dir.": the kit never mixes into other files, so give another `out_dir`.
 - "Could not save <file> in <folder>: <reason>": with the reason "the disk, or your disk quota, is full", ask the user to free space, or give an `out_dir` on another disk.
@@ -133,18 +137,19 @@ Notes in a finished result:
 
 - "Time ran out after <pages>; give more with timeout_seconds.": run again with a larger `timeout_seconds`.
 <!-- local -->
-- "still showed a loading screen after 20 s": look at that page's picture, or give the user its path when you cannot open it; when it shows a spinner, run again with a larger `timeout_seconds`.
+- "still showed a loading screen after 20 s": look at that page's picture, or give the user its path when you cannot open it; when it shows a spinner and the page's notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.
 <!-- end -->
 <!-- hosted -->
-- "still showed a loading screen after 20 s": give the user the link to that page's picture to see whether it shows a spinner, since nothing here shows you a picture; when it does, run again with a larger `timeout_seconds`.
+- "still showed a loading screen after 20 s": give the user the link to that page's picture to see whether it shows a spinner, since nothing here shows you a picture; when it does and the page's notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.
 <!-- end -->
 - "opened <url> and landed on <url>": the page sent the browser on; check that it is the page meant.
-- "<url> was asked for but not taken: <reason>.": a `page` that answered with an error or a bot check.
+- "<url> was asked for but not taken: <reason>.": a `page` that answered with an error or a bot check, or one the kit does not open, as one on another port than 80 and 443 away from `url`'s own: tell the user why, and do not give it again.
+- "it asked for <address>, which is <reason>: nothing was sent there": that page's pictures, scripts, styles or data there were not fetched, so its screenshots show it without them, its loading screen when they were its app: tell the user, as a longer `timeout_seconds` does not help.
 
 From `check_pwa_screenshots`, each followed by a line saying the check could not run:
 
 - "<url> links no web app manifest (no <link rel="manifest"> in its HTML). Give the manifest's own address or file.": give `manifest` the manifest's own address or file.
-- "Could not read <manifest>: <reason>" or "<manifest> is not JSON, so it is not a web app manifest": check the address or the file.
+- "Could not read <manifest>: <reason>" or "<manifest> is not JSON, so it is not a web app manifest": check the address or the file. When it says "To have it read, give the check the manifest's own address", call again with that address as `manifest`.
 
 ## Files
 

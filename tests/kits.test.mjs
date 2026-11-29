@@ -1293,10 +1293,14 @@ const REFUSALS = [
   ['take_screenshots', 'is not a page of', { url: SITE, page: ['https://other.example.com/x'] }, EARLIER.shots],
   ['take_screenshots', 'holds no earlier easyscreenshotkit run', { url: SITE }, { 'notes.txt': 'mine' }],
   ['take_screenshots', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.shots],
+  ['take_screenshots', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.shots],
+  ['take_screenshots', 'takes IP addresses and CIDR ranges', { url: SITE }, EARLIER.shots, 'a refusal setting that does not parse'],
   ['record_demo_video', 'The demo needs ffmpeg', { url: SITE }, EARLIER.demo, 'none'],
   ['record_demo_video', 'has no H.264 encoder', { url: SITE }, EARLIER.demo, 'no H.264'],
   ['record_demo_video', 'holds no earlier easyscreenshotkit demo', { url: SITE }, { 'notes.txt': 'mine' }, 'H.264'],
   ['record_demo_video', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.demo],
+  ['record_demo_video', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.demo],
+  ['record_demo_video', 'takes IP addresses and CIDR ranges', { url: SITE }, EARLIER.demo, 'a refusal setting that does not parse'],
   ['record_demo_video', 'easyscreenshotkit demo: {steps:name}: ', { url: SITE, steps: '@/bad.yaml' }, { ...EARLIER.demo, 'bad.yaml': BAD_STEPS }],
   ['record_demo_video', 'could not read {steps}: ', { url: SITE, steps: '@/sub' }, { ...EARLIER.demo, 'sub/notes.txt': 'mine' }],
   // A file that is no picture, or a folder, which makersmcp passes on as a file and the kit refuses as no colour either.
@@ -1358,8 +1362,10 @@ async function refusalBench() {
     if (!sessions.has(ffmpeg)) {
       // A script in launch-film's Chrome's place, which launch-film takes without asking it, as it takes Google Chrome's own launcher.
       const chrome = ffmpeg === 'a Chrome script' ? { LAUNCH_FILM_CHROME: fake('chrome-script', '') } : {};
-      const program = ffmpeg && ffmpeg !== 'a Chrome script' ? { FFMPEG_PATH: ffmpegs[ffmpeg] } : {};
-      const backend = new LocalBackend({ baseDir, kitPaths, env, launcher: launcherWith({ ...noBrowser(baseDir), ...chrome, ...program }) });
+      const program = ffmpeg && ffmpeg !== 'a Chrome script' && ffmpegs[ffmpeg] ? { FFMPEG_PATH: ffmpegs[ffmpeg] } : {};
+      // A MAKERSMCP_REFUSE_ADDRESSES that does not parse, which easyscreenshotkit refuses before any work.
+      const refusals = ffmpeg === 'a refusal setting that does not parse' ? { MAKERSMCP_REFUSE_ADDRESSES: 'not-an-address' } : {};
+      const backend = new LocalBackend({ baseDir, kitPaths, env, launcher: launcherWith({ ...noBrowser(baseDir), ...chrome, ...program, ...refusals }) });
       const server = createMcpServer({ backend });
       const client = new Client({ name: 'test-client', version: '1.0.0' });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

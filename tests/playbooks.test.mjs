@@ -4155,3 +4155,107 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   const film = await readTopics({}, ['launch-film']);
   assert.match(film, /^ {2}A logo, styles or scripts from another port or name of this machine are left out of its kit, /m);
 });
+
+// easyscreenshotkit 0.1.4 opens, away from the address given, only ports 80 and 443 of the public internet, sends every request
+// of its browser through a proxy of its own, refuses a selector to hide that is no selector and a MAKERSMCP_REFUSE_ADDRESSES that
+// does not parse, and its manifest check does not pass with a screenshot it did not read. Its tools' texts, their Next lines and
+// the screenshots, demo-video and troubleshooting topics say so on the side each holds on, where they said that a visit opens any
+// address and named none of its new refusals and notes.
+test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next lines and topics say what easyscreenshotkit 0.1.4 opens and answer each refusal and note it adds, on the side each holds on', async () => {
+  const definitions = loadKitDefinitions();
+  const definition = definitions.find(kit => kit.kit === 'easyscreenshotkit');
+  const { dir } = resolveKit(definition);
+  const { guardFor, refusalsProblem } = createRequire(path.join(dir, 'package.json'))('./skills/easyscreenshotkit/scripts/lib/address.js');
+  // The rule the texts say, as the installed kit applies it: from a public url, another port of its host is refused and its own
+  // port and 80 and 443 are not; from a site of this machine, another port of it is refused.
+  const away = await guardFor('http://1.1.1.1:8080/');
+  assert.equal(await away.refuses('http://1.1.1.1:8443/x'), 'on port 8443, not 80 or 443, and not on the scheme, host and port given');
+  for (const taken of ['http://1.1.1.1:8080/pricing', 'https://1.1.1.1/', 'http://1.1.1.1/']) assert.equal(await away.refuses(taken), '', taken);
+  const mine = await guardFor('http://127.0.0.1:4000/');
+  assert.equal(await mine.refuses('http://127.0.0.1:5173/app.js'), 'not on the public internet, and not on the host and port given');
+  assert.match(refusalsProblem('not-an-address'), /^MAKERSMCP_REFUSE_ADDRESSES takes IP addresses and CIDR ranges/);
+
+  const tool = name => definition.tools.find(entry => entry.name === name);
+  const [shots, demo, pwa] = ['take_screenshots', 'record_demo_video', 'check_pwa_screenshots'].map(tool);
+  assert.ok(shots.description.includes("url and page are pages of one public site, on port 80 or 443 or url's own: "), shots.description);
+  assert.ok(shots.params.page.description.endsWith("and so is a page on another port than 80 or 443 away from url's own, with the reason in notes."));
+  assert.ok(shots.params.page.hostedDescription.endsWith('and a page on another port than 80 or 443 is refused before the job starts.'));
+  assert.ok(demo.params.url.description.endsWith("opens it when it is one the kit opens, as on port 80 or 443 of most public hosts or on url's own scheme, host and port, and stops the demo at any other."));
+  assert.ok(demo.params.page.description.includes("; one on another port than 80 or 443 away from url's own is left out. For a tour only."));
+  assert.ok(demo.params.page.hostedDescription.includes('; one on another port than 80 or 443 is refused before the job starts. For a tour only.'));
+  // The manifest check takes timeout_seconds on this machine, where a manifest can be a named pipe, as the kit's --timeout.
+  assert.deepEqual([pwa.params.timeout_seconds?.flag, pwa.params.timeout_seconds?.where], ['--timeout', 'local']);
+  // Each Next line, on its side, each failed list sending the assistant to the tool's topic first.
+  const says = (lines, words, what) => assert.ok((lines ?? []).some(line => line.includes(words)), `${what}: ${words}`);
+  for (const side of ['next', 'hostedNext']) {
+    for (const entry of [shots, demo, pwa]) assert.equal(entry[side].failed[0], "makersmcp_playbook {topic} lists this tool's errors and their fixes.", `${entry.name}.${side}.failed`);
+    says(shots[side].done, 'one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.', `take_screenshots.${side}.done`);
+    for (const [entry, state] of [[shots, 'failed'], [demo, 'failed'], [pwa, 'failed']]) says(entry[side][state], 'on a host whose name answers with an address on the public internet', `${entry.name}.${side}.${state}`);
+    says(demo[side].failed, '"was asked for but not taken" with its reason, and "No demo was recorded.": tell the user why', `record_demo_video.${side}.failed`);
+    says(pwa[side].check_failed, 'and what it lists under "Not checked:" with why: the check did not read those', `check_pwa_screenshots.${side}.check_failed`);
+    says(pwa[side].check_failed, 'For faults it lists to fix, take_screenshots with pwa true makes screenshots that meet these rules', `check_pwa_screenshots.${side}.check_failed`);
+  }
+  says(demo.next.failed, 'tell the user that this machine never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out, or record that site as url.', 'record_demo_video.next.failed');
+  says(demo.hostedNext.failed, 'tell the user that the service never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out.', 'record_demo_video.hostedNext.failed');
+  says(demo.hostedNext.failed, 'is not opened as url either: tell the user the service does not open that site.', 'record_demo_video.hostedNext.failed');
+  says(pwa.next.check_failed, "When it asks for the manifest's own address on a host and port it names, call check_pwa_screenshots again with that address as manifest", 'check_pwa_screenshots.next.check_failed');
+  // Locally alone, where a proxy setting and the user's own machine and network can be: the proxy, and a site of the machine or
+  // network that leads on to another address of its own or to another program.
+  for (const entry of [shots, demo, pwa]) {
+    says(entry.next.failed, 'With "does not use the proxy", check the address with the user', `${entry.name}.next.failed`);
+    says(entry.next.failed, '"leads to <address>, which is" a reason ending "and not on the host and port given" sends its visitors on to that address', `${entry.name}.next.failed`);
+    for (const line of [...(entry.hostedNext.failed ?? []), ...(entry.hostedNext.check_failed ?? [])]) assert.doesNotMatch(line, /does not use the proxy|leads to <address>|machine or network/, entry.name);
+  }
+  says(shots.hostedNext.failed, 'is one the service does not open: tell the user.', 'take_screenshots.hostedNext.failed');
+  says(pwa.hostedNext.failed, 'is one the service does not read: tell the user.', 'check_pwa_screenshots.hostedNext.failed');
+  // An address MAKERSMCP_REFUSE_ADDRESSES refuses is refused in every spelling, as the kit judges each name by the addresses
+  // it stands for: no other spelling of it is tried.
+  const before = process.env.MAKERSMCP_REFUSE_ADDRESSES;
+  process.env.MAKERSMCP_REFUSE_ADDRESSES = '1.1.1.1';
+  try {
+    const refusing = await guardFor('http://8.8.8.8/');
+    for (const spelling of ['http://1.1.1.1/', 'http://[::ffff:1.1.1.1]/', 'http://0x01010101/', 'http://16843009/']) {
+      assert.match(await refusing.refuses(spelling), /^at \S+, an address MAKERSMCP_REFUSE_ADDRESSES refuses$/, spelling);
+    }
+  } finally {
+    if (before === undefined) delete process.env.MAKERSMCP_REFUSE_ADDRESSES;
+    else process.env.MAKERSMCP_REFUSE_ADDRESSES = before;
+  }
+  says(shots.next.failed, 'A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never opens, in any spelling: tell the user.', 'take_screenshots.next.failed');
+  says(shots.hostedNext.failed, 'A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one the service never opens, in any spelling: tell the user.', 'take_screenshots.hostedNext.failed');
+  says(pwa.next.failed, 'A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never reads, in any spelling: tell the user.', 'check_pwa_screenshots.next.failed');
+  says(pwa.hostedNext.failed, 'A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one the service never reads, in any spelling: tell the user.', 'check_pwa_screenshots.hostedNext.failed');
+
+  // The topics, on each side: [topic, words, on this machine, hosted].
+  const topics = {};
+  for (const side of ['local', 'hosted']) {
+    for (const name of ['screenshots', 'demo-video', 'troubleshooting']) topics[`${name} ${side}`] = await readTopics(side === 'local' ? {} : { where: 'hosted', limits: LIMITS }, [name]);
+  }
+  for (const [name, words, local, hosted] of [
+    ['screenshots', "- A site on the user's machine or network whose app, data or files another port or private host of it serves comes out without them, often on its loading screen: say so first.\n", true, false],
+    ['screenshots', 'A `page` at the address of a page already taken is left out with a note, and one that redirects to a page already taken is taken again.', true, true],
+    ['screenshots', 'What it did not read, as a screenshot on another port than 80 and 443 away from the host and port of the address given, is under "Not checked:" with why, and the check does not pass: tell the user.', true, true],
+    ['screenshots', '- "hide takes a CSS selector, and <selector> is not one: <reason>": nothing ran; fix that selector or leave it out.\n', true, true],
+    ['screenshots', '- "page <page> is not a page of <site>": give that page\'s site as `url`.', true, true],
+    ['screenshots', 'when it shows a spinner and the page\'s notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.', true, false],
+    ['screenshots', 'when it does and the page\'s notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.', false, true],
+    ['screenshots', "or one the kit does not open, as one on another port than 80 and 443 away from `url`'s own: tell the user why, and do not give it again.", true, true],
+    ['screenshots', '- "it asked for <address>, which is <reason>: nothing was sent there": that page\'s pictures, scripts, styles or data there were not fetched', true, true],
+    ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", call again with that address as `manifest`.', true, true],
+    ['demo-video', '- A local or intranet site is recorded without files another port or private host serves: say so first.\n', true, false],
+    ['demo-video', "Each visit in a tour's `demo.yaml` is a whole address: for another site, record a tour of it.", true, true],
+    ['demo-video', "- `visit`: a path like /pricing, read from the page it is on, or an address the kit opens, as one on port 80 or 443 of most public hosts or on `url`'s own scheme, host and port; any other stops the demo.", true, true],
+    ['demo-video', 'End on a `wait` to hold the last screen.', true, true],
+    ['demo-video', '`pages`, each with its `start` and `end`, a view by its #route a page of its own;', true, true],
+    ['demo-video', '  - "Could not open <url>: it is <reason>.": check one "on a host whose name could not be looked up" with the user, and leave any other visit out.\n', true, true],
+    ['demo-video', '- "hide takes a CSS selector, and <selector> is not one: <reason>": fix `hide`.\n', true, true],
+    ['demo-video', '"a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors",', true, true],
+    ['troubleshooting', 'Exit code 2 means it refused an argument or a setting before it changed anything.', true, true],
+    ['troubleshooting', 'a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.', true, true],
+    ['troubleshooting', '- easyscreenshotkit stops with "preloads pages", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],
+  ]) {
+    assert.deepEqual([topics[`${name} local`].includes(words), topics[`${name} hosted`].includes(words)], [local, hosted], `${name}: ${words}`);
+  }
+  // What 0.1.3 let them say and 0.1.4 makes false is gone: a visit that opens any address, and a page left out without a word.
+  for (const [key, read] of Object.entries(topics)) assert.doesNotMatch(read, /or any address\.|still opens that address|left out without a word|a #route change staying one page|since the video stops where the last step ends/, key);
+});

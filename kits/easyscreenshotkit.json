@@ -24,7 +24,7 @@
       "title": "Screenshots of a website",
       "asks": "screenshots of a site, App Store or Google Play screenshots, Product Hunt gallery images, or a web app manifest's screenshots",
       "playbook": "screenshots",
-      "description": "Opens a website in a headless browser, picks the pages worth showing (home, pricing, features and the like), hides cookie banners, chat bubbles and other floating boxes, and saves desktop, phone and whole-page screenshots in one folder. sheet.png, every page on one picture, is the picture to show first; SCREENSHOTS.md lists each page with why it was picked, its files and its headings. url and page are pages of one public site: a #route, like /app/#/plants, opens that view of a web app, nothing behind a login is reached, and above one page it starts at the site's root. clean hides everything fixed on the screen but a top bar and a side bar, so an app's own tab bar too. iphone is {fact:easyscreenshotkit.size.iphone}, the App Store's 6.9 inch size; mobile is {fact:easyscreenshotkit.size.mobile}, for Google Play phones. For the Google Play feature graphic and Chrome Web Store tiles, use make_launch_stills instead. For a view behind a click, use record_demo_video with steps.",
+      "description": "Opens a website in a headless browser, picks the pages worth showing (home, pricing, features), hides cookie banners, chat bubbles and other floating boxes, and saves desktop, phone and whole-page screenshots. sheet.png, every page on one picture, is the picture to show first; SCREENSHOTS.md lists each page with why it was picked, its files and its headings. url and page are pages of one public site, on port 80 or 443 or url's own: a #route, like /app/#/plants, opens that view of a web app, nothing behind a login is reached, and above one page it starts at the site's root. clean hides everything fixed on the screen but a top bar and a side bar, so an app's own tab bar too. iphone is {fact:easyscreenshotkit.size.iphone}, the App Store's 6.9 inch size; mobile is {fact:easyscreenshotkit.size.mobile}, for Google Play phones. For the Google Play feature graphic and Chrome Web Store tiles, use make_launch_stills instead. For a view behind a click, use record_demo_video with steps.",
       "args": ["{url}"],
       "needs": ["chrome"],
       "out": { "flag": "--out", "name": "easyscreenshotkit-{host}", "ownOnly": true },
@@ -32,7 +32,7 @@
       "params": {
         "url": { "type": "url", "required": true, "description": "The website, like https://linear.app, or a page of it. A #route in it, like https://acme.app/app/#/plants, opens that view of the app; another fragment, like #pricing, is left out." },
         "pages": { "type": "integer", "flag": "--pages", "min": 1, "max": 12, "default": 5, "description": "How many pages, the home page included (default {default:take_screenshots.pages}). Above 1 the site's root comes first, then url when it is a deeper page, then each page, then pages from the site's menu. With 1, only url and each page are taken, as given; a page that is not of the site stops the run." },
-        "page": { "type": "repeat", "flag": "--page", "description": "Pages of the same site to take too, like /pricing, or views of a web app by their #route, like /app/#/plants; #/plants alone is that view of url. Each counts toward pages and is taken even past it, and with pages 1 only url and these are taken. Another fragment, like #pricing, is left out." },
+        "page": { "type": "repeat", "flag": "--page", "description": "Pages of the same site to take too, like /pricing, or views of a web app by their #route, like /app/#/plants; #/plants alone is that view of url. Each counts toward pages and is taken even past it, and with pages 1 only url and these are taken. Another fragment, like #pricing, is left out, and so is a page on another port than 80 or 443 away from url's own, with the reason in notes.", "hostedDescription": "Pages of the same site to take too, like /pricing, or views of a web app by their #route, like /app/#/plants; #/plants alone is that view of url. Each counts toward pages and is taken even past it, and with pages 1 only url and these are taken. Another fragment, like #pricing, is left out, and a page on another port than 80 or 443 is refused before the job starts." },
         "sizes": { "type": "list", "flag": "--sizes", "default": "desktop, mobile and full", "description": "Any of desktop ({fact:easyscreenshotkit.size.desktop}), mobile ({fact:easyscreenshotkit.size.mobile}, a Google Play phone screenshot), iphone ({fact:easyscreenshotkit.size.iphone}, the App Store's 6.9 inch size), full (the whole page at 1x), mobile-full (the whole phone page at 2x), or WxH from {fact:easyscreenshotkit.custom.side_min} to {fact:easyscreenshotkit.custom.side_max} a side, like 1270x760 for a Product Hunt gallery image. Each takes an optional @scale from {fact:easyscreenshotkit.custom.scale_min} to {fact:easyscreenshotkit.custom.scale_max}, and each size goes in once (default {default:take_screenshots.sizes})." },
         "theme": { "type": "enum", "flag": "--theme", "values": ["light", "dark", "both"], "default": "light", "description": "The site's light or dark look, or both, which adds a -dark twin of every picture (default {default:take_screenshots.theme}). A site without a dark theme looks the same in both." },
         "lang": { "type": "string", "flag": "--lang", "description": "The site's version in this language, when it has one: a language code like de, tr or pt-BR." },
@@ -43,27 +43,33 @@
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 30, "max": 900, "default": 300, "description": "Give up after this many seconds (default {default:take_screenshots.timeout_seconds}). A run takes two or three minutes, up to five on very long pages, and a slow site can take {fact:easyscreenshotkit.slow_timeout}.", "hostedDescription": "Give up after this many seconds (default {default:take_screenshots.timeout_seconds}). A job here stops after {limit:job_minutes} whatever this says, so more does not help." }
       },
       "docs": [{ "file": "SCREENSHOTS.md", "site": true }],
-      "refuses": ["Unknown size: ", "a scale goes from", "width and height go from", "is given twice in --sizes", "needs at least one size", "is not a page of", "holds no earlier easyscreenshotkit run", "Not a web address"],
+      "refuses": ["Unknown size: ", "a scale goes from", "width and height go from", "is given twice in --sizes", "needs at least one size", "is not a page of", "holds no earlier easyscreenshotkit run", "Not a web address", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges"],
       "writes": ["SCREENSHOTS.md", "manifest.json", "sheet.png", "NN-*.png", "pwa/manifest-screenshots.json", "pwa/screenshots/wide-*.png", "pwa/screenshots/narrow-*.png"],
       "next": {
         "done": [
           "Show {file:sheet.png} to the user and check that every page needed is there.",
-          "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take.",
+          "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take; one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.",
           "check_pwa_screenshots with manifest {file:pwa/manifest-screenshots.json} checks the screenshots for a web app manifest."
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
+          "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
+          "A url refused as \"on a host whose name answers with an address on the public internet\" is not opened whatever its other answer: tell the user, and take it only once the machine answers that name with the address meant alone.",
+          "A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never opens, in any spelling: tell the user.",
+          "A url that \"leads to <address>, which is\" a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a run with that address as url, made only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
           "A run that fails leaves {folder} as it was, earlier screenshots there too."
         ]
       },
       "hostedNext": {
         "done": [
           "Show the user the {name:sheet.png} link from the list below and check that every page needed is there.",
-          "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take.",
+          "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take; one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.",
           "check_pwa_screenshots with manifest {file:pwa/manifest-screenshots.json} checks the screenshots for a web app manifest."
         ],
         "failed": [
-          "makersmcp_playbook {topic} lists this tool's errors and their fixes."
+          "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
+          "A url refused as \"on a host whose name answers with an address on the public internet\" is one the service does not open: tell the user.",
+          "A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one the service never opens, in any spelling: tell the user."
         ]
       }
     },
@@ -78,10 +84,10 @@
       "out": { "flag": "--out", "name": "easyscreenshotkit-demo-{host}", "ownOnly": true, "runFiles": ["demo.mp4", "demo.gif", "poster.png", "steps.json"] },
       "destructive": true,
       "params": {
-        "url": { "type": "url", "required": true, "description": "The website, like https://linear.app. It replaces a steps file's url line and starts a file whose first step is no visit; a visit to a whole address, as every visit in a tour's demo.yaml, still opens that address." },
+        "url": { "type": "url", "required": true, "description": "The website, like https://linear.app. It replaces a steps file's url line and starts a file whose first step is no visit; a visit to a whole address, as every visit in a tour's demo.yaml, opens it when it is one the kit opens, as on port 80 or 443 of most public hosts or on url's own scheme, host and port, and stops the demo at any other." },
         "steps": { "type": "path", "flag": "--steps", "description": "A YAML or JSON file of steps to follow instead of a tour, one action a step: visit, scroll, click, type, key, hover or wait. A target is a CSS selector or text=<words>, and a selector that starts with # goes in quotes. demo.yaml from an earlier tour is one to start from. Not with pages or page.", "hostedDescription": "A YAML or JSON file of steps to follow instead of a tour, used as it is, like the demo.yaml of a tour an earlier job recorded. One action a step: visit, scroll, click, type, key, hover or wait; a target is a CSS selector or text=<words>. Not with pages or page. Give an https link to the file, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave." },
         "pages": { "type": "integer", "flag": "--pages", "min": 1, "max": 8, "default": 4, "description": "Pages in the tour, the home page included (default {default:record_demo_video.pages}). A page that scrolls takes about {fact:easyscreenshotkit.tour.page_seconds} seconds and one that fits on the screen about {fact:easyscreenshotkit.tour.short_page_seconds}. The tour starts at the site's root and puts pricing last. For a tour only." },
-        "page": { "type": "repeat", "flag": "--page", "description": "Pages of the same site to take in the tour, like /pricing, or views of a web app by their #route, like /app/#/plants, each taken even past pages. For a tour only." },
+        "page": { "type": "repeat", "flag": "--page", "description": "Pages of the same site to take in the tour, like /pricing, or views of a web app by their #route, like /app/#/plants, each taken even past pages; one on another port than 80 or 443 away from url's own is left out. For a tour only.", "hostedDescription": "Pages of the same site to take in the tour, like /pricing, or views of a web app by their #route, like /app/#/plants, each taken even past pages; one on another port than 80 or 443 is refused before the job starts. For a tour only." },
         "zoom": { "type": "number", "flag": "--zoom", "min": 1, "max": 2.5, "default": 1.5, "description": "How far a click zooms in, {bounds:record_demo_video.zoom} (default {default:record_demo_video.zoom}). 1 means no zoom. A step in a steps file can set its own." },
         "background": { "type": "text_or_path", "flag": "--background", "pattern": "\\s*(?:#[0-9a-fA-F]{3,8}|(?:[rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\\([\\d\\s.,%/+-]+\\)|[a-zA-Z]{3,30})(?:\\s*,\\s*(?:#[0-9a-fA-F]{3,8}|(?:[rR][gG][bB][aA]?|[hH][sS][lL][aA]?)\\([\\d\\s.,%/+-]+\\)|[a-zA-Z]{3,30})){0,2}\\s*", "description": "Behind the window, by default a gradient, dark behind a light site and light behind a dark one: a colour like #0f172a, two or three colours for a gradient, or a .png, .jpg, .jpeg, .webp, .gif, .avif or .svg picture file." },
         "frame": { "type": "boolean", "flag": "--no-frame", "when": false, "default": true, "description": "Set to false for the page alone, filling the video, without the window and the backdrop." },
@@ -95,7 +101,7 @@
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 60, "max": 1800, "default": 900, "description": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone, and a step starts while {fact:easyscreenshotkit.demo.time_left} seconds are left, or a quarter of a shorter run's time.", "hostedDescription": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A job here stops after {limit:job_minutes} whatever this says, so more does not help. A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone." }
       },
       "docs": [{ "file": "steps.json", "site": true }],
-      "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "Not a web address", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour"],
+      "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "Not a web address", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges"],
       "writes": ["demo.mp4", "demo.gif", "poster.png", "steps.json", "demo.yaml"],
       "next": {
         "done": [
@@ -107,6 +113,11 @@
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
           "A step that failed is named with its number: check its target against the page, write words as text=<words>, or wait for it first.",
+          "A step or url refused as \"Could not open <url>: it is <reason>.\" names an address the kit does not open: check one \"on a host whose name could not be looked up\" with the user, tell the user that this machine never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out, or record that site as url.",
+          "One refused as \"on a host whose name answers with an address on the public internet\" is not opened as url either, whatever its other answer: tell the user, and record it only once the machine answers that name with the address meant alone.",
+          "A url \"was asked for but not taken\" with its reason, and \"No demo was recorded.\": tell the user why, as for one that \"moved on to <address> once it had loaded\", whose page sends its visitors to an address that does not answer.",
+          "A url that \"leads to <address>, which is\" a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a demo with that address as url, recorded only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
+          "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
           "A run that fails leaves {folder} as it was, an earlier demo there too."
         ]
       },
@@ -119,7 +130,10 @@
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
-          "A step that failed is named with its number: check its target against the page, write words as text=<words>, or wait for it first."
+          "A step that failed is named with its number: check its target against the page, write words as text=<words>, or wait for it first.",
+          "A step or url refused as \"Could not open <url>: it is <reason>.\" names an address the kit does not open: check one \"on a host whose name could not be looked up\" with the user, tell the user that the service never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out.",
+          "One \"on a host whose name answers with an address on the public internet\" and with one that is not is not opened as url either: tell the user the service does not open that site.",
+          "A url \"was asked for but not taken\" with its reason, and \"No demo was recorded.\": tell the user why, as for one that \"moved on to <address> once it had loaded\", whose page sends its visitors to an address that does not answer."
         ]
       }
     },
@@ -135,14 +149,34 @@
       "report": "stdout",
       "readOnly": true,
       "params": {
-        "manifest": { "type": "url_or_path", "required": true, "description": "The manifest's file or address, or the site's address, like https://linear.app, when its page links the manifest. A pwa/manifest-screenshots.json from take_screenshots is checked as it is." }
+        "manifest": { "type": "url_or_path", "required": true, "description": "The manifest's file or address, or the site's address, like https://linear.app, when its page links the manifest. A pwa/manifest-screenshots.json from take_screenshots is checked as it is." },
+        "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 30, "max": 900, "default": 300, "where": "local", "description": "How long a manifest file given as a named pipe may take to end, in seconds (default {default:check_pwa_screenshots.timeout_seconds})." }
       },
       "writes": [],
       "next": {
         "passed": ["Tell the user which screenshots a desktop and a phone will show."],
         "check_failed": [
-          "Tell the user what the report lists to fix.",
-          "take_screenshots with pwa true makes screenshots that meet these rules, with their manifest entries."
+          "Tell the user what the report lists to fix, and what it lists under \"Not checked:\" with why: the check did not read those, so it cannot say whether Chrome shows them.",
+          "When it asks for the manifest's own address on a host and port it names, call check_pwa_screenshots again with that address as manifest once the user gives it, for one at an address of the user's machine or network only when the user says the manifest and that server are their own.",
+          "For faults it lists to fix, take_screenshots with pwa true makes screenshots that meet these rules, with their manifest entries."
+        ],
+        "failed": [
+          "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
+          "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
+          "A manifest or site refused as \"on a host whose name answers with an address on the public internet\" is not read whatever its other answer: tell the user, and check it only once the machine answers that name with the address meant alone.",
+          "A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never reads, in any spelling: tell the user.",
+          "A site or manifest that \"leads to <address>, which is\" a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names or another site or program of the user's machine or network: tell the user where it leads, and offer a check of that address, made only once the user says it is the same site."
+        ]
+      },
+      "hostedNext": {
+        "check_failed": [
+          "Tell the user what the report lists to fix, and what it lists under \"Not checked:\" with why: the check did not read those, so it cannot say whether Chrome shows them.",
+          "For faults it lists to fix, take_screenshots with pwa true makes screenshots that meet these rules, with their manifest entries."
+        ],
+        "failed": [
+          "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
+          "A manifest or site refused as \"on a host whose name answers with an address on the public internet\" is one the service does not read: tell the user.",
+          "A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one the service never reads, in any spelling: tell the user."
         ]
       }
     }

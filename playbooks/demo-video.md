@@ -17,6 +17,9 @@ order: 55
 - A tour or steps. A tour fits a demo of a site: the home page, then the pages its menu puts forward, pricing last, each with a rest on its first screen and a scroll to a section or two. Steps fit a flow the user describes, a search typed in, or a view behind a click; a view of a web app by its #route is a `page` of a tour too.
 - The length. No parameter sets it. In a tour a page that scrolls takes about {fact:easyscreenshotkit.tour.page_seconds} seconds and one that fits on the screen about {fact:easyscreenshotkit.tour.short_page_seconds}; four pages of real sites came to {fact:easyscreenshotkit.tour.four_pages_seconds} seconds. Set `pages` from the length asked for. A steps file lasts as long as its steps.
 - Only what anyone can open is reached: a step behind a login fails.
+<!-- local -->
+- A local or intranet site is recorded without files another port or private host serves: say so first.
+<!-- end -->
 - A voice or music goes on afterwards, timed from `steps.json`, since the video has no sound.
 <!-- local -->
 - A steps file needs an assistant that can write files. Without that, offer a tour, with `page` for the pages that must be in it.
@@ -65,13 +68,13 @@ check_video {"film": "job:<job_id>/demo.mp4", "expect": "{fact:easyscreenshotkit
 
 YAML, or JSON of the same shape; a name that ends in .json is read as JSON. Top level:
 
-- `url`: where it starts. The `url` parameter replaces it, and a file whose first step is no visit starts at `url`, a visit `steps.json` numbers 0. A visit to a whole address still opens that address, and every visit in a tour's `demo.yaml` is one, so that file records the same site whatever `url` says: for another site, record a tour of it.
+- `url`: where it starts. The `url` parameter replaces it, and a file whose first step is no visit starts at `url`, a visit `steps.json` numbers 0. Each visit in a tour's `demo.yaml` is a whole address: for another site, record a tour of it.
 - `steps`: the actions, one a step, at most {fact:easyscreenshotkit.steps.max}.
 - `hide`: CSS selectors to hide, on top of the `hide` parameter.
 
 The actions:
 
-- `visit`: a path like /pricing, read from the page it is on, or any address. It loads off camera and comes in with a crossfade, and it keeps a #route, so `visit: "/app/#/plants"` opens that view.
+- `visit`: a path like /pricing, read from the page it is on, or an address the kit opens, as one on port 80 or 443 of most public hosts or on `url`'s own scheme, host and port; any other stops the demo. It loads off camera and comes in with a crossfade, and it keeps a #route, so `visit: "/app/#/plants"` opens that view.
 - `scroll`: pixels down, negative to go up; top; bottom; a target; or `{ to: <target or pixels>, duration: 2 }` with its seconds, {fact:easyscreenshotkit.steps.duration_min} to {fact:easyscreenshotkit.steps.duration_max}. A scroll to a target stops below a fixed top bar.
 - `click`: a target. The pointer moves there, presses and zooms in; `zoom: false` on the step turns that off, and a number up to {fact:easyscreenshotkit.steps.zoom_max} sets it; `type` and `hover` take `zoom` too. A link that opens a new tab stays in this window.
 - `type`: text, at most {fact:easyscreenshotkit.steps.type_max} characters, into the field in focus, or `into: <target>`, which is clicked first. A line break in it presses Enter.
@@ -104,7 +107,7 @@ A form takes three more steps:
   - wait: "text=Check your inbox"
 ```
 
-End on a `wait`, since the video stops where the last step ends.
+End on a `wait` to hold the last screen.
 <!-- local -->
 After a tour, `demo.yaml` is a complete file to start from.
 <!-- end -->
@@ -126,7 +129,7 @@ After a tour, `demo.yaml` is a complete file to start from.
 
 - `demo.mp4`: {fact:easyscreenshotkit.demo.size}, H.264, at `fps`; the page plays at {fact:easyscreenshotkit.demo.window} in a window with an address bar, on the backdrop.
 - `demo.gif`, the same video smaller, and `poster.png`, the first page at rest, for a cover.
-- `steps.json`, also in the result: `video` with its `fps`, `frames` and `duration`; `pages`, each with its `start` and `end`, a #route change staying one page; and `steps`, each with its `action`, `label`, `note`, `start` and `end` in seconds, `startFrame` and `endFrame`. A click, and a `type` with `into`, also has `at`, the point in the video's pixels, `pressedAt`, the second it pressed, and `pressedFrame`.
+- `steps.json`, also in the result: `video` with its `fps`, `frames` and `duration`; `pages`, each with its `start` and `end`, a view by its #route a page of its own; and `steps`, each with its `action`, `label`, `note`, `start` and `end` in seconds, `startFrame` and `endFrame`. A click, and a `type` with `into`, also has `at`, the point in the video's pixels, `pressedAt`, the second it pressed, and `pressedFrame`.
 - `demo.yaml`, after a tour only: the tour as a steps file. A run from a steps file never touches it.
 
 ## Timing what comes after
@@ -170,12 +173,14 @@ Each error as the result shows it, then the fix.
   - "<target> did not show up within <n> s": check the words, or give the wait a longer timeout.
   - A reason that ends in "is not a CSS selector the browser can read": fix the selector.
   - "<url> answered <status>." or "<url> could not be opened.": a page the step opened did not load.
+  - "Could not open <url>: it is <reason>.": check one "on a host whose name could not be looked up" with the user, and leave any other visit out.
 - "opening <url>: <reason>": the page at `url` did not open; check the address.
 - "<url> answered <status>, so no demo was recorded." or "<url> answered with a bot check ("<title>") instead of its page, so no demo was recorded. Open the site in a normal browser to check it.": check the address, or ask the user for another way to show the product. Never try to get past a bot check: the site asked for a person.
 - "time ran out while recording; give more with timeout_seconds": raise `timeout_seconds`, or record fewer pages.
 - "No frame was recorded.": try once more; a page that never drew leaves nothing to record.
 - "pages and page are for the tour; a steps file says which pages to visit": leave `pages` and `page` out next to `steps`.
-- A steps file the kit cannot read stops it before the site opens, naming the file and the step, with reasons like "a target is a CSS selector or text=<words>, not <value>", "unknown key <key>; <action> takes <keys>", "one action per step, got <actions>" or "<word> is read as a comment; put a selector that starts with # in quotes: <step>". Fix that step.
+- "hide takes a CSS selector, and <selector> is not one: <reason>": fix `hide`.
+- A steps file the kit cannot read stops it before the site opens, naming the file and the step, with reasons like "a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors", "unknown key <key>; <action> takes <keys>", "one action per step, got <actions>" or "<word> is read as a comment; put a selector that starts with # in quotes: <step>". Fix that step.
 <!-- local -->
 - "<folder> is not empty and holds no earlier easyscreenshotkit demo. Pick another folder with out_dir.": give another `out_dir`.
 - "<param>: <file> is the <name> of <folder>, where record_demo_video saves, and a run there writes over that file.": nothing started. Give the steps file or the picture another name, or the demo another `out_dir`.
