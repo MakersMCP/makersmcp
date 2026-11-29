@@ -139,15 +139,19 @@ test('a finished job returns its summary, folder, files and docs', async () => {
   });
 });
 
-// siteLines names the starts of the summary's lines that quote the website, each a line's start of four characters or more:
-// an empty list, a start that is no text, a short one or one with a line break in it would name no line, or every one.
+// siteLines names the starts of the summary's lines that quote the website, each a line's start of four characters or more
+// besides its white space: an empty list, a start that is no text, a short one, one of spaces or one with a line break in it
+// would name no line, or every one.
 test('a siteLines that is not a list of the starts of the summary\'s lines is refused as the kit file loads', () => {
   const make = definitions[0].tools[0];
-  for (const siteLines of [[], [''], ['abc'], ['Saved\nthe '], 'Saved the ', [7], [null]]) {
+  // Four characters are the least a start holds, its white space aside: three, or four spaces, are too few.
+  for (const siteLines of [[], [''], ['abc'], ['    '], [' ab '], ['Saved\nthe '], 'Saved the ', [7], [null]]) {
     const kit = { ...definitions[0], tools: [{ ...make, siteLines }, ...definitions[0].tools.slice(1)] };
     assert.throws(() => validateKitDefinition(kit), /fake_make\.siteLines lists the starts of the summary's lines that quote the website, like "Saved the "/, JSON.stringify(siteLines));
   }
-  assert.doesNotThrow(() => validateKitDefinition({ ...definitions[0], tools: [{ ...make, siteLines: ['Saved the '] }, ...definitions[0].tools.slice(1)] }));
+  for (const siteLines of [['Saved the '], ['Save'], [' Save'], ['Saved the ', 'Read ']]) {
+    assert.doesNotThrow(() => validateKitDefinition({ ...definitions[0], tools: [{ ...make, siteLines }, ...definitions[0].tools.slice(1)] }), JSON.stringify(siteLines));
+  }
 });
 
 test('a docs entry that is neither a name nor { file, site } with a name in file names no doc, and the job still gives its result', async () => {

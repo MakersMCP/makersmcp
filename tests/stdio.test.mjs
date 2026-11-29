@@ -227,12 +227,6 @@ test('an answer that comes after stdin ends is still sent, within the second mak
   assert.equal(answers[1].result.structuredContent.status, 'done');
 });
 
-// A client that starts makersmcp under a low limit of open files, or many jobs at once, can leave it no file for a kit's
-// three pipes. spawn then hands back a child with no stdin, stdout or stderr and emits EMFILE a moment later: makersmcp read
-// the child's stdin before it listened for that error, so the call answered "Cannot read properties of undefined (reading
-// 'on')", and makersmcp then ended on the error no listener heard, every job with it. The job ends failed now, in the spawn's
-// own words, and makersmcp goes on answering. The server's own soft limit is set three over what it holds open, room for a
-// call's reads and none for a kit's pipes, through prlimit, so the test holds wherever Node starts with more or fewer files.
 // A spawn throws some errors at once, before the child is there: a folder to start in that is a file (ENOTDIR), an argument
 // list longer than the system takes (E2BIG), or no memory for the process (ENOMEM). Their own words name no program, "spawn
 // ENOTDIR", so the job's give the program and the system's words, as a spawn's error that comes a moment later does.
@@ -258,6 +252,16 @@ test('a spawn that throws at once ends its job failed with the program and the s
   }
 });
 
+// A client that starts makersmcp under a low limit of open files, or many jobs at once, can leave it no file for a kit's
+// three pipes. spawn then hands back a child with no stdin, stdout or stderr and emits EMFILE a moment later: makersmcp read
+// the child's stdin before it listened for that error, so the call answered "Cannot read properties of undefined (reading
+// 'on')", and makersmcp then ended on the error no listener heard, every job with it. The job ends failed now, in the spawn's
+// own words, and makersmcp goes on answering. Under SPAWN_ROOM numbers free below its limit makersmcp starts no kit and ends
+// the job in those words itself; with none free it cannot read /proc to count them, so the spawn runs and fails at its first
+// pipe, and the spawn's own error ends the job the same way. The server's own soft limit is set through prlimit to leave 0,
+// 2, 6, 7 and SPAWN_ROOM - 1 numbers free below it, then SPAWN_ROOM, so the test holds wherever Node starts with more or
+// fewer files; and with the files of a running job above a limit lowered to leave SPAWN_ROOM free below it, which the count
+// leaves out, as the kernel opens no number past the limit, a kit runs.
 const prlimit = process.platform === 'linux' && spawnSync('prlimit', ['--version'], { stdio: 'ignore' }).status === 0;
 test('with too few file numbers free for a kit\'s pipes, a call ends as a failed job in the spawn\'s own words before any spawn, nothing of it is left open, and makersmcp goes on answering', { skip: !prlimit && 'needs Linux and prlimit' }, async () => {
   const { SPAWN_ROOM } = await import('../dist/jobs.js');
@@ -297,8 +301,8 @@ test('with too few file numbers free for a kit\'s pipes, a call ends as a failed
     };
     // Under SPAWN_ROOM numbers free, makersmcp starts no kit: with two, a spawn made the pipe of the kit's stdin and found no
     // number for the next one, and with six or seven it made all three and found none for a pipe of its own, which left this
-    // process's ends of the three open for good.
-    for (const count of [2, 6, 7, SPAWN_ROOM - 1]) {
+    // process's ends of the three open for good. With none free, the count cannot be read and the spawn's own error ends it.
+    for (const count of [0, 2, 6, 7, SPAWN_ROOM - 1]) {
       const { result, before, after } = await starved(count, `starved-${count}`);
       assert.equal(result.structuredContent?.status, 'failed', `${count}: ${text(result)}`);
       // In the spawn's own words, with the system's for its code where Node has them, as from 22.12.
@@ -314,6 +318,24 @@ test('with too few file numbers free for a kit\'s pipes, a call ends as a failed
     assert.match(text(await client.callTool({ name: 'list_jobs', arguments: {} })), /make_brand_kit, failed/);
     const third = await brand('third');
     assert.equal(third.structuredContent.status, 'done', text(third));
+    // Files open above a limit lowered while makersmcp runs take no number below it: with the pipes of a running job above a
+    // limit that leaves SPAWN_ROOM numbers free below it, the holes the jobs canceled before it left, a kit runs.
+    const tree = n => client.callTool({ name: 'make_brand_kit', arguments: { url: `https://tree${n}.example.com`, wait_seconds: 0 } });
+    const canceled = [];
+    for (let n = 1; n <= 5; n++) canceled.push((await tree(n)).structuredContent.job_id);
+    const last = (await tree(6)).structuredContent.job_id;
+    for (const job_id of canceled) assert.equal((await client.callTool({ name: 'cancel_job', arguments: { job_id } })).structuredContent?.status, 'canceled', job_id);
+    const open = await settled();
+    const free = [];
+    for (let fd = 0; free.length <= SPAWN_ROOM; fd++) if (!open.includes(fd)) free.push(fd);
+    // The running job's pipes, past the holes the others left: a count of every file open would find too few free.
+    const above = open.filter(fd => fd >= free[SPAWN_ROOM]);
+    assert.ok(above.length >= 2, `files open above the limit ${free[SPAWN_ROOM]}: ${above}`);
+    setSoft(free[SPAWN_ROOM]);
+    const ran = await brand('above-the-limit');
+    setSoft(soft);
+    assert.equal(ran.structuredContent?.status, 'done', text(ran));
+    await client.callTool({ name: 'cancel_job', arguments: { job_id: last } });
   } finally {
     if (server && alive(server)) process.kill(server, 'SIGKILL');
     await client?.close().catch(() => {});
