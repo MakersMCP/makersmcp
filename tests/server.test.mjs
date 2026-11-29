@@ -1407,6 +1407,9 @@ test('for any other address a tool lets easybrandkit make brand/ again where it 
       { url: 'https://play.google.com/store/apps/details?id=com.acme', out_dir: 'notes' },
       { url: 'https://apps.apple.com/us/charts/iphone', out_dir: 'notes' },
       { url: 'https://acme.com/apps.apple.com/id1234567890', out_dir: 'notes' },
+      // A name under apps.apple.com or itunes.apple.com, which launch-film 0.3.2 reads as a website, as easybrandkit reads a
+      // listing only at those two hosts.
+      { url: 'https://geo.itunes.apple.com/us/app/acme/id1234567890?mt=8', out_dir: 'notes' },
     ];
     for (const input of taken) assert.ok(call(input).args.includes('--out'), JSON.stringify(input));
     assert.ok(call({ source: 'https://acme.com', out_dir: 'notes' }, stills).args.includes('--out'));

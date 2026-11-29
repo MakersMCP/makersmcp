@@ -2326,12 +2326,16 @@ test('a brand kit made with facts says in its Next line, as the brand topic does
 test('locally, the film tools say a host name needs a dot, so localhost on its own is refused, not a name under .localhost', async () => {
   // launch-film reads any host name with a dot, like brightmoss.localhost: two assistants in the eval's trial told the user
   // the film tools refuse such an address. A hosted service refuses every .localhost address, and its texts say only the dot.
+  // launch-film 0.3.2 refuses an IPv6 address given as the address too, as [::1], which makersmcp lets through as a url.
   const session = await connect({ definitions: loadKitDefinitions() });
   try {
     const byName = Object.fromEntries(session.tools.map(tool => [tool.name, tool]));
-    const sentence = 'The address needs a dot in its host name, so localhost on its own is refused.';
-    assert.ok(byName.make_launch_film.description.includes(sentence), byName.make_launch_film.description);
-    assert.ok(byName.make_launch_stills.inputSchema.properties.source.description.includes(sentence));
+    const sentence = 'The address needs a dot in its host name, so localhost on its own is refused';
+    assert.ok(byName.make_launch_film.description.includes(`${sentence}.`), byName.make_launch_film.description);
+    assert.ok(byName.make_launch_stills.inputSchema.properties.source.description.includes(`${sentence}, and so is an IPv6 address, like [::1].`));
+    for (const name of ['make_launch_film', 'plan_launch_film']) {
+      assert.ok(byName[name].inputSchema.properties.url.description.endsWith('and so is a host without a dot, like localhost, or an IPv6 address, like [::1].'), name);
+    }
     for (const tool of session.tools) assert.doesNotMatch(JSON.stringify(tool), /so localhost is refused/, tool.name);
   } finally {
     await session.close();
@@ -4153,7 +4157,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /without cookie bars and chat bubbles/, side);
   // Through a launch film on this machine, a kit read from a local site comes without what another port or name serves it.
   const film = await readTopics({}, ['launch-film']);
-  assert.match(film, /^ {2}A logo, styles or scripts from another port or name of this machine are left out of its kit, /m);
+  assert.match(film, /^ {2}A logo, styles, scripts or data from another port or name of this machine are left out of its kit /m);
 });
 
 // easyscreenshotkit 0.1.4 opens, away from the address given, only ports 80 and 443 of the public internet, sends every request
@@ -4258,4 +4262,56 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
   }
   // What 0.1.3 let them say and 0.1.4 makes false is gone: a visit that opens any address, and a page left out without a word.
   for (const [key, read] of Object.entries(topics)) assert.doesNotMatch(read, /or any address\.|still opens that address|left out without a word|a #route change staying one page|since the video stops where the last step ends/, key);
+});
+
+// launch-film 0.3.2 opens, away from the address given, only ports 80 and 443 of the public internet, for a page's words too,
+// reads only apps.apple.com and itunes.apple.com as App Store pages, refuses an IPv6 address given as the address, judges the
+// address given before easybrandkit runs, and stops before any work for a MAKERSMCP_REFUSE_ADDRESSES that does not parse or
+// network interfaces it cannot read. The launch-film topic and its tools say so, and quote its new note for a typeface.
+test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses and notes, on the side each holds on, as its code does', async () => {
+  const definitions = loadKitDefinitions();
+  const definition = definitions.find(kit => kit.kit === 'launch-film');
+  const { dir } = resolveKit(definition);
+  const lib = name => createRequire(path.join(dir, 'package.json'))(`./src/${name}.js`);
+  const { appStoreId } = lib('store');
+  const { guardFor } = lib('address');
+  const { unready } = lib('web');
+  // An App Store page is one at apps.apple.com or itunes.apple.com alone, for the kit and for the pattern of each tool that
+  // deletes brand/ for one.
+  const pages = { 'https://apps.apple.com/us/app/acme/id1234567890': true, 'https://itunes.apple.com/gb/app/acme/id123456789': true, 'https://geo.itunes.apple.com/us/app/acme/id1234567890?mt=8': false, 'https://beta.apps.apple.com/us/app/acme/id1234567890': false };
+  assert.deepEqual(definition.tools.filter(entry => entry.out?.replaces?.brand).map(entry => entry.name), ['make_launch_film', 'plan_launch_film', 'make_launch_stills']);
+  for (const [url, store] of Object.entries(pages)) {
+    assert.equal(Boolean(appStoreId(url)), store, url);
+    for (const tool of definition.tools.filter(entry => entry.out?.replaces?.brand)) {
+      assert.equal(new RegExp(`^(?:${tool.out.replaces.brand.addresses.pattern})$`).test(url), store, `${tool.name}: ${url}`);
+    }
+  }
+  // Away from the address given, another port of its host is refused, as the page whose words a plan reads.
+  assert.equal(await (await guardFor('http://1.1.1.1:8080/')).judge('http://1.1.1.1:8443/'), 'is on port 8443, not 80 or 443');
+  // A setting that does not parse stops a plan, a render and stills before any work.
+  const before = process.env.MAKERSMCP_REFUSE_ADDRESSES;
+  process.env.MAKERSMCP_REFUSE_ADDRESSES = '10.0.0.0/33';
+  try {
+    assert.match(unready(), /^MAKERSMCP_REFUSE_ADDRESSES holds "10\.0\.0\.0\/33", which is neither an IP address nor a range/);
+  } finally {
+    if (before === undefined) delete process.env.MAKERSMCP_REFUSE_ADDRESSES;
+    else process.env.MAKERSMCP_REFUSE_ADDRESSES = before;
+  }
+
+  const local = await readTopics({}, ['launch-film']);
+  const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['launch-film']);
+  for (const [words, onLocal, onHosted] of [
+    ['A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1].\n', true, true],
+    ["  A logo, styles, scripts or data from another port or name of this machine are left out of its kit and `words.json`, and a kit with no logo has no logo close: have the user serve it all on one port and name.\n", true, false],
+    ['from `make_launch_stills`: the host has no dot, like localhost, or is an IPv6 address.\n', true, true],
+    ["- `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user.\n", true, true],
+    ["- `the page <url> could not be read (<reason>)` and what to give: a plan read no words of the page. With `a kit you already have with brand and the page's words with words`, the address given was not opened, and only a plan given both goes on.\n", true, true],
+    ["  For the page a kit in `brand` names, refused on another port, off the public internet or as this machine's, plan with it as `url` once the user says it is their own site. On a network that reaches the web only through a proxy no page is read, as launch-film uses none: plan on another network.\n", true, false],
+    ['- "network interfaces could not be read", or MAKERSMCP_REFUSE_ADDRESSES with "holds": nothing ran; tell the user what it says.\n', true, false],
+    ["  For the address given, ask the user for the product's own public site.\n", false, true],
+    ['Where one asks for more time, as `give it more time with --timeout`, which a plan does not take, make the brand kit with `make_brand_kit` and `timeout_seconds` 240, then plan with it as `brand`.\n', true, true],
+  ]) assert.deepEqual([local.includes(words), hosted.includes(words)], [onLocal, onHosted], words);
+  for (const read of [local, hosted]) assert.doesNotMatch(read, /Not on Google Fonts/);
+  // Without easybrandkit no tool makes a brand kit, so the topic does not send the assistant to one.
+  assert.doesNotMatch(await readTopics({ kits: ['launch-film'] }, ['launch-film']), /make_brand_kit/);
 });
