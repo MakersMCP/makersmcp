@@ -33,7 +33,7 @@ jobs:
       # The tests also check that every manifest carries the same version.
       # The kits' refusals and checks run ffmpeg, which the runner does not have.
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1
 
       # The slow part starts Chrome, and Ubuntu 24.04 and later block the user namespaces its sandbox needs.
       - name: Let Chrome start
