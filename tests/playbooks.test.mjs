@@ -1937,6 +1937,44 @@ test('a result has its Next line under the heading, the summary and every doc fe
   }
 });
 
+// A flag that is part of an address or a path a kit's words quote is part of that address or path: a page that redirects to
+// http://127.0.0.1:38877/a/--timeout was refused as "led to http://127.0.0.1:38877/a/timeout_seconds", an address the kit
+// never named, and a site's own link in its BRAND.md, like ?x=--facts&y=1#--out, read ?x=facts true&y=1#out_dir. Such a flag
+// stays as it is, in a run of characters up to white space that holds a / or a \, as an address with :// does, or right after
+// a =, ?, & or #, while every other flag, as in a kit's usage lines and its "with --timeout", reads as its parameter.
+test('a flag in an address or a path a kit\'s words quote stays as it is, in a failure, a summary and a doc, and every other flag reads as its parameter', async () => {
+  const words = flagWords(fixtureKits()[0]);
+  for (const [said, shown] of [
+    ['<url> led to http://127.0.0.1:38877/a/--timeout, which is on port 38877, not 80 or 443.', null],
+    ['Read https://acme.com/?x=--hue&y=1#--out and https://acme.com/--width;--hue as they are.', null],
+    ['Could not save /home/someone/paint/--out/PAINT.md, nor C:\\paint\\--keep\\x.png, nor ./x.--hue.', null],
+    ['Could not read --out/PAINT.md, --keep\\x.png or --hue://acme.com.', null],
+    ['Its link holds ?--hue, x=--width, &--out and #--timeout as they are.', null],
+    ['Try again, or give it more time with --timeout.', 'Try again, or give it more time with timeout_seconds.'],
+    ['  --timeout <seconds>   Give up after this many seconds (--no-clean keeps the banners).', '  timeout_seconds <seconds>   Give up after this many seconds (clean false keeps the banners).'],
+    ['Run with --hue warm, --out <dir> and --width=1200, or read https://acme.com/help with --hue cool.', 'Run with hue warm, out_dir <dir> and width=1200, or read https://acme.com/help with hue cool.'],
+    ['Give "--timeout" as it is.', null],
+  ]) assert.equal(inParameterWords(said, words), shown ?? said, said);
+
+  let view;
+  const session = await connect({ definitions: fixtureKits(), playbooks: path.join(FIXTURES, 'topics'), view: () => view });
+  try {
+    view = { id: 'job_4', kit: 'paintkit', tool: 'paint_picture', title: 'Paint a picture', status: 'failed', exitCode: 1, elapsedSeconds: 2,
+      failure: 'paintkit: https://acme.com/ led to http://127.0.0.1:38877/a/--timeout, which is on port 38877. Give --timeout more seconds.' };
+    const failed = text(await session.client.callTool({ name: 'paint_picture', arguments: { url: 'https://acme.com' } }));
+    assert.ok(failed.includes('paintkit: https://acme.com/ led to http://127.0.0.1:38877/a/--timeout, which is on port 38877. Give timeout_seconds more seconds.\n'), failed);
+    view = painted('job_5', {
+      summary: 'Painted it from https://acme.com/?x=--hue#--out into /home/someone/--out. Give --timeout more seconds next time, or --no-clean.',
+      docs: [{ name: 'PAINT.md', text: '# Painted\n\nSee [the docs](https://acme.com/docs/--hue?y=--width) and run with --hue warm.' }],
+    });
+    const done = text(await session.client.callTool({ name: 'paint_picture', arguments: { url: 'https://acme.com' } }));
+    assert.ok(done.includes('Painted it from https://acme.com/?x=--hue#--out into /home/someone/--out. Give timeout_seconds more seconds next time, or clean false.\n'), done);
+    assert.ok(done.includes('See [the docs](https://acme.com/docs/--hue?y=--width) and run with hue warm.\n'), done);
+  } finally {
+    await session.close();
+  }
+});
+
 test('hosted, a Next line names job:<job_id>/<path>, never a folder, and leaves out a sentence whose file the job did not list', async () => {
   const id = '0f5c2e9a-1b2c-4d3e-8f90-123456789abc';
   const links = file => ({ path: file, bytes: 10, url: `https://files.example.com/${id}/${file}?s=1` });

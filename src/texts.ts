@@ -500,9 +500,15 @@ export function flagsText(context: TextContext): string {
 /**
  * Text a kit wrote, like its summary or FIT.md, with its flags written as the parameters
  * of its tools: "give --timeout more seconds" is "give timeout_seconds more seconds". A
- * flag in double quotes is left as it is, as in a list of the arguments the kit was given.
+ * flag in double quotes is left as it is, as in a list of the arguments the kit was given,
+ * and so is one in an address or a path the text quotes, which would otherwise name
+ * another: one in a run of characters up to white space that holds a / or a \, as an
+ * address with :// does, like http://127.0.0.1:38877/a/--timeout, or one right after a
+ * =, ?, & or #, like ?x=--facts&y=1#--out. Each run is read once, so the time this takes
+ * grows with the text's length alone, however many flags it holds.
  */
 export function inParameterWords(text: string, words: Map<string, string>): string {
   if (!words.size || !text.includes('--')) return text;
-  return text.replace(/(?<![\w"-])--[a-z][a-z0-9-]*(?![\w"-])/g, flag => words.get(flag) ?? flag);
+  return text.replace(/\S+/g, run => (!run.includes('--') || /[/\\]/.test(run) ? run
+    : run.replace(/(?<![\w"=?&#-])--[a-z][a-z0-9-]*(?![\w"-])/g, flag => words.get(flag) ?? flag)));
 }
