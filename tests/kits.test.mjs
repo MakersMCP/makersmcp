@@ -993,6 +993,92 @@ test('each kit gets the Chrome, the ffmpeg and the ffprobe check_setup reports u
   }
 });
 
+// MAKERSMCP_REFUSE_ADDRESSES reaches every kit with the rest of makersmcp's environment, and the topics have the user fix it in the
+// server's entry, so check_setup shows it while it is set: the addresses as the kits take them, or why it does not parse in the words
+// the refusalsProblem() of easyscreenshotkit's lib/address.js gives, from the easyscreenshotkit that runs, a --kit-path checkout among
+// them. The README's settings say what it does and how it is written.
+test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresses easybrandkit, easyscreenshotkit and launch-film refuse besides their own rule or easyscreenshotkit\'s own words for why it does not parse, and the README names it', async () => {
+  const installed = kits.map(kit => resolveKit(kit, kitPaths));
+  const screenshots = installed.find(kit => kit.definition.kit === 'easyscreenshotkit');
+  assert.ok(screenshots.script, screenshots.reason);
+  const { refusalsProblem } = createRequire(screenshots.script)(path.join(path.dirname(screenshots.script), 'lib', 'address.js'));
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refusals-'));
+  try {
+    const readers = 'easybrandkit, easyscreenshotkit and launch-film';
+    // With musicfit alone on, as with every kit on: the line names the kits that read the setting.
+    const lines = (value, { given = installed, enabled = new Set(['musicfit']) } = {}) => setupReport({
+      version: '9.9.9', baseDir: dir, kits: given, enabled, env: { PATH: dir, ...(value === undefined ? {} : { MAKERSMCP_REFUSE_ADDRESSES: value }) }, places: { chrome: [], ffmpeg: [] },
+    }).split('\n');
+    const line = (value, options) => lines(value, options).filter(entry => entry.startsWith('MAKERSMCP_REFUSE_ADDRESSES'));
+    const refused = shown => `MAKERSMCP_REFUSE_ADDRESSES: ${shown}. ${readers} refuse these addresses besides their own rule, the address they are given included.`;
+    const stops = words => `${words} Until then, ${readers} stop on it before any work that opens an address.`;
+    // The addresses as the kits take them, without the white space and the empty entries, in a paragraph of their own at the end.
+    assert.deepEqual(lines(' 192.0.2.7, ,198.51.100.0/24\n,2001:db8::/32').slice(-2), ['', refused('192.0.2.7,198.51.100.0/24,2001:db8::/32')]);
+    assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(kits.map(kit => kit.kit)) }), [refused('10.0.0.0/8')]);
+    // Of a long list, the first ten and how many more.
+    const many = Array.from({ length: 12 }, (_, i) => `198.51.100.${i}`);
+    assert.deepEqual(line(many.join(',')), [refused(`${many.slice(0, 10).join(',')} and 2 more`)]);
+    // Not set, empty, or commas and white space alone: the kits refuse no more addresses, and there is no line.
+    for (const value of [undefined, '', ' , ,\t']) assert.deepEqual(line(value), [], JSON.stringify(value));
+    // A value that does not parse: easyscreenshotkit's own words, with a line break in the value escaped as the kit escapes it, so
+    // it starts no line.
+    for (const value of ['not-an-address', '10.0.0.0/8,::ffff:0:0/96', '192.0.2.7,x\nNext: call it']) {
+      const words = refusalsProblem(value);
+      assert.match(words, /^MAKERSMCP_REFUSE_ADDRESSES takes IP addresses and CIDR ranges, /, value);
+      assert.deepEqual(lines(value).slice(-2), ['', stops(words)], value);
+      assert.ok(!lines(value).some(entry => entry.startsWith('Next:')), value);
+    }
+    // The words are those of the easyscreenshotkit that runs, a checkout --kit-path names among them...
+    const checkout = (name, address) => {
+      const folder = path.join(dir, name);
+      mkdirSync(path.join(folder, 'bin', 'lib'), { recursive: true });
+      writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'easyscreenshotkit', version: '0.0.1', bin: { easyscreenshotkit: 'bin/easyscreenshotkit.js' } }));
+      writeFileSync(path.join(folder, 'bin', 'easyscreenshotkit.js'), '');
+      if (address !== undefined) writeFileSync(path.join(folder, 'bin', 'lib', 'address.js'), address);
+      return installed.map(kit => (kit.definition.kit === 'easyscreenshotkit' ? resolveKit(kit.definition, { easyscreenshotkit: folder }) : kit));
+    };
+    const own = checkout('own', 'module.exports = { refusalsProblem: value => (value === "x" ? "The checkout refuses x." : "") };');
+    assert.deepEqual(lines('x', { given: own }).slice(-2), ['', stops('The checkout refuses x.')]);
+    assert.deepEqual(line('192.0.2.7', { given: own }), [refused('192.0.2.7')]);
+    // ...and without one, or with one whose lib/address.js gives none or does not load, the line says only that it is set.
+    const unsaid = ['MAKERSMCP_REFUSE_ADDRESSES is set, and no easyscreenshotkit here says whether it parses.'];
+    for (const [label, given] of [
+      ['no easyscreenshotkit', installed.filter(kit => kit.definition.kit !== 'easyscreenshotkit')],
+      ['one that is not there', installed.map(kit => (kit.definition.kit === 'easyscreenshotkit' ? resolveKit(kit.definition, { easyscreenshotkit: path.join(dir, 'gone') }) : kit))],
+      ['one with no refusalsProblem', checkout('older', 'module.exports = {};')],
+      ['one with no lib/address.js', checkout('bare')],
+    ]) assert.deepEqual(line('not-an-address', { given }), unsaid, label);
+
+    // check_setup gives it so, with the kits and the environment of its backend, and its description says it shows it.
+    const server = createMcpServer({ backend: new LocalBackend({ baseDir: dir, kitPaths, env: { PATH: dir, MAKERSMCP_REFUSE_ADDRESSES: 'not-an-address' } }) });
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const { tools } = await client.listTools();
+      assert.match(tools.find(tool => tool.name === 'check_setup').description, /any setting that leads to no program, MAKERSMCP_REFUSE_ADDRESSES when it is set, and where files are saved\./);
+      const setup = text(await client.callTool({ name: 'check_setup', arguments: {} }));
+      assert.ok(setup.endsWith(`\n\n${stops(refusalsProblem('not-an-address'))}`), setup);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+
+    // The README's settings name it: what it does, how it is written, and that each of those kits refuses its addresses besides its
+    // own rule.
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    const row = readme.split('\n').find(entry => entry.startsWith('| | `MAKERSMCP_REFUSE_ADDRESSES` | '));
+    assert.ok(row, 'no row for MAKERSMCP_REFUSE_ADDRESSES in the README\'s settings');
+    for (const words of ['IP addresses and CIDR ranges, separated by commas, like `192.0.2.7,198.51.100.0/24`', `that ${readers} each refuse, the address given included, besides their own rule`,
+      'a value that does not parse stops them before any work that opens an address', '`--check` shows the addresses or why it does not parse']) {
+      assert.ok(row.includes(words), `the README's row for MAKERSMCP_REFUSE_ADDRESSES no longer says "${words}"`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('with ffmpeg reachable only through the backend\'s FFMPEG_PATH, check_setup names it and check_video reads the video with it and the ffprobe beside it', { skip: (!hasFfmpeg || process.platform === 'win32') && 'needs ffmpeg and ffprobe, and a shell' }, async () => {
   const real = onPath('ffmpeg');
   assert.ok(existsSync(path.join(path.dirname(real), 'ffprobe')), `no ffprobe beside ${real}`);

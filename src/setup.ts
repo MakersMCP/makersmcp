@@ -1,4 +1,5 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
@@ -78,6 +79,17 @@ const FFPROBE_READ: Record<string, string[]> = {
   reframekit: ['FFPROBE_PATH', 'LAUNCH_FILM_FFPROBE'],
   easycaptionkit: ['FFPROBE_PATH'],
 };
+
+/**
+ * MAKERSMCP_REFUSE_ADDRESSES, IP addresses and CIDR ranges separated by commas, reaches every kit
+ * with the rest of makersmcp's environment, and the kits that read it refuse those addresses
+ * besides their own rule, the address they are given included, and stop before any work that
+ * opens an address while it does not parse. check_setup shows it while it is set.
+ */
+const REFUSE_SETTING = 'MAKERSMCP_REFUSE_ADDRESSES';
+const REFUSE_READ = ['easybrandkit', 'easyscreenshotkit', 'launch-film'];
+/** The addresses of a long MAKERSMCP_REFUSE_ADDRESSES that check_setup writes out, before the count of the rest. */
+const REFUSE_SHOWN = 10;
 
 type Env = NodeJS.ProcessEnv;
 
@@ -271,11 +283,48 @@ export function folderProblem(dir: string): string | undefined {
 }
 
 /**
+ * Why a MAKERSMCP_REFUSE_ADDRESSES does not parse, in easyscreenshotkit's own words, which the
+ * refusalsProblem() of its lib/address.js gives, or "" when it parses: those of the
+ * easyscreenshotkit that runs, a checkout --kit-path names among them. easybrandkit and
+ * launch-film read it by the same rule. undefined when that kit is not there or gives none.
+ */
+function refusalsProblem(value: string, kits: Array<InstalledKit | MissingKit>): string | undefined {
+  const kit = kits.find(entry => entry.definition.kit === 'easyscreenshotkit');
+  if (!kit || !isInstalled(kit)) return undefined;
+  try {
+    const address = createRequire(kit.script)(path.join(path.dirname(kit.script), 'lib', 'address.js')) as { refusalsProblem?: (value: string) => unknown };
+    return typeof address.refusalsProblem === 'function' ? String(address.refusalsProblem(value) ?? '') : undefined;
+  } catch {
+    // A checkout that does not load.
+    return undefined;
+  }
+}
+
+/**
+ * check_setup's line for a MAKERSMCP_REFUSE_ADDRESSES that holds an address or anything else,
+ * or undefined: the addresses, the first REFUSE_SHOWN of a long list, with what the kits that
+ * read it do with them, or easyscreenshotkit's words for why it does not parse, which show a
+ * value cut and with every character but printable ASCII escaped. An entry the kit takes is an
+ * IP address or a CIDR range, which holds no such character.
+ */
+function refusalsLine(value: string | undefined, kits: Array<InstalledKit | MissingKit>): string | undefined {
+  const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
+  if (!entries.length) return undefined;
+  const readers = inWords(REFUSE_READ);
+  const problem = refusalsProblem(value!, kits);
+  if (problem === undefined) return `${REFUSE_SETTING} is set, and no easyscreenshotkit here says whether it parses.`;
+  if (problem) return `${problem} Until then, ${readers} stop on it before any work that opens an address.`;
+  const more = entries.length > REFUSE_SHOWN ? ` and ${entries.length - REFUSE_SHOWN} more` : '';
+  return `${REFUSE_SETTING}: ${entries.slice(0, REFUSE_SHOWN).join(',')}${more}. ${readers} refuse these addresses besides their own rule, the address they are given included.`;
+}
+
+/**
  * The setup in words: kits, their state, the browser, ffmpeg and, while a kit that reads
- * videos with it is on (FFPROBE_READ), ffprobe, and the folder. `env` is the environment the
- * kits run with, this process's by default, so each line names the program the kits run, and
- * a setting that names no program file, which the kits that read it cannot run, gets a line
- * of its own. The ffmpeg line stays "ffmpeg: <path>" alone, which a service's check reads.
+ * videos with it is on (FFPROBE_READ), ffprobe, the folder and, while it is set,
+ * MAKERSMCP_REFUSE_ADDRESSES (refusalsLine). `env` is the environment the kits run with, this
+ * process's by default, so each line names the program the kits run, and a setting that names
+ * no program file, which the kits that read it cannot run, gets a line of its own. The ffmpeg
+ * line stays "ffmpeg: <path>" alone, which a service's check reads.
  */
 export function setupReport(options: {
   version: string;
@@ -349,5 +398,7 @@ export function setupReport(options: {
       ...unusable(FFPROBE_SETTINGS),
     );
   }
+  const refusals = refusalsLine(env[REFUSE_SETTING], options.kits);
+  if (refusals) lines.push('', refusals);
   return lines.join('\n');
 }

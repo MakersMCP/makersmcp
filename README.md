@@ -163,6 +163,7 @@ A long job, like rendering a film, keeps going after the tool returns. The tool 
 | `--kits <list>` | `MAKERSMCP_KITS` | turns on only these kits, like `easybrandkit,launch-film`; leave it out or give `all` for every kit |
 | `--out <dir>` | `MAKERSMCP_OUT` | where the folders go, made with the first job; `~` is your home folder |
 | `--kit-path <kit>=<dir>` | `MAKERSMCP_KIT_PATHS` | runs a kit's checkout instead of the package that comes with makersmcp; `~` is your home folder |
+| | `MAKERSMCP_REFUSE_ADDRESSES` | IP addresses and CIDR ranges, separated by commas, like `192.0.2.7,198.51.100.0/24`, that easybrandkit, easyscreenshotkit and launch-film each refuse, the address given included, besides their own rule, which away from the address given opens only ports 80 and 443 of the public internet; a value that does not parse stops them before any work that opens an address, and `--check` shows the addresses or why it does not parse |
 | `--check` | | prints the kits, the Chrome and the ffmpeg found for them (and ffprobe while a kit that reads videos with it is on) and the folder, and exits |
 
 ## Use it in your own server
