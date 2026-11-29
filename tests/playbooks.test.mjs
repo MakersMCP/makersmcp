@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
@@ -340,6 +341,9 @@ function codeTexts(dir, into = []) {
 
 const STAR = 0;
 
+/** The most messages one literal is read as, one for each text its ternaries pick; past it, a ternary more is a wildcard. */
+const MAX_VARIANTS = 16;
+
 const ESCAPES = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
 
 /** At a backslash of a literal: the character it stands for and where its escape ends. */
@@ -361,9 +365,11 @@ function unescaped(source, at) {
 
 /**
  * The tokens of a source, comments blanked, from `at`: each string and template literal as its
- * characters, its escapes undone and each ${...} a wildcard, and the code between literals as
- * text, a regular expression skipped as code. The literals inside a ${...} go to `nested` as
- * messages of their own. With `close` it stops at the brace that closes a ${...}.
+ * characters, its escapes undone and each ${...} a wildcard, or the texts of one that picks one of
+ * them, as ${n > 1 ? "s" : ""} does, or a name, which may be a const of the file, and the code
+ * between literals as text, a regular expression skipped as code. The tokens inside any other
+ * ${...} go to `nested`, whose literals are messages of their own. With `close` it stops at the
+ * brace that closes a ${...}.
  */
 function literalTokens(source, at, close, nested) {
   const out = [];
@@ -373,7 +379,7 @@ function literalTokens(source, at, close, nested) {
   let word = '';
   let depth = 0;
   const code = end => {
-    if (end > codeStart) out.push({ code: source.slice(codeStart, end) });
+    if (end > codeStart) out.push({ code: source.slice(codeStart, end), at: codeStart });
   };
   while (at < n) {
     const char = source[at];
@@ -392,9 +398,11 @@ function literalTokens(source, at, close, nested) {
           for (const c of text) tokens.push(c);
           i = end;
         } else if (char === '`' && source[i] === '$' && source[i + 1] === '{') {
-          tokens.push(STAR);
           const inner = literalTokens(source, i + 2, true, nested);
-          nested.push(...messagesJoined(inner.tokens));
+          const picked = pickedTexts(inner.tokens);
+          const name = inner.tokens.length === 1 && inner.tokens[0].code !== undefined ? /^\s*([\w$]+)\s*$/.exec(inner.tokens[0].code)?.[1] : undefined;
+          tokens.push(picked ? { alts: picked } : name ? { name, at: i } : STAR);
+          if (!picked) nested.push(inner.tokens);
           i = inner.at;
         } else {
           tokens.push(source[i]);
@@ -435,42 +443,209 @@ function literalTokens(source, at, close, nested) {
 const JOIN = /^\s*\+\s*$/;
 const JOIN_THROUGH = /^\s*\+\s*[\w$.]+\s*\+\s*$/;
 
+// Literal items written as one line, each literal as \u0001<its index>\u0001 and code as it is, for reading what a ternary
+// picks: a branch is a literal, literals joined as JOIN and JOIN_THROUGH join them, or a name, a member or a number alone.
+const CHAIN = String.raw`\u0001\d+\u0001(?:\s*\+\s*(?:[\w$.]+\s*\+\s*)?\u0001\d+\u0001)*`;
+const BRANCH = String.raw`(${CHAIN}|[\w$.]+)`;
+const PICK = new RegExp(String.raw`^\s*[^?:]+\?\s*${BRANCH}\s*:([\s\S]*)$`);
+const LAST_BRANCH = new RegExp(String.raw`^\s*${BRANCH}\s*$`);
+const OR_TEXT = new RegExp(String.raw`^\s*[\w$.]+\s*(?:\|\||\?\?)\s*(${CHAIN})\s*$`);
+const linear = items => items.map((item, k) => (item.tokens ? `\u0001${k}\u0001` : item.code.replace(/\u0001/g, ''))).join('');
+
+/** The tokens of a branch read off a linear line: its literals in their order, a wildcard for a name between two, or a wildcard alone. */
+function branchTokens(branch, items) {
+  const literals = [...branch.matchAll(/\u0001(\d+)\u0001/g)];
+  if (!literals.length) return [STAR];
+  const out = [];
+  literals.forEach((match, k) => {
+    if (k > 0 && /[\w$.]/.test(branch.slice(literals[k - 1].index + literals[k - 1][0].length, match.index))) out.push(STAR);
+    out.push(...items[Number(match[1])].tokens);
+  });
+  return out;
+}
+
+/**
+ * The texts an expression picks from, as ${n > 1 ? "s" : ""}, ${code ? ` (exit code ${code})` : ""}, ${name || "none"} and
+ * a ? "x" : b ? "y" : "z" do, each a branch as branchTokens reads it; undefined for any other expression, which is a
+ * wildcard whole.
+ */
+function pickedTexts(items, line = linear(items)) {
+  const pick = PICK.exec(line);
+  if (pick) {
+    const last = LAST_BRANCH.exec(pick[2]);
+    const rest = last ? [branchTokens(last[1], items)] : pickedTexts(items, pick[2]);
+    return rest && [branchTokens(pick[1], items), ...rest];
+  }
+  const or = OR_TEXT.exec(line);
+  return or ? [[STAR], branchTokens(or[1], items)] : undefined;
+}
+
+/**
+ * The consts of a source that are given a literal, literals joined with +, or a ternary pickedTexts reads, each with its
+ * texts and the part of the source it holds for: from its declaration to the end of the block it is declared in, as
+ * `const what = status >= 400 ? `answered ${status}` : "moved on"` gives what, so a ${what} there reads as each text and
+ * as the variable it is.
+ */
+function constTexts(tokens) {
+  const braces = [];
+  for (const item of tokens) {
+    for (let o = 0; item.code !== undefined && o < item.code.length; o++) if (item.code[o] === '{' || item.code[o] === '}') braces.push([item.at + o, item.code[o]]);
+  }
+  const blockEnd = from => {
+    let depth = 0;
+    for (const [at, brace] of braces) {
+      if (at <= from) continue;
+      depth += brace === '{' ? 1 : -1;
+      if (depth < 0) return at;
+    }
+    return Infinity;
+  };
+  const consts = [];
+  for (let k = 0; k < tokens.length; k++) {
+    const declared = tokens[k].code === undefined ? null : /\bconst\s+([\w$]+)\s*=([^;\n]*)$/.exec(tokens[k].code);
+    if (!declared) continue;
+    // The expression up to the end of its statement: the code item that ends it, or a closing bracket that ends what holds it.
+    const end = tokens.slice(k + 1, k + 17).findIndex(item => item.code !== undefined && /[;\n]|^\s*[)\]}]/.test(item.code));
+    if (end < 0) continue;
+    const last = tokens[k + 1 + end].code;
+    const items = [{ code: declared[2] }, ...tokens.slice(k + 1, k + 1 + end), { code: last.slice(0, last.search(/[;\n)\]}]/)) }];
+    const line = linear(items);
+    const texts = new RegExp(String.raw`^\s*(${CHAIN})\s*$`).test(line) ? [branchTokens(line, items)] : pickedTexts(items, line);
+    const from = tokens[k].at + declared.index;
+    if (texts) consts.push({ name: declared[1], from, to: blockEnd(from), texts, item: k });
+  }
+  // A function between a const and its use that takes a parameter of that name has a variable of its own by it.
+  const taken = name => {
+    const word = String.raw`(?<![\w$.])${name.replace(/\$/g, '\\$')}(?![\w$])`;
+    return new RegExp(String.raw`(?:\bfunction\b[^(]*|(?<![\w$])(?!(?:if|for|while|switch|with|return)\b)[\w$]+\s*)\([^()]*${word}[^()]*\)\s*\{|\([^()]*${word}[^()]*\)\s*=>|${word}\s*=>`);
+  };
+  return {
+    textsOf(name, at) {
+      const holding = consts.filter(entry => entry.name === name && entry.from < at && at < entry.to);
+      const nearest = holding.reduce((a, b) => (!a || b.from > a.from ? b : a), null);
+      if (!nearest || tokens.some(item => item.code !== undefined && item.at > nearest.from && item.at < at && taken(name).test(item.code))) return undefined;
+      // The name itself too, a variable whose text a <...> part may stand for.
+      return [[STAR], ...nearest.texts];
+    },
+  };
+}
+
+/**
+ * A list of literal tokens with each ternary the code puts in brackets between literals, as in
+ * `## ${title}` + (code !== null ? ` (exit code ${code})` : ''), made one literal of both texts it picks, so the literals
+ * the code joins it to with + join it as they join any literal. A ternary whose condition or branches hold more than
+ * pickedTexts reads stays code.
+ */
+function withPicks(tokens) {
+  const out = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const open = tokens[i].code === undefined ? null : /\(\s*[^()?:]+(?:\([^()?:]*\)[^()?:]*)*\?\s*$/.exec(tokens[i].code);
+    const close = open && tokens.slice(i + 1, i + 13).findIndex(item => item.code !== undefined && /^\s*\)/.test(item.code));
+    if (!open || close < 0) {
+      out.push(tokens[i]);
+      continue;
+    }
+    const inside = tokens.slice(i + 1, i + 1 + close);
+    const picked = inside.every(item => item.tokens || !/[()]/.test(item.code)) && pickedTexts([{ code: open[0].slice(1) }, ...inside]);
+    if (!picked) {
+      out.push(tokens[i]);
+      continue;
+    }
+    const after = tokens[i + 1 + close];
+    out.push({ code: tokens[i].code.slice(0, open.index) }, { tokens: [{ alts: picked }] }, { code: after.code.replace(/^\s*\)/, '') });
+    i += 1 + close;
+  }
+  return out;
+}
+
+/**
+ * The messages one run of tokens is: one, or one for each text its ternaries and the consts it names pick, up to
+ * MAX_VARIANTS, then a wildcard for each ternary or name more, as for a name that is no const of the file.
+ */
+function variants(tokens, names, depth = 0) {
+  let out = [[]];
+  for (const token of tokens) {
+    if (token === null || typeof token !== 'object') {
+      for (const variant of out) variant.push(token);
+      continue;
+    }
+    const alts = token.alts ?? (depth < 3 ? names?.textsOf(token.name, token.at) : undefined);
+    if (!alts) {
+      for (const variant of out) variant.push(STAR);
+      continue;
+    }
+    const branches = alts.flatMap(branch => variants(branch, names, depth + 1));
+    if (out.length * branches.length > MAX_VARIANTS) for (const variant of out) variant.push(STAR);
+    else out = out.flatMap(variant => branches.map(branch => [...variant, ...branch]));
+  }
+  return out;
+}
+
 /**
  * The messages of a list of literal tokens: each literal alone, or with the literals the code joins
  * to it with +, a wildcard where a name between them, or one on the left or the right of the whole,
- * gives its part. A part the code puts together in any other way, as with join() or a call of a
- * function, is a message of its own, so no quote of the parts together passes.
+ * gives its part, and each text a ternary between them picks, in brackets or in a ${...}, in turn. A
+ * part the code puts together in any other way, as with join() or a call of a function, is a message
+ * of its own, so no quote of the parts together passes.
  */
-function messagesJoined(tokens) {
+function messagesJoined(tokens, names) {
   const messages = [];
+  const items = withPicks(tokens);
   let current = null;
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
+  for (let i = 0; i < items.length; i++) {
+    const token = items[i];
     if (!token.tokens) continue;
     if (!current) {
       current = [];
-      if (/\+\s*$/.test(tokens[i - 1]?.code ?? '')) current.push(STAR);
+      if (/\+\s*$/.test(items[i - 1]?.code ?? '')) current.push(STAR);
     }
     current.push(...token.tokens);
-    const between = tokens[i + 1]?.code;
-    const next = tokens[i + 2];
+    const between = items[i + 1]?.code;
+    const next = items[i + 2];
     if (between !== undefined && next?.tokens && JOIN.test(between)) continue;
     if (between !== undefined && next?.tokens && JOIN_THROUGH.test(between)) {
       current.push(STAR);
       continue;
     }
     if (between !== undefined && /^\s*\+/.test(between)) current.push(STAR);
-    messages.push(current);
+    messages.push(...variants(current, names));
     current = null;
   }
   return messages.filter(message => message.some(token => token !== STAR));
 }
 
-/** The messages of a source whose comments are blanked: its literals, alone or as the code joins them, and those inside each ${...}. */
+/**
+ * The messages of a source whose comments are blanked: its literals, alone or as the code joins them, with the texts of its
+ * consts where a literal names one in a ${...}, and those inside each other ${...}.
+ */
 function messagesOf(source) {
   const nested = [];
   const { tokens } = literalTokens(source, 0, false, nested);
-  return [...messagesJoined(tokens), ...nested];
+  const names = constTexts(tokens);
+  return [...messagesJoined(tokens, names), ...nested.flatMap(items => messagesJoined(items, names))];
+}
+
+/**
+ * What code a literal holds, where it holds code and not words a kit prints: 'script' for a page's script, as the kits hand a
+ * browser to run, which compiles as JavaScript, alone, in brackets or as a function's body, and declares, returns or makes a
+ * function; 'style' for a style sheet, with a block of property: value; declarations; 'markup' for a page's markup, which opens
+ * with a tag and has an attribute or a closing tag; and 'shell' for a shell script. Its ${...} parts are read as names.
+ */
+function codeIn(tokens) {
+  const text = tokens.map(token => (token === STAR ? 'x' : token)).join('');
+  if (/^\s*#!/.test(text)) return 'shell';
+  if (/\{[^{}]*?[\w-]+\s*:[^{};]*;/.test(text) && !/=>|\bfunction\b/.test(text)) return 'style';
+  if (/^\s*<(?:!doctype\b|[a-z][\w-]*[\s>/])/i.test(text) && /<\/[a-z][\w-]*\s*>|\s[\w-]+=["']/i.test(text)) return 'markup';
+  if (!/=>|\bfunction\b|\breturn\b|\b(?:const|let|var)\s+[\w$]+\s*=/.test(text)) return undefined;
+  for (const program of [text, `(${text}\n)`, `(function () {\n${text}\n})`]) {
+    try {
+      new vm.Script(program);
+      return 'script';
+    } catch {
+      // Not this form of a program.
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -478,10 +653,12 @@ function messagesOf(source) {
  * literals of code, alone or as the code joins them, each ${...} a wildcard, and each entry given
  * as { message }, like tests/fixtures/hosted-errors.json's, with its <...> parts as wildcards; each
  * message with its escapes undone and, once more, with every kit flag written as its parameter, the
- * way a result shows a kit's message. A quote is looked up in one message at a time, so no part of
- * it stands for code, a comment or a second message. They come with every word of theirs, as a
- * quote with a word none of them holds is no message of theirs, and an index of their words for
- * finding the messages a quote's run is in.
+ * way a result shows a kit's message. A literal whose text has no white space, as a name the code
+ * compares like 'stem', and one that holds code, as a page's script held in a string, are no
+ * message, though the strings of such a script are. A quote is looked up in one message at a time, so no part of it stands for code, a
+ * comment or a second message. They come with every word of theirs, as a quote with a word none
+ * of them holds is no message of theirs, and an index of their words for finding the messages a
+ * quote's run is in.
  */
 function corpusOf(texts, definitions) {
   const flags = new Map(definitions.flatMap(kit => [...flagWords(kit)]));
@@ -489,6 +666,13 @@ function corpusOf(texts, definitions) {
   const messages = [];
   const seen = new Set();
   const add = tokens => {
+    if (!tokens.some(token => token !== STAR && /\s/.test(token))) return;
+    const code = codeIn(tokens);
+    if (code === 'script') {
+      // The script's own strings are what a page hands back, as the reason a selector it cannot read gives.
+      for (const message of messagesOf(withoutComments(tokens.map(token => (token === STAR ? '\u0002' : token)).join('')))) add(message.map(token => (token === '\u0002' ? STAR : token)));
+    }
+    if (code) return;
     // The same message with the kit's flags as its parameters, run by run between its wildcards.
     const runs = [[]];
     for (const token of tokens) {
@@ -553,46 +737,95 @@ function quoteWords(quote) {
   return found;
 }
 
-/** A letter or a digit, which a run of a quote never starts or ends in the middle of a word with. */
-const WORD_CHAR = /[\p{L}\p{N}]/u;
+/** A letter, a digit or an _, which a run of a quote never starts or ends in the middle of a word with. */
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+/** An apostrophe, which with a letter after it is inside a word, as in brand's. */
+const APOSTROPHE = /['’]/u;
+/** The most characters a <...> part between two runs stands for, all of one line of the message. */
+const GAP = 240;
+/** The most words of the message a <...> part between two runs stands for besides its variables, as <time> for ${n} minutes. */
+const GAP_WORDS = 3;
+/** A quote whose every run has fewer words than this is held to a message whole. */
+const SHORT_RUN = 3;
+
+/**
+ * Whether a run found at `start` in a message starts or ends inside a word of the message's: a letter, a digit or an _ of
+ * the message's beside it, or an apostrophe there that joins a letter to it, as the s of brand's does, or one the run ends
+ * or starts with.
+ */
+function insideWord(tokens, start, chars) {
+  const at = i => (typeof tokens[i] === 'string' ? tokens[i] : '');
+  const end = start + chars.length;
+  const first = chars[0];
+  const last = chars[chars.length - 1];
+  if (WORD_CHAR.test(first) && (WORD_CHAR.test(at(start - 1)) || (/\p{L}/u.test(first) && APOSTROPHE.test(at(start - 1)) && WORD_CHAR.test(at(start - 2))))) return true;
+  if (APOSTROPHE.test(first) && /\p{L}/u.test(chars[1] ?? '') && WORD_CHAR.test(at(start - 1))) return true;
+  if (WORD_CHAR.test(last) && (WORD_CHAR.test(at(end)) || (APOSTROPHE.test(at(end)) && /\p{L}/u.test(at(end + 1))))) return true;
+  return APOSTROPHE.test(last) && WORD_CHAR.test(chars[chars.length - 2] ?? '') && /\p{L}/u.test(at(end));
+}
 
 /**
  * Whether a quote's runs are in a message's own words, in their order, none across a variable part
- * of the message, and each with whole words at its edges: a run that starts or ends with a letter or
- * a digit has no letter or digit of the message's beside it there, so "et" is never found in "return".
+ * of the message, each with whole words at its edges, so "et" is never found in "return" or "timeout"
+ * in "timeout_seconds", and what a <...> part between two of them stands for at most GAP characters
+ * of one line of the message, with at most GAP_WORDS of its words. Every place of a run is tried in turn, so a run that comes earlier in
+ * the message too does not hide the place where the rest follows it. `whole` holds the quote to a
+ * whole line of the message: none of that line's words is outside its runs.
  */
-function wholeIn(runs, tokens) {
-  let from = 0;
-  for (const run of runs) {
-    const chars = [...run];
-    if (!chars.length) continue;
-    let found = -1;
-    for (let i = from; i + chars.length <= tokens.length && found < 0; i++) {
-      if (!chars.every((char, j) => tokens[i + j] === char)) continue;
-      const before = tokens[i - 1];
-      const after = tokens[i + chars.length];
-      if (WORD_CHAR.test(chars[0]) && typeof before === 'string' && WORD_CHAR.test(before)) continue;
-      if (WORD_CHAR.test(chars[chars.length - 1]) && typeof after === 'string' && WORD_CHAR.test(after)) continue;
-      found = i;
+function wholeIn(runs, tokens, whole = false) {
+  const placed = runs.map(run => [...run]).filter(chars => chars.length);
+  const word = i => typeof tokens[i] === 'string' && /[\p{L}\p{N}]/u.test(tokens[i]);
+  const place = (r, from) => {
+    if (r === placed.length) {
+      for (let j = from; whole && j < tokens.length && tokens[j] !== '\n'; j++) if (word(j)) return false;
+      return true;
     }
-    if (found < 0) return false;
-    from = found + chars.length;
-  }
-  return true;
+    const chars = placed[r];
+    // For the first run of a whole quote, whether its line of the message has a word before the place tried; for any
+    // other run, how many words of the message the <...> part before it stands for.
+    let worded = false;
+    let words = 0;
+    for (let i = from; i + chars.length <= tokens.length; i++) {
+      if (i > from) {
+        if (r > 0 && word(i - 1) && !(i - 1 > from && word(i - 2))) words++;
+        if (r > 0 && (i - from > GAP || tokens[i - 1] === '\n' || words > (whole ? 0 : GAP_WORDS))) break;
+        if (whole && r === 0) worded = tokens[i - 1] === '\n' ? false : worded || word(i - 1);
+      }
+      if (worded || !chars.every((char, j) => tokens[i + j] === char) || insideWord(tokens, i, chars)) continue;
+      if (place(r + 1, i + chars.length)) return true;
+    }
+    return false;
+  };
+  return place(0, 0);
 }
 
 /**
  * Whether a quoted error is one of the corpus's messages, the whole of it, its <...> parts aside:
  * its runs of words found in their order in one message, a <...> part standing for what the message
- * has there, its own words or its variables, and never for code or a second message. A run is
- * never matched in part or inside a word, and a word of the quote that touches none of its <...>
- * parts is a word of the corpus, so a quote changed by one letter is none, as is one put together
- * from two messages or one that writes out a value the message gets from a variable.
+ * has there, its variables and at most GAP_WORDS of its words in GAP characters of one line, and
+ * never for code or a second message. A quote whose runs are all shorter than SHORT_RUN words is a whole line of a
+ * message, its <...> parts standing for the line's variables alone, as one or two words are in too
+ * many messages to tell one. A run is never matched in part or inside a word, and a word of the quote that
+ * touches none of its <...> parts is a word of the corpus, so a quote changed by one letter is none,
+ * as is one put together from two messages, or from far parts of one, or one that writes out a value
+ * the message gets from a variable.
  */
 function knownError(quote, corpus) {
+  return holding(quote, corpus, true).length > 0;
+}
+
+/** A quote's runs, as knownError reads them, and whether it is held to a whole line of a message. */
+function readQuote(quote) {
   const runs = quoteRuns(quote).filter(run => run.length);
-  if (!runs.some(run => /[\p{L}\p{N}]/u.test(run))) return false;
-  if (!quoteWords(quote).every(word => corpus.words.some(set => set.has(word)))) return false;
+  return { runs, whole: runs.every(run => (run.match(WORD) ?? []).length < SHORT_RUN) };
+}
+
+/** The messages of the corpus that hold a quote as knownError reads it: every one, or the first alone with `first`. */
+function holding(quote, corpus, first = false) {
+  const { runs, whole } = readQuote(quote);
+  if (!runs.some(run => /[\p{L}\p{N}]/u.test(run))) return [];
+  if (!quoteWords(quote).every(word => corpus.words.some(set => set.has(word)))) return [];
+  const found = [];
   const longest = runs.reduce((a, b) => (b.length > a.length ? b : a));
   for (const part of corpus.parts) {
     for (let at = part.index.indexOf(longest); at >= 0; at = part.index.indexOf(longest, at + 1)) {
@@ -605,23 +838,40 @@ function knownError(quote, corpus) {
         else high = middle - 1;
       }
       const message = part.messages[low];
-      if (wholeIn(runs, message.tokens)) return true;
+      if (wholeIn(runs, message.tokens, whole)) {
+        found.push(message);
+        if (first) return found;
+      }
       at = part.starts[low] + message.text.length;
     }
   }
-  return false;
+  return found;
 }
 
 /**
- * A quote with one letter changed, once for each of its words of three letters or more outside
- * its <...> parts: the letter at the middle of the word made a q, or a z where it is a q.
+ * A quote changed in one place, each change one no message may say: in each of its words of three
+ * letters or more outside its <...> parts, the letter at the middle made a q, or a z where it is a q,
+ * and the first letter changed that makes another word `isWord` knows, so the change gets past the
+ * check of words to the lookup; and the quote with each not or no between two of its words left out.
  */
-function oneLetterChanges(quote) {
+function oneLetterChanges(quote, isWord = () => false) {
   const changes = [];
   for (const match of quote.matchAll(/<[^<>]*>|\p{L}{3,}/gu)) {
     if (match[0].startsWith('<')) continue;
-    const at = match.index + Math.floor(match[0].length / 2);
-    changes.push(`${quote.slice(0, at)}${/q/i.test(quote[at]) ? 'z' : 'q'}${quote.slice(at + 1)}`);
+    const word = match[0];
+    const middle = match.index + Math.floor(word.length / 2);
+    changes.push(`${quote.slice(0, middle)}${/q/i.test(quote[middle]) ? 'z' : 'q'}${quote.slice(middle + 1)}`);
+    changed: for (let k = 0; k < word.length; k++) {
+      for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
+        const put = word[k] === word[k].toLowerCase() ? letter : letter.toUpperCase();
+        if (put === word[k] || !isWord(`${word.slice(0, k)}${put}${word.slice(k + 1)}`)) continue;
+        changes.push(`${quote.slice(0, match.index + k)}${put}${quote.slice(match.index + k + 1)}`);
+        break changed;
+      }
+    }
+  }
+  for (const match of quote.matchAll(/<[^<>]*>|(?<=[\p{L}\p{N}] )[Nn]ot? (?=[\p{L}\p{N}])/gu)) {
+    if (!match[0].startsWith('<')) changes.push(`${quote.slice(0, match.index)}${quote.slice(match.index + match[0].length)}`);
   }
   return changes;
 }
@@ -821,7 +1071,7 @@ function argumentsFor(schema) {
  */
 async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new Set(), held = [], mutate = false }) {
   // held: the sets of tools a service holds back, each a config of its own, like [['check_video', 'fit_music'], ['fit_music']].
-  // mutate: also try each quote that passes with one letter changed in each of its words, each of which has to fail.
+  // mutate: also try each quote that passes changed in one place, as oneLetterChanges changes it, each of which has to fail.
   const problems = [];
   const add = (where, message) => problems.push(`${where}: ${message}`);
   const {
@@ -861,14 +1111,18 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
     }
     return corpora.get(key);
   };
-  // A quote the corpus holds is one it would not hold with a letter changed, so the lint reads all of it.
+  // A quote the corpus holds is one that no message holding it would hold changed in one place, so the lint reads all of
+  // it, while another message may say the change, as "it was opened" is said where "it was not opened" is not.
   const tried = new Set();
   const changedPasses = (where, quote, kits) => {
     const key = `${kits.join(',')}\u0000${quote}`;
     if (!mutate || tried.has(key)) return;
     tried.add(key);
-    for (const changed of oneLetterChanges(quote)) {
-      if (knownError(changed, corpusFor(kits))) add(where, `the error "${quote}" passes with a letter changed too, as "${changed}"`);
+    const corpus = corpusFor(kits);
+    const held = holding(quote, corpus);
+    for (const changed of oneLetterChanges(quote, word => corpus.words.some(set => set.has(word)))) {
+      const { runs, whole } = readQuote(changed);
+      if (held.some(message => wholeIn(runs, message.tokens, whole))) add(where, `the error "${quote}" passes changed in one place too, as "${changed}"`);
     }
   };
 
@@ -1353,6 +1607,9 @@ test('the lint finds each kind of fault in a fixture broken one rule at a time',
     // words at its edges, never ending in the middle of one.
     [{ 'painting.md': text => text.replace('"<url> answered <status>, so no picture was painted."', '"<url> answered <status>, so no picture was painted. <x> could not be read as a picture"') }, /the error "<url> answered <status>, so no picture was painted\. <x> could not be read as a picture" is in no code of paintkit/],
     [{ 'painting.md': text => text.replace('"<url> answered <status>, so no picture was painted."', '"<url> answered <status>, so no picture was paint"') }, /the error "<url> answered <status>, so no picture was paint" is in no code of paintkit/],
+    // Nor for a line break of one message, as a usage text has, and a quote of a word or two is a whole line of one.
+    [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"Paints a picture of a website <x> how many layers to paint"') }, /the error "Paints a picture of a website <x> how many layers to paint" is in no code of paintkit/],
+    [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> could not <x>"') }, /the error "<file> could not <x>" is in no code of paintkit/],
     // A quote's words in a kit's comment or in a Markdown file beside its code are prose, not a message of the kit.
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> is cut down to its widest side first"') }, /the error "<file> is cut down to its widest side first" is in no code of paintkit \(the kit of this topic\)/],
     [{ 'painting.md': text => text.replace('"<file> could not be read as a picture"', '"<file> keeps the last good copy of a picture"') }, /the error "<file> keeps the last good copy of a picture" is in no code of paintkit \(the kit of this topic\)/],
@@ -1554,14 +1811,206 @@ test('a quoted error is looked up in the code of the kit whose tool its line nam
   assert.deepEqual(quoteKits('- "not the brand\'s own site": ask for the product\'s own site.', 'launch-film', definitions), { kits: ['launch-film', 'easybrandkit'], words: 'the kits of this topic' });
   assert.deepEqual(quoteKits('- "musicfit needs ffmpeg": the troubleshooting topic.', 'makersmcp', definitions), { kits: definitions.map(kit => kit.kit), words: null });
   // A line that names a kit outside its quotes, and no tool, takes that kit, in a kit's topic with the topic's own: "preloads
-  // pages", which easybrandkit says too, is easyscreenshotkit's on a line about easyscreenshotkit's browser.
-  const preloads = '- easyscreenshotkit stops with "preloads pages": tell the user what it says.';
+  // pages though its profile asks it not to", which easybrandkit says too, is easyscreenshotkit's on a line about
+  // easyscreenshotkit's browser.
+  const preloads = '- easyscreenshotkit stops with "preloads pages though its profile asks it not to": tell the user what it says.';
   assert.deepEqual(quoteKits(preloads, 'makersmcp', definitions), { kits: ['easyscreenshotkit'], words: 'the kit its line names' });
-  assert.equal(knownError('preloads pages', corpus(['easyscreenshotkit'])), true);
-  assert.equal(knownError('preloads pages', corpus(['musicfit'])), false);
+  assert.equal(knownError('preloads pages though its profile asks it not to', corpus(['easyscreenshotkit'])), true);
+  assert.equal(knownError('preloads pages though its profile asks it not to', corpus(['musicfit'])), false);
   assert.deepEqual(quoteKits('- launch-film says "x y z w"', 'easybrandkit', definitions), { kits: ['easybrandkit', 'launch-film'], words: 'the kit its line names, with the kit of this topic' });
   // A line that names tools of two kits takes both, a tool that runs another kit that one too.
   assert.deepEqual(quoteKits('- `make_launch_film` and then `fit_music`: "x y z w"', 'makersmcp', definitions).kits, ['launch-film', 'easybrandkit', 'musicfit']);
+});
+
+// How the lint reads a quote against a message, each rule on a source of its own: a <...> part between two runs stands for
+// at most GAP_WORDS words in GAP characters of one line of the message, so neither a quote spliced from two lines of a usage
+// text nor one whose <...> part would stand for a clause passes, while every place of a run is tried, so a run that comes
+// earlier too hides no true quote; a quote of runs of one or two words is a whole line of a message; a run ends with a whole
+// word, its _ and its apostrophe counted in it; a literal of one word, as a name the code compares, and code held in a string
+// are no messages, while a page's script's own strings are; and a message the code builds through a ternary, in brackets or
+// in a ${...}, or through a const of the block, is read whole.
+test('the lint holds a <...> part to a few words of one line, tries each place of a run, holds a quote of short runs to a whole line, reads a word whole with its _ and its apostrophe, reads no name or code held in a string, and reads a message built through a ternary, a ${...} or a const', () => {
+  const known = (source, quote) => knownError(quote, corpusOf([source], []));
+  const cases = [
+    // A line break of a usage text is no part a <...> stands for.
+    ['const USAGE = `Usage: paintkit <url> [options]\n\nPaints a picture of a website and saves it with its layers.\n  --layers <n>   how many layers to paint, from 1 to 4`;', [
+      ['Paints a picture of a website and saves it with its layers.', true],
+      ['Paints a picture of a website <x> how many layers to paint', false],
+    ]],
+    // GAP characters of one line, and GAP_WORDS words besides the message's variables.
+    ['const said = `Saved the picture ${x} ' + '7'.repeat(GAP + 10) + ' into the folder ${y}`; const near = `Saved the sketch ${x} ' + '7'.repeat(GAP - 20) + ' into the folder ${y}`; const broken = `Saved the drawing ${x}\ninto the folder ${y}`;', [
+      ['Saved the picture <x> into the folder <y>', false],
+      ['Saved the sketch <x> into the folder <y>', true],
+      ['Saved the drawing <x> into the folder <y>', false],
+    ]],
+    ['throw new Error(`Could not save ${file} in ${folder}: the disk, or your disk quota, is full`);', [
+      ['Could not save <file> in <folder>: <reason>', true],
+      ['Could not save <file> is <folder>: <reason>', false],
+    ]],
+    // A run's first place leaves the rest too far away; a later one does not.
+    ['const moved = `It opened ${a} first, then ' + 'the page waited for its scripts to settle and '.repeat(6) + 'once more opened ${b} and landed on ${c}`;', [
+      ['opened <url> and landed on <url>', true],
+    ]],
+    // Runs of one or two words: a whole line of a message, its variables aside, and never a name the code compares.
+    ['throw new Error(`step ${n} (${action}): ${reason}`); if (kind === \'stem\') skip(); throw new Error(`Could not save ${file} in ${folder}: ${reason}`); const shown = `## No job ${id}\n\nlist_jobs shows your jobs.`;', [
+      ['step <n> (<action>): <reason>', true],
+      ['stem <n> (<action>): <reason>', false],
+      ['save <file> in <folder>', false],
+      ['No job <job_id>', true],
+    ]],
+    // A run's last word is whole: timeout is no word of timeout_seconds, nor brand of brand's.
+    ['throw new Error("Time ran out; give more with timeout_seconds."); throw new Error("No logo was found on the brand\'s own site.");', [
+      ['Time ran out; give more with timeout_seconds.', true],
+      ['Time ran out; give more with timeout', false],
+      ["No logo was found on the brand's own site.", true],
+      ['No logo was found on the brand', false],
+    ]],
+    // A page's script held in a string is code, whose own strings are what the page hands back; a style sheet is code.
+    ['const SCRIPT = "(() => { const y = r.y - window.scrollY; for (var j = 0; j < 3; j++) {} return { error: \\"is not a CSS selector the browser can read\\" }; })()"; const STYLE = ".bar{position:absolute; left:0} .bar i{display:block}";', [
+      ['is not a CSS selector the browser can read', true],
+      ['r.y - window.scrollY; <x> for (var j', false],
+      ['const y = r.y - window.scrollY', false],
+      ['position:absolute; left:0', false],
+    ]],
+    // A ternary in brackets that the code joins with +, a ternary in a ${...}, and a const of the block, each text in turn.
+    ["const heading = `## ${view.title}: painted in ${seconds}` + (layers !== null ? ` (${layers} layers)` : '');", [
+      ['<title>: painted in <time> (<n> layers)', true],
+      ['<title>: painted in <time>', true],
+    ]],
+    ['const verdict = `PASS${warnings.length ? ` with ${warnings.length} warning${warnings.length > 1 ? "s" : ""}` : ""}`;', [
+      ['PASS with <n> warnings', true],
+      ['PASS with <n> warning', true],
+    ]],
+    ['function paint() {\n  const what = status >= 400 ? `answered ${status}` : "moved on to a blank page";\n  throw new Error(`${url} ${what}, so no picture was painted.`);\n}\nfunction sketch(how) {\n  throw new Error(`${url} ${how}, so no sketch was made.`);\n}\nfunction draw() {\n  const how = `answered ${status}`;\n  return how;\n}', [
+      ['<url> answered <status>, so no picture was painted.', true],
+      ['<url> moved on to a blank page, so no picture was painted.', true],
+      ['<url> answered <status>, so no sketch was made.', false],
+    ]],
+  ];
+  for (const [source, quotes] of cases) {
+    for (const [quote, expected] of quotes) assert.equal(known(source, quote), expected, `${JSON.stringify(quote)} in ${source.slice(0, 80)}`);
+  }
+});
+
+// The mutation pass reaches the lookup: a q or a z is in no word of the messages, so it tries the first letter changed that
+// makes a word they hold too, and a not between two words left out, each of which a message holding the quote must not hold.
+test('the lint\'s changes of a quote make words of the messages and leave out a not between two words', () => {
+  const changes = oneLetterChanges('page <page> is not a page of <site>', word => ['pane', 'is'].includes(word));
+  assert.ok(changes.includes('paqe <page> is not a page of <site>'), changes.join('\n'));
+  assert.ok(changes.includes('pane <page> is not a page of <site>'), changes.join('\n'));
+  assert.ok(changes.includes('page <page> is a page of <site>'), changes.join('\n'));
+  // A not at an edge of a run, or in a <...> part, is no inner word: what is left is still a part of the message.
+  assert.ok(!oneLetterChanges('not <x> found', () => false).some(change => /^ ?<x> found$/.test(change)));
+  assert.ok(!oneLetterChanges('so <what was not made> here', () => false).includes('so <what was made> here'));
+});
+
+// The reviews' harnesses, as tests of the lint: quotes spliced from far parts of one long message of a kit, three words, a
+// <x> and three words at least 400 characters and a line break later, which no message says close together, picked as the
+// review of 1e23799 picked them (splices.mjs), fail; so do the quotes the reviews found passing that no message says, while
+// the ones they were made from pass; and so does every quote of the tree, on each side.
+test('the lint fails quotes spliced from far parts of one message of a kit and those the reviews found passing, and passes every quote of the tree', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const hosted = readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors.map(entry => ({ message: entry.text }));
+  const shared = [...code.shared, ...hosted, { message: 'Input validation error: Invalid arguments for tool <tool>: <reason> at <path>' }];
+  const corpora = new Map();
+  const corpusFor = kits => {
+    const key = kits.join(',');
+    if (!corpora.has(key)) corpora.set(key, corpusOf([...shared, ...kits.flatMap(kit => code.kits[kit] ?? [])], definitions));
+    return corpora.get(key);
+  };
+  const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let seed = 20261129;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  let tried = 0;
+  const spliced = [];
+  for (const kit of definitions.map(definition => definition.kit)) {
+    const seen = new Set();
+    for (const message of corpusOf(code.kits[kit], definitions).parts[0].messages.filter(entry => entry.tokens.length >= 1000)) {
+      if (seen.has(message.text.slice(0, 200))) continue;
+      seen.add(message.text.slice(0, 200));
+      const trigrams = [...message.text.matchAll(/(?<![\p{L}\p{N}])\p{L}+ \p{L}+ \p{L}+(?![\p{L}\p{N}])/gu)].map(match => ({ at: match.index, end: match.index + match[0].length, words: match[0] }));
+      for (let k = 0; k < 12 && trigrams.length > 1; k++) {
+        const a = trigrams[Math.floor(random() * trigrams.length)];
+        const later = trigrams.filter(b => b.at - a.end >= 400 && message.text.slice(a.end, b.at).includes('\n') && !message.text.slice(a.end, b.at).includes('\u0000'));
+        if (!later.length) continue;
+        const b = later[Math.floor(random() * later.length)];
+        // A splice some message says with its parts close together, on one line, is a true quote.
+        const close = new RegExp(`${escaped(a.words)}[^\\n]{0,${GAP}}?${escaped(b.words)}`);
+        if (corpusFor([kit]).parts[0].messages.some(entry => close.test(entry.text))) continue;
+        tried++;
+        const quote = `${a.words} <x> ${b.words}`;
+        if (knownError(quote, corpusFor([kit]))) spliced.push(`${kit}: "${quote}"`);
+      }
+    }
+  }
+  assert.ok(tried >= 100, `${tried} splices`);
+  assert.deepEqual(spliced, [], `${spliced.length} of ${tried} splices pass`);
+  // The reviews' samples, each on the line of its topic: the review of 1e23799's three, a <...> part standing for lines of a
+  // usage text or for sentences of a refusal, then those of a word dropped or changed, of a name the code compares, of a page's
+  // script and of a run that ends inside a word, after each the quote it was made from.
+  const topicKit = Object.fromEntries(loadPlaybooks().topics.map(topic => [topic.name, topic.kit]));
+  for (const [topic, line, expected] of [
+    ['screenshots', '- "opened <url> and on <url>": the page sent the browser on.', false],
+    ['screenshots', '- "opened <url> and landed on <url>": the page sent the browser on.', true],
+    ['screenshots', '- "hide takes <x> a page of <site>": nothing ran.', false],
+    ['screenshots', '- "hide takes a CSS selector": nothing ran.', true],
+    ['troubleshooting', '  - "You are keeping <size> allowed in any 24 hours.": a job starts once some are deleted.', false],
+    ['troubleshooting', '  - "You are keeping <size> of finished jobs\' files": a job starts once some are deleted.', true],
+    ['screenshots', '- "page <page> is a page of <site>": give that page\'s site as url.', false],
+    ['screenshots', '- "page <page> is not a page of <site>": give that page\'s site as url.', true],
+    ['screenshots', '- "<selector> is one: <reason>": nothing ran.', false],
+    ['screenshots', '- "<selector> is not one: <reason>": nothing ran.', true],
+    ['screenshots', '- "stem <n> (<action>): <reason>": fix that step.', false],
+    ['screenshots', '- "step <n> (<action>): <reason>": fix that step.', true],
+    ['screenshots', '- "Time ran out after <pages>; give more with timeout": run again.', false],
+    ['screenshots', '- "Time ran out after <pages>; give more with timeout_seconds.": run again.', true],
+    ['screenshots', '- "Could not save <file> is <folder>: <reason>": free some space.', false],
+    ['screenshots', '- "Could not save <file> in <folder>: <reason>": free some space.', true],
+    ['screenshots', '- "leads of to <address>, which is": tell the user.', false],
+    ['brand', '- "r.y - window.scrollY; <x> for (var j": no line of a kit.', false],
+    ['brand', '- "the app store <x> tools, BRAND.md for": no line of a kit.', false],
+    ['brand', '- "<url> is a page on <host>, not the brand": ask for the site.', false],
+    ['brand', '- "<url> shows no content yet <x> Try again, or check the page in a browser.": run again.', false],
+    ['music', '- "The tempo could also be <N> that": fit again.', false],
+    ['music', '- "The tempo could also be <N> BPM": fit again.', true],
+    ['music', '- "only read <file>:": ask for another file.', false],
+    ['music', '- "No steady beat found <x> too short to find a beat in": ask for another track.', false],
+    ['film-json', '- "<clips[i]>.page: <problem>": fix that clip.', false],
+  ]) {
+    const [quote] = doubleQuoted(line);
+    const { kits } = quoteKits(line, topicKit[topic], definitions);
+    assert.equal(knownError(quote, corpusFor(kits)), expected, `${topic}: "${quote}"`);
+  }
+  // Every quote of the tree passes, on each side, in the topics and in the Next lines.
+  const failing = [];
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }, { where: 'hosted' }]) {
+    const session = await connect({ definitions, ...options });
+    try {
+      const offered = session.tools.find(tool => tool.name === 'makersmcp_playbook').inputSchema.properties.topics.items.enum;
+      for (const name of offered) {
+        const markdown = text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [name] } }));
+        for (const { quote, line } of quotedErrors(markdown)) {
+          if (!knownError(quote, corpusFor(quoteKits(line, topicKit[name], definitions).kits))) failing.push(`${name}, ${options.where ?? 'local'}: "${quote}"`);
+        }
+      }
+    } finally {
+      await session.close();
+    }
+  }
+  for (const definition of definitions) {
+    for (const tool of definition.tools) {
+      const kits = [definition.kit, ...Object.values(tool.uses ?? {})];
+      for (const field of ['next', 'hostedNext']) {
+        for (const sentence of Object.values(tool[field] ?? {}).flat()) {
+          for (const quote of doubleQuoted(sentence.replace(/\{[^{}]*\}/g, '<x>'))) {
+            if (quote.length >= 12 && /\s/.test(quote) && !knownError(quote, corpusFor(kits))) failing.push(`${tool.name}.${field}: "${quote}"`);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(failing, []);
 });
 
 // The mechanism.
