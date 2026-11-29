@@ -2,12 +2,13 @@
 // tools running the fake kit: what happens to the jobs when the client goes away.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import util from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -224,4 +225,56 @@ test('an answer that comes after stdin ends is still sent, within the second mak
   assert.ok(took < 2000, `it ended ${took} ms after stdin closed, so a client would have sent SIGTERM`);
   assert.deepEqual(answers.map(answer => answer.id), [1, 2]);
   assert.equal(answers[1].result.structuredContent.status, 'done');
+});
+
+// A client that starts makersmcp under a low limit of open files, or many jobs at once, can leave it no file for a kit's
+// three pipes. spawn then hands back a child with no stdin, stdout or stderr and emits EMFILE a moment later: makersmcp read
+// the child's stdin before it listened for that error, so the call answered "Cannot read properties of undefined (reading
+// 'on')", and makersmcp then ended on the error no listener heard, every job with it. The job ends failed now, in the spawn's
+// own words, and makersmcp goes on answering. The server's own soft limit is set three over what it holds open, room for a
+// call's reads and none for a kit's pipes, through prlimit, so the test holds wherever Node starts with more or fewer files.
+const prlimit = process.platform === 'linux' && spawnSync('prlimit', ['--version'], { stdio: 'ignore' }).status === 0;
+test('with no file left to open for a kit\'s pipes, a call ends as a failed job in the spawn\'s own words, and makersmcp goes on answering', { skip: !prlimit && 'needs Linux and prlimit' }, async () => {
+  const out = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-stdio-'));
+  let client;
+  let server;
+  try {
+    ({ client, server } = await startServer({ cwd: out, args: ['--out', out] }));
+    const brand = folder => client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://acme.example.com', out_dir: folder, wait_seconds: 30 } });
+    // A job as usual first, so that every file makersmcp keeps open as it serves is open.
+    const first = await brand('first');
+    assert.equal(first.structuredContent.status, 'done', text(first));
+    const soft = Number(/^Max open files\s+(\d+)/m.exec(readFileSync(`/proc/${server}/limits`, 'utf8'))[1]);
+    const setSoft = limit => assert.equal(spawnSync('prlimit', ['--pid', String(server), `--nofile=${limit}:`]).status, 0, `prlimit ${limit}`);
+    // The numbers of the files makersmcp holds open, once it has closed the first job's pipes, a moment after the call returned.
+    const held = () => readdirSync(`/proc/${server}/fd`).map(Number).sort((a, b) => a - b).join();
+    for (let last = held(), same = 0, tries = 0; same < 5 && tries < 200; tries++) {
+      await sleep(20);
+      const now = held();
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+    // A limit with two numbers free below it: the spawn makes the pipe for the kit's stdin and finds no number for the next
+    // one, so it fails as one with no file left to open does, before any pipe is handed over. A limit three over the count of
+    // open files left room for the whole spawn while files of the first job held numbers above it, and only the supervisor's
+    // own spawn of the kit failed.
+    const open = new Set(held().split(',').map(Number));
+    const free = [];
+    for (let fd = 0; free.length < 3; fd++) if (!open.has(fd)) free.push(fd);
+    setSoft(free[2]);
+    const starved = await brand('second');
+    assert.equal(starved.structuredContent?.status, 'failed', text(starved));
+    // In the spawn's own words, with the system's for its code where Node has them, as from 22.12.
+    assert.match(text(starved), typeof util.getSystemErrorMessage === 'function' ? /spawn \S+ EMFILE \(too many open files\)/ : /spawn \S+ EMFILE/);
+    assert.doesNotMatch(text(starved), /Cannot read properties/);
+    // makersmcp answers the next call and lists the job, and with room again a kit runs.
+    assert.match(text(await client.callTool({ name: 'list_jobs', arguments: {} })), /make_brand_kit, failed/);
+    setSoft(soft);
+    const third = await brand('third');
+    assert.equal(third.structuredContent.status, 'done', text(third));
+  } finally {
+    if (server && alive(server)) process.kill(server, 'SIGKILL');
+    await client?.close().catch(() => {});
+    rmSync(out, { recursive: true, force: true });
+  }
 });

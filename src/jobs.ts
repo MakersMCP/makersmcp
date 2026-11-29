@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as util from 'node:util';
 
 export type JobStatus = 'running' | 'done' | 'failed' | 'canceled';
 
@@ -161,27 +162,41 @@ export class Job extends EventEmitter {
       return;
     }
 
-    this.child.stdin!.on('error', () => {
-      // The supervisor is gone; it only ever reads the end of this pipe.
-    });
-    this.child.stdout!.setEncoding('utf8');
-    this.child.stdout!.on('data', (chunk: string) => {
-      if (this.stdout.length < STDOUT_LIMIT) this.stdout += chunk.slice(0, STDOUT_LIMIT - this.stdout.length);
-      this.noteLine(chunk);
-    });
-    this.child.stderr!.setEncoding('utf8');
-    this.child.stderr!.on('data', (chunk: string) => {
-      this.stderr = (this.stderr + chunk).slice(-STDERR_LIMIT);
-      this.noteLine(chunk);
-    });
-    this.child.on('error', (error: NodeJS.ErrnoException) => {
+    // The error listener comes before any of the child's pipes is touched: a spawn that could not make them, as with no
+    // file left to open (EMFILE), hands back a child with no stdin, stdout or stderr and emits its error a moment later,
+    // which with no listener ended this process.
+    const child = this.child;
+    child.on('error', (error: NodeJS.ErrnoException) => {
       // spawn names the program when the folder it should start in is missing.
       this.note(error.code === 'ENOENT' && !existsSync(spec.cwd)
         ? `Cannot start the kit in ${spec.cwd}: that folder does not exist.`
-        : error.message);
+        : spawnWords(error));
       end('failed', null);
     });
-    this.child.on('close', (code, signal) => {
+    if (!child.stdin || !child.stdout || !child.stderr) {
+      // The job ends failed with the spawn's own error, which comes on the next tick; this only keeps it from running on
+      // should none come.
+      setImmediate(() => {
+        if (this.status !== 'running') return;
+        this.note('The kit could not be started: its pipes could not be made.');
+        end('failed', null);
+      });
+      return;
+    }
+    child.stdin.on('error', () => {
+      // The supervisor is gone; it only ever reads the end of this pipe.
+    });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      if (this.stdout.length < STDOUT_LIMIT) this.stdout += chunk.slice(0, STDOUT_LIMIT - this.stdout.length);
+      this.noteLine(chunk);
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk: string) => {
+      this.stderr = (this.stderr + chunk).slice(-STDERR_LIMIT);
+      this.noteLine(chunk);
+    });
+    child.on('close', (code, signal) => {
       if (this.canceling) return end('canceled', code);
       if (signal) this.note(`Stopped by ${signal}.`);
       if (code === 0) return end('done', code);
@@ -265,6 +280,21 @@ export class Job extends EventEmitter {
     if (!line || line === this.lastLine) return;
     this.lastLine = line;
     this.emit('line', line);
+  }
+}
+
+/**
+ * A spawn's error in its own words, with the system's for its code where Node has them, as for a process that has as many
+ * files open as it may: "spawn /usr/bin/node EMFILE (too many open files)".
+ */
+function spawnWords(error: NodeJS.ErrnoException): string {
+  const systemWords = (util as { getSystemErrorMessage?: (errno: number) => string }).getSystemErrorMessage;
+  if (typeof error.errno !== 'number' || typeof systemWords !== 'function') return error.message;
+  try {
+    const words = systemWords(error.errno);
+    return words && !error.message.includes(words) ? `${error.message} (${words})` : error.message;
+  } catch {
+    return error.message;
   }
 }
 
