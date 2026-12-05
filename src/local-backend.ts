@@ -17,6 +17,7 @@ import {
 import { FolderBusyError, JobManager, launcherProblem, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from './setup.js';
+import { shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
 export const MAX_FILES = 200;
@@ -444,13 +445,14 @@ export class LocalBackend implements KitBackend {
     const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs));
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
-    // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet.
+    // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. The system's words for why it
+    // cannot be made name the folder too, so they are written as shownPath writes it.
     try {
       mkdirSync(this.baseDir, { recursive: true });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new NotStartedError(
-        `Cannot make ${this.baseDir}, the folder the kits save in: ${reason}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
+        `Cannot make ${shownPath(this.baseDir)}, the folder the kits save in: ${shownPath(reason)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
       );
     }
 

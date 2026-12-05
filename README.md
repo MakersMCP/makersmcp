@@ -22,14 +22,14 @@ More kits are on the way.
 
 ## Set it up
 
-You need Node 22 or newer and the Chrome, Chromium, Edge or Brave you already have. Demo videos, launch films, music, reframed videos and captions also need ffmpeg, which comes with ffprobe. Every setup runs `npx -y makersmcp@0.2.3`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
+You need Node 22 or newer and the Chrome, Chromium, Edge or Brave you already have. Demo videos, launch films, music, reframed videos and captions also need ffmpeg, which comes with ffprobe. Every setup runs `npx -y makersmcp@0.2.4`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
 
 Then ask your agent for what you need, like "make a launch film for linear.app" or "get the brand kit and the fonts of stripe.com".
 
 ### Claude Code
 
 ```bash
-claude mcp add makersmcp -- npx -y makersmcp@0.2.3
+claude mcp add makersmcp -- npx -y makersmcp@0.2.4
 ```
 
 Check it with `claude mcp get makersmcp`, or `/mcp` inside Claude Code.
@@ -44,7 +44,7 @@ Add this to `claude_desktop_config.json`, then quit Claude Desktop fully and ope
     "makersmcp": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.3"]
+      "args": ["-y", "makersmcp@0.2.4"]
     }
   }
 }
@@ -61,7 +61,7 @@ Open the command palette (Cmd+Shift+P, or Ctrl+Shift+P on Windows and Linux), ru
   "mcpServers": {
     "makersmcp": {
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.3"]
+      "args": ["-y", "makersmcp@0.2.4"]
     }
   }
 }
@@ -70,13 +70,13 @@ Open the command palette (Cmd+Shift+P, or Ctrl+Shift+P on Windows and Linux), ru
 ### VS Code
 
 ```bash
-code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.3"]}'
+code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.4"]}'
 ```
 
 ### Codex
 
 ```bash
-codex mcp add makersmcp -- npx -y makersmcp@0.2.3
+codex mcp add makersmcp -- npx -y makersmcp@0.2.4
 ```
 
 ### Windsurf
@@ -93,7 +93,7 @@ Add it under `mcp.servers` in your OpenClaw config:
     "servers": {
       "makersmcp": {
         "command": "npx",
-        "args": ["-y", "makersmcp@0.2.3"]
+        "args": ["-y", "makersmcp@0.2.4"]
       }
     }
   }
@@ -110,13 +110,13 @@ Add it under `mcp_servers` in `~/.hermes/config.yaml`, then run `/reload-mcp`:
 mcp_servers:
   makersmcp:
     command: "npx"
-    args: ["-y", "makersmcp@0.2.3"]
+    args: ["-y", "makersmcp@0.2.4"]
     timeout: 60
 ```
 
 ### Other clients
 
-Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.3`.
+Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.4`.
 
 ### Run it from source
 
@@ -134,16 +134,16 @@ In any setup above, use `node` as the command and the full path of `dist/index.j
 Every kit is on unless you say otherwise. To give your agent fewer tools, name the kits you use:
 
 ```bash
-npx -y makersmcp@0.2.3                                   # every kit
-npx -y makersmcp@0.2.3 --kits all                        # every kit, the same
-npx -y makersmcp@0.2.3 --kits easybrandkit,launch-film   # only these two
+npx -y makersmcp@0.2.4                                   # every kit
+npx -y makersmcp@0.2.4 --kits all                        # every kit, the same
+npx -y makersmcp@0.2.4 --kits easybrandkit,launch-film   # only these two
 ```
 
-In a client's settings, the same goes at the end of `args`, like `["-y", "makersmcp@0.2.3", "--kits", "easybrandkit,launch-film"]`.
+In a client's settings, the same goes at the end of `args`, like `["-y", "makersmcp@0.2.4", "--kits", "easybrandkit,launch-film"]`.
 
 ## Where the files go
 
-Every tool saves its files in a folder and returns the folder, the files it saved there and the kit's own notes, like BRAND.md. The folders go where makersmcp starts, which is your project for a coding agent, or `~/makersmcp` when it can't write there; a folder that is not there yet is made with the first job. A tool given a video, like `reframe_video` or `caption_video`, saves in a folder next to that video. Every kit puts a run's files in place only once the run has ended well, so a run that fails or is canceled leaves its folder as it was. Choose another place with `--out <dir>` or `MAKERSMCP_OUT`, or give a tool its own `out_dir`. A call with an argument the tool does not take, like `output_dir`, is refused with the one it most likely meant, and starts nothing. A call whose path, a file's or `out_dir`, holds a line break or a C0 or C1 control character starts nothing either, as makersmcp's own lines print a path as it is. They print as they are some paths and names that no call gives: the folder makersmcp saves in and the folders on its path, wherever its lines name a path in it, and, in a refusal, a file a film.json names or a file or a folder in a `brand/` folder. So keep line breaks out of those names, as the rest of such a name would start a line of its own in makersmcp's text.
+Every tool saves its files in a folder and returns the folder, the files it saved there and the kit's own notes, like BRAND.md. The folders go where makersmcp starts, which is your project for a coding agent, or `~/makersmcp` when it can't write there; a folder that is not there yet is made with the first job. A tool given a video, like `reframe_video` or `caption_video`, saves in a folder next to that video. Every kit puts a run's files in place only once the run has ended well, so a run that fails or is canceled leaves its folder as it was. Choose another place with `--out <dir>` or `MAKERSMCP_OUT`, or give a tool its own `out_dir`. A call with an argument the tool does not take, like `output_dir`, is refused with the one it most likely meant, and starts nothing. A call whose path, a file's or `out_dir`, holds a line break, a control character, a bidi control like U+202E, a tag character or a lone half of a surrogate pair starts nothing either: makersmcp's own lines write such a character of a path as its escape, like `\u202e`, so a path they gave with it would lead to no file. Paths and names that no call gives are written the same way: the folder makersmcp saves in and the folders on its path, wherever its lines name a path in it, the files a kit saved, the programs, the kit folders and the kit versions `check_setup` names and the settings it quotes, and, in a refusal, a setting that names no program, a file a film.json names or a file or a folder in a `brand/` folder. So keep those characters out of such names. A zero width joiner or non joiner and a soft hyphen, which names in some languages hold, are taken and written as they are.
 
 launch-film keeps the brand kit a film uses in a `brand/` folder next to film.json. When it plans from a brand kit you give it, it deletes that folder and makes it again, and from an App Store page it may; from any other site, easybrandkit makes the kit again in it, replacing only a kit's own files. Its tools tell the client they may replace files, and they do not start when makersmcp finds they would lose anything in that `brand/` but a kit's own files: a file you added, a file named like a kit's own in other letters or with a character that does not show, a link the kit would delete files through, or a kit you give that is that same `brand/` folder under another name, holds it, or has its brand.json as a link into it. To use a `brand/` folder where it is, give it as `brand` written the way `out_dir` is, with `/brand` added. makersmcp looks only before the kit starts, and a folder mounted from the same disk, inside `brand/` or as the `out_dir`, can still hide from it where it really is, so keep files you care about outside `brand/`.
 
@@ -151,7 +151,7 @@ A long job, like rendering a film, keeps going after the tool returns. The tool 
 
 ## When something fails
 
-- The tools don't appear: check that `node --version` says 22 or newer, then restart the client. `npx -y makersmcp@0.2.3 --check` lists what makersmcp found.
+- The tools don't appear: check that `node --version` says 22 or newer, then restart the client. `npx -y makersmcp@0.2.4 --check` lists what makersmcp found.
 - A kit's tools are missing: `--check` says why. Every kit comes with makersmcp, so look at `--kits` and `--kit-path`, and from source run `npm install` again after a pull.
 - A kit can't find Chrome, ffmpeg or ffprobe: set `CHROME_PATH` and `FFMPEG_PATH` in the server's `env`, and `FFPROBE_PATH` for an ffprobe that is not beside that ffmpeg. makersmcp gives them to every kit, to launch-film as `LAUNCH_FILM_CHROME`, `LAUNCH_FILM_FFMPEG` and `LAUNCH_FILM_FFPROBE` too, with the ffprobe beside that ffmpeg when no `FFPROBE_PATH` is set. Without them, it gives each kit the Chrome, the ffmpeg and the ffprobe `--check` shows. A setting names a program by its path, or by a command name on PATH like `ffmpeg`. `--check` also names a setting that leads to no program, and until it is fixed makersmcp starts no tool that reads a program from it.
 - A long job meets the client's time limit: no call waits longer than `wait_seconds`, 45 by default, counted from the start of the call. A job still running then comes back with a `job_id` and `next_action: wait_for_job`, and the agent should call that, never the first tool again, which would start a second job. A call the client gave up on is still covered: the same call again within 10 minutes continues its job, and says so, instead of starting another. Where a client lets you set a tool timeout, keep it above 45 seconds.

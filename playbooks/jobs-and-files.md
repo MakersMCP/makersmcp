@@ -24,7 +24,7 @@ Every kit tool call starts one job, which runs the kit, saves files and ends don
 - While a tool waits, it sends the kit's progress lines to a client that asks for them, at most one a second.
 - `wait_for_job` returns the job in any state. For a job that has ended it returns the whole result again, notes included, so it also reads an earlier result.
 <!-- with easybrandkit, easyfontkit, easyscreenshotkit, launch-film -->
-- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too: a flag a line of the kit's names there stands for the tool's parameter, as the troubleshooting topic's list of the kits' flags says.
+- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too, but for what its fence cannot show: a carriage return there reads as a line feed, and a control, bidi or tag character as its escape, like `\u001b`, so such an escape can stand for a character of the kit's text. A flag a line of the kit's names there stands for the tool's parameter, as the troubleshooting topic's list of the kits' flags says.
 <!-- with easybrandkit, easyfontkit, easyscreenshotkit -->
   So --timeout there means timeout_seconds.
 <!-- end -->
@@ -64,7 +64,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 ## Files on this machine
 
 - The base folder is {base_dir}. Every relative path in a call, a file going in or an `out_dir`, is read from there, and a leading ~ is the home folder.
-- makersmcp's own lines print the base folder as it is wherever they name a path in it, as the Folder line, the paths in the Next lines and in refusals, and the line of `check_setup` that says where files go do. A line break in it would start a line that is not makersmcp's with the rest of the path: ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one.
+- makersmcp's own lines write the base folder as it is but for a line break, a control, bidi or tag character or a lone half of a surrogate pair in it, which they write as its escape, wherever they name a path in it, as the Folder line, the paths in the Next lines and in refusals, and the line of `check_setup` that says where files go do. A path with such an escape leads to no file: ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one.
 - Each kit tool that saves files uses one folder: `out_dir` when given, else a folder named after its input. In those names <host> is the address's host without www and without the port, so two sites on one host share a folder, and so do two apps of one store.
 <!-- end -->
 <!-- with easybrandkit -->

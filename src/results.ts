@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { JobDoc, JobFile, JobView } from './backend.js';
 import { docEntry, type KitDefinition, type NextLines, type ToolDefinition } from './kits.js';
-import { codeSpan, fenced, longerBackticks } from './quoted.js';
+import { codeSpan, fenced, fenceHead, fenceTail, inFence, longerBackticks, shownPath, spanText } from './quoted.js';
 import { fillText, flagWords, inParameterWords, listedTools, TextError, unlistedTools, type Placeholder, type TextContext } from './texts.js';
 
 /** The most files a result's text lists, the tool's own first. */
@@ -155,7 +155,12 @@ export function shownView(view: JobView): JobView {
   return shown;
 }
 
+/**
+ * A job's structured content, saying what its text says: the folder and each file's path as the
+ * text writes them (shownPath), and the last line as its span holds it (spanText), uncut.
+ */
 export function jobStructured(view: JobView) {
+  const lastLine = view.lastLine ? spanText(view.lastLine, Infinity) : '';
   return {
     job_id: view.id,
     kit: view.kit,
@@ -164,10 +169,10 @@ export function jobStructured(view: JobView) {
     ...(view.check && view.status === 'done' ? { passed: view.exitCode === 0 } : {}),
     exit_code: view.exitCode,
     elapsed_seconds: view.elapsedSeconds,
-    ...(view.folder ? { folder: view.folder } : {}),
-    ...(view.files ? { files: view.files } : {}),
+    ...(view.folder ? { folder: shownPath(view.folder) } : {}),
+    ...(view.files ? { files: view.files.map(file => ({ ...file, path: shownPath(file.path) })) } : {}),
     ...(view.files && view.expiresAt ? { expires_at: new Date(view.expiresAt * 1000).toISOString() } : {}),
-    ...(view.lastLine ? { last_line: view.lastLine } : {}),
+    ...(lastLine ? { last_line: lastLine } : {}),
     ...(view.status === 'running'
       ? { next_action: { tool: 'wait_for_job', arguments: { job_id: view.id } } }
       : {}),
@@ -332,19 +337,20 @@ export function nextSentences(view: JobView, context: ResultContext): string[] {
           switch (placeholder.name) {
             case 'job_id':
               return view.id;
+            // A path no call gave, and one it gave, as makersmcp's own lines write a path (shownPath).
             case 'folder':
-              return hosted || !view.folder ? gone() : view.folder;
+              return hosted || !view.folder ? gone() : shownPath(view.folder);
             case 'topic':
               return topic ?? gone();
             case 'file': {
               const file = listedFile(files, placeholder.arg!);
-              return file ? fileRef(view, file, hosted) : gone();
+              return file ? shownPath(fileRef(view, file, hosted)) : gone();
             }
             case 'name':
               return listedFile(files, placeholder.arg!) ? placeholder.arg! : gone();
             case 'input':
               // The file the call gave, as the kit got it: a path here, nothing a hosted agent could use.
-              return hosted ? gone() : view.inputs?.[placeholder.arg!] ?? gone();
+              return hosted ? gone() : shownPath(view.inputs?.[placeholder.arg!] ?? gone());
             default:
               return undefined;
           }
@@ -395,10 +401,15 @@ function nextText(view: JobView, context: ResultContext | undefined): string | u
   return sentences.length ? sentences.join(' ') : undefined;
 }
 
-/** Text cut to at most `room` characters, at the end of a line when one ends near there. */
+/**
+ * Text as a fence shows it (inFence), its escapes written first, then cut to at most `room`
+ * characters, at the end of a line when one ends near there, and never inside an escape or a
+ * surrogate pair.
+ */
 function cutAt(text: string, room: number): string {
-  if (text.length <= room) return text;
-  const cut = text.slice(0, Math.max(0, room));
+  const shown = inFence(text);
+  if (shown.length <= room) return shown;
+  const cut = fenceHead(text, Math.max(0, room));
   const line = cut.lastIndexOf('\n');
   return line > room * 0.8 ? cut.slice(0, line) : cut;
 }
@@ -436,8 +447,9 @@ function docPlace(view: JobView, doc: JobDoc, hosted: boolean): { path?: string;
 
 /**
  * A kit's summary with its flags written as its tools' parameters, but for the lines that quote the
- * website, those that start, after their indent, with one of the tool's siteLines, which are shown as
- * the kit wrote them, as a doc that quotes the site is.
+ * website, those that start, after their indent, with one of the tool's siteLines, which keep the kit's
+ * words, as a doc that quotes the site does. Its fence still shows every line as inFence does, a
+ * carriage return as a line feed and a control, bidi or tag character as its escape.
  */
 function summaryInParameterWords(summary: string, words: Map<string, string>, siteLines: string[]): string {
   if (!siteLines.length) return inParameterWords(summary, words);
@@ -455,23 +467,25 @@ function docsShown(view: JobView, context: ResultContext | undefined, budget: nu
   if (!docs.length) return [];
   const hosted = context?.text.where === 'hosted';
   const words = resultFlagWords(context);
-  // A doc that quotes the website is shown as the kit wrote it: words of the site's that look like the kit's flags, like a
-  // developer tool's "npx acme init --out ./app", are the site's own.
+  // A doc that quotes the website keeps the kit's words: words of the site's that look like the kit's flags, like a
+  // developer tool's "npx acme init --out ./app", are the site's own. Its fence still shows it as inFence does, a carriage
+  // return as a line feed and a control, bidi or tag character as its escape.
   const quotesSite = (name: string) => (context?.tool ? docEntry(context.tool, name)?.site === true : false);
   const texts = docs.map(doc => (/\.json$/i.test(doc.name) || quotesSite(doc.name) ? doc.text.trim() : inParameterWords(doc.text.trim(), words)));
   const overhead = texts.reduce((sum, text) => sum + DOC_OVERHEAD + longFence(text), 0);
-  const allowed = shares(texts.map(text => text.length), budget - overhead);
+  // Each doc's room counts it as its fence shows it, its escapes among it (inFence).
+  const lengths = texts.map(text => inFence(text).length);
+  const allowed = shares(lengths, budget - overhead);
   return docs.map((doc, i) => {
     const place = docPlace(view, doc, hosted);
     const site = quotesSite(doc.name);
-    const whole = texts[i]!;
-    const shown = cutAt(whole, allowed[i]!);
+    const shown = cutAt(texts[i]!, allowed[i]!);
     // Cut here, or already when it was read.
-    const rest = shown.length < whole.length ? place.rest : doc.more;
+    const rest = shown.length < lengths[i]! ? place.rest : doc.more;
     const info = /\.json$/i.test(doc.name) ? 'json' : /\.md$/i.test(doc.name) ? 'markdown' : 'text';
     const body = fenced(site ? SITE_NOTE : DOC_NOTE, shown, info);
-    const parts = [`### ${doc.name}`, body, ...(rest ? [`(cut here: read ${rest} for the rest)`] : [])];
-    return { name: doc.name, text: parts.join('\n\n'), ...(place.path ? { path: place.path } : {}), ...(place.url ? { url: place.url } : {}) };
+    const parts = [`### ${doc.name}`, body, ...(rest ? [`(cut here: read ${shownPath(rest)} for the rest)`] : [])];
+    return { name: doc.name, text: parts.join('\n\n'), ...(place.path ? { path: shownPath(place.path) } : {}), ...(place.url ? { url: place.url } : {}) };
   });
 }
 
@@ -509,10 +523,12 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
 
   if (view.status === 'failed') {
     const heading = `## ${view.title}: failed after ${seconds}` + (view.exitCode !== null ? ` (exit code ${view.exitCode})` : '');
-    let failure = inParameterWords(view.failure ?? '', words);
-    const room = RESULT_BUDGET - heading.length - nextLine.length - view.id.length - 100 - BLOCK_OVERHEAD - longFence(failure);
-    // The start says what the kit was doing, the end what went wrong.
-    if (failure.length > room) failure = `${failure.slice(0, 2000)}\n(cut)\n${failure.slice(failure.length - (room - 2100))}`;
+    const written = inParameterWords(view.failure ?? '', words);
+    const room = RESULT_BUDGET - heading.length - nextLine.length - view.id.length - 100 - BLOCK_OVERHEAD - longFence(written);
+    // As the fence shows it, its escapes written before the cut (inFence). The start says what
+    // the kit was doing, the end what went wrong, each cut between two of its characters.
+    let failure = inFence(written);
+    if (failure.length > room) failure = `${fenceHead(written, 2000)}\n(cut)\n${fenceTail(written, room - 2100)}`;
     const said = failure ? fenced(FAILURE_NOTE, failure) : 'The kit said nothing.';
     return {
       content: [{ type: 'text', text: [heading, nextLine, said, `Job ID: ${view.id}`].filter(Boolean).join('\n\n') }],
@@ -528,7 +544,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   let filesPart = '';
   if (view.files) {
     const listed = view.files.slice(0, MAX_LISTED)
-      .map(file => `- ${file.path} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
+      .map(file => `- ${shownPath(file.path)} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
     if (view.files.length > MAX_LISTED) listed.push(`- and ${view.files.length - MAX_LISTED} more`);
     // Links on a hosted server, even when there are none left; a folder here, when the job has one.
     const hosted = context?.text.where === 'hosted';
@@ -538,7 +554,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     const use = hosted ? ` or to give a later job as job:${view.id}/<path>,` : '';
     const where = links
       ? `Files${view.expiresAt && view.files.length ? `, to download${use} until ${until(view.expiresAt)}` : ''}:`
-      : view.folder ? `Folder: ${view.folder}` : '';
+      : view.folder ? `Folder: ${shownPath(view.folder)}` : '';
     // A job's folder has no link, and one an assistant makes up from a file's leads nowhere.
     const note = view.files.some(file => file.url) ? [LINKS_NOTE] : [];
     filesPart = [where, listed.join('\n') || 'No files.', ...note].filter(Boolean).join('\n\n');
@@ -547,11 +563,12 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   // What is left of the budget after the heading, the Next line and the files goes to the
   // summary and the docs; a summary too long for both is cut first.
   const room = RESULT_BUDGET - heading.length - nextLine.length - filesPart.length - 100;
-  const docsLength = (view.docs ?? []).reduce((sum, doc) => sum + doc.text.length + DOC_OVERHEAD + longFence(doc.text), 0);
+  // The summary and the docs count as their fences show them, their escapes among them (inFence).
+  const docsLength = (view.docs ?? []).reduce((sum, doc) => sum + inFence(doc.text).length + DOC_OVERHEAD + longFence(doc.text), 0);
   const said = summaryInParameterWords(view.summary ?? '', words, context?.tool?.siteLines ?? []).trim();
   const summaryRoom = Math.max(Math.floor(room / 4), room - Math.min(DOCS_BUDGET, docsLength)) - BLOCK_OVERHEAD - longFence(said);
-  const cut = said.length > summaryRoom;
-  const summary = !said ? '' : `${fenced(SUMMARY_NOTE, cut ? cutAt(said, summaryRoom) : said)}${cut ? '\n\n(the rest of the summary is cut)' : ''}`;
+  const cut = inFence(said).length > summaryRoom;
+  const summary = !said ? '' : `${fenced(SUMMARY_NOTE, cutAt(said, summaryRoom))}${cut ? '\n\n(the rest of the summary is cut)' : ''}`;
   const docs = docsShown(view, context, Math.min(DOCS_BUDGET, room - summary.length));
 
   const parts = [heading, nextLine, summary, filesPart, ...docs.map(doc => doc.text)];

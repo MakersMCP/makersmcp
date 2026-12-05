@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
+import { shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
 const CHROME_NAMES = [
@@ -231,9 +232,13 @@ export function settingsRead(kit: string, needs: readonly string[]): string[][] 
   return lists;
 }
 
-/** check_setup's line for a setting that names no program file, which the kits that read it cannot run. */
+/**
+ * check_setup's line for a setting that names no program file, which the kits that read it cannot
+ * run, and a tool's refusal while one does. The value is written as shownPath writes a path, since
+ * a client's settings and a project's MCP config give it, not a call.
+ */
 function noProgram(name: string, value: string): string {
-  return `${name}: ${value} is no program file, so the kits that read ${name} cannot run it. Point it at the program, or take it out.`;
+  return `${name}: ${shownPath(value)} is no program file, so the kits that read ${name} cannot run it. Point it at the program, or take it out.`;
 }
 
 /**
@@ -278,7 +283,10 @@ function writable(dir: string): boolean {
   }
 }
 
-/** Whether the kits can save in a folder, in words, or nothing when they can. */
+/**
+ * Whether the kits can save in a folder, in words, or nothing when they can. The folder above it
+ * that the words name is written as shownPath writes a path, as check_setup writes the folder.
+ */
 export function folderProblem(dir: string): string | undefined {
   const fix = 'Set --out or MAKERSMCP_OUT to a folder you can write to.';
   if (existsSync(dir)) {
@@ -289,7 +297,7 @@ export function folderProblem(dir: string): string | undefined {
   while (!existsSync(above) && path.dirname(above) !== above) above = path.dirname(above);
   return existsSync(above) && statSync(above).isDirectory() && writable(above)
     ? 'It does not exist yet; the first job makes it.'
-    : `It does not exist, and it cannot be made in ${above}. ${fix}`;
+    : `It does not exist, and it cannot be made in ${shownPath(above)}. ${fix}`;
 }
 
 /**
@@ -329,10 +337,14 @@ function refusalReaders(kits: Array<InstalledKit | MissingKit>): Array<{ kit: st
 /**
  * check_setup's line for a MAKERSMCP_REFUSE_ADDRESSES that holds an address or anything else,
  * or undefined: the addresses, the first REFUSE_SHOWN of a long list, with what the kits that
- * read it do with them, or the words of the first of them for why it does not parse, which show
- * a value cut and with every character but printable ASCII escaped; that no kit that is on reads
- * it, when `kits`, the kits that are on, hold none of REFUSE_READERS'. An entry the kits take is an
- * IP address or a CIDR range, which holds no such character.
+ * read it do with them, or the words of the first of them for why it does not parse; that no kit
+ * that is on reads it, when `kits`, the kits that are on, hold none of REFUSE_READERS'. The words
+ * quote the value as the kit escapes it: easyscreenshotkit 0.1.4 every character but printable
+ * ASCII, while easybrandkit 0.4.4 and launch-film 0.3.3 quote it as JSON does, which escapes the
+ * C0 controls and leaves DEL, a C1 control, a bidi control or a tag character as it is. So the
+ * words, and the addresses too, which a kit takes as IP addresses or CIDR ranges, are written as
+ * shownPath writes a path: a client's settings and a project's MCP config give the value, not a
+ * call.
  */
 function refusalsLine(value: string | undefined, kits: Array<InstalledKit | MissingKit>): string | undefined {
   const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
@@ -346,9 +358,9 @@ function refusalsLine(value: string | undefined, kits: Array<InstalledKit | Miss
   const names = inWords(readers.map(reader => reader.kit).sort());
   const one = readers.length === 1;
   const problem = readers[0]!.problem(value!);
-  if (problem) return `${problem} Until then, ${names} ${one ? 'stops' : 'stop'} on it before any work that opens an address.`;
+  if (problem) return `${shownPath(problem)} Until then, ${names} ${one ? 'stops' : 'stop'} on it before any work that opens an address.`;
   const more = entries.length > REFUSE_SHOWN ? ` and ${entries.length - REFUSE_SHOWN} more` : '';
-  return `${REFUSE_SETTING}: ${entries.slice(0, REFUSE_SHOWN).join(',')}${more}. ${names} ${one ? 'refuses' : 'refuse'} these addresses besides ${one ? 'its' : 'their'} own rule, the address ${one ? 'it is' : 'they are'} given included.`;
+  return `${REFUSE_SETTING}: ${shownPath(entries.slice(0, REFUSE_SHOWN).join(','))}${more}. ${names} ${one ? 'refuses' : 'refuse'} these addresses besides ${one ? 'its' : 'their'} own rule, the address ${one ? 'it is' : 'they are'} given included.`;
 }
 
 /**
@@ -357,7 +369,11 @@ function refusalsLine(value: string | undefined, kits: Array<InstalledKit | Miss
  * MAKERSMCP_REFUSE_ADDRESSES (refusalsLine). `env` is the environment the kits run with, this
  * process's by default, so each line names the program the kits run, and a setting that names
  * no program file, which the kits that read it cannot run, gets a line of its own. The ffmpeg
- * line stays "ffmpeg: <path>" alone, which a service's check reads.
+ * line stays "ffmpeg: <path>" alone, which a service's check reads. Every path and value of the
+ * report that no call gave, the folder and the folder above it, a program found or set, a kit's
+ * folder and its version, a setting's value, is written as shownPath writes a path, so an
+ * ordinary path reads as it is and a control, bidi or tag character in one reaches no client as
+ * it is.
  */
 export function setupReport(options: {
   version: string;
@@ -377,7 +393,7 @@ export function setupReport(options: {
   const lines = [
     `## makersmcp ${options.version}`,
     '',
-    `Node ${process.versions.node}. Files go to ${options.baseDir} (set it with --out or MAKERSMCP_OUT).${problem ? ` ${problem}` : ''}`,
+    `Node ${process.versions.node}. Files go to ${shownPath(options.baseDir)} (set it with --out or MAKERSMCP_OUT).${problem ? ` ${problem}` : ''}`,
     '',
     'Kits:',
   ];
@@ -402,16 +418,16 @@ export function setupReport(options: {
   // launch-film runs its own when the user set it apart.
   const own = (name: string, found: string | undefined) => {
     const program = fromEnv(env, [name]);
-    return launchFilm && program && found && program !== found ? `${program} (${name})` : undefined;
+    return launchFilm && program && found && program !== found ? `${shownPath(program)} (${name})` : undefined;
   };
   const ownChrome = own('LAUNCH_FILM_CHROME', chrome);
   const ownFfmpeg = own('LAUNCH_FILM_FFMPEG', ffmpeg);
   lines.push(
     '',
-    `Chrome: ${chrome ?? 'not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.'}`,
+    `Chrome: ${chrome ? shownPath(chrome) : 'not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.'}`,
     ...(ownChrome ? [`launch-film's Chrome: ${ownChrome}`] : []),
     ...unusable(CHROME_SETTINGS),
-    `ffmpeg: ${ffmpeg ?? 'not found on PATH. Install ffmpeg or set FFMPEG_PATH.'}`,
+    `ffmpeg: ${ffmpeg ? shownPath(ffmpeg) : 'not found on PATH. Install ffmpeg or set FFMPEG_PATH.'}`,
     ...(ownFfmpeg ? [`launch-film's ffmpeg: ${ownFfmpeg}`] : []),
     ...unusable(FFMPEG_SETTINGS),
   );
@@ -426,7 +442,7 @@ export function setupReport(options: {
       ...(others.length ? [`${inWords(others)} ${others.length > 1 ? 'read' : 'reads'} videos with it`] : []),
     ].join(', and ');
     lines.push(
-      `ffprobe: ${ffprobe ?? `not found beside ffmpeg or on PATH. ${readers}: install it with ffmpeg, or set FFPROBE_PATH.`}`,
+      `ffprobe: ${ffprobe ? shownPath(ffprobe) : `not found beside ffmpeg or on PATH. ${readers}: install it with ffmpeg, or set FFPROBE_PATH.`}`,
       ...(ownFfprobe ? [`launch-film's ffprobe: ${ownFfprobe}`] : []),
       ...unusable(FFPROBE_SETTINGS),
     );

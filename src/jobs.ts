@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as util from 'node:util';
+import { shownPath } from './quoted.js';
 
 export type JobStatus = 'running' | 'done' | 'failed' | 'canceled';
 
@@ -74,13 +75,14 @@ function within(outer: string, inner: string): boolean {
  * Another job is writing to the same folder, to one that holds `folder`, or to one inside it:
  * either job would list the other's files as its own, and one may clear what the other writes.
  * With `reads`, `folder` is a file or folder the new job would read, which that job may still
- * change, so the new job cannot run before it ends wherever it saves.
+ * change, so the new job cannot run before it ends wherever it saves. The folders are written as
+ * makersmcp's own lines write a path (shownPath).
  */
 export class FolderBusyError extends Error {
   constructor(readonly job: Job, folder: string = job.spec.folder!, readonly reads = false) {
     const running = job.spec.folder!;
-    const how = running === folder ? '' : within(running, folder) ? `, which holds ${folder}` : `, inside ${folder}`;
-    super(`${job.id} (${job.spec.tool}) is still writing to ${running}${how}`);
+    const how = running === folder ? '' : within(running, folder) ? `, which holds ${shownPath(folder)}` : `, inside ${shownPath(folder)}`;
+    super(`${job.id} (${job.spec.tool}) is still writing to ${shownPath(running)}${how}`);
   }
 }
 

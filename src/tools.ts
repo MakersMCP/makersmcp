@@ -8,6 +8,7 @@ import { NotStartedError, type AvailableKit, type JobView, type KitBackend } fro
 import { strictInput } from './input.js';
 import type { ParamDefinition, ToolDefinition } from './kits.js';
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
+import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
 import { checkNextLines, continuedResult, errorResult, jobListed, jobOutputSchema, jobResult, shownView, type ResultContext } from './results.js';
 import { BASE_DIR_IN_WORDS, fillText, inWords, templateInWords, TextError, WAIT_SECONDS, withoutUnlisted, type TextContext } from './texts.js';
@@ -168,7 +169,11 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
   return schema.describe(description).optional();
 }
 
-/** Waits for a job, sending its progress lines when the client asked for progress. */
+/**
+ * Waits for a job, sending its progress lines when the client asked for progress: each as a code
+ * span holds it, without the backticks (spanText), so a control, bidi or tag character a kit
+ * printed reaches the client as its escape and a line break as a space.
+ */
 function waitFor(context: ToolContext, id: string, seconds: number, extra: Extra): Promise<JobView | undefined> {
   const progressToken = extra._meta?.progressToken;
   const startedAt = Date.now();
@@ -178,7 +183,7 @@ function waitFor(context: ToolContext, id: string, seconds: number, extra: Extra
     sentAt = Date.now();
     extra.sendNotification({
       method: 'notifications/progress',
-      params: { progressToken, progress: (Date.now() - startedAt) / 1000, message: line },
+      params: { progressToken, progress: (Date.now() - startedAt) / 1000, message: spanText(line) },
     }).catch(() => {
       // Progress is best effort and never stops the job.
     });
@@ -205,7 +210,7 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
   if (out.name.includes('{host}')) parts.push("<host> is the site's host without www or the port");
   for (const [, name] of out.name.matchAll(/\{stem:(\w+)\}/g)) parts.push(`<${name}-name> is the name of ${name} without its extension`);
   for (const [, name] of out.name.matchAll(/\{dir:(\w+)\}/g)) parts.push(`<${name}-folder> is the folder ${name} is in`);
-  let help = `Folder to save into, absolute or relative to ${baseDir ?? BASE_DIR_IN_WORDS}. Default: ${templateInWords(out.name)}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
+  let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
   // The screenshot kit tells its screenshots and its demos apart, so the earlier run is this tool's.
   if (out.ownOnly) {
     // These kits put a run's files in place of the earlier run's once it has ended well, and take no other folder.
@@ -254,13 +259,22 @@ export function kitToolDescription(context: ToolContext, kit: AvailableKit, tool
   return parts.join(' ');
 }
 
-/** A message with any placeholders of the kits' texts filled, or as it is when one cannot be. */
-function filledMessage(message: string, context: ToolContext): string {
-  try {
-    return fillText(message, context.text, { kind: 'kit', keepUnknown: true });
-  } catch {
-    return message;
-  }
+/**
+ * The tool with each parameter's description filled as the kits' texts are, or as it is where one
+ * cannot be, for a refusal that quotes it (args.ts, buildCommand and unprintablePath). Filled
+ * before a refusal puts a value beside it, so a value is never filled: a link or a path that
+ * holds a placeholder's shape, like {place}, is quoted as the call gave it, and so is every word
+ * of a service's own refusal, which no filling touches.
+ */
+function withFilledDescriptions(tool: ToolDefinition, context: ToolContext): ToolDefinition {
+  const filled = (text: string) => {
+    try {
+      return fillText(text, context.text, { kind: 'kit', keepUnknown: true });
+    } catch {
+      return text;
+    }
+  };
+  return { ...tool, params: Object.fromEntries(Object.entries(tool.params).map(([name, param]) => [name, { ...param, description: filled(param.description) }])) };
 }
 
 /** What a result needs to say what comes next, for a job of this tool. */
@@ -347,6 +361,10 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
   const entry = { kit, tool };
   context.tools.set(tool.name, entry);
   const { description, inputSchema, outDir } = listedPartsOf(context, kit, tool, entry);
+  // What a start and its refusals read of the tool here: its own, with the descriptions a local refusal quotes filled,
+  // made at the first call, so a server built for each request, as a hosted one is, does no more for it.
+  let filled: ToolDefinition | undefined;
+  const started = () => (hosted ? tool : filled ??= withFilledDescriptions(tool, context));
 
   server.registerTool(
     tool.name,
@@ -377,9 +395,9 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
       if (hosted) for (const [name, param] of Object.entries(tool.params)) if (param.where === 'local' && param.hostedDefault !== undefined) args[name] = param.hostedDefault;
       // The kit, and a hosted service, check text: a number given for one is written as text.
       for (const name of numbers) if (typeof args[name] === 'number') args[name] = String(args[name]);
-      // Here makersmcp's own lines print the paths a call gives as they are, so a line break in one would start a line of
-      // their own: such a call starts nothing. Hosted, a file comes as a link or an earlier job's, which holds no whitespace.
-      const unprintable = hosted ? undefined : unprintablePath(tool, args);
+      // Here makersmcp's own lines write a control, bidi or tag character of a path as its escape, so a path they give with
+      // one would not lead to the file: such a call starts nothing. Hosted, a file comes as a link or an earlier job's.
+      const unprintable = hosted ? undefined : unprintablePath(started(), args);
       if (unprintable) return errorResult(`## ${tool.title}: not started\n\n${unprintable}`);
 
       // An identical call whose answer did not reach the client, one that ended in an error after
@@ -405,7 +423,7 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
         for (;;) {
           const continued = match;
           match = undefined;
-          record = continued ?? ledger.start(key, () => backend.start({ kit, tool, input: args }));
+          record = continued ?? ledger.start(key, () => backend.start({ kit, tool: started(), input: args }));
           ledger.attach(record);
           // The start is not tied to this call's signal: once asked, the backend may start the
           // job whether or not this call still waits, and an identical call after it needs it.
@@ -418,8 +436,8 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
               continue;
             }
             const { error } = settled;
-            // A local refusal may quote a parameter's text, whose placeholders are filled here too.
-            if (error instanceof NotStartedError) return errorResult(`## ${tool.title}: not started\n\n${filledMessage(error.message, context)}`);
+            // As the backend words it: a local refusal quotes a parameter's text already filled (withFilledDescriptions).
+            if (error instanceof NotStartedError) return errorResult(`## ${tool.title}: not started\n\n${error.message}`);
             throw error;
           }
           let view: JobView | undefined = settled.view;
@@ -481,9 +499,10 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
   const { backend } = context;
   const local = backend.where === 'local';
   const jobId = z.string().min(1).describe('The job_id a makersmcp tool returned.');
+  // The id as the call sent it, in a code span, so a line break and a made up Next line in it stay inside it.
   const unknownJob = (id: string) => errorResult(local
-    ? `## No job ${id}\n\nJobs last only while this makersmcp runs. list_jobs shows the ones it has.`
-    : `## No job ${id}\n\nlist_jobs shows your jobs.`);
+    ? `## No job ${codeSpan(id)}\n\nJobs last only while this makersmcp runs. list_jobs shows the ones it has.`
+    : `## No job ${codeSpan(id)}\n\nlist_jobs shows your jobs.`);
   const result = (view: JobView) => jobResult(view, resultContext(context, context.tools.get(view.tool)));
 
   server.registerTool(
@@ -535,7 +554,7 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
       // As a result shows them: a value of another type in a hosted view is left out (shownView).
       const jobs = (await backend.list()).map(shownView);
       const lines = jobs.map(view => `- ${view.id}: ${view.tool}, ${view.status}, ${view.elapsedSeconds} s`
-        + (view.folder ? `, ${view.folder}` : ''));
+        + (view.folder ? `, ${shownPath(view.folder)}` : ''));
       return {
         content: [{ type: 'text', text: lines.length ? `## Jobs\n\n${lines.join('\n')}` : 'No jobs yet.' }],
         // A count, not each job's files: wait_for_job gives a job's whole result.

@@ -4,12 +4,22 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import type { InstalledKit, ParamDefinition, ReplacedFolder, ToolDefinition } from './kits.js';
+import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownPath } from './quoted.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
-/** A tool call that cannot become a command, like a file that is not there. */
-export class ArgumentError extends Error {}
+/**
+ * A tool call that cannot become a command, like a file that is not there. Its words name the
+ * paths and names it is about, the folder makersmcp saves in, a file a film.json names and those in
+ * a brand/ folder among them, which no call gave: each is written as makersmcp's own lines write a
+ * path (shownPath). makersmcp's own words hold no character that changes, so only those do.
+ */
+export class ArgumentError extends Error {
+  constructor(message: string) {
+    super(shownPath(message));
+  }
+}
 
 /**
  * A file the call gives that is not there, with the path it was looked for at: a running job
@@ -147,10 +157,12 @@ export function buildCommand(
       const text = String(value);
       const kept = !readsAsPath(param, text);
       // A kit that tells a file by the value itself, like one that ends in .json, takes what it
-      // matches for a file, a link too, and anything else for an address.
+      // matches for a file, a link too, and anything else for an address. A link is no path, so
+      // unprintablePath does not look at it: the refusal writes it in a code span, as MakersMCP-Api
+      // writes its own, so a control or format character in it reaches the client as its escape.
       const asFile = param.type === 'url_or_path' && param.filePattern !== undefined ? inFull(param.filePattern) : undefined;
       if (kept && asFile?.test(text)) {
-        throw new ArgumentError(`${name}: the kit takes ${text} for a file, not for an address, and cannot download one. ${param.description}`);
+        throw new ArgumentError(`${name}: the kit takes ${codeSpan(text)} for a file, not for an address, and cannot download one. ${param.description}`);
       }
       if (!kept) {
         if (param.type === 'text_or_path' && isUrl(text)) {
@@ -715,18 +727,28 @@ function namesInWords(names: string[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]!;
 }
 
-// The C0 and C1 control characters and the line and paragraph separators, each a line break or a
-// character that does not show. makersmcp's own lines print a folder and a path as they are, and a
-// line break there would start a line of their own with the rest of the name: so a folder named
-// after a file, like musicfit-{stem:track}, takes _ for each of them in the file's name, and on the
-// user's own machine a call that gives a path holding one starts nothing (unprintablePath).
-const LINE_BREAK_OR_CONTROL = /[\u0000-\u001f\u0080-\u009f\u2028\u2029]/g;
+// The characters of PATH_ESCAPED (quoted.ts): every control, DEL and the line and paragraph
+// separators among them, the bidi controls, the tag characters and a lone half of a surrogate pair,
+// each a line break or a character that turns a line or does not show. makersmcp's own lines, like
+// the Folder and Next lines and its refusals, write each in a path as its escape, so a path they
+// give with one would not lead to the file: a folder named after a file, like
+// musicfit-{stem:track}, takes _ for each of them in the file's name, and on the user's own machine
+// a call that gives a path holding one starts nothing (unprintablePath). A zero width joiner or
+// non joiner and a soft hyphen are taken, as file names in some languages hold them.
+
+/** What unprintablePath says a path holds, by the kind of character of PATH_ESCAPED `char` is. */
+function pathHolds(char: string): string {
+  if (/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(char)) return 'the path holds a bidi control';
+  if (/[\u{e0000}-\u{e007f}]/u.test(char)) return 'the path holds a tag character';
+  if (/^\p{Cs}$/u.test(char)) return 'the path holds a lone half of a surrogate pair';
+  return 'the path holds a line break or a control character';
+}
 
 /**
  * The sentence that refuses a call on the user's own machine whose path, a file's or out_dir,
- * holds a character of LINE_BREAK_OR_CONTROL, which makersmcp's own lines, like the Folder and
- * Next lines and its refusals, would print as it is; undefined for a call that gives no such
- * path. A link, or the text a parameter takes as it is, is no path, so it is not looked at here.
+ * holds a character of PATH_ESCAPED, which makersmcp's own lines, like the Folder and Next lines
+ * and its refusals, would write as its escape; undefined for a call that gives no such path. A
+ * link, or the text a parameter takes as it is, is no path, so it is not looked at here.
  * Such a value need not name a file, as cuts given on two lines or a link with a line break in it
  * do not, and a name need not hold the character, as one at the value's end shows: so the
  * sentence asks for the value without it, and for a file or a folder renamed only where its name
@@ -741,10 +763,10 @@ export function unprintablePath(tool: ToolDefinition, input: Record<string, unkn
   }
   if (tool.out?.flag && typeof input.out_dir === 'string') paths.push(['out_dir', input.out_dir]);
   for (const [name, value] of paths) {
-    const at = value.search(LINE_BREAK_OR_CONTROL);
-    if (at < 0) continue;
-    const code = `U+${value.charCodeAt(at).toString(16).toUpperCase().padStart(4, '0')}`;
-    const said = `${name}: the path holds a line break or a control character (${code}), which makersmcp would print as it is in its own lines: `;
+    const [char] = PATH_ESCAPED.exec(value) ?? [];
+    if (char === undefined) continue;
+    const code = `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+    const said = `${name}: ${pathHolds(char)} (${code}), which makersmcp's own lines write as its escape, so a path they give would not lead there: `;
     if (name === 'out_dir') return `${said}${takesOutDir(tool, input) ? 'give another out_dir, or leave it out' : 'leave out_dir out'}.`;
     const param = tool.params[name]!;
     const about = param.type === 'text_or_path' ? ` ${param.description}` : '';
@@ -789,7 +811,7 @@ function fill(template: string, tool: ToolDefinition, values: Record<string, unk
       return '';
     }
     if (fn === 'dir') return path.dirname(value);
-    if (fn === 'stem') return path.basename(value, path.extname(value)).replace(LINE_BREAK_OR_CONTROL, '_');
+    if (fn === 'stem') return path.basename(value, path.extname(value)).replace(PATH_ESCAPED_ALL, '_');
     return value;
   });
   return ok ? filled : undefined;

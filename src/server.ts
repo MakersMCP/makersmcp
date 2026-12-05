@@ -20,6 +20,7 @@ import { withDraft2020 } from './schema-dialect.js';
 import { defaultOutDir } from './setup.js';
 import { onNames, type TextContext } from './texts.js';
 import { registerCoreTools, registerKitTool, type ToolContext } from './tools.js';
+import { withToolNamesChecked } from './unknown-tool.js';
 
 export { loadKitDefinitions, resolveKit, validateKitDefinition, docNames, docEntry, KITS_DIR } from './kits.js';
 export type {
@@ -50,6 +51,8 @@ export {
 export type { Playbooks, Topic } from './playbooks.js';
 export { TEXTS_LEAVE_OUT, textsLeaveOut } from './texts.js';
 export type { TextContext } from './texts.js';
+// A service that quotes a value in its own words, as MakersMCP-Server quotes a job id, can write it as makersmcp's results do.
+export { codeSpan } from './quoted.js';
 export { JobManager, Job, FolderBusyError } from './jobs.js';
 export type { JobSpec } from './jobs.js';
 export { ArgumentError, buildCommand, expandHome } from './args.js';
@@ -272,8 +275,12 @@ export function createMcpServer(options: MakersMcpOptions = {}): McpServer {
     onclose?.();
   };
 
+  // tools/list in JSON Schema 2020-12, and a call of a tool whose name is not one the MCP
+  // specification allows answered by makersmcp before the SDK sees it, with the name as a code
+  // span (unknown-tool.ts). A service that builds on this connect, as MakersMCP-Server does,
+  // gets both, whatever its transport.
   const connect = server.connect.bind(server);
-  server.connect = (transport: Transport) => connect(withDraft2020(transport));
+  server.connect = (transport: Transport) => connect(withDraft2020(withToolNamesChecked(transport)));
   return server;
 }
 

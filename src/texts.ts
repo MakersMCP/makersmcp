@@ -1,5 +1,6 @@
 import type { HostedLimits } from './backend.js';
 import type { KitDefinition, ParamDefinition, ToolDefinition } from './kits.js';
+import { shownPath } from './quoted.js';
 
 /**
  * The placeholders of makersmcp's texts: the playbooks, the instructions, and the kit
@@ -394,7 +395,7 @@ export function fillText(text: string, context: TextContext, options: FillOption
       case 'base_dir':
         if (context.where !== 'local') throw new TextError('{base_dir} is for a local text only');
         // A local backend need not say where it saves.
-        return (context.baseDir ?? BASE_DIR_IN_WORDS) + after;
+        return (context.baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(context.baseDir)) + after;
       case 'fact':
         return factValue(context.definitions, arg!) + after;
       case 'bounds':

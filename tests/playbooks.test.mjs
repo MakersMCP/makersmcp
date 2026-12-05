@@ -3386,7 +3386,7 @@ test('a wrong brand, a bot check or a missing logo is answered with another addr
     // launch-film points to the brand topic on both sides; hosted, where a plan cannot be changed, its step 2 asks for the
     // product's own site as the brand topic and launch-kit do. launch-kit asks for that site as the brand topic does.
     const film = await read(options, 'launch-film');
-    assert.match(film, /^ {3}The brand topic says which address of a site gives its brand\.$/m, side);
+    assert.match(film, /^ {3}The brand topic says which address of a site gives its brand, and what each note in `brand\/BRAND\.md` means: /m, side);
     if (side !== 'local') assert.match(film, HOSTED_FILM_ASK, side);
     assert.match(await read(options, 'launch-kit'), /ask for the product's own site when the address is not it, as the brand topic says, or (?:for the logo and colors, before going on|whether to go on with it)\./, side);
   }
@@ -4654,7 +4654,7 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     // every ffmpeg: a whole video refused as cut short or damaged, or as one musicfit made, or fitted with none of its own sound.
     // Such a tag reaches a hosted job too, so that line is on both sides. A line break in the video's name or in a folder on its
     // path would do the same, but on the user's own machine makersmcp refuses a track, a voice or a video whose path holds one
-    // before the kit starts (args.ts unprintablePath), as its own lines print a path as it is. It reads the path as the call gives
+    // before the kit starts (args.ts unprintablePath), as its own lines write it as its escape. It reads the path as the call gives
     // it, not as read from the folder makersmcp saves in, so the line speaks of the path given; and as a line break at the path's
     // end leaves every name whole, it asks for the path without it first, and for a rename only where a name holds it. Hosted, a
     // file argument holds no whitespace, and a download is named with letters, digits, underscores, dots and hyphens alone
@@ -4711,13 +4711,14 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   }
 });
 
-test('jobs-and-files, troubleshooting and the README say which paths makersmcp prints as they are that no call gives: the base folder on the user\'s own machine, and, with launch-film on, a file a film.json names and a file or a folder in a brand/ folder', async () => {
-  // A call is refused for a path it gives that holds a line break (args.ts unprintablePath), but makersmcp does not look for
-  // one in the base folder, which results and refusals print as it is, nor in the files a film.json names, which the refusal
-  // of a job still writing names (jobs.ts FolderBusyError), nor in the names a brand/ folder holds, which the refusal of a
-  // call that would lose them names (args.ts notAKitsOwn).
-  const folder = "\n- makersmcp's own lines print the base folder as it is wherever they name a path in it, as the Folder line, the paths in the Next lines and in refusals, and the line of `check_setup` that says where files go do. A line break in it would start a line that is not makersmcp's with the rest of the path: ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one.\n";
-  const film = "\n  A refusal prints a file a film.json names, and a file or a folder in a brand/ folder, as it is, and makersmcp does not look for a line break in them: such a line break starts a line that is not makersmcp's, so ask the user to rename that one.\n";
+test('jobs-and-files, troubleshooting, the README and docs/kits.md say how makersmcp writes the paths no call gives: the base folder on the user\'s own machine, and, with launch-film on, a file a film.json names and a file or a folder in a brand/ folder, and the programs, kit folders, versions and settings check_setup and a refusal name', async () => {
+  // A call is refused for a path it gives that holds a line break, a control, bidi or tag character or a lone half of a
+  // surrogate pair (args.ts unprintablePath), but makersmcp does not look for one in the base folder, which results and
+  // refusals write with each as its escape (quoted.ts shownPath), nor in the files a film.json names, which the refusal of a job
+  // still writing names (jobs.ts FolderBusyError), nor in the names a brand/ folder holds, which the refusal of a call that
+  // would lose them names (args.ts notAKitsOwn).
+  const folder = "\n- makersmcp's own lines write the base folder as it is but for a line break, a control, bidi or tag character or a lone half of a surrogate pair in it, which they write as its escape, wherever they name a path in it, as the Folder line, the paths in the Next lines and in refusals, and the line of `check_setup` that says where files go do. A path with such an escape leads to no file: ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one.\n";
+  const film = "\n  A refusal writes a file a film.json names, and a file or a folder in a brand/ folder, with a line break, a control, bidi or tag character in it as its escape, and makersmcp does not look for one there: ask the user to rename that one.\n";
   for (const [options, local, launchFilm] of [
     [{}, true, true],
     [{ kits: ['musicfit'] }, true, false],
@@ -4728,7 +4729,12 @@ test('jobs-and-files, troubleshooting and the README say which paths makersmcp p
     assert.equal((await readTopics(options, ['troubleshooting'])).includes(film), local && launchFilm, side);
   }
   const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
-  assert.ok(readme.includes("They print as they are some paths and names that no call gives: the folder makersmcp saves in and the folders on its path, wherever its lines name a path in it, and, in a refusal, a file a film.json names or a file or a folder in a `brand/` folder."));
+  assert.ok(readme.includes("Paths and names that no call gives are written the same way: the folder makersmcp saves in and the folders on its path, wherever its lines name a path in it, the files a kit saved, the programs, the kit folders and the kit versions `check_setup` names and the settings it quotes, and, in a refusal, a setting that names no program, a file a film.json names or a file or a folder in a `brand/` folder."));
+  // check_setup and a refusal write the programs, kit folders, versions and settings they name so too (setup.ts, kits.ts resolveKit),
+  // since a client's settings, a project's MCP config and a kit checkout give them, not a call.
+  const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n');
+  assert.ok(doc.find(line => line.startsWith('makersmcp adds `out_dir`')).includes('a file a film.json names, a file or a folder in a `brand/` folder, and the programs, kit folders, kit versions and setting values that `check_setup` and a refusal name among them, is written as it is but for'));
+  assert.ok(doc.find(line => line.startsWith('Each kit runs with makersmcp\'s environment')).includes('as their refusedAddresses() throws them, the words and the addresses written as makersmcp writes a path,'));
 });
 
 // easybrandkit 0.4.3 opens an address it was not given only on port 80 or 443 of the public internet, and never one of this
@@ -4757,8 +4763,8 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
     [['the browser asked for <address>, which <reason>: it was not reached.', '<page> tried to open <address>, which <reason>: it was not opened.'], { local: 'and the count of the rest: the page was read without it.', hosted: 'and the count of the rest: the page was read without it.' }],
     // A run with too little time left for the page to fill says so in words of its own, and a listing whose website did not open
     // or is refused gives a kit of the listing's alone.
-    [['<url> still shows no content after 30 s, so nothing was read. Try again, or check the page in a browser.', 'shows no content yet and the run has no time left to wait for it'], { local: 'run once more with `timeout_seconds` 240, then ask the user to check the page.', hosted: 'run once more with `timeout_seconds` 240, then ask the user to check the page.' }],
-    [["<url> is a store listing that names no website, <so only the listing was read: what it has> Give the product's website for those.", 'and the website it names, <page>, <reason>'], { local: 'ask the user for an address of the site that opens.', hosted: 'ask the user for an address of the site that opens.' }],
+    [['<url> still shows no content after 30 s, so nothing was read.', 'shows no content yet and the run has no time left to wait for it'], { local: 'run once more with `timeout_seconds` 240, then ask the user to check the page.', hosted: 'run once more with `timeout_seconds` 240, then ask the user to check the page.' }],
+    [['<url> is a store listing that names no website', 'and the website it names, <page>, <reason>'], { local: 'ask the user for an address of the site that opens.', hosted: 'ask the user for an address of the site that opens.' }],
     [['was read in its place'], { local: 'nothing to fix.', hosted: 'nothing to fix.' }],
   ];
   for (const [quotes, sides] of lines) {
@@ -4776,7 +4782,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   assert.ok(knownError('<setting> holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
   assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server\'s entry.\n'));
   assert.ok(read.hosted.includes('With "holds", the service\'s own setting is wrong, which only the service can fix: tell the user.\n'));
-  assert.ok(read.hosted.includes("- A last line that says the browser did not answer, ended, refused or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
+  assert.ok(read.hosted.includes("- A last line that says the browser was not started, did not answer, ended, refused, closed the check's connection or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
   // A local site whose own page another port fills shows the kit no content every time, as the kit refuses that port: run
   // again it does not help. A note of this machine on another port or name, after the user's local site, offers the run under
   // that name first. Neither holds hosted, where the site is public.
@@ -4912,12 +4918,13 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
   for (const [key, read] of Object.entries(topics)) assert.doesNotMatch(read, /or any address\.|still opens that address|left out without a word|a #route change staying one page|since the video stops where the last step ends/, key);
 });
 
-// A result shows a doc that quotes the site as the kit wrote it, a line of the kit's in it with its flags too, so jobs-and-files
-// says how such a flag reads, with the kits on whose tools show such docs and the flags of those, and troubleshooting that a
+// A result shows a doc that quotes the site as the kit wrote it, a line of the kit's in it with its flags too, but for what its
+// fence writes otherwise (a carriage return as a line feed, a control, bidi or tag character as its escape), so jobs-and-files
+// says both and how such a flag reads, with the kits on whose tools show such docs and the flags of those, and troubleshooting that a
 // result writes none of them as parameters there, on both sides; and the setup's list of what check_setup shows names the
 // setting's line.
-test('jobs-and-files and troubleshooting say that a doc that quotes the site is shown as the kit wrote it, and how its flags read, with the kits whose tools show one', async () => {
-  const shown = "\n- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too: a flag a line of the kit's names there stands for the tool's parameter, as the troubleshooting topic's list of the kits' flags says.\n";
+test('jobs-and-files and troubleshooting say that a doc that quotes the site is shown as the kit wrote it but for what its fence writes as escapes, and how its flags read, with the kits whose tools show one', async () => {
+  const shown = "\n- A result shows a doc that quotes the site as the kit wrote it, words that look like the kit's flags too, but for what its fence cannot show: a carriage return there reads as a line feed, and a control, bidi or tag character as its escape, like `\\u001b`, so such an escape can stand for a character of the kit's text. A flag a line of the kit's names there stands for the tool's parameter, as the troubleshooting topic's list of the kits' flags says.\n";
   const timeout = '\n  So --timeout there means timeout_seconds.\n';
   const hidePage = '\n  And --hide and --page mean hide and page.\n';
   for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
@@ -5019,7 +5026,8 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
   // launch-film takes no such link for a listing of its own, and hands it to easybrandkit, which refuses it (tests/kits.test.mjs).
   for (const host of ['geo.itunes.apple.com', 'www.apps.apple.com', 'm.itunes.apple.com', 'mobile.apps.apple.com']) assert.equal(appStoreId(`https://${host}/us/app/acme/id1234567890`), null, host);
   assert.match(definition.tools.find(entry => entry.name === 'make_launch_stills').params.source.hostedDescription, /The address needs a dot in its host, and an IPv6 address is refused\./);
-  // Without easybrandkit no tool makes a brand kit, so the topic does not send the assistant to one.
+  // Without easybrandkit, its own tool, make_brand_kit, is not listed, so the topic does not send the assistant to it.
+  // A plan given no brand still runs easybrandkit and makes brand/, as the topic's files table says.
   assert.doesNotMatch(await readTopics({ kits: ['launch-film'] }, ['launch-film']), /make_brand_kit/);
 });
 
@@ -5078,4 +5086,295 @@ test('hosted, troubleshooting answers every form of a start refused at a limit, 
   }
   const local = await readTopics({}, ['jobs-and-files', 'troubleshooting']);
   assert.doesNotMatch(local, /upgrade_to_pro|Pro allows|You are keeping/);
+});
+
+// easybrandkit 0.4.4 refuses an address on update.googleapis.com, where Chrome's own reports go, the address given included, and
+// a page that leads there; gives no kit from a page that lost a style sheet or a logo's picture to a connection closed under the
+// browser; stops when the browser closed the connection of its proxy check twice, or when its Preferences could not be written
+// before it started; and notes the style sheets, logo pictures, scripts and data a page, or a fact page, was read without, with
+// "No logo was found in the page as it was read." where such a page showed no logo. make_brand_kit's failed Next line sends the
+// assistant to the brand topic, which had no line for any of them, and whose line for "easybrandkit's proxy" with no word of the
+// run's time sent the stop for the proxy check to a Chrome policy.
+test('brand answers each last line and note easybrandkit 0.4.4 adds, on both sides, in words of the kit\'s code', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const corpus = corpusOf([...code.shared, ...code.kits.easybrandkit], definitions);
+  const read = { local: await readTopics({}, ['brand']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['brand']) };
+  const linesOf = side => read[side].split('\n');
+  const both = fix => ({ local: fix, hosted: fix });
+  // Each line: the words it quotes, all of them the kit's, and what it says to do on each side, or null where it is not.
+  const lines = [
+    [['is on update.googleapis.com'], both("Chrome's own reports go there, and the kit opens nothing on that host; ask the user for the product's own site.")],
+    [['lost its style sheet', 'lost its logo picture'], both("that file's connection was closed while the page was read; run once more, and tell the user if it comes again.")],
+    [["easybrandkit's proxy", "closed the connection of the check's request"], { local: 'run again; tell the user if it comes again.', hosted: null }],
+    [['did not load', 'was read without', 'Run it again', 'No logo was found in the page as it was read.'], both('was made without that file; tell the user what may be missing, and with "Run it again" or "No logo was found in the page as it was read.", run once more first.')],
+  ];
+  for (const [quotes, sides] of lines) {
+    for (const quote of quotes) assert.ok(knownError(quote, corpus), `easybrandkit does not say "${quote}"`);
+    for (const [side, fix] of Object.entries(sides)) {
+      const other = sides[side === 'local' ? 'hosted' : 'local'];
+      const has = words => linesOf(side).some(line => quotes.every(quote => line.includes(`"${quote}"`)) && line.includes(words));
+      if (fix !== null) assert.ok(has(fix), `${side}: ${quotes.join(', ')}: ${fix}`);
+      else assert.ok(!has(other), `${side} has the line of the other side: ${quotes.join(', ')}: ${other}`);
+    }
+  }
+  // The kit's own words for each, as its last lines and notes say them.
+  for (const words of [
+    "is on update.googleapis.com, where easybrandkit's browser opens nothing because Chrome's own reports go there",
+    'lost its style sheet <sheet> while it was read (<error>)',
+    'lost its logo picture <picture> while it was read (<error>)',
+    "the browser closed the connection of the check's request twice before the proxy saw it",
+    "<name> was not started: easybrandkit could not write the browser's Preferences",
+    'The style sheet <sheet> of <page> did not load (<error>), so fonts and colors it sets may be missing from the kit.',
+    'The logo picture <picture> of <page> did not load (<error>), so that logo is not in the kit.',
+    'did not load, as its connection was closed under the browser',
+    'was read without <files>, as <connection> closed under the browser',
+  ]) assert.ok(knownError(words, corpus), words);
+  // The stop for a proxy check whose connection the browser closed names "easybrandkit's proxy" with no word of the run's time,
+  // as a Chrome policy's does: the policy's line says to run again for it, after its own fix. Hosted, the line for the browser's
+  // stops names it among them, and a browser not started, as one whose Preferences could not be written in the temp folder,
+  // which locally the line for "was not started:" answers.
+  const policy = linesOf('local').filter(line => line.includes('"easybrandkit\'s proxy"'));
+  assert.equal(policy.length, 1);
+  assert.match(policy[0], /point CHROME_PATH at the browser itself\. With "closed the connection of the check's request", run again; tell the user if it comes again\.$/);
+  assert.ok(read.hosted.includes("- A last line that says the browser was not started, did not answer, ended, refused, closed the check's connection or could not reach the kit's proxy:"));
+  // BRAND.md says "No logo found on the page." or, for a page read without a script or a logo's picture, "No logo found in the
+  // page as it was read.": step 2 quotes the words both share.
+  for (const words of ['No logo found on the page. The icons and images below may still show it.', 'No logo found in the page as it was read. The icons and images below may still show it.']) {
+    assert.ok(knownError(words, corpus), words);
+  }
+  for (const side of ['local', 'hosted']) {
+    assert.ok(read[side].includes('   - The logo. "No logo found" means the kit holds none.\n'), side);
+    assert.doesNotMatch(read[side], /"No logo found on the page\."/, side);
+  }
+});
+
+// easyfontkit 0.1.7 gives no kit from a page that lost a style sheet, or a script or the data its script asked for without which
+// it shows no text, to a connection closed under the browser; notes those it was read without and where its walk down the page
+// stopped short; and its browser finds no address for update.googleapis.com, where Chrome's own reports go, so a page there
+// ends as one that "could not be opened", words the fonts topic did not quote, as its line held only the loop of redirects'
+// "Could not open".
+test('fonts answers each last line and note easyfontkit 0.1.7 adds, on both sides, in words of the kit\'s code', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const corpus = corpusOf([...code.shared, ...code.kits.easyfontkit], definitions);
+  const lines = [
+    ['- "lost its style sheet <sheet> while it was read", "lost its script <url> while it was read" or "lost the data <url> its script asked for": that file\'s connection was closed while the page was read, so no kit was made. Run once more, and if it says so again, tell the user.\n',
+      ['lost its style sheet <sheet> while it was read', 'lost its script <url> while it was read', 'lost the data <url> its script asked for', '<url> lost <what> while it was read (<error>), so no kit was made: read without it, the page showed no text and loaded no fonts.']],
+    ['- "<url> could not be opened (<reason>), so no kit was made." or "Could not open <url>: <reason>": the address does not answer; check it with the user. With net::ERR_NAME_NOT_RESOLVED on update.googleapis.com, where Chrome\'s own reports go, the kit\'s browser finds no address for that host: ask for the site\'s own address.\n',
+      ['<url> could not be opened (<reason>), so no kit was made.', 'Could not open <url>: <reason>']],
+    ['- "The style sheet <sheet> did not load", "The script <url> did not load" or "The data <url> that a script of the page asked for did not load", and the count of the rest, notes: the kit was made without that file, so fonts it brings may be missing. With "Run easyfontkit again", call `make_font_kit` once more first; else tell the user.\n',
+      ['The style sheet <sheet> did not load', 'The script <url> did not load', 'The data <url> that a script of the page asked for did not load', 'Run easyfontkit again', '<n> more of the page\'s style sheets did not load while it was read.', '<n> more of the page\'s scripts and data did not load while it was read.']],
+    ['- "The run\'s time ran short before", a note: the walk down the page stopped early; run again with a longer `timeout_seconds` than that run had, like 240 after the default. With "The run scrolls at most", "stopped scrolling before its end" or "stopped moving before its end", tell the user that fonts used only further down may be missing.\n',
+      ["The run's time ran short before", 'The run scrolls at most', 'stopped scrolling before its end', 'stopped moving before its end']],
+  ];
+  const read = { local: await readTopics({}, ['fonts']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['fonts']) };
+  for (const [line, quotes] of lines) {
+    for (const quote of quotes) assert.ok(knownError(quote, corpus), `easyfontkit does not say "${quote}"`);
+    for (const side of ['local', 'hosted']) assert.ok(read[side].includes(line), `${side}: ${line}`);
+  }
+  // A family's font file that did not load is told in other words, "<files> did not load while the page was read", which the
+  // line for the page's style sheets, scripts and data does not quote, so it does not answer them.
+  assert.ok(knownError('<files> did not load while the page was read', corpus));
+  for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /"did not load while/, side);
+  // The kit asks for more time than the run had, so the line asks for a longer timeout_seconds, where it gave 240, which a run
+  // that already had 240 was told again.
+  assert.ok(knownError('fonts used only further down may be missing from the kit. Give it more time with --timeout.', corpus));
+  for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /ran short before[^\n]*run again with `timeout_seconds` \d/, side);
+  // The line on update.googleapis.com holds while the kit's browser starts with the rule that gives that host no address.
+  assert.ok(code.kits.easyfontkit.some(text => text.includes('--host-resolver-rules=MAP update.googleapis.com ^NOTFOUND')));
+});
+
+// launch-film 0.3.3's Chrome that reads a page opens nothing on update.googleapis.com, and a page whose style sheet, script or
+// data its script asked for was lost to a connection closed under it is read once more: lost again, the words are read without
+// it and a note says so, else the plan stops with the advice to run again. Its --easybrandkit takes the path of easybrandkit's
+// script, or of the easybrandkit npm installed, and nothing else, so makersmcp has to give it that path.
+test('launch-film answers the reasons and notes launch-film 0.3.3 adds for the page a plan reads, on both sides, and makersmcp gives it easybrandkit by a path it takes', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const corpus = corpusOf([...code.shared, ...code.kits['launch-film']], definitions);
+  for (const words of [
+    'is on update.googleapis.com',
+    "is on update.googleapis.com, where launch-film's Chrome opens nothing because Chrome's own reports go there",
+    'and the page is not read without it: run again',
+    'was closed before the <kind> came',
+    'lost the same way',
+    '<n> more of its <scripts> were lost the same way, and the page was read without them.',
+    'was closed before the <kind> came (<error>), and again when it read the page once more: the page was read without it.',
+    'the page <url> could not be read (<why>): check the address and the network, or give a words.json with --words',
+  ]) assert.ok(knownError(words, corpus), words);
+  const answers = [
+    ["- `the page <url> could not be read (<reason>)` and what to give:", "  With `is on update.googleapis.com`, ask for the product's own site; with `and the page is not read without it: run again`, plan again, and tell the user if it comes again.\n"],
+    ["- `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user.", '  So is one that says the connection for a file `was closed before the <kind> came`, with `lost the same way` for the rest.\n'],
+  ];
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const film = await readTopics(options, ['launch-film']);
+    // Each answer is the line right under the line it adds to.
+    for (const [line, answer] of answers) {
+      const at = film.indexOf(answer);
+      assert.ok(at > 0, `${JSON.stringify(options)}: ${answer}`);
+      assert.ok(film.lastIndexOf('\n- ', at - 1) === film.lastIndexOf('\n' + line, at - 1), `${JSON.stringify(options)}: ${answer} is not under ${line}`);
+    }
+  }
+  // makersmcp passes --easybrandkit the full path of easybrandkit's skills/easybrandkit/scripts/easybrandkit.js.
+  const tool = definitions.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'plan_launch_film');
+  assert.deepEqual(tool.uses, { '--easybrandkit': 'easybrandkit' });
+  const script = resolveKit(definitions.find(kit => kit.kit === 'easybrandkit')).script;
+  assert.ok(path.isAbsolute(script) && /[\\/]skills[\\/]easybrandkit[\\/]scripts[\\/]easybrandkit\.js$/.test(script), script);
+  assert.ok(code.kits['launch-film'].some(text => text.includes("is not easybrandkit's script (easybrandkit.js, .cjs or .mjs)")));
+});
+
+// easycaptionkit 0.1.6 writes the browser's Local State before Chrome starts, which turns its own DNS over HTTPS off, and a profile
+// that cannot take it stops caption_video as a Chrome that cannot start does, naming the temp folder, as 0.1.5 named it for a
+// profile it could not make. Locally the temp folder or libass answers it; hosted libass is no parameter, and the service's own
+// folder is at fault.
+test('captions answers easycaptionkit 0.1.6\'s stop for a Chrome profile that cannot be made, on each side in its own words', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const corpus = corpusOf([...code.shared, ...code.kits.easycaptionkit], definitions);
+  for (const words of [
+    "Chrome's profile could not be made in",
+    "Chrome's profile could not be made in <folder>: its Local State, which turns Chrome's own DNS over HTTPS off, could not be written (<reason>)",
+    "Chrome's profile could not be made in <folder>: <reason>",
+  ]) assert.ok(knownError(words, corpus), words);
+  const local = '- "Chrome\'s profile could not be made in": the temp folder took no profile for the browser, as when it is full or cannot be written; have the user free room there or set TMPDIR in this server\'s entry, or call `caption_video` with `libass` true.\n';
+  const hosted = '- "Chrome\'s profile could not be made in": the service could not start the browser that draws the captions; try again in a while, and tell the user if it comes back.\n';
+  const read = { local: await readTopics({}, ['captions']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['captions']) };
+  assert.deepEqual([read.local.includes(local), read.hosted.includes(local)], [true, false]);
+  assert.deepEqual([read.local.includes(hosted), read.hosted.includes(hosted)], [false, true]);
+});
+
+// MakersMCP-Api refuses at Kits/Start, and in the worker's check before a kit runs, an address a kit's browser would open on
+// update.googleapis.com, where Chrome's own reports go, in any spelling a browser reads as that host (its branch
+// chore/kits-2026-12-05, helpers/kits/steps-visits.js REPORTS_HOST_TEXT): after an argument's name, or after the words that name
+// a page, a visit or a document's address and ", which ". Before it Start took such an address, and the job ended in the kit's
+// own words. Hosted, troubleshooting quotes those words whole beside the other refusals of a start, with what to do, at the
+// hosted block's own level, which MakersMCP-Api's tests/kits-pro-value.test.js reads through tests/support/makersmcp-topics.js
+// hostedLines for the words Start gives; locally nothing of it shows, as the kits there take such an address and answer it in
+// their own words.
+test('hosted, troubleshooting quotes MakersMCP-Api\'s refusal of an address on update.googleapis.com whole, with what to do, where the API\'s test reads it, and nothing of it shows locally', async () => {
+  const words = "is on update.googleapis.com, where Chrome's own reports go, and this service gives no kit's browser an address there. Give another public web address.";
+  const { errors } = readJson(path.join(here, 'fixtures', 'hosted-errors.json'));
+  const forms = errors.filter(entry => entry.text.includes('update.googleapis.com'));
+  assert.deepEqual(forms.map(entry => entry.text), [`<name> ${words}`, `<what>, which ${words}`]);
+  for (const entry of forms) assert.match(entry.from, /^MakersMCP-Api helpers\/kits\/.*REPORTS_HOST_TEXT/);
+  // The words are the API's: the fixture holds them, and no kit and no file of makersmcp's src says them.
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const kits = Object.values(code.kits).flat();
+  const hosted = errors.map(entry => ({ message: entry.text }));
+  assert.equal(knownError(words, corpusOf([...code.shared, ...kits, ...hosted], definitions)), true);
+  assert.equal(knownError(words, corpusOf([...code.shared, ...kits], definitions)), false);
+  const line = '- "' + words + '", after the name of an argument or the page, the visit or the document\'s address it names: that host written another way is refused too, so ask the user for the site they meant, like its home page, or for steps or a file with another address, and start again with it. In a failed job, its kit never ran.\n';
+  for (const limits of [LIMITS, SERVER_LIMITS]) {
+    const trouble = await readTopics({ where: 'hosted', limits }, ['troubleshooting']);
+    const notStarted = trouble.slice(trouble.indexOf('\n## Not started\n'), trouble.indexOf('\n## Failed jobs\n'));
+    assert.ok(notStarted.includes(line), JSON.stringify(limits));
+    assert.equal(trouble.split(words).length, 2, 'said once');
+  }
+  // MakersMCP-Api's test reads the lines of a hosted block that stand in no other block, with white space folded.
+  const open = [];
+  const lines = [];
+  for (const text of readFileSync(path.join(PLAYBOOKS_DIR, 'troubleshooting.md'), 'utf8').split('\n')) {
+    const mark = /^<!-- (.+) -->$/.exec(text.trim());
+    if (!mark) {
+      if (open.length === 1 && open[0] === 'hosted') lines.push(text);
+    } else if (mark[1] === 'end') open.pop();
+    else open.push(mark[1]);
+  }
+  assert.ok(lines.join('\n').replace(/\s+/g, ' ').includes(words));
+  const local = await readTopics({}, ['troubleshooting', 'jobs-and-files']);
+  assert.ok(!local.includes('update.googleapis.com'));
+});
+
+// easybrandkit reads the home page of the site under a blog, docs, help, support, news or community host in place of the address
+// given, as it reads the site's home page for a deeper page (lib/kit.js sideSite and homePageOf). The brand topic said that such
+// a subdomain was read from the site's home page as step 4 says, which names paths alone, and named three of the six (review of
+// 2026-12-05).
+test('brand says which subdomains easybrandkit reads from the home page of the site under them, as its code does, on both sides', async () => {
+  const { homePageOf } = requireHere('easybrandkit');
+  for (const label of ['blog', 'docs', 'help', 'support', 'news', 'community']) assert.equal(homePageOf(`https://${label}.linear.app/x`), 'https://linear.app/', label);
+  for (const label of ['www', 'app', 'status', 'shop']) assert.equal(homePageOf(`https://${label}.linear.app/`), null, label);
+  const script = resolveKit(loadKitDefinitions().find(kit => kit.kit === 'easybrandkit')).script;
+  assert.ok(readFileSync(path.join(path.dirname(script), 'lib', 'kit.js'), 'utf8').includes('if (!/^(blog|docs|help|support|news|community)\\./i.test(hostname)) return false;'), 'the labels easybrandkit reads so');
+  const line = "A deeper page is read from the site's home page, as step 4 says, and so is a blog, docs, help, support, news or community subdomain, like blog.linear.app.";
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const brand = await readTopics(options, ['brand']);
+    assert.ok(brand.includes(line), JSON.stringify(options));
+    assert.doesNotMatch(brand, /subdomain, is read from the site's home page, as step 4 says/, JSON.stringify(options));
+  }
+});
+
+// A plan given no brand runs easybrandkit, whose notes land in brand/BRAND.md, which launch-film shows as it is: easybrandkit
+// 0.4.4's notes of a file the page lost ask for another run ("Run it again"), and its logo line names the page as it was read,
+// which the brand topic answers with one more run first. makersmcp hands a plan easybrandkit whether or not the brand kit is on
+// (src/server.ts gives the backend every kit, src/args.ts passes each kit a tool uses), so with it off a plan still stops in
+// easybrandkit's words after "easybrandkit failed". launch-film 0.3.3 logs why its Chrome read no page, which a plan's result
+// shows whether it failed or ended, and the proxy check closed twice asks for another plan (skills/launch-film/SKILL.md), where
+// no line of the topic answered it (review of 2026-12-05).
+test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand/BRAND.md, its stops while the brand kit is off and the reason launch-film 0.3.3 gives for a Chrome it did not use, on both sides', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const brandCorpus = corpusOf([...code.shared, ...code.kits.easybrandkit], definitions);
+  const filmCorpus = corpusOf([...code.shared, ...code.kits['launch-film']], definitions);
+  for (const words of ['Run it again', 'in the page as it was read', 'No logo was found in the page as it was read.']) assert.ok(knownError(words, brandCorpus), words);
+  for (const words of ['Chrome could not read the page (<reason>).', "Chrome's connection for launch-film's check of its proxy was closed twice before the request came to the proxy", 'easybrandkit failed (exit <code>): <reason>']) {
+    assert.ok(knownError(words, filmCorpus), words);
+  }
+  const withBrand = '   The brand topic says which address of a site gives its brand, and what each note in `brand/BRAND.md` means: with "Run it again" or "in the page as it was read", plan again first, or make a kit given as `brand` again.\n';
+  const chrome = '- `Chrome could not read the page (<reason>).` in a plan: with `check of its proxy was closed twice`, plan again, and tell the user if it comes again; else tell the user.\n';
+  const failed = '- `easybrandkit failed (exit <code>): <reason>` means no brand was read: where the reason says to try again, plan again; else tell the user what it says.\n';
+  // With the brand kit off, its own tool, make_brand_kit, is not listed, and a plan given `brand` copies that kit's files as
+  // they are, its BRAND.md among them (launch-film's makePlan), so planning again with it gives the same notes: the line
+  // sends the plan on without `brand`, or the user to make that kit again, and no line of launch-film alone asks to make one
+  // (review of 2026-12-05). A plan without `brand` still runs easybrandkit, which makes brand/, the brand kit the film uses
+  // as the files table of the same topic says, so the line says that easybrandkit's own tool is off here, and no render
+  // says that no tool here makes a brand kit, with launch-film alone or with every kit but easybrandkit (second review of
+  // 2026-12-05).
+  const makePlan = readFileSync(path.join(resolveKit(definitions.find(kit => kit.kit === 'launch-film')).dir, 'bin', 'launch-film.js'), 'utf8');
+  assert.match(makePlan, /if \(inputs\.brandFile\) \{\s+copy\(path\.dirname\(inputs\.brandFile\)\);/, 'launch-film copies the folder of a kit given as brand');
+  const notes = '- With "Run it again" or "in the page as it was read" in `brand/BRAND.md`, the page lost a file as it was read: plan again. A plan given `brand` copies that kit\'s BRAND.md as it is, and easybrandkit\'s own tool is off here: plan again without `brand`, or tell the user to make that kit again.\n';
+  const table = /\n\| brand\/ \| plan, make, stills from an address \| the brand kit the film uses: /;
+  for (const side of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const label = JSON.stringify(side);
+    const all = await readTopics(side, ['launch-film']);
+    const alone = await readTopics({ ...side, kits: ['launch-film'] }, ['launch-film']);
+    const noBrand = await readTopics({ ...side, kits: definitions.map(kit => kit.kit).filter(kit => kit !== 'easybrandkit') }, ['launch-film']);
+    for (const [name, render] of Object.entries({ all, alone, noBrand })) {
+      assert.match(render, table, `${label} ${name}`);
+      assert.doesNotMatch(render, /\bno tool\b[^.\n]*\bmakes? a brand kit\b/i, `${label} ${name}`);
+    }
+    assert.deepEqual([all.includes(withBrand), alone.includes(withBrand), noBrand.includes(withBrand)], [true, false, false], label);
+    assert.deepEqual([all.includes(chrome), alone.includes(chrome)], [true, true], label);
+    assert.deepEqual([all.includes(failed), alone.includes(failed), noBrand.includes(failed)], [false, true, true], label);
+    assert.deepEqual([all.includes(notes), alone.includes(notes), noBrand.includes(notes)], [false, true, true], label);
+    assert.deepEqual([alone.includes('make a kit given as `brand` again'), noBrand.includes('make a kit given as `brand` again')], [false, false], label);
+    // The pointer to the brand topic stands under step 2, the step that reads brand/BRAND.md.
+    const at = all.indexOf(withBrand);
+    assert.ok(all.lastIndexOf('\n2. Read ', at) > all.lastIndexOf('\n3. ', at), label);
+    // The Chrome line is a line of its own after the lines of a page that could not be read, as a plan that ended shows it too.
+    assert.match(all, /\n- `Chrome could not read the page \(<reason>\)\.` in a plan: /, label);
+  }
+  // With only launch-film on, the server still gives its backend the brand kit, which a plan given no brand runs.
+  const seen = [];
+  class Recording extends FakeBackend {
+    available(given) {
+      seen.push(...given.map(definition => definition.kit));
+      return super.available(given);
+    }
+  }
+  const server = createMcpServer({ definitions, backend: new Recording(), kits: ['launch-film'] });
+  const client = new Client({ name: 'playbooks-test', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(tools.some(tool => tool.name === 'plan_launch_film') && !tools.some(tool => tool.name === 'make_brand_kit'));
+    assert.ok(seen.includes('easybrandkit'), seen.join());
+    assert.deepEqual(definitions.find(kit => kit.kit === 'launch-film').tools.find(tool => tool.name === 'plan_launch_film').uses, { '--easybrandkit': 'easybrandkit' });
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });

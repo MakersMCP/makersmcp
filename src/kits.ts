@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expandHome } from './args.js';
+import { shownPath } from './quoted.js';
 import { textProblems, type TextKind } from './texts.js';
 
 /**
@@ -186,8 +187,9 @@ export interface ToolDefinition {
   /**
    * The start of each line of the kit's summary that quotes the website, like "Saved the " of
    * easybrandkit's "Saved the <name> brand kit to <folder>", whose name the site's title gives:
-   * the result shows such a line as the kit wrote it, its words that look like the kit's flags
-   * too, as it shows a doc that `site` marks.
+   * the result keeps the kit's words in such a line, those that look like the kit's flags too, as
+   * it does in a doc that `site` marks, and its fence shows it as every fence does, a carriage
+   * return as a line feed and a control, bidi or tag character as its escape.
    */
   siteLines?: string[];
   /** Exit code 1 is a failed check, a normal result, not an error. */
@@ -601,6 +603,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
  * Finds a kit's package: the path given for it in kitPaths when there is one
  * (a checkout, for development; a leading ~ is the home folder), else the package
  * installed next to makersmcp, which has every kit in kits/ in its dependencies.
+ * The folders in a reason and the version, which check_setup and the tools' texts show,
+ * are written as shownPath writes a path: a client's settings, a project's MCP config
+ * and the checkout's package.json give them, not a call.
  */
 export function resolveKit(
   definition: KitDefinition,
@@ -612,7 +617,7 @@ export function resolveKit(
     // A client's JSON settings and MAKERSMCP_KIT_PATHS reach makersmcp without a shell to read ~.
     dir = path.resolve(expandHome(given));
     if (!existsSync(path.join(dir, 'package.json'))) {
-      return { definition, reason: `no package.json in ${dir}` };
+      return { definition, reason: `no package.json in ${shownPath(dir)}` };
     }
   } else {
     try {
@@ -632,8 +637,8 @@ export function resolveKit(
     : pkg.bin?.[definition.bin ?? definition.package] ?? Object.values(pkg.bin ?? {})[0];
   if (!bin) return { definition, reason: `${definition.package} has no bin to run` };
   const script = path.join(dir, bin);
-  if (!existsSync(script)) return { definition, reason: `${script} is missing` };
-  return { definition, dir, script, version: pkg.version ?? '?' };
+  if (!existsSync(script)) return { definition, reason: `${shownPath(script)} is missing` };
+  return { definition, dir, script, version: shownPath(String(pkg.version ?? '?')) };
 }
 
 export function isInstalled(kit: InstalledKit | MissingKit): kit is InstalledKit {

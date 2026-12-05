@@ -76,9 +76,12 @@ Each error as the result shows it, then the fix.
 <!-- end -->
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made. Open the site in a normal browser and try again later.": ask the user for the font names, or try again later.
 - "<url> showed no text and loaded no fonts, so nothing was read. The site may turn away headless browsers; check the page in a normal browser.": check the address with the user.
-- "Could not open <url>: <reason>": the address does not answer. Check it with the user.
+- "lost its style sheet <sheet> while it was read", "lost its script <url> while it was read" or "lost the data <url> its script asked for": that file's connection was closed while the page was read, so no kit was made. Run once more, and if it says so again, tell the user.
+- "<url> could not be opened (<reason>), so no kit was made." or "Could not open <url>: <reason>": the address does not answer; check it with the user. With net::ERR_NAME_NOT_RESOLVED on update.googleapis.com, where Chrome's own reports go, the kit's browser finds no address for that host: ask for the site's own address.
 - "<url> was not a usable font file: <reason>.", a note in a finished result: that file could not be read, so its family has no license from a file. The reason is "not a font file", "too short to be a font", "the server answered <status>" or the like.
 - "Some of the <roles> <was or were> drawn with <fallback>", with "because <family> loaded too late for <it or them>" and "That text is counted as <family>, the font the site asks for.": a note, nothing to fix.
+- "The style sheet <sheet> did not load", "The script <url> did not load" or "The data <url> that a script of the page asked for did not load", and the count of the rest, notes: the kit was made without that file, so fonts it brings may be missing. With "Run easyfontkit again", call `make_font_kit` once more first; else tell the user.
+- "The run's time ran short before", a note: the walk down the page stopped early; run again with a longer `timeout_seconds` than that run had, like {fact:easyfontkit.late_timeout} after the default. With "The run scrolls at most", "stopped scrolling before its end" or "stopped moving before its end", tell the user that fonts used only further down may be missing.
 - "<url> answered with an error, <status>, so no kit was made.": the page is missing or the server failed, as for a 404. Check the address with the user. A login page comes back done, as the address it led to.
 <!-- local -->
 - "<folder> is not empty and holds no earlier font kit. Pick another folder with out_dir.": the folder holds other files, and the kit never mixes into them. Give another `out_dir`.

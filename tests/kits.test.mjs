@@ -678,7 +678,7 @@ test('check_video on a real video is a check, passed or failed, with its CHECK.m
   });
 });
 
-test('on the user\'s own machine a track, a voice, a video or an out_dir whose path holds a line break or a control character is refused before musicfit starts, in one sentence, and nothing is written', { skip: process.platform === 'win32' && 'Windows takes no control character in a file name' }, async () => {
+test('on the user\'s own machine a track, a voice, a video or an out_dir whose path holds a line break, a control character, a bidi control, a tag character or a lone half of a surrogate pair is refused before musicfit starts, in one sentence, and nothing is written', { skip: process.platform === 'win32' && 'Windows takes no control character in a file name' }, async () => {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
   const server = createMcpServer({ kits: ['musicfit'], outDir, kitPaths });
   const client = new Client({ name: 'test-client', version: '1.0.0' });
@@ -692,7 +692,8 @@ test('on the user\'s own machine a track, a voice, a video or an out_dir whose p
     mkdirSync(path.join(outDir, 'takes\u2028one'));
     for (const file of [track, 'song.wav', voice, video]) writeFileSync(path.join(outDir, file), 'x');
     // A track whose name holds no line break but whose path has one at its end: the sentence asks for the path without it.
-    for (const [tool, args, name, code] of [
+    const control = 'a line break or a control character';
+    for (const [tool, args, name, code, holds = control] of [
       ['analyze_music', { track }, 'track', 'U+000A'],
       ['fit_music', { track, length: 12 }, 'track', 'U+000A'],
       ['fit_music', { track: 'song.wav', length: 12, voice }, 'voice', 'U+2028'],
@@ -700,6 +701,11 @@ test('on the user\'s own machine a track, a voice, a video or an out_dir whose p
       ['analyze_music', { track: 'song.wav\n' }, 'track', 'U+000A'],
       ['fit_music', { track: 'song.wav\r', length: 12 }, 'track', 'U+000D'],
       ['analyze_music', { track: 'song.wav', out_dir: 'read\nNext: x' }, 'out_dir', 'U+000A'],
+      // DEL, a right to left override, a tag character and a lone half of a surrogate pair, which turn or hide a name.
+      ['analyze_music', { track: 'song\u007f.wav' }, 'track', 'U+007F'],
+      ['fit_music', { track: 'song.wav', length: 12, voice: 'voice\u202ewav.mp3' }, 'voice', 'U+202E', 'a bidi control'],
+      ['fit_music', { track: 'song\u{e0041}.wav', length: 12 }, 'track', 'U+E0041', 'a tag character'],
+      ['analyze_music', { track: 'song.wav', out_dir: 'read\ud800' }, 'out_dir', 'U+D800', 'a lone half of a surrogate pair'],
     ]) {
       const result = await client.callTool({ name: tool, arguments: args });
       const words = text(result);
@@ -711,7 +717,7 @@ test('on the user\'s own machine a track, a voice, a video or an out_dir whose p
       const fix = name === 'out_dir'
         ? 'give another out_dir, or leave it out.'
         : `give ${name} without it, and if the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it.`;
-      assert.equal(lines[2], `${name}: the path holds a line break or a control character (${code}), which makersmcp would print as it is in its own lines: ${fix}`, words);
+      assert.equal(lines[2], `${name}: the path holds ${holds} (${code}), which makersmcp's own lines write as its escape, so a path they give would not lead there: ${fix}`, words);
     }
     assert.equal(text(await client.callTool({ name: 'list_jobs', arguments: {} })), 'No jobs yet.');
     assert.deepEqual(readdirSync(outDir).sort(), [track, 'song.wav', 'takes\u2028one', video].sort());
