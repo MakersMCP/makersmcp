@@ -276,9 +276,11 @@ export function createMcpServer(options: MakersMcpOptions = {}): McpServer {
   };
 
   // tools/list in JSON Schema 2020-12, and a call of a tool whose name is not one the MCP
-  // specification allows answered by makersmcp before the SDK sees it, with the name as a code
-  // span (unknown-tool.ts). A service that builds on this connect, as MakersMCP-Server does,
-  // gets both, whatever its transport.
+  // specification allows, or is a name of Object.prototype like constructor, answered by
+  // makersmcp before the SDK sees it, with the name as a code span and, for a name with white
+  // space at its start or end that is not white space alone, a sentence that says to call the tool
+  // by its name alone (unknown-tool.ts). A service that builds on this connect, as
+  // MakersMCP-Server does, gets both, whatever its transport.
   const connect = server.connect.bind(server);
   server.connect = (transport: Transport) => connect(withDraft2020(withToolNamesChecked(transport)));
   return server;

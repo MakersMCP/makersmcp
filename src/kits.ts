@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expandHome } from './args.js';
+import { patternForms, type PatternPlace } from './patterns.js';
 import { shownPath } from './quoted.js';
 import { textProblems, type TextKind } from './texts.js';
 
@@ -26,6 +27,16 @@ export type ParamType =
   | 'list'
   | 'repeat';
 
+/** A file a kit reads next to a file it is given or that file names (ParamDefinition.beside). */
+export interface BesideFile {
+  /** Its name in that file's folder, like steps.json, or with `end`, what follows that file's own name once `end` is taken off. */
+  name: string;
+  /** A regular expression for what the kit takes off the end of that file's own name, like \.[^./\\]+ for its extension. */
+  end?: string;
+  /** A place of the parameter's `reads`, like music: the file is next to each file named there, not next to the file given. */
+  of?: string;
+}
+
 export interface ParamDefinition {
   type: ParamType;
   description: string;
@@ -35,7 +46,7 @@ export interface ParamDefinition {
    */
   hostedDescription?: string;
   required?: boolean;
-  /** The kit's flag. A parameter without one is used in `args`. */
+  /** The kit's flag. A parameter without one is used in `args`; a list or a repeat has one. */
   flag?: string;
   /** For booleans: the flag is passed when the value equals this (default true). */
   when?: boolean;
@@ -46,6 +57,22 @@ export interface ParamDefinition {
    * seconds. A value it does not match in full is a file.
    */
   pattern?: string;
+  /**
+   * For text_or_path, when the kit looks for a text the pattern takes as a name in the folder
+   * kits run in and reads what it finds there in place of the text: "file" when it reads only a
+   * regular file there, as launch-film's cuts does, "anything" when it reads whatever the system
+   * finds, a folder or a fifo too, as reframekit's cuts does, links followed in both. makersmcp
+   * does not start the kit while such a thing has the text's name there (refuseNamedText in args.ts).
+   */
+  readsFirst?: 'file' | 'anything';
+  /**
+   * For text_or_path, when the kit takes a file there only by a name that ends in one way, as reframekit
+   * takes a cuts file only by a name that ends in .json, in any letter case: that ending, a dot and then
+   * letters A to Z or digits 0 to 9. makersmcp refuses a path that does not end so before anything starts,
+   * as the kit would refuse it, and the refusal of a text whose name the kit would read (refuseNamedText in
+   * args.ts) tells how to use a file by that ending, as ./ would not help.
+   */
+  fileEnding?: string;
   /**
    * For url_or_path, when the kit tells a file from an address by the value itself: a
    * regular expression for the values it takes for a file, matched in full, like any
@@ -60,6 +87,20 @@ export interface ParamDefinition {
    * one of them, as for the file itself (LocalBackend).
    */
   reads?: string[];
+  /**
+   * For a path the kit also takes as a folder, like a brand kit's folder: the files it reads in such
+   * a folder, each a path from it, like brand.json and _brand.yml. A folder given where one of them
+   * is a device, a fifo or a socket, or a file that reads on past its size, is refused before
+   * anything starts, as such a file given by its own path is (refuseNotOnDisk in args.ts).
+   */
+  inFolder?: string[];
+  /**
+   * For a parameter that takes a file: the files the kit reads next to it, like a demo's steps.json beside
+   * its video and a film's .timeline.json beside the film, or with `of`, next to each file its `reads`
+   * names at that place. One that is there and is a device, a fifo or a socket, or a file that reads on
+   * past its size, is refused before anything starts, as such a file given by its own path is.
+   */
+  beside?: BesideFile[];
   min?: number;
   max?: number;
   /**
@@ -130,24 +171,34 @@ export interface ReplacedFolder {
   /** The other files a kit writes there, like BRAND.md or pages/home.md. */
   files?: string[];
   /**
-   * Where the marker, read as JSON, names the rest of the files, by name: logos.file is
-   * the file of each of its logos, and stores.assets.file each file of each store's assets.
+   * Where the marker, read as JSON, names the rest of the files, by name: logos[].file is
+   * the file of each of its logos, card.file the file of its card, and stores[].assets[].file
+   * each file of each store's assets. A step marked [] is read as a list item by item or as
+   * one value, as easybrandkit's [].concat reads it; the marker and every other step are read
+   * as one object, so a list there names nothing. Each name is the last part of its path, as
+   * path.basename gives it, and one that starts with a dot is no kit's own: easybrandkit reads
+   * an earlier kit's files from its marker the same way (kitFiles in its lib/folder.js).
    */
   lists?: string[];
   /**
    * The parameter that gives the kit a folder like this to copy in, as the folder or a
-   * file in it. When that is this folder by its path, the kit uses it where it is and
-   * deletes nothing. Any other, it deletes this folder and copies that one in its place, so
-   * a file that one holds too under the same name, byte for byte, comes back. This folder
-   * under another path, a folder in it, one around it and one whose marker is a link into
-   * it are refused: the kit would delete the folder it copies, or the marker it reads from
-   * the copy, or copy a folder into itself.
+   * file in it. launch-film copies that folder first, as plain files with every link
+   * followed, reads the kit from its copy and puts the copy in this folder's place once the
+   * run ends well, this folder too when it is the one given. So given this folder by its
+   * path, only what the copy leaves out goes; given another, a file that one holds too
+   * under the same name, byte for byte as read through any link that does not lead into
+   * this folder, comes back, and a link here to a folder with the files it leads to. This
+   * folder under another path, a folder in it, one around it and one whose marker is a
+   * link into it are refused: a kit that deletes this folder
+   * before it copies, as launch-film did before 0.3.0, would lose the folder it copies or
+   * the marker it reads, the copy of a folder in it would take its place, and no folder can
+   * be copied into itself.
    */
   from?: string;
   /**
    * When the kit, not given `from`, deletes the folder only for some addresses, like an
-   * App Store page's: those addresses. For any other one it makes the folder again where
-   * it is, replacing a kit's own files and keeping the rest.
+   * App Store page's: those addresses. For any other one it makes the folder again in such
+   * a copy, replacing a kit's own files and keeping the rest but what the copy leaves out.
    */
   addresses?: ReplacedFor;
   /**
@@ -339,12 +390,27 @@ export function docEntry(tool: ToolDefinition, name: string): DocEntry | undefin
   return undefined;
 }
 const RESERVED_PARAMS = new Set(['out_dir', 'wait_seconds']);
-// A place in a marker file, like logos.file.
+// A place in a JSON file, like clips.image.
 const LISTED = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
+// A place in a marker file, like logos[].file, each step but the last marked [] where it may be a list.
+const MARKED = /^(?:[A-Za-z_]\w*(?:\[\])?\.)*[A-Za-z_]\w*$/;
 
 /** A path that stays inside the folder it is read from, like brand or stills/STILLS.md. */
 function staysInside(relative: string): boolean {
   return Boolean(relative) && !path.isAbsolute(relative) && !relative.split(/[\\/]/).includes('..');
+}
+
+/**
+ * Whether `entry` names a file next to another as `beside` takes one (BesideFile): a name with no slash
+ * or backslash, so it stays in that file's folder, and that is no . or .. when it stands alone, at most
+ * an `end` that is a regular expression, and an `of` that is a place of the parameter's `reads`.
+ */
+function besideEntry(entry: unknown, reads: string[] | undefined): boolean {
+  if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const { name, end, of, ...rest } = entry as Record<string, unknown>;
+  if (Object.keys(rest).length || typeof name !== 'string' || !name || /[\\/]/.test(name)) return false;
+  if (end === undefined ? name === '.' || name === '..' : !isPattern(end)) return false;
+  return of === undefined || (typeof of === 'string' && Boolean(reads?.includes(of)));
 }
 
 /**
@@ -379,6 +445,87 @@ function isPattern(value: unknown): boolean {
   }
 }
 
+// Each value a call is given takes a slot of the stack while the call runs: 4,096 of them, about 32 KB.
+const STACK_SPENT: undefined[] = Array.from({ length: 4096 });
+
+/**
+ * The form makersmcp makes of a pattern of the kit's definition (patternForms) that V8 cannot run, or none. V8 builds a
+ * regular expression at once but compiles it at its first runs, for a text of one byte a character, for one of two and to
+ * machine code, each on the stack of that run, where a pattern of thousands of groups runs the stack out whatever the text
+ * and V8 throws a SyntaxError. So each form runs here on the empty text, on a line separator, a text of two bytes a
+ * character that neither a dot nor \S takes, and on the empty text again, inside a call that spends about 32 KB of the
+ * stack, as a tool's call runs a pattern a little deeper than a load does and compiles it again once V8 has let the
+ * compiled one go. Both forms are built before either runs, so a hosted form V8 refuses to build, as one with more groups
+ * that capture than V8 takes, is told as that form. A form that compiles and runs out on these texts as it reads them, a
+ * RangeError, is left to the refusals of a value it cannot read (args.ts unreadWords).
+ */
+function unrunForm(place: PatternPlace, source: string): 'alone' | 'hosted' | undefined {
+  let unrun: 'alone' | 'hosted' | undefined;
+  Reflect.apply(() => {
+    const { alone, hosted } = patternForms(place, source);
+    const made: Array<['alone' | 'hosted', RegExp]> = [];
+    for (const [form, make] of [['alone', alone], ['hosted', hosted]] as const) {
+      try {
+        if (make) made.push([form, make()]);
+      } catch {
+        unrun = form;
+        return;
+      }
+    }
+    for (const [form, pattern] of made) {
+      for (const text of ['', '\u2028', '']) {
+        try {
+          pattern.test(text);
+        } catch (error) {
+          if (error instanceof SyntaxError) {
+            unrun = form;
+            return;
+          }
+        }
+      }
+    }
+  }, undefined, STACK_SPENT);
+  return unrun;
+}
+
+/**
+ * Whether a pattern names a group, as (?<ending>json) does, as V8 reads it: such a pattern has (?< in it, and V8 tells a
+ * named group from a look behind, which starts so too.
+ */
+function namesAGroup(source: string): boolean {
+  if (!source.includes('(?<')) return false;
+  try {
+    return new RegExp(`(?:${source})|`).exec('')?.groups !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a pattern has a backslash and then a digit from 1 to 9 outside a class, as \1 does. V8 reads such an escape by
+ * the groups that capture in the whole regular expression, as the group of that number where there is one and else as a
+ * character, so a hosted server's schema, which holds a filePattern twice and a group of its own after a pattern, can
+ * read it otherwise than the kit: \1 names the schema's group after a pattern with no group, and in the second copy of a
+ * filePattern with one, the first copy's. The load refuses every such escape, one the schema reads alike too, so a kit
+ * file keeps the rule without counting groups. In a class it is always a character.
+ */
+function numberedEscape(source: string): boolean {
+  let inClass = false;
+  for (let at = 0; at < source.length; at += 1) {
+    const char = source[at];
+    if (char === '\\') {
+      at += 1;
+      const next = source.charCodeAt(at);
+      if (!inClass && next >= 0x31 && next <= 0x39) return true;
+    } else if (char === '[') {
+      inClass = true;
+    } else if (char === ']') {
+      inClass = false;
+    }
+  }
+  return false;
+}
+
 export const KITS_DIR = fileURLToPath(new URL('../kits/', import.meta.url));
 
 /** Reads every kit definition in a folder, kits/ by default. */
@@ -397,6 +544,20 @@ export function loadKitDefinitions(dir: string = KITS_DIR): KitDefinition[] {
 export function validateKitDefinition(definition: KitDefinition, where = definition.kit): void {
   const fail = (message: string): never => {
     throw new Error(`${where}: ${message}`);
+  };
+  // A pattern at `place` of the definition that V8 cannot run in a form makersmcp makes of it, said of the form it fails in.
+  const runsEach = (at: string, place: PatternPlace, source: string) => {
+    const unrun = unrunForm(place, source);
+    if (unrun === 'alone') fail(`${at}: the ${place} is a regular expression V8 cannot run`);
+    if (unrun === 'hosted') {
+      fail(`${at}: V8 cannot run the regular expression a hosted server reads the value with, which holds the ${place}${place === 'filePattern' ? ' twice' : ''}`);
+    }
+  };
+  // A pattern or filePattern with a numbered escape, which a hosted server's schema can read otherwise than the kit
+  // (numberedEscape).
+  const numbered = (at: string, place: 'pattern' | 'filePattern', source: string) => {
+    if (!numberedEscape(source)) return;
+    fail(`${at}: the ${place} may have no backslash and then a digit from 1 to 9 outside a class, like \\1, as the regular expression a hosted server reads the value with holds ${place === 'filePattern' ? 'the filePattern twice' : 'a group of its own after the pattern'}, and such an escape names a group by its number in the whole of it, or a character where it has fewer groups`);
   };
   if (!definition.kit || !definition.package) fail('needs kit and package');
   if (!Array.isArray(definition.tools) || definition.tools.length === 0) fail('needs at least one tool');
@@ -426,6 +587,8 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
   }
   for (const tool of definition.tools) {
     if (!NAME.test(tool.name)) fail(`tool name "${tool.name}" must be snake_case`);
+    // A call of such a name is answered as one of a tool the server does not have (unknown-tool.ts).
+    if (Object.hasOwn(Object.prototype, tool.name)) fail(`tool name "${tool.name}" is a name every JavaScript object has, which no tool may take`);
     if (!tool.title || !tool.description) fail(`${tool.name} needs a title and a description`);
     if (tool.hostedDescription !== undefined && !tool.hostedDescription) fail(`${tool.name}: an empty hostedDescription`);
     // The description shows on a hosted server too when there is no hostedDescription.
@@ -492,6 +655,15 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     if (tool.out?.ownOnly !== undefined && (typeof tool.out.ownOnly !== 'boolean' || !tool.out.flag)) {
       fail(`${tool.name}: out.ownOnly is true or false, for a tool whose folder the agent gives with out.flag`);
     }
+    // {host} may be empty, as for https://www., or one or two dots, as for https://./ and https://../: a folder name of {host} and
+    // dots alone could then name the folder it is in, the one above it, or a folder at the root when it comes first.
+    for (const key of ['name', 'otherwise'] as const) {
+      const template = tool.out?.[key];
+      if (typeof template !== 'string') continue;
+      if (template.split(/[\\/]/).some(part => part.includes('{host}') && !/[^.]/.test(part.replace(/\{(?:(?:dir|stem):)?\w+\}/g, '')))) {
+        fail(`${tool.name}: a folder name in out.${key} that holds {host} holds a character other than a dot beside its placeholders, like easybrandkit-{host}, as {host} is empty for https://www. and two dots for https://../`);
+      }
+    }
     // A folder holds the runs of one file: a required parameter that is always a file, never a text or an address, and only
     // for a tool that makes a run, since out_dir's description of a check says nothing of the runs a folder holds.
     const runsOf = typeof tool.out?.runsOf === 'string' && Object.hasOwn(tool.params, tool.out.runsOf) ? tool.params[tool.out.runsOf]! : undefined;
@@ -537,12 +709,33 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       if (param.type === 'text_or_path') {
         if (!param.pattern) fail(`${tool.name}.${name}: text_or_path needs the pattern of its text`);
         if (!isPattern(param.pattern)) fail(`${tool.name}.${name}: the pattern is not a regular expression`);
+        numbered(`${tool.name}.${name}`, 'pattern', param.pattern!);
+        runsEach(`${tool.name}.${name}`, 'pattern', param.pattern!);
       } else if (param.pattern !== undefined) {
         fail(`${tool.name}.${name}: only text_or_path takes a pattern`);
+      }
+      if (param.readsFirst !== undefined) {
+        if (param.type !== 'text_or_path') fail(`${tool.name}.${name}: only text_or_path takes readsFirst`);
+        if (param.readsFirst !== 'file' && param.readsFirst !== 'anything') {
+          fail(`${tool.name}.${name}: readsFirst is "file" or "anything", what the kit reads by a text's name in the folder kits run in`);
+        }
+      }
+      if (param.fileEnding !== undefined) {
+        if (param.type !== 'text_or_path') fail(`${tool.name}.${name}: only text_or_path takes fileEnding`);
+        if (typeof param.fileEnding !== 'string' || !/^\.[A-Za-z0-9]+$/.test(param.fileEnding)) {
+          fail(`${tool.name}.${name}: fileEnding is a dot and then letters A to Z or digits 0 to 9, like .json, the ending of the only names the kit takes a file by`);
+        }
       }
       if (param.filePattern !== undefined) {
         if (param.type !== 'url_or_path') fail(`${tool.name}.${name}: only url_or_path takes a filePattern`);
         if (!isPattern(param.filePattern)) fail(`${tool.name}.${name}: the filePattern is not a regular expression`);
+        // A hosted server's schema holds the filePattern twice in one regular expression (hostedAddressOrFile), where Node 22
+        // refuses a group's name given twice, so a kit file that names one fails here in every Node.
+        if (namesAGroup(param.filePattern)) {
+          fail(`${tool.name}.${name}: the filePattern may name no group, as the regular expression a hosted server reads the value with holds the filePattern twice, and Node 22 takes a group's name only once in a regular expression`);
+        }
+        numbered(`${tool.name}.${name}`, 'filePattern', param.filePattern);
+        runsEach(`${tool.name}.${name}`, 'filePattern', param.filePattern);
       }
       if (param.reads !== undefined) {
         if (!FILE_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a parameter that takes a file reads files it names`);
@@ -550,11 +743,29 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
           fail(`${tool.name}.${name}: reads lists places in the file, like brand or clips.image`);
         }
       }
+      if (param.inFolder !== undefined) {
+        if (param.type !== 'path' && param.type !== 'url_or_path') fail(`${tool.name}.${name}: only a parameter that takes a folder reads files in one`);
+        if (!(Array.isArray(param.inFolder) && param.inFolder.length && param.inFolder.every(file => typeof file === 'string' && staysInside(file)))) {
+          fail(`${tool.name}.${name}: inFolder lists the files the kit reads in a folder given, each a path inside it, like brand.json`);
+        }
+      }
+      if (param.beside !== undefined) {
+        if (!FILE_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a parameter that takes a file reads files beside it`);
+        if (!(Array.isArray(param.beside) && param.beside.length && param.beside.every(entry => besideEntry(entry, param.reads)))) {
+          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, and an of, a place of reads, like { "name": "steps.json" }`);
+        }
+        for (const { end } of param.beside) {
+          if (end !== undefined) runsEach(`${tool.name}.${name}`, 'end', end);
+        }
+      }
       if ((param.min !== undefined || param.max !== undefined) && param.type !== 'integer' && param.type !== 'number') {
         fail(`${tool.name}.${name}: only numbers take min and max`);
       }
       if (param.min !== undefined && param.max !== undefined && param.min > param.max) fail(`${tool.name}.${name}: min is above max`);
       const used = tool.args.some(arg => arg === `{${name}}`);
+      if ((param.type === 'list' || param.type === 'repeat') && !param.flag) {
+        fail(`${tool.name}.${name}: a ${param.type} needs a flag, as the kit gets ${param.type === 'list' ? 'its items joined by commas after it' : 'it once for each item'}`);
+      }
       if (!param.flag && !used) fail(`${tool.name}.${name}: needs a flag or a place in args`);
       if (used && !param.required) fail(`${tool.name}.${name}: a positional parameter must be required`);
     }
@@ -577,8 +788,8 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         fail(`${where}: it names folders and files inside the tool's folder`);
       }
       if (kind.version !== undefined && typeof kind.version !== 'number') fail(`${where}: version is a number`);
-      if (kind.lists !== undefined && !(Array.isArray(kind.lists) && kind.lists.every(entry => typeof entry === 'string' && LISTED.test(entry)))) {
-        fail(`${where}: lists are places in the marker, like logos.file`);
+      if (kind.lists !== undefined && !(Array.isArray(kind.lists) && kind.lists.every(entry => typeof entry === 'string' && MARKED.test(entry)))) {
+        fail(`${where}: lists are places in the marker, like logos[].file`);
       }
       if (kind.from !== undefined && tool.params[kind.from]?.type !== 'path') fail(`${where}: from names a path parameter`);
       if (kind.addresses !== undefined) {
@@ -586,12 +797,14 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         if (!isPattern(pattern) || typeof about !== 'string' || !about) {
           fail(`${where}: addresses are a pattern, a regular expression, and about, what they are in words`);
         }
+        runsEach(where, 'addresses', pattern!);
         if (!Object.values(tool.params).some(param => param.type === 'url' || param.type === 'url_or_path')) {
           fail(`${where}: addresses need a parameter that takes an address`);
         }
       }
       if (kind.names !== undefined) {
         if (!isPattern(kind.names)) fail(`${where}: names is a regular expression`);
+        runsEach(where, 'names', kind.names);
         // Only a kit that makes the folder again where it is, for the other addresses, replaces files by their names.
         if (kind.addresses === undefined) fail(`${where}: names need addresses`);
       }

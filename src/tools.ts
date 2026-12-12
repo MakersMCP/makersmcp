@@ -3,9 +3,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { textPattern, unprintablePath } from './args.js';
+import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, textPattern, tooLongValue, unprintablePath, unreadAddress } from './args.js';
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
 import { strictInput } from './input.js';
+import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
 import type { ParamDefinition, ToolDefinition } from './kits.js';
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
@@ -50,23 +51,23 @@ function waitSeconds(context: ToolContext): z.ZodType {
     .describe(`How long to wait for the result, counted from the start of the call, before returning a job_id to wait on. ${words}`);
 }
 
-// A hosted kit cannot read the agent's disk: a file comes as a link, or as a file an
-// earlier job of the same user saved, which a later job takes only until the time that job's
-// result gave, when its files and links go.
-const HOSTED_FILE_SOURCE = '(https?:\\/\\/\\S+|job:[^\\s/]+\\/\\S+)';
-const HOSTED_FILE = new RegExp(`^${HOSTED_FILE_SOURCE}$`, 'i');
+/** The parameter types that take a link to a file on a hosted server. */
+const LINKED = new Set(['path', 'url_or_path', 'text_or_path']);
+/** A value that is a file on a hosted server as a whole (HOSTED_FILE_SOURCE), its scheme in any letter case. */
+const HOSTED_FILE = new RegExp(`^${HOSTED_FILE_SOURCE}$`);
 const HOSTED_FILE_HELP = ' Give an https link to the file, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave.';
 const HOSTED_TEXT_OR_FILE_HELP = ' For a file, give an https link to it, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave.';
 const HOSTED_ADDRESS_OR_FILE_HELP = ' A link is read as the address, so give a file as job:<job_id>/<path>, for one an earlier job saved, until the time its result gave.';
 
 /**
- * Hosted, a url_or_path whose kit tells a file by the value itself: a link it does not
- * take for a file, or job:<job_id>/<path> for a file it does, since the kit cannot
- * download one.
+ * Hosted, a string a kit's pattern reads in zod, before the handler's tooLongValue: a value of more than MOST_VALUE_BYTES
+ * bytes of UTF-8 ends the check before the pattern reads it, as the cuts pattern ran V8's stack out on a text of about 3
+ * million characters in Node 22.22.1 and 24.22.1, and strictInput tells it in tooLongWords' words. The max, which zod
+ * counts in code points, gives the bound in the listed schema; the refine counts bytes as tooLongValue does, so a text of
+ * fewer code points that holds more bytes ends it too.
  */
-function hostedAddressOrFile(filePattern: string): RegExp {
-  const file = `(?:${filePattern})$`;
-  return new RegExp(`^(?:(?!${file})https?:\\/\\/\\S+|(?=${file})job:[^\\s/]+\\/\\S+)$`, 'i');
+function cappedString(): z.ZodString {
+  return z.string().max(MOST_VALUE_BYTES, { abort: true }).refine(value => !longerThanMost(value), { abort: true });
 }
 
 /**
@@ -106,12 +107,12 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
   const number = takesNumber(param);
   switch (param.type) {
     case 'url':
-      schema = z.string().regex(/^https?:\/\/\S+$/i, 'an address starting with http:// or https://');
+      schema = z.string().regex(ADDRESS, ADDRESS_WANTED);
       break;
     case 'path':
     case 'url_or_path':
       if (hosted && param.type === 'url_or_path' && param.filePattern !== undefined) {
-        schema = z.string().regex(
+        schema = cappedString().regex(
           hostedAddressOrFile(param.filePattern),
           'an https address, or job:<job_id>/<path> for a file an earlier job saved',
         );
@@ -125,9 +126,11 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
       break;
     case 'text_or_path': {
       const message = hosted ? 'the text itself, an https link, or job:<job_id>/<path>' : 'the text itself, or a file';
-      // The text as the kit takes it, or a file the service brings in. Never a path on its disk.
+      // The text as the kit takes it, or a file the service brings in. Never a path on its disk. A text of more than
+      // MOST_VALUE_BYTES bytes of UTF-8 ends the check before the pattern reads it (cappedString), and strictInput tells one
+      // on which the pattern runs V8's stack out in unreadWords' words.
       const text = hosted
-        ? z.string().regex(new RegExp(`^(?:${param.pattern})$|^${HOSTED_FILE_SOURCE}$`, 'i'), message)
+        ? cappedString().regex(hostedText(param.pattern!), message)
         : z.string().min(1);
       if (hosted) linkHelp(HOSTED_TEXT_OR_FILE_HELP);
       schema = number
@@ -171,8 +174,8 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
 
 /**
  * Waits for a job, sending its progress lines when the client asked for progress: each as a code
- * span holds it, without the backticks (spanText), so a control, bidi or tag character a kit
- * printed reaches the client as its escape and a line break as a space.
+ * span holds it, without the backticks (spanText), so white space a kit printed reaches the client
+ * folded to one space, and each other control, format or tag character as its escape.
  */
 function waitFor(context: ToolContext, id: string, seconds: number, extra: Extra): Promise<JobView | undefined> {
   const progressToken = extra._meta?.progressToken;
@@ -207,7 +210,9 @@ function inPlainWords(template: string): string {
 function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
   const out = tool.out!;
   const parts: string[] = [];
-  if (out.name.includes('{host}')) parts.push("<host> is the site's host without www or the port");
+  if (out.name.includes('{host}')) {
+    parts.push("<host> is the site's host as a URL parser writes it, without www or the port and with a hyphen for each character other than a to z, 0 to 9, a dot or a hyphen");
+  }
   for (const [, name] of out.name.matchAll(/\{stem:(\w+)\}/g)) parts.push(`<${name}-name> is the name of ${name} without its extension`);
   for (const [, name] of out.name.matchAll(/\{dir:(\w+)\}/g)) parts.push(`<${name}-folder> is the folder ${name} is in`);
   let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
@@ -222,7 +227,7 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
     // A kit whose folder holds the runs of one input, of any of its tools, like reframekit's of one video, takes no other folder.
     if (out.runsOf) help += ` The folder must be empty or hold an earlier run of this kit for the same ${out.runsOf}: any other folder stops it.`;
   }
-  if (out.otherwise) help += ` Given a file instead of an address, the kit saves in ${inPlainWords(out.otherwise)} and takes no out_dir.`;
+  if (out.otherwise) help += ` Given a file instead of an address, the kit saves in ${inPlainWords(out.otherwise)} and takes no other out_dir.`;
   for (const [name, kind] of Object.entries(out.replaces ?? {})) {
     // A kit that deletes the folder for some addresses only makes it again where it is for the others.
     const when = kind.addresses
@@ -344,9 +349,21 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   }
   // A Next sentence that cannot be filled stops the server, as a description does.
   checkNextLines(tool, resultContext(context, entry));
+  // The arguments that take an address here: a url, and hosted a link to a file too; and the
+  // repeats, whose items, like take_screenshots' page, may be addresses on each side. hide's are
+  // CSS selectors, and no selector is an address, so an item there that is one is held too.
+  const addresses = Object.entries(tool.params)
+    .filter(([name, param]) => Object.hasOwn(shape, name) && (param.type === 'url' || (hosted && LINKED.has(param.type))))
+    .map(([name]) => name);
+  const addressItems = Object.entries(tool.params).filter(([name, param]) => Object.hasOwn(shape, name) && param.type === 'repeat').map(([name]) => name);
+  const texts = Object.entries(tool.params).filter(([name, param]) => Object.hasOwn(shape, name) && param.type === 'text_or_path').map(([name]) => name);
+  // Hosted, a url_or_path whose kit tells a file by the value itself reads it with the kit's filePattern in its schema.
+  const addressOrFile = Object.entries(tool.params)
+    .filter(([name, param]) => hosted && Object.hasOwn(shape, name) && param.type === 'url_or_path' && param.filePattern !== undefined)
+    .map(([name]) => name);
   const parts: ListedParts = {
     description: kitToolDescription(context, kit, tool),
-    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints }),
+    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile }),
     outDir: Object.hasOwn(shape, 'out_dir'),
   };
   if (listedParts.size >= MAX_LISTED_PARTS) listedParts.clear();
@@ -395,9 +412,30 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
       if (hosted) for (const [name, param] of Object.entries(tool.params)) if (param.where === 'local' && param.hostedDefault !== undefined) args[name] = param.hostedDefault;
       // The kit, and a hosted service, check text: a number given for one is written as text.
       for (const name of numbers) if (typeof args[name] === 'number') args[name] = String(args[name]);
-      // Here makersmcp's own lines write a control, bidi or tag character of a path as its escape, so a path they give with
-      // one would not lead to the file: such a call starts nothing. Hosted, a file comes as a link or an earlier job's.
-      const unprintable = hosted ? undefined : unprintablePath(started(), args);
+      // Here makersmcp's own lines write a control, bidi or tag character of a path as its escape, so a path they give with one
+      // would not lead to the file. In out_dir a folder name with white space at an end, a first character that does not show, a
+      // last grapheme that holds nothing that shows, or characters that do not show after its last one that does, but for one
+      // variation selector or the tag characters of a flag (invisibleEnds), may read as the folder without it, one of white space and characters that do
+      // not show alone shows as nothing, and one of one or two dots and such characters may read as . or ..: a call with such a
+      // name starts nothing when it names a folder the job would make, one not there yet, but never a folder that is there, nor
+      // one along the folder the folders go in, which makersmcp sets, while the backend says where that is (baseDir); without
+      // it, a name whose folder makersmcp cannot place, like one of a relative out_dir, is read (madeNames). Hosted, a file
+      // comes as a link or an earlier job's, and no tool takes out_dir. Before all of them, on each side, a value longer than
+      // MOST_VALUE_BYTES, of a parameter or an out_dir the call takes, starts nothing (tooLongValue), so no kit's pattern reads
+      // it, though zod may have read it with makersmcp's own address or hosted file pattern; an ArgumentError of a check, as
+      // readsAsPath gives for a text its pattern cannot read, refuses the call as they do. On this machine an address whose host
+      // makersmcp does not parse (unreadAddress) is refused next, before the out_dir checks, which may parse an address to name a
+      // folder; hosted, the address goes to MakersMCP-Api, which counts its host at Kits/Start before it parses it.
+      let unprintable: string | undefined;
+      try {
+        unprintable = tooLongValue(started(), args) ?? (hosted
+          ? undefined
+          : unreadAddress(started(), args) ?? blankOutDir(started(), args, context.baseDir) ?? unprintablePath(started(), args)
+            ?? paddedOutDir(started(), args, context.baseDir) ?? outDirFolders(started(), args, context.baseDir));
+      } catch (error) {
+        if (!(error instanceof ArgumentError)) throw error;
+        unprintable = error.message;
+      }
       if (unprintable) return errorResult(`## ${tool.title}: not started\n\n${unprintable}`);
 
       // An identical call whose answer did not reach the client, one that ended in an error after
@@ -499,7 +537,11 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
   const { backend } = context;
   const local = backend.where === 'local';
   const jobId = z.string().min(1).describe('The job_id a makersmcp tool returned.');
-  // The id as the call sent it, in a code span, so a line break and a made up Next line in it stay inside it.
+  // The id a call gives, without the white space at its start and end that its code span leaves
+  // out: no job id holds white space (makersmcp's are job_ and 8 hex digits, MakersMCP-Api's UUIDs),
+  // and in 0.2.4 a running job's id with a space after it got No job, and cancel_job left it running.
+  const asked = (id: string) => id.trim();
+  // The id as it was looked up, in a code span, so a line break and a made up Next line in it stay inside it.
   const unknownJob = (id: string) => errorResult(local
     ? `## No job ${codeSpan(id)}\n\nJobs last only while this makersmcp runs. list_jobs shows the ones it has.`
     : `## No job ${codeSpan(id)}\n\nlist_jobs shows your jobs.`);
@@ -517,8 +559,9 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ job_id, wait_seconds }, extra) => {
-      const view = await waitFor(context, job_id, wait_seconds as number, extra);
-      return view ? result(view) : unknownJob(job_id);
+      const id = asked(job_id);
+      const view = await waitFor(context, id, wait_seconds as number, extra);
+      return view ? result(view) : unknownJob(id);
     },
   );
 
@@ -534,8 +577,9 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ job_id }) => {
-      const view = await backend.cancel(job_id);
-      return view ? result(view) : unknownJob(job_id);
+      const id = asked(job_id);
+      const view = await backend.cancel(id);
+      return view ? result(view) : unknownJob(id);
     },
   );
 

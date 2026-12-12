@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { LocalBackend, codeSpan as entryCodeSpan, isAvailable, loadKitDefinitions } from '../dist/server.js';
 import { unknownArgumentsText } from '../dist/input.js';
-import { codeSpan, fenceHead, fenceTail, fenced, inFence } from '../dist/quoted.js';
+import { codeSpan, fenceHead, fenceTail, fenced, inFence, oneLine, shownPath, spanText } from '../dist/quoted.js';
 import { DOC_NOTE, FAILURE_NOTE, RESULT_BUDGET, SITE_NOTE, SUMMARY_NOTE, jobResult } from '../dist/results.js';
 
 // What a kit printed and the notes it wrote can hold anything a site or a file it read holds:
@@ -265,7 +265,10 @@ test('a track or a subtitle file whose name holds a line break gets a folder wit
       const installed = available.find(entry => entry.definition.kit === kitName);
       const toolOf = installed.definition.tools.find(entry => entry.name === toolName);
       const started = await backend.start({ kit: installed, tool: toolOf, input });
-      const view = await backend.wait(started.id, 120);
+      // The job is waited for to its end, the wait called again while it runs, so no time decides the test; one still running
+      // after ten waits of 60 s, 10 minutes, has hung. The three jobs took about 4.6 s together here (2026-12-11).
+      let view = await backend.wait(started.id, 60);
+      for (let waits = 1; waits < 10 && view.status === 'running'; waits++) view = await backend.wait(started.id, 60);
       const result = jobResult(view, contextFor('local', { kit: installed.definition, tool: toolOf, baseDir, topics: [topic, 'getting-started', 'troubleshooting'] }));
       const text = result.content[0].text;
       const folder = path.join(baseDir, name);
@@ -307,7 +310,8 @@ function escapeOf(char) {
   return code.length > 4 ? `\\u{${code}}` : `\\u${code.padStart(4, '0')}`;
 }
 
-// What a code span never shows as it is once its white space is folded, as MakersMCP-Api's helpers/kits/quoted.js takes it.
+// The categories a code span never shows as it is once its white space is folded, as MakersMCP-Api's helpers/kits/quoted.js
+// takes them. A span writes every tag character as its escape too, the 31 Unicode has not assigned among them.
 const SPAN_UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u;
 
 test('a code span writes each control and format character that folding white space leaves as its escape after the cut, never cuts a surrogate pair in two, and writes a value with none of them as 0.2.3 wrote it', () => {
@@ -392,6 +396,92 @@ test('a code span folds the eight characters of its class that JavaScript takes 
   const { Cf, ...fixed } = escaped;
   assert.deepEqual(fixed, { Cc: 60, Zl: 0, Zp: 0, Cs: 0x800 });
   assert.ok(Cf >= 169, `${Cf} format characters escaped in Unicode ${process.versions.unicode}`);
+});
+
+// Some characters a reader cannot see are no control or format characters, and languages and emoji need them in a kit's lines,
+// so a code span and a fence keep them as they are.
+test('a code span and a fence keep a variation selector, a combining grapheme joiner and a Hangul filler as they are, as they are no control or format characters', () => {
+  for (const char of ['\ufe0f', '\u034f', '\u3164', '\u{e0100}']) {
+    assert.doesNotMatch(char, SPAN_UNSHOWN, escapeOf(char));
+    assert.equal(codeSpan(`a${char}b`), `\`a${char}b\``, escapeOf(char));
+    assert.equal(inFence(`a${char}b`), `a${char}b`, escapeOf(char));
+  }
+});
+
+// The tag characters Unicode has assigned, U+E0001 and U+E0020 to U+E007F, are format characters; the 31 it has not, U+E0000 and
+// U+E0002 to U+E001F, are none, and a code span writes them as escapes too, as a fence and a path write every tag character.
+test('a code span, a fence and a path write each of the 128 tag characters as its escape, the 31 Unicode has not assigned among them', () => {
+  const unassigned = [];
+  for (let code = 0xe0000; code <= 0xe007f; code++) {
+    const char = String.fromCodePoint(code);
+    if (!SPAN_UNSHOWN.test(char)) unassigned.push(code);
+    assert.equal(codeSpan(`a${char}b`), `\`a${escapeOf(char)}b\``, escapeOf(char));
+    assert.equal(spanText(`a${char}b`), `a${escapeOf(char)}b`, escapeOf(char));
+    assert.equal(inFence(`a${char}b`), `a${escapeOf(char)}b`, escapeOf(char));
+    assert.equal(shownPath(`a${char}b`), `a${escapeOf(char)}b`, escapeOf(char));
+  }
+  assert.deepEqual(unassigned, [0xe0000, ...Array.from({ length: 30 }, (_, i) => 0xe0002 + i)]);
+});
+
+// A code span writes each run of white space as one space and leaves it out at the value's start and end, as JavaScript counts
+// it, so a value of white space alone holds nothing and codeSpan marks it (blank). A NEL is no white space to JavaScript: the
+// span writes it as its escape.
+test('a code span leaves out the white space at a value\'s start and end, holds nothing of a value of white space alone and writes a NEL at an end as its escape', () => {
+  assert.equal(oneLine(' \ufeffa \t b\u3000\n'), 'a b');
+  assert.equal(spanText('\u2028 a\u00a0'), 'a');
+  assert.equal(codeSpan('\t`a`\n'), '`` `a` ``');
+  for (const blank of ['', ' ', '\t\n\u3000\ufeff\u2029']) {
+    assert.equal(oneLine(blank), '', JSON.stringify(blank));
+    assert.equal(spanText(blank), '', JSON.stringify(blank));
+    assert.equal(codeSpan(blank), '(blank)', JSON.stringify(blank));
+  }
+  assert.equal(codeSpan('\u0085a\u0085'), '`\\u0085a\\u0085`');
+});
+
+// A kit's progress line (spanText) and a code span write each run of white space as one space, the controls that are white space
+// among it, a tab, a line feed, a carriage return, VT and FF, and each other control as its escape, a NEL and an ESC among them.
+test('a code span and a progress line fold a tab, VT, FF, a carriage return and a line feed inside a value to one space, and write a NEL and an ESC as escapes', () => {
+  const value = 'a\t\u000b\u000c\r\nb\u0085c\u001bd';
+  assert.equal(spanText(value), 'a b\\u0085c\\u001bd');
+  assert.equal(codeSpan(value), '`a b\\u0085c\\u001bd`');
+});
+
+/** spanText as it folded the whole value before the cut, which the one that folds only the start it keeps must equal. */
+function spanTextBefore(value, most = 200) {
+  const line = value.replace(/\s+/g, ' ').trim();
+  const cut = line.length > most;
+  let head = cut ? line.slice(0, most) : line;
+  if (cut && /[\ud800-\udbff]$/.test(head) && /^[\udc00-\udfff]/.test(line.slice(most))) head = head.slice(0, -1);
+  return head.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\u{e0000}-\u{e007f}]/gu, escapeOf) + (cut ? '...' : '');
+}
+
+// A code span and a progress line fold only as much of a value as they keep, a start that doubles until its fold is long enough
+// (src/quoted.ts, foldedStart): what they write is what they wrote when they folded it whole, for values cut at white space and at a
+// surrogate pair, with white space alone or long white space first, and uncut (most Infinity), as the structured content's last_line.
+test('a code span and a progress line write of a long value what they wrote when they folded it whole', () => {
+  const pieces = ['a', 'b', '`', ' ', '\t', '\n', '\r\n', '\u00a0', '\u3000', '\ufeff', '\u2028', '\u200b', '\u0085', '\u001b', '\u{1f600}', '\ud800', '\udc00', '\u{e0041}'];
+  let seed = 7;
+  const random = count => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % count;
+  };
+  const values = [];
+  for (let i = 0; i < 3000; i += 1) {
+    const length = [5, 150, 201, 220, 450, 1000, 5000][i % 7];
+    values.push(Array.from({ length }, () => pieces[random(pieces.length)]).join(''));
+  }
+  for (const most of [1, 2, 10, 200]) {
+    for (const space of [' ', '\t\n', '\u3000']) {
+      // White space where the cut falls, a pair cut in two there, and long white space before the value or alone.
+      values.push(`${'a'.repeat(most - 1)}${space}b${'c'.repeat(most)}`, `${'a'.repeat(most)}${space}${'b'.repeat(most)}`);
+      values.push(`${'a'.repeat(most - 1)}\u{1f600}${'b'.repeat(most)}`, `${space.repeat(5000)}${'a'.repeat(most + 1)}`, space.repeat(5000), `${'a b'.repeat(most)}${space.repeat(9000)}`);
+    }
+  }
+  for (const value of values) {
+    for (const most of [1, 2, 10, 200, Infinity]) {
+      assert.equal(spanText(value, most), spanTextBefore(value, most), `${JSON.stringify(value.slice(0, 60))} at ${most}`);
+    }
+  }
 });
 
 // What a fence writes as escapes, one character each: every control but a line feed and a tab (a carriage return is a line feed),
@@ -500,14 +590,14 @@ test('a fence counts its text as the result shows it, escapes and all, cuts it b
 test('docs/kits.md says what a fence and a code span show of carriage returns, controls, bidi controls and tag characters, the site\'s text among them, and that a cut never falls inside an escape', () => {
   const lines = readFileSync(new URL('../docs/kits.md', import.meta.url), 'utf8').split('\n');
   const docs = lines.find(line => line.startsWith('- `docs`:'));
-  for (const words of ['A fence shows a carriage return, alone or before a line feed, as one line feed', 'every other control but a line feed and a tab', 'the bidi controls, the tag characters and a lone half of a surrogate pair as escapes', 'a soft hyphen, a variation selector and the other format characters stay as they are', 'counted as their fences show them, each cut between two of its characters, never inside an escape']) {
+  for (const words of ['A fence shows a carriage return, alone or before a line feed, as one line feed', 'every other control but a line feed and a tab', 'the bidi controls, the tag characters and a lone half of a surrogate pair as escapes', 'a soft hyphen and the other format characters stay as they are, and so does a variation selector, which is no format character', 'counted as their fences show them, each cut between two of its characters, never inside an escape']) {
     assert.ok(docs.includes(words), words);
   }
   // The site's text keeps the kit's words, those that look like its flags too, and its fence still writes these as every fence does.
   const site = lines.find(line => line.startsWith('- `siteLines`:'));
   assert.ok(site.includes('Their fence still shows a carriage return as a line feed and writes a control, bidi or tag character as its escape, as every fence does'), site);
   const server = lines.find(line => line.startsWith('makersmcp adds `out_dir`'));
-  for (const words of ['its escapes counted in the room it gets and a cut never inside one', 'the cut never inside a surrogate pair', 'every control or format character, line or paragraph separator and lone half of a surrogate pair it keeps written as its escape', 'the one of a link refused where its kit takes it for a file', 'the one of a job id `wait_for_job` or `cancel_job` does not know and the one of the name of a tool a call asks for that the MCP specification does not allow', 'is answered by makersmcp before the MCP SDK sees it', 'sends each line the kit writes to stderr as progress, written as a code span holds it but without the backticks', 'the structured content\'s `last_line` holds what the last step\'s span holds, uncut', 'is written as it is but for every control, the tab and the line feed among them, each line or paragraph separator, each bidi control, each tag character and each lone half of a surrogate pair, each written as its escape, outside any code span', 'the structured content\'s `folder`, its files\' paths and its docs\' paths are written so too','are left as the kit wrote them, but for what their fences show otherwise']) {
+  for (const words of ['its escapes counted in the room it gets and a cut never inside one', 'the cut never inside a surrogate pair', 'holds its value on one line, each run of white space one space and none at its start or end, so a value of white space alone shows as `(blank)`','every control or format character, line or paragraph separator, tag character and lone half of a surrogate pair it keeps written as its escape', 'the one of a link refused where its kit takes it for a file', 'the one of a job id `wait_for_job` or `cancel_job` does not know and the one of the name of a tool a call asks for that the MCP specification does not allow', 'is answered by makersmcp before the MCP SDK sees it', 'sends each line the kit writes to stderr as progress, written as a code span holds it but without the backticks', 'the structured content\'s `last_line` holds what the last step\'s span holds, uncut', 'is written as it is but for every control, the tab and the line feed among them, each line or paragraph separator, each bidi control, each tag character and each lone half of a surrogate pair, each written as its escape, outside any code span', 'the structured content\'s `folder`, its files\' paths and its docs\' paths are written so too','are left as the kit wrote them, but for what their fences show otherwise']) {
     assert.ok(server.includes(words), words);
   }
 });

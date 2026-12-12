@@ -13,6 +13,16 @@ import { codeSpan } from './quoted.js';
 // makersmcp answers a call of any other name itself, before the SDK sees it, and the SDK never
 // gets that request. No list of the server's tools is needed for that: a service that registers
 // a tool of its own, as MakersMCP-Server does, gets it called as before.
+//
+// A code span leaves out the white space at a name's start and end, so in 0.2.4 a call of
+// list_jobs with a space after it was told that list_jobs was not found. A name with white space
+// there, as JavaScript counts it, that is not white space alone gets UNKNOWN_TOOL_PADDED after the
+// SDK's words, which says why and what to do.
+//
+// SDK 1.32.2 looks a tool up by its name on a plain object, so a name every object has, one of
+// Object.prototype's like constructor or toString, finds something there and is told that tool is
+// disabled, a tool no server has. makersmcp answers such a name itself, as a tool it does not
+// have, so no tool of makersmcp or of a server that uses its connect may take one.
 
 /** A tool's name as the MCP specification gives it: 1 to 128 of A to Z, a to z, 0 to 9, _, - and . */
 export const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -20,9 +30,20 @@ export const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 export const UNKNOWN_TOOL = 'MCP error -32602: Tool ';
 /** What it says after the name, as SDK 1.32.2 says it. */
 export const UNKNOWN_TOOL_END = ' not found';
+/**
+ * What the answer says after UNKNOWN_TOOL_END and a full stop to a name with white space at its
+ * start or end, as JavaScript's trim takes it off, that is not white space alone.
+ */
+export const UNKNOWN_TOOL_PADDED = 'The name in this call has white space or an invisible character at its start or end, which no tool\'s name has: call the tool by its name alone.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a name has white space at its start or end, as JavaScript's trim takes it off, and is not white space alone. */
+function padded(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed !== '' && trimmed.length < name.length;
 }
 
 /** What a call sent for a name that is no text, in words, without the value itself. */
@@ -34,18 +55,18 @@ function sentInWords(name: unknown): string {
 }
 
 /**
- * makersmcp's answer to `request` when it is a tools/call whose name is not TOOL_NAME: an error
- * result of one text, in SDK 1.32.2's words with the name as a code span (quoted.ts), so each
- * control, bidi or tag character in it is written as its escape and a line break folded, or for
- * a name that is no text, in words that say what the call sent. Undefined for every other
- * request, which the SDK answers as it always has.
+ * makersmcp's answer to `request` when it is a tools/call whose name is not TOOL_NAME, or is a name
+ * of Object.prototype: an error result of one text, in SDK 1.32.2's words with the name as a code
+ * span (quoted.ts), then a full stop and UNKNOWN_TOOL_PADDED when the name has white space at its
+ * start or end and is not white space alone; or for a name that is no text, in words that say what
+ * the call sent. Undefined for every other request, which the SDK answers as it always has.
  */
 export function unknownToolAnswer(request: JSONRPCRequest): JSONRPCMessage | undefined {
   if (request.method !== 'tools/call') return undefined;
   const name = isRecord(request.params) ? request.params['name'] : undefined;
-  if (typeof name === 'string' && TOOL_NAME.test(name)) return undefined;
+  if (typeof name === 'string' && TOOL_NAME.test(name) && !Object.hasOwn(Object.prototype, name)) return undefined;
   const text = typeof name === 'string'
-    ? `${UNKNOWN_TOOL}${codeSpan(name)}${UNKNOWN_TOOL_END}`
+    ? `${UNKNOWN_TOOL}${codeSpan(name)}${UNKNOWN_TOOL_END}${padded(name) ? `. ${UNKNOWN_TOOL_PADDED}` : ''}`
     : `A tool call names its tool with text, and ${sentInWords(name)}.`;
   return { jsonrpc: '2.0', id: request.id, result: { content: [{ type: 'text', text }], isError: true } };
 }

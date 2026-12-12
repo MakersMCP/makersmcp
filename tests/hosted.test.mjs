@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
+import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -349,7 +348,9 @@ test('hosted, make_launch_stills refuses a link to a film.json, which the kit wo
   });
 });
 
-// A backend whose start takes `startMs`, as a hosted service's can, and whose jobs run past every wait.
+// A backend whose start takes `startMs`, as a hosted service's can, and whose jobs run past every wait. Its pauses are timers
+// of the global setTimeout, which node:test's mock timers drive.
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 class SlowStartBackend extends FakeHostedBackend {
   waits = [];
 
@@ -359,34 +360,55 @@ class SlowStartBackend extends FakeHostedBackend {
   }
 
   async start(request) {
-    await sleep(this.startMs);
+    await pause(this.startMs);
     return super.start(request);
   }
 
   async wait(id, seconds) {
     this.waits.push(seconds);
-    await sleep(seconds * 1000);
+    if (seconds > 0) await pause(seconds * 1000);
     return this.jobs.get(id);
   }
+}
+
+// The clock and the timers run on node:test's mock timers, which the test moves on 100 ms at a time while the call is not
+// answered, once every promise of the turns before has run: the start, the wait and the call's own count of wait_seconds read
+// that clock alone, so what each waits is exact, on any machine. A call never answered ends at the client's own request
+// timeout, 60 s on that clock.
+async function onMockClock(call) {
+  const calledAt = Date.now();
+  let settled;
+  call().then(value => {
+    settled = { value };
+  }, error => {
+    settled = { error };
+  });
+  while (!settled) {
+    for (let turns = 0; turns < 10 && !settled; turns++) await new Promise(resolve => setImmediate(resolve));
+    if (!settled) mock.timers.tick(100);
+  }
+  if (settled.error) throw settled.error;
+  return { answer: settled.value, took: Date.now() - calledAt };
 }
 
 test('wait_seconds counts from the start of the call, so the time a start takes comes out of it', async () => {
   const backend = new SlowStartBackend(2000);
   await withHosted(async client => {
-    let calledAt = Date.now();
-    const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 3 } });
-    let took = Date.now() - calledAt;
-    assert.equal(result.structuredContent.status, 'running');
-    assert.ok(backend.waits[0] > 0.8 && backend.waits[0] <= 1, `waited ${backend.waits[0]} s after the start`);
-    assert.ok(took >= 2900 && took < 3600, `answered after ${took} ms`);
+    mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    try {
+      const { answer: result, took } = await onMockClock(() => client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 3 } }));
+      assert.equal(result.structuredContent.status, 'running');
+      assert.deepEqual(backend.waits, [1]);
+      assert.equal(took, 3000);
 
-    // A start that takes longer than wait_seconds leaves nothing to wait.
-    calledAt = Date.now();
-    const quick = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 1 } });
-    took = Date.now() - calledAt;
-    assert.equal(quick.structuredContent.status, 'running');
-    assert.equal(backend.waits[1], 0);
-    assert.ok(took < 2600, `answered after ${took} ms`);
+      // A start that takes longer than wait_seconds leaves nothing to wait.
+      const { answer: quick, took: quickTook } = await onMockClock(() => client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 1 } }));
+      assert.equal(quick.structuredContent.status, 'running');
+      assert.deepEqual(backend.waits, [1, 0]);
+      assert.equal(quickTook, 2000);
+    } finally {
+      mock.timers.reset();
+    }
   }, { backend });
 });
 
@@ -401,7 +423,9 @@ test('a call cancelled before its job starts starts none', async () => {
     // The call and its cancel arrive together, as from a client that gave up on it at once.
     void clientTransport.send({ jsonrpc: '2.0', id: 'call-1', method: 'tools/call', params: { name: 'fake_make', arguments: { url: 'https://example.com' } } });
     void clientTransport.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'call-1', reason: 'gave up' } });
-    await sleep(200);
+    // The server and this backend run on promises alone, in this process, so the cancelled call has done all it ever will
+    // within a few turns of the event loop: the test waits 100 turns, not a time.
+    for (let turns = 0; turns < 100; turns++) await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(backend.started, []);
     // The same call not cancelled starts its job.
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 0 } });

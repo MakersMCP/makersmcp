@@ -100,7 +100,7 @@ Given places of a shape crop.json has no windows of, a `crop` render plans that 
 ## Every parameter
 
 `reframe_video` and `plan_reframe` take the same:
-- `video`, the file. A launch film's timeline or a demo's steps file beside it, under its name, gives its shots; `steps` gives a demo's steps file that is not beside it, and `cuts` every shot change by hand, as seconds like "3.2,7.5" or a JSON file, in place of all found. Give them all: a cut left out is no cut.
+- `video`, the file. A launch film's timeline or a demo's steps file beside it, under its name, gives its shots; `steps` gives a demo's steps file that is not beside it, and `cuts` every shot change by hand, as seconds like "3.2,7.5" or a .json file, in place of all found. Give them all: a cut left out is no cut.
 <!-- with fit_music -->
   The video.mp4 of `fit_music` has neither beside it, so for a launch film with the user's track under it give `cuts` the film's timeline:
 <!-- local -->
@@ -179,6 +179,7 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 - "Another reframekit run (process <pid>) is writing in <folder>": wait for that job, or give another folder.
 - "<file> was edited by hand, and this run would plan over it.": render it with `crop`, or move it away to plan again.
 - "crop already says each window's mode; leave out mode, or give mode fit to keep the picture's shape" and "crop already holds the shots; leave out cuts and steps": drop those arguments.
+- "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cuts`: the kit would read the entry of that name there, so give the seconds as text written another way, as the string 3.0 for 3, or rename the entry; a file of cuts goes by a name that ends in .json.
 <!-- end -->
 - "pad brand needs brand, an easybrandkit folder": give `brand`, or another `pad`.
 - "gives no cut inside the video": the `cuts` are another video's, or frames given as seconds.

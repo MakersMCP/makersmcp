@@ -14,32 +14,32 @@ Read the result before anything else: its first line says what happened, and the
 
 ## What the first line says
 
-- "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected <type> to be <bound>", like >=30, wants a value inside the parameter's bounds. An argument the tool does not have is refused too, with the one it most likely meant and the arguments the tool takes.
-- "Tool <tool> not found": that tool is not on this server. `check_setup` lists the kits that are on.
-- "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed. The reason follows.
-- "<title>: failed after <time> (exit code <n>)": the kit ran and stopped, and what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything. With no exit code the kit could not be started or was stopped by a signal, and makersmcp says which.
+- "Input validation error: Invalid arguments for tool <tool>: <reason> at <param>": the arguments did not fit and nothing started. Fix that parameter: "an address starting with http:// or https://" wants the whole address, like https://linear.app, and "Too small: expected <type> to be <bound>", like >=30, wants a value inside the parameter's bounds. Use the names the tool lists: another is refused, with the one it most likely meant, or left out, like id, where the client adds toolCallId.
+<!-- local -->
+  There too a name makersmcp knows for out_dir, like folder, is refused when the call gives no out_dir to a tool that takes it.
+<!-- end -->
+- "Tool <tool> not found": that tool is not here. `check_setup` lists the kits that are on. If "The name in this call has white space" follows, call it by its name alone.
+- "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed.
+- "<title>: failed after <time> (exit code <n>)": the kit ran and stopped; what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything. With no exit code the kit could not be started or was stopped by a signal.
 - A first line that says "failed the check": a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.
-- "No job <job_id>": `wait_for_job` or `cancel_job` got an id it does not know. `list_jobs` shows the jobs there are.
+- "No job <job_id>": `wait_for_job` or `cancel_job` got an id it does not know. `list_jobs` shows the jobs.
 
 ## Not started
 
 <!-- local -->
-- "<param>: there is nothing at <path>": no file is there, and no job that is still running saves in its folder. A relative path is read from {base_dir}, so give the path the earlier result listed, or an absolute one. An address needs its https://.
+- "<param>: there is nothing at <path>": no file is there, and no running job saves in its folder. A relative path is read from {base_dir}, so give the path the earlier result listed, or an absolute one. An address needs its https://.
 - "<param>: the path holds <what> (<code>)": makersmcp's own lines write that character of a path as its escape, so the call started nothing. Give that parameter again without the character, in the form its description gives, which follows the refusal for a text like `cuts`, and when the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it. For `out_dir`, give another folder or leave it out, as the refusal says.
-<!-- with launch-film -->
-  A refusal writes a file a film.json names, and a file or a folder in a brand/ folder, with a line break, a control, bidi or tag character in it as its escape, and makersmcp does not look for one there: ask the user to rename that one.
-<!-- end -->
-- "<job_id> (<tool>) is still writing to <folder>", then "Wait for it with wait_for_job (job_id <job_id>), or give another out_dir.": wait for that job, or give this one another folder. The same call made again while its job runs ends "That is the job an identical call started <n> s ago: wait for it with wait_for_job (job_id <job_id>), and do not call <tool> again for it." instead: that job is this call's own. A call that cannot save anywhere else, or that gives a file from that job's folder, even one not there now, which that job may write later or have cleared to write it again, ends "Wait for it with wait_for_job (job_id <job_id>), then call <tool> again." instead: wait for that job, then call it again. With ", which holds <path>" or ", inside <path>" after it, this job's folder, or a file or folder it was given, is inside that job's folder or holds it: run them one after the other.
+- "<job_id> (<tool>) is still writing to <folder>", then "Wait for it with wait_for_job (job_id <job_id>), or give another out_dir.": wait for that job, or give this one another folder. The same call made again while its job runs ends "That is the job an identical call started <n> s ago: wait for it with wait_for_job (job_id <job_id>), and do not call <tool> again for it." instead. A call that cannot save anywhere else, or that gives a file from that job's folder, even one not there now, which that job may still write, ends "Wait for it with wait_for_job (job_id <job_id>), then call <tool> again." instead. With ", which holds <path>" or ", inside <path>" after it, this job's folder, or a file or folder it was given, is inside that job's folder or holds it: run them one after the other.
 <!-- with launch-film -->
   `render_launch_film`, `make_launch_stills` given a film.json, and a check of a film that job is writing, whatever its `out_dir`, get that second ending.
 <!-- end -->
-- "<setting>: <value> is no program file": a setting this tool reads a program from names none, as the setup below says.
 - "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help. The --out it names is makersmcp's own option, set in the client's settings like MAKERSMCP_OUT.
 <!-- with launch-film -->
 - "<param>: the kit cannot read a link. Give the text itself, or a file.", for `cuts` of `check_video`: give the seconds as text, like 3.2,7.5, or a file on this machine.
 - "<param>: the kit takes <value> for a file, not for an address, and cannot download one." and "<param>: the kit takes <value> for an address, not for a file.", for `source` of `make_launch_stills`: it reads a value that ends in .json as a film.json on this machine, and any other value as a site's address.
 - "out_dir: with these arguments <tool> saves in <folder> and cannot save anywhere else. Leave out_dir out."
 - A call that would delete a file of the user's in a film's brand/ folder is refused and names the file: give another `out_dir`, or move the file. The launch-film topic has the cases.
+- A refusal writes a file a film.json names, and a file or a folder in a brand/ folder, with a line break, a control, bidi or tag character in it as its escape, and makersmcp does not look for one there: ask the user to rename that one.
 <!-- end -->
 <!-- end -->
 <!-- hosted -->

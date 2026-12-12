@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -14,17 +14,32 @@ import { createMcpServer } from '../dist/server.js';
 // since retryAfterMs, instead of starting a second job, after Wiro-MCP's
 // tests/run-model-retry.test.mjs. On a short clock: an identical call 300 ms
 // after a still waiting one counts as its repeat, and one that ended unanswered can be
-// continued for 5 seconds.
+// continued for 5 seconds. In each test whose calls rest on those times the ledger reads the
+// clock of node:test's mock timers (onMockClock), which moves only when the test moves it, so no
+// call here races a time.
 const TIMING = { retryAfterMs: 300, unansweredWindowMs: 5_000 };
+
+/** The test's body with Date on node:test's mock timers, put back after it. */
+const onMockClock = body => async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    await body();
+  } finally {
+    mock.timers.reset();
+  }
+};
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
 const definitions = ['fakekit.json', 'otherkit.json'].map(file => JSON.parse(readFileSync(path.join(fixtures, file), 'utf8')));
 const text = result => result.content.map(item => item.text).join('\n');
 
-/** Waits until `check` holds, for up to five seconds. */
+/**
+ * Waits until `check` holds, for up to 1,000 turns of the event loop: the service below runs in this process on promises
+ * alone, so what a call does to it happens within a few turns, and no time is waited.
+ */
 async function until(check) {
-  for (let i = 0; i < 250 && !check(); i++) await sleep(20);
+  for (let turns = 0; turns < 1000 && !check(); turns++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(check(), 'it never happened');
 }
 
@@ -149,7 +164,7 @@ async function callAndCancel(client, until, args = ARGS) {
 
 const CONTINUED = /^This call continued job (\S+), which an identical call started \d+ seconds? ago, instead of starting a second job\. For a separate run, (change an argument|give another out_dir)\.\n\n## Fake make: /;
 
-test('an identical call after one its client cancelled continues that job on any server of the process, instead of starting a second', async () => {
+test('an identical call after one its client cancelled continues that job on any server of the process, instead of starting a second', onMockClock(async () => {
   const service = new Service();
   const user = newUser();
   // As MakersMCP-Server makes a server for each request, each with a backend for the user.
@@ -158,7 +173,8 @@ test('an identical call after one its client cancelled continues that job on any
   try {
     await callAndCancel(first.client, () => until(() => service.started.length === 1));
     const again = call(second.client);
-    await sleep(100);
+    // The job ends once the call after the cancel waits for it.
+    await until(() => service.waiters.get('job1')?.size === 1);
     service.end('job1');
     const result = await again;
     assert.equal(service.started.length, 1);
@@ -170,18 +186,19 @@ test('an identical call after one its client cancelled continues that job on any
     await first.close();
     await second.close();
   }
-});
+}));
 
-test('an identical call continues a job an earlier call still waits for once retryAfterMs have passed, and calls sent side by side start their own', async () => {
+test('an identical call continues a job an earlier call still waits for once retryAfterMs have passed, and calls sent side by side start their own', onMockClock(async () => {
   const service = new Service();
   const session = await connect({ backend: service.backend(newUser()) });
   try {
     const first = call(session.client);
     const beside = call(session.client);
     await until(() => service.started.length === 2);
-    await sleep(TIMING.retryAfterMs + 50);
+    mock.timers.tick(TIMING.retryAfterMs);
     const repeat = call(session.client);
-    await sleep(100);
+    // The repeat waits for the second job, beside the call that started it.
+    await until(() => service.waiters.get('job2')?.size === 2);
     assert.equal(service.started.length, 2);
     service.end('job1');
     service.end('job2');
@@ -191,9 +208,9 @@ test('an identical call continues a job an earlier call still waits for once ret
   } finally {
     await session.close();
   }
-});
+}));
 
-test('an identical call after an answered one starts its own job, and so do one with other arguments, one of another user and one through a backend with no identity', async () => {
+test('an identical call after an answered one starts its own job, and so do one with other arguments, one of another user and one through a backend with no identity', onMockClock(async () => {
   const service = new Service();
   const user = newUser();
   const session = await connect({ backend: service.backend(user) });
@@ -222,9 +239,9 @@ test('an identical call after an answered one starts its own job, and so do one 
     await other.close();
     await nobody.close();
   }
-});
+}));
 
-test('a continued job that failed or was canceled is replaced by one new job', async () => {
+test('a continued job that failed or was canceled is replaced by one new job', onMockClock(async () => {
   for (const status of ['failed', 'canceled']) {
     const service = new Service();
     const session = await connect({ backend: service.backend(newUser()) });
@@ -244,14 +261,14 @@ test('a continued job that failed or was canceled is replaced by one new job', a
       await session.close();
     }
   }
-});
+}));
 
 // MakersMCP-Server's wait ends in an error when the API gives no word of a job for the whole wait
 // and its process no longer keeps the job as last seen running, as once a list_jobs saw it end: it
 // is not known whether the job still runs. Its start gave the job, but the call ended without the
 // job's result, so an identical call continues it, as often as the wait fails, instead of starting
 // a second job that uses up another of the jobs of any 24 hours.
-test('an identical call after one whose wait ended in an error continues that job, instead of starting a second', async () => {
+test('an identical call after one whose wait ended in an error continues that job, instead of starting a second', onMockClock(async () => {
   const service = new Service();
   const session = await connect({ backend: service.backend(newUser()) });
   try {
@@ -264,7 +281,8 @@ test('an identical call after one whose wait ended in an error continues that jo
     assert.equal(service.started.length, 1);
     service.waitFails = false;
     const again = call(session.client);
-    await sleep(100);
+    // The job ends once the call after the errors waits for it.
+    await until(() => service.waiters.get('job1')?.size === 1);
     service.end('job1');
     const result = await again;
     assert.equal(service.started.length, 1);
@@ -280,7 +298,7 @@ test('an identical call after one whose wait ended in an error continues that jo
   } finally {
     await session.close();
   }
-});
+}));
 
 // A start that ended in an error gave no job, so the call leaves the ledger nothing to continue.
 test('a call whose start ended in an error leaves the ledger no job to continue', async () => {
@@ -301,38 +319,54 @@ test('a call whose start ended in an error leaves the ledger no job to continue'
   }
 });
 
-test('locally, the same call after one its client cancelled waits for that job, and one sent too soon beside a waiting call is told the job is its own', async () => {
+test('locally, the same call after one its client cancelled waits for that job, and one sent too soon beside a waiting call is told the job is its own', onMockClock(async () => {
+  const { startLedger } = await import('../dist/repeats.js');
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-repeats-'));
   const fakekit = path.join(fixtures, 'fakekit');
   const session = await connect({ kitPaths: { fakekit, otherkit: fakekit }, outDir });
   const slow = { url: 'https://slow.example.com', wait_seconds: 20 };
   const jobs = async () => (await session.client.callTool({ name: 'list_jobs', arguments: {} })).structuredContent.jobs;
+  // A job is listed once makersmcp has started its kit's process, which took about 0.3 s here (2026-12-11): the poll fails the
+  // test after 30 s, which holds on a machine many times slower.
+  const listed = async count => {
+    for (const end = performance.now() + 30_000; (await jobs()).length < count && performance.now() < end;) await sleep(20);
+    assert.equal((await jobs()).length, count);
+  };
+  // The kit's slow job runs until slow.go is in the folder it runs in (tests/fixtures/fakekit/fake.js).
+  const go = path.join(outDir, 'slow.go');
   try {
-    // The kit takes three seconds; the client gives up on the call well before.
-    await callAndCancel(session.client, () => sleep(300), slow);
+    // The client gives up on the call once its job is listed, and the job then ends.
+    await callAndCancel(session.client, () => listed(1), slow);
+    writeFileSync(go, '');
     const again = await call(session.client, slow);
     assert.equal(again.structuredContent.status, 'done', text(again));
     assert.equal(again.structuredContent.continued, true);
     assert.equal(CONTINUED.exec(text(again))?.[2], 'give another out_dir', text(again));
     assert.equal((await jobs()).length, 1);
+    rmSync(go);
 
     // A call still waiting: the same call at once is refused for the folder, and after retryAfterMs it continues the job.
+    const before = new Set(startLedger.records.values());
     const waiting = call(session.client, slow);
-    await sleep(100);
+    await listed(2);
+    const record = [...startLedger.records.values()].find(each => !before.has(each));
     const soon = await call(session.client, slow);
     assert.equal(soon.isError, true);
     assert.match(text(soon), /That is the job an identical call started \d+ s ago: wait for it with wait_for_job \(job_id job_\w+\), and do not call fake_make again for it\.$/);
-    await sleep(TIMING.retryAfterMs);
-    const later = await call(session.client, slow);
-    const first = await waiting;
-    assert.equal(later.structuredContent.continued, true, text(later));
-    assert.equal(later.structuredContent.job_id, first.structuredContent.job_id);
+    mock.timers.tick(TIMING.retryAfterMs);
+    const later = call(session.client, slow);
+    // The job ends once both calls wait for it.
+    await until(() => record.active === 2);
+    writeFileSync(go, '');
+    const [first, after] = await Promise.all([waiting, later]);
+    assert.equal(after.structuredContent.continued, true, text(after));
+    assert.equal(after.structuredContent.job_id, first.structuredContent.job_id);
     assert.equal((await jobs()).length, 2);
   } finally {
     await session.close();
     rmSync(outDir, { recursive: true, force: true });
   }
-});
+}));
 
 // A service that keeps answers for the jobs a call may continue, as MakersMCP-Server keeps the
 // answers of its Kits/Start, follows the ledger's times and its bound from the package's main

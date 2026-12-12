@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "makersmcp",
-      "description": "One MCP server for the MakersMCP kits: easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit and easycaptionkit. Each tool saves its files in a folder and tells your agent what is in it.",
+      "description": "One MCP server for the MakersMCP kits: easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit and easycaptionkit. Each tool that writes files saves them in a folder and tells your agent what is in it.",
       "version": "0.2.4",
       "source": "./",
       "author": {

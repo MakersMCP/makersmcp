@@ -1,19 +1,27 @@
 import {
-  closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, type Dirent,
+  closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, statSync, type BigIntStats,
+  type Dirent, type PathLike, type Stats,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { InstalledKit, ParamDefinition, ReplacedFolder, ToolDefinition } from './kits.js';
-import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownPath } from './quoted.js';
+import type { BesideFile, InstalledKit, ParamDefinition, ReplacedFolder, ToolDefinition } from './kits.js';
+import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
+import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
 /**
  * A tool call that cannot become a command, like a file that is not there. Its words name the
- * paths and names it is about, the folder makersmcp saves in, a file a film.json names and those in
- * a brand/ folder among them, which no call gave: each is written as makersmcp's own lines write a
- * path (shownPath). makersmcp's own words hold no character that changes, so only those do.
+ * paths and names it is about. A path or a value a call gave, and a path makersmcp finds from what
+ * it gave, like the folder the job would save in, the music a film.json names, a file the kit reads
+ * beside it, a file of a brand folder the call gives to copy other than brand/ itself or, under
+ * confine, a link in a brand/ folder that leads outside or that makersmcp cannot follow, are
+ * written as shownGivenPath or shownGiven writes them, or in a code span. Those no call gave, the
+ * base folder and the other names the check of a folder the kit replaces writes after the folder
+ * the job saves in, like those a brand/ folder holds, are written as makersmcp's own lines write a
+ * path (shownPath), which the whole message goes through. makersmcp's own words hold no character
+ * that changes.
  */
 export class ArgumentError extends Error {
   constructor(message: string) {
@@ -43,9 +51,14 @@ export interface BuiltCommand {
   /** The files the call names, by parameter, as the kit gets them. */
   inputs: Record<string, string>;
   /**
-   * The files and folders the kit reads: those the call names, and those a JSON file it names
+   * The files and folders the kit reads: those the call names, those a JSON file it names
    * points to by a parameter's `reads`, like the pictures of a film.json's clips, read from that
-   * file's folder as the kit reads them.
+   * file's folder as the kit reads them, those it reads in a folder given or beside one of
+   * those files, by a parameter's `inFolder` or `beside` or as the marker of a folder it copies,
+   * there or not, and each file of a folder it copies that the check of the folder it replaces
+   * found equal to a file there that is no link and goes with it (Copy.comesBack), by the path
+   * the check read it by: the copy brings those bytes back only when it reads that file, after
+   * the kit starts.
    */
   reads: string[];
 }
@@ -59,25 +72,254 @@ export interface CommandContext {
   confine?: boolean;
 }
 
+/** Whether a value is a url as its schema takes it (ADDRESS). */
 export function isUrl(value: string): boolean {
-  return /^https?:\/\/\S+$/i.test(value);
+  return ADDRESS.test(value);
+}
+
+/**
+ * The most letters of a label of an address's host that holds a letter outside ASCII or is written xn--, and the most labels
+ * of a host that hold such a letter, as MakersMCP-Api counts them (MAX_LABEL and MAX_IDNA_LABELS in its
+ * helpers/kits/steps-visits.js): the DNS takes 63 letters at most in a label, and a name of the DNS has 127 labels at most.
+ * Node 22's URL writes such a label in ASCII with IDNA in time that grows with its letters times the distinct letters outside
+ * ASCII in it: in Node 22.22.1 a host of one label of 30,000 letters held the local server's stdio about 5 s for a call that
+ * parsed it five times, and one of 2 MiB took about 22 s a parse. So makersmcp counts a host first (unreadHost), and never
+ * parses an address whose host it refuses.
+ */
+const MOST_LABEL_LETTERS = 63;
+const MOST_IDNA_LABELS = 127;
+
+/** Whether `c`, a code point, is one of the four dots IDNA splits a host into labels at: U+002E, U+3002, U+FF0E and U+FF61. */
+function labelDot(c: number): boolean {
+  return c === 0x2e || c === 0x3002 || c === 0xff0e || c === 0xff61;
+}
+
+/** Whether `text` has xn-- in any letter case at `at`, before `to`, as a label written in ASCII with IDNA starts. */
+function xnAt(text: string, at: number, to: number): boolean {
+  return to - at >= 4 && (text.charCodeAt(at) | 0x20) === 0x78 && (text.charCodeAt(at + 1) | 0x20) === 0x6e
+    && text.charCodeAt(at + 2) === 0x2d && text.charCodeAt(at + 3) === 0x2d;
+}
+
+/**
+ * What a call is told of an address unreadHost refuses, in MakersMCP-Api's words (LONG_LABEL_TEXT and LABELS_TEXT there), with
+ * makersmcp for the service: what was counted, true of every host, as a spelling that a browser shows shorter is counted as
+ * written, like an e with its accent written after it 32 times, which Node's URL reads as a label of 38 letters.
+ */
+export const LONG_LABEL_TEXT = `an address with more than ${MOST_LABEL_LETTERS} letters between two dots of its host as written, its % escapes read, more than makersmcp reads: a web address has ${MOST_LABEL_LETTERS} at most there, as a browser shows it`;
+export const LABELS_TEXT = `an address whose host as written, its % escapes read, has more than ${MOST_IDNA_LABELS} labels that hold a letter outside ASCII, more than makersmcp reads: a name of the DNS has ${MOST_IDNA_LABELS} labels at most`;
+
+/** The refusal of a url or url_or_path value whose host unreadHost refuses for `reason`, as MakersMCP-Api words it at Kits/Start. */
+export function unreadHostWords(name: string, reason: 'long' | 'labels'): string {
+  return `${name} is ${reason === 'long' ? LONG_LABEL_TEXT : LABELS_TEXT}.`;
+}
+
+/** Whether the byte `b` is a hex digit, in either case. */
+function hexDigit(b: number): boolean {
+  return (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66);
+}
+
+/**
+ * `host`, a host as written, as the URL parser reads it before IDNA: written in UTF-8 (a lone surrogate as U+FFFD), each % with
+ * two hex digits after it taken for the byte they name and every other byte kept, then read as UTF-8 again, a byte that starts
+ * no letter as U+FFFD. Time linear in its length.
+ */
+function decodedHost(host: string): string {
+  const bytes = Buffer.from(host, 'utf8');
+  const out = Buffer.allocUnsafe(bytes.length);
+  let length = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] === 0x25 && i + 2 < bytes.length && hexDigit(bytes[i + 1]!) && hexDigit(bytes[i + 2]!)) {
+      out[length++] = parseInt(String.fromCharCode(bytes[i + 1]!, bytes[i + 2]!), 16);
+      i += 2;
+    } else {
+      out[length++] = bytes[i]!;
+    }
+  }
+  return out.toString('utf8', 0, length);
+}
+
+/**
+ * The address unreadHost counted last, with its answer. The checks of one call each ask it of the same address on this machine,
+ * the handler's and then buildCommand's, hostOf's and addressesOf's, so the address is counted once a call, and a later ask of
+ * the same text gives the answer kept. It holds that one text until another is counted.
+ */
+let lastCounted: { value: string; reason: 'long' | 'labels' | undefined } | undefined;
+
+/**
+ * Why makersmcp does not parse `value`, an address isUrl takes, as MakersMCP-Api's idnaLabels and unreadReason count a host's
+ * letters: 'long' where a label that holds a letter outside ASCII, or is written xn--, has more than MOST_LABEL_LETTERS letters,
+ * 'labels' where more than MOST_IDNA_LABELS labels hold such a letter, else undefined. The host is found as Node's URL finds it,
+ * in time linear in its length and with no parse: in the text as a browser takes it, with every tab, line feed and carriage
+ * return left out, the C0 controls and spaces at its ends taken off and all from its first # on left out; after the scheme and
+ * every slash and backslash after it, and after the last @ before the next slash, backslash or ?; up to the first colon, slash,
+ * backslash or ? there that no bracket holds, where a [ holds what comes after it up to the next ], or to the end with none.
+ * So a port is no part of the host, and Node's URL reads a host on past a slash, backslash or ? that a [ holds, as in
+ * https://a[/ then 20,000 letters outside ASCII then ], which took 0.6 s a parse in Node 22.22.1.
+ * Its letters are counted as the parser reads them before IDNA, each code point once, its % escapes decoded as UTF-8
+ * (decodedHost), so a label is never counted shorter than the parser reads it, and a label ends at each of the four dots IDNA
+ * splits at (labelDot), written as itself or as an escape. A label of ASCII alone that is not written xn-- is not counted:
+ * Node's URL reads it in time linear in its length. So a host written in ASCII with no escape, which has no other dot and no
+ * label outside ASCII, is looked at once, letter by letter, for a label written xn--, with no pattern run on a label and no
+ * copy of it.
+ */
+export function unreadHost(value: string): 'long' | 'labels' | undefined {
+  if (lastCounted?.value === value) return lastCounted.reason;
+  const reason = hostCount(value);
+  lastCounted = { value, reason };
+  return reason;
+}
+
+/** unreadHost's count of an address, made anew. */
+function hostCount(value: string): 'long' | 'labels' | undefined {
+  const kept = value.replace(/[\t\n\r]/g, '');
+  let first = 0;
+  let last = kept.length;
+  while (first < last && kept.charCodeAt(first) <= 0x20) first++;
+  while (last > first && kept.charCodeAt(last - 1) <= 0x20) last--;
+  const hash = kept.indexOf('#', first);
+  const form = kept.slice(first, hash >= 0 && hash < last ? hash : last);
+  const scheme = /^https?:/i.exec(form);
+  if (!scheme) return undefined;
+  let start = scheme[0].length;
+  for (let c = form.charCodeAt(start); c === 0x2f || c === 0x5c; c = form.charCodeAt(start)) start++;
+  const at = form.lastIndexOf('@', firstOf(form, start, '/\\?') - 1);
+  if (at >= start) start = at + 1;
+  // The host's end is found letter by letter, a [ skipping to its ] with one search, so each letter is read once however many
+  // brackets the host holds. A search for each of the four ends after every ] read the rest of the address again for each pair:
+  // https:// then 300,000 pairs of [] took 3.9 s that way in Node 22.22.1.
+  let end = start;
+  for (let c = form.charCodeAt(end); end < form.length && c !== 0x3a && c !== 0x2f && c !== 0x5c && c !== 0x3f; c = form.charCodeAt(end)) {
+    if (c === 0x5b) {
+      const close = form.indexOf(']', end + 1);
+      end = close < 0 ? form.length : close + 1;
+    } else {
+      end += 1;
+    }
+  }
+  const percent = form.indexOf('%', start);
+  const outsideAscii = /[^\0-\x7f]/g;
+  outsideAscii.lastIndex = start;
+  const letter = outsideAscii.exec(form);
+  if ((percent < 0 || percent >= end) && (letter === null || letter.index >= end)) {
+    // A host of ASCII with no escape is read as it is written: its labels end at its dots alone and are plain, and only one
+    // written xn-- is counted, so a host with no xn-- in it is let through with no look at its labels.
+    const host = form.slice(start, end);
+    if (!/xn--/i.test(host)) return undefined;
+    let longest = 0;
+    for (let label = 0; label <= host.length;) {
+      const dot = host.indexOf('.', label);
+      const ends = dot < 0 ? host.length : dot;
+      if (xnAt(host, label, ends)) longest = Math.max(longest, ends - label);
+      label = ends + 1;
+    }
+    return longest > MOST_LABEL_LETTERS ? 'long' : undefined;
+  }
+  const host = decodedHost(form.slice(start, end));
+  let longest = 0;
+  let outside = 0;
+  let label = 0;
+  let letters = 0;
+  let plain = true;
+  for (let i = 0; i <= host.length;) {
+    const c = i < host.length ? host.codePointAt(i)! : 0x2e;
+    if (labelDot(c)) {
+      if (!plain || xnAt(host, label, i)) longest = Math.max(longest, letters);
+      if (!plain) outside++;
+      label = i + 1;
+      letters = 0;
+      plain = true;
+    } else {
+      letters++;
+      if (c > 0x7f) plain = false;
+    }
+    i += c > 0xffff ? 2 : 1;
+  }
+  if (longest > MOST_LABEL_LETTERS) return 'long';
+  return outside > MOST_IDNA_LABELS ? 'labels' : undefined;
+}
+
+/** Where the first of `chars` is in `text` at `from` or after it, or the length of `text` where none is, found by indexOf. */
+function firstOf(text: string, from: number, chars: string): number {
+  let first = text.length;
+  for (const char of chars) {
+    const at = text.indexOf(char, from);
+    if (at >= 0 && at < first) first = at;
+  }
+  return first;
+}
+
+/**
+ * The refusal of the first url or url_or_path value of a call that is an address whose host unreadHost refuses, or undefined.
+ * The handler asks it on this machine after tooLongValue, which parses no address whose host unreadHost refuses (hostOf), and
+ * before the out_dir checks, which may parse an address to name a folder; hosted, the handler leaves the address to
+ * MakersMCP-Api, which counts the host of an address at Kits/Start before it parses it.
+ */
+export function unreadAddress(tool: ToolDefinition, input: Record<string, unknown>): string | undefined {
+  for (const [name, param] of Object.entries(tool.params)) {
+    if (param.type !== 'url' && param.type !== 'url_or_path') continue;
+    const value = Object.hasOwn(input, name) ? input[name] : undefined;
+    const reason = typeof value === 'string' && isUrl(value) ? unreadHost(value) : undefined;
+    if (reason !== undefined) return unreadHostWords(name, reason);
+  }
+  return undefined;
 }
 
 /**
  * A path with a leading ~ for the home folder, the way a shell reads it. Settings and
- * tool arguments reach makersmcp without a shell, so nothing else expands it.
+ * tool arguments reach makersmcp without a shell, so nothing else expands it. The rest is
+ * joined to the home folder as plainNames folds it, with a separator last when it has one.
  */
 export function expandHome(value: string): string {
   if (value === '~') return os.homedir();
-  if (value.startsWith('~/') || (process.platform === 'win32' && value.startsWith('~\\'))) {
-    return path.join(os.homedir(), value.slice(2));
+  const windows = process.platform === 'win32';
+  if (value.startsWith('~/') || (windows && value.startsWith('~\\'))) {
+    const rest = value.slice(2);
+    const last = (windows ? /[\\/]$/ : /\/$/).test(rest) ? path.sep : '';
+    return path.join(os.homedir(), `${plainNames(rest, false, windows).join(path.sep)}${last}`);
   }
   return value;
 }
 
-/** A regular expression from a kit's definition, matched in full. */
-function inFull(source: string | undefined): RegExp {
-  return new RegExp(`^(?:${source ?? '(?!)'})$`);
+/**
+ * The names of a path after its root, split once as folderNames splits them, with each . left out
+ * and each .. after a name taking that name back, and a .. with no name before it kept, or left out
+ * when the path is `rooted`, as a root has no folder above it. path.resolve and path.join copy the
+ * path they have made so far at each .. after a name, so a path of many names then as many name and
+ * .. pairs costs them time that grows with the square of its length; folded first, it costs them
+ * time that grows with its length.
+ */
+function plainNames(text: string, rooted: boolean, windows: boolean): string[] {
+  const kept: string[] = [];
+  for (const name of folderNames(text, windows)) {
+    if (name === '.') continue;
+    if (name !== '..') kept.push(name);
+    else if (kept.length > 0 && kept[kept.length - 1] !== '..') kept.pop();
+    else if (!rooted) kept.push(name);
+  }
+  return kept;
+}
+
+/**
+ * A path that path.resolve reads as it reads `value`, with its names folded (plainNames) after its
+ * root as path.parse gives it, a drive letter or a share on Windows, as madeNames reads them. A root
+ * like C: alone is no absolute path, so a .. after it is kept, and a name like C: first in a path
+ * with no root, as after ./, keeps a . before it, as Windows would read it as a drive without one.
+ * path.resolve reads \\.\ or \\?\ before a name as a device's root, where path.parse reads a share,
+ * and such a root alone as none, so it keeps a . after it when no name is left.
+ */
+export function plainPath(value: string, windows = process.platform === 'win32'): string {
+  const { isAbsolute, parse, sep } = windows ? path.win32 : path.posix;
+  const device = windows && /^[\\/]{2}[.?][\\/]+[^\\/]/.test(value);
+  const root = device ? value.slice(0, 4) : parse(value).root;
+  const names = plainNames(value.slice(root.length), isAbsolute(value), windows);
+  if (windows && root === '' && /^[A-Za-z]:/.test(names[0] ?? '')) names.unshift('.');
+  if (device && names.length === 0) names.push('.');
+  return `${root}${names.join(sep)}`;
+}
+
+/** A path a call gives, read from baseDir after a ~ for the home folder (expandHome), as path.resolve reads it, in time that grows with its length (plainPath). */
+export function resolvedPath(baseDir: string, value: string): string {
+  return path.resolve(baseDir, plainPath(expandHome(value)));
 }
 
 /** The text a text_or_path parameter takes as it is; any other value is a file. */
@@ -86,18 +328,649 @@ export function textPattern(param: ParamDefinition): RegExp {
 }
 
 /**
- * Whether the kit gets a parameter's value as a path: every value of a path, and a value of a
- * url_or_path or a text_or_path that is no link, or no text the parameter takes as it is.
+ * The most bytes of UTF-8 a value of a call may hold as the call gives it, 2 MiB, a list counted by
+ * its items joined by commas and a repeat item by item, by its count of items (mostRepeated) and
+ * in all (MOST_REPEAT_BYTES), in tooLongValue: more than any system hands a program as one
+ * argument (Linux 32 pages of at most 64 KiB, macOS 1 MiB for all of them, Windows 32,767
+ * characters), and less than a cuts text of about 3 million characters, on which its pattern,
+ * matched in full, ran V8's stack out in Node 22.22.1 and 24.22.1. V8 compiles a pattern without
+ * its regexp optimizations in some states of a process that has compiled much regexp code, and the
+ * cuts pattern so compiled ran out there on a text of numbers and commas a few characters shorter
+ * than this cap, which is then refused in unreadWords' words. A longer value is refused before any
+ * kit's pattern reads it, hosted in zod too for a text (cappedString in tools.ts). The kit gets a
+ * path resolved from the base folder, or a ~ from the home folder, which may be longer than the
+ * value given. A path is not held by that length, as the system refuses an argument past this cap
+ * anyway: spawn failed with E2BIG from 131,072 bytes on Linux with pages of 4 KiB.
  */
-function readsAsPath(param: ParamDefinition, text: string): boolean {
+export const MOST_VALUE_BYTES = 2 * 1024 * 1024;
+
+/** Whether a text holds more than MOST_VALUE_BYTES bytes of UTF-8, where each code unit of it takes one to three. */
+export function longerThanMost(text: string): boolean {
+  if (text.length > MOST_VALUE_BYTES) return true;
+  return text.length * 3 > MOST_VALUE_BYTES && Buffer.byteLength(text, 'utf8') > MOST_VALUE_BYTES;
+}
+
+/**
+ * The most items a repeat may have: beside each item's text the command writes the repeat's flag, and argv ends the flag
+ * and the item with a byte each, so a repeat of more items holds more than MOST_VALUE_BYTES as the command writes it,
+ * whatever its items, and tooLongValue refuses it in the cap's words.
+ */
+function mostRepeated(flag: string | undefined): number {
+  return Math.floor(MOST_VALUE_BYTES / flagged(flag));
+}
+
+/** The bytes the command writes for a repeat's item beside its text: the repeat's flag, and the byte argv ends each with. */
+function flagged(flag: string | undefined): number {
+  return Buffer.byteLength(flag ?? '', 'utf8') + 2;
+}
+
+/**
+ * The most bytes of UTF-8 a repeat may hold as the command writes it, 6 MiB: each item after its flag, with the byte argv ends
+ * each with, an item counted as the cap counts it (itemBytes). Each item is an argument of its own, held to MOST_VALUE_BYTES
+ * alone, and no system hands a program more than this in all: Linux takes at most three quarters of 8 MiB of arguments and
+ * environment together whatever its stack limit, macOS 1 MiB, Windows 32,767 characters. tooLongValue refuses a repeat of
+ * more in the cap's words. The copy and the cap end a repeat at its first item the command cannot write, where the command
+ * ends, and count the lists of its items as join writes them toward MOST_LISTS, so the work of reading a repeat is bounded,
+ * however many items share one long text or list.
+ */
+export const MOST_REPEAT_BYTES = 3 * MOST_VALUE_BYTES;
+
+/**
+ * How many lists deep readCall's copy reads a list held in lists, 10,000: a list below that many is kept as a stand-in whose
+ * every write throws the stack's RangeError (tooNested), as join throws it for a list nested that deep on Node's default stack.
+ * On that stack join wrote a list nested at most about 3,300 deep and the cap's count (joinedLength) read one at most about
+ * 4,900 deep, in Node 22.22.1 and 24.22.1, with V8's optimizations and without. A list nested without end, as a Proxy may
+ * give one, is read this many lists down, and the lists the copy reads in all are bounded by MOST_LISTS.
+ */
+export const MOST_NESTED = 10_000;
+
+/**
+ * The most lists readCall's copy reads of a call, its values together, 100,000, ten times MOST_NESTED, so a list nested
+ * without end still ends at its stand-in: without it, a list of many lists, as a Proxy may give one that makes a new list at
+ * each read, would have the copy hold each of them and run the heap out. The cap's count meets a list each time join would
+ * write it (joinedLength), a list that items share once for each, and the lists it meets in a call's values are held to this
+ * many too: a list nested a few thousand deep and shared by many items, which join writes once for each in time that grows
+ * with the square of its depth, is refused at the value or the item with which they pass it, before any join of them
+ * (tooLongValue). JSON shares no list, so the count of a call's JSON values meets each list the copy holds once at most. A
+ * call whose values hold more is refused before anything starts (tooManyListsWords).
+ */
+export const MOST_LISTS = 100_000;
+
+/**
+ * The refusal of a call whose values hold more lists than makersmcp reads (MOST_LISTS), as the copy reads them or as join writes
+ * them, a shared list each time, named by the value it was reading.
+ */
+export function tooManyListsWords(name: string): string {
+  return `${name}: the values of this call hold more than 100,000 lists in all, more than makersmcp reads.`;
+}
+
+/**
+ * The stand-in readCall keeps for a list nested deeper than MOST_NESTED, and copiedRepeat for a list item that cannot be
+ * written. The cap's count meets the stack's RangeError at it (joinedLength), where an item String cannot write only ends the
+ * count, so the cap does not hold it, nor a list whose count reaches it before passing the cap, as for a list nested too deep
+ * for that count.
+ */
+function tooNested(): object {
+  const nested = standIn(() => {
+    throw new RangeError('Maximum call stack size exceeded');
+  });
+  nestedStandIns.add(nested);
+  return nested;
+}
+
+/** The stand-ins tooNested has made. */
+const nestedStandIns = new WeakSet<object>();
+
+/** The refusal of a value longer than MOST_VALUE_BYTES, which for a text the kit takes as it is or as a file (`text`) says to give a file. */
+export function tooLongWords(name: string, text: boolean): string {
+  return `${name}: the value is longer than 2 MiB, more than any system hands a kit as one argument.${text ? ' Give the text as a file.' : ''}`;
+}
+
+/**
+ * The refusal of a value of a list or a repeat that is no list, which only a backend called without the handler gives. It says
+ * to leave the parameter out only where the call may (`required` false), as one that is required is refused when left out.
+ */
+export function notListWords(name: string, required = false): string {
+  return `${name} is not a list: give it as a list of texts${required ? '' : `, or leave ${name} out`}.`;
+}
+
+/** The refusal of a call that leaves a required parameter out, which only a backend called without the handler gives, as the schema refuses it. */
+export function requiredWords(name: string): string {
+  return `${name} is required: give it.`;
+}
+
+/**
+ * What the schema of a url takes, in its words: the handler, and buildCommand in notAddressWords, refuse in them a text the
+ * schema does not take, and both refuse a text over 2 MiB in the cap's words instead (tooLong, tooLongValue); the handler
+ * refuses a value that is no text in zod's words, where buildCommand reads the text String writes for it (readValue).
+ */
+export const ADDRESS_WANTED = 'an address starting with http:// or https://';
+
+/**
+ * The refusal of a url that the schema does not take (isUrl), which only a backend called without the handler gives, in the
+ * schema's words, with ADDRESS_PADDED after them where the value is such an address but for white space at its start or end,
+ * as JavaScript's trim takes it off, as the handler adds it.
+ */
+export function notAddressWords(name: string, value: unknown): string {
+  const padded = typeof value === 'string' && value.trim() !== value && isUrl(value.trim());
+  return `${name}: give ${ADDRESS_WANTED}.${padded ? ` ${ADDRESS_PADDED}` : ''}`;
+}
+
+/**
+ * Whether String writes a value as empty text: empty text itself, and a list of no item or of one
+ * item a list writes as nothing (null, undefined, a list that holds the list it is in, or a value
+ * String writes so), found without joining a list, so a long one is not read here. A value String
+ * cannot write is not empty: where buildCommand writes it, the error of that write comes out.
+ */
+function writtenEmpty(value: unknown): boolean {
+  if (typeof value === 'string') return value === '';
+  let each = value;
+  const open = new Set<unknown>();
+  while (Array.isArray(each)) {
+    if (each.length !== 1) return each.length === 0;
+    open.add(each);
+    each = each[0];
+    if (each === null || each === undefined || open.has(each)) return true;
+  }
+  if (typeof each === 'string') return each === '';
+  if (each === null || (typeof each !== 'object' && typeof each !== 'function')) return false;
+  try {
+    return String(each) === '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether buildCommand takes a parameter's value as left out: undefined, null and empty text, and
+ * for a parameter of one value any other value String writes as empty text, like an empty list a
+ * backend called without the handler gives, which the kit would get as an empty argument, or for a
+ * path as the folder relative paths are read from.
+ */
+function leftOutValue(param: ParamDefinition, value: unknown): boolean {
+  return value === undefined || value === null || value === ''
+    || (param.type !== 'list' && param.type !== 'repeat' && writtenEmpty(value));
+}
+
+/**
+ * The value buildCommand reads for a parameter it does not leave out (leftOutValue), from its copy of
+ * the call (readCall): for a parameter of one value but a boolean, the text String writes for it,
+ * which the kit gets as it is, or resolved from the base folder, or from the home folder for a ~,
+ * where it is read as a path, so a list of one address that a backend called without the
+ * handler gives names the folder that address names, as the address given as text does; a boolean, a
+ * list and a repeat as given. A value String cannot write, like an object with no prototype, is kept
+ * as it is, and the error of writing it comes out where buildCommand writes it. Reading the copy runs
+ * no code of the caller's, so each check and the command read one text, or meet one error, for a value.
+ */
+function readValue(param: ParamDefinition, value: unknown): unknown {
+  if (typeof value === 'string' || param.type === 'boolean' || param.type === 'list' || param.type === 'repeat') return value;
+  try {
+    return String(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * The call as buildCommand reads it, each value read once, before any check: the value of each parameter of the tool and
+ * that of out_dir. A list, whatever the parameter, is copied with its length, as join reads it, and each item read once at
+ * most, and a list in it once wherever it comes, so one that holds itself or a list around it holds its copy there, which join
+ * writes as nothing. A value or an item that is a primitive, null and undefined among them, is kept, as join and String
+ * write it the same way at every write; any other is written once by String, as the command and readValue write it, but
+ * the value of a boolean parameter, whose flag alone the kit gets, is kept as an object whose every write gives that text.
+ * A value or an item String cannot write is kept as an object whose every write throws what that write threw, so the error
+ * comes out where buildCommand writes it, and one that throws once never passes the cap. out_dir is kept as given, as it
+ * names a folder only as text, and so is a value of a list or a repeat that is no list, which buildCommand refuses or
+ * leaves out without writing it. A list the command joins is read until the copy's own count of the text join writes passes
+ * MOST_VALUE_BYTES, up to an item String cannot write, or MOST_NESTED lists down (copiedJoined). That count is in code units
+ * and counts a list met before as nothing, so it is never more than the cap's count of the same items, which is in bytes and
+ * counts a list each time join writes it: where the copy stops past the cap, the cap's count has passed it too, and it may
+ * pass it first, as in a text of letters of two bytes each, while the copy reads on. A repeat is read item by item up to an
+ * item the cap refuses it for, alone, as the one with which its count as the command writes it passes MOST_REPEAT_BYTES, or
+ * as the one with which the lists the cap's count meets in the call's repeats pass MOST_LISTS, counts the copy keeps item by
+ * item, never more than the cap's, and up to its first item the command cannot write, where the command ends with that
+ * write's error (copiedRepeat). No item is read of a repeat of more than
+ * mostRepeated items, whose flags and string ends pass the cap alone, or of a list the command joins of more items than
+ * MOST_VALUE_BYTES + 1, whose commas do. The copy never runs the stack out, and reads no list below MOST_NESTED lists: one
+ * nested deeper is kept as a stand-in whose every write throws the stack's RangeError, as join of the list given throws it
+ * on Node's default stack, so a list nested without end, one list in each, costs the copy that many lists. It reads at most
+ * MOST_LISTS lists of the call, its values together, and refuses a call that holds more (tooManyListsWords), however wide or
+ * deep they are. Every check and the command read this copy alone, so a getter, a Proxy or a toString that answers otherwise
+ * at a later read changes nothing.
+ */
+function readCall(tool: ToolDefinition, input: Record<string, unknown>): Record<string, unknown> {
+  const read = Object.create(null) as Record<string, unknown>;
+  const reading: Reading = { name: '', lists: 0, met: { lists: 0 } };
+  for (const [name, param] of Object.entries(tool.params)) {
+    const value = input[name];
+    if (value === undefined) continue;
+    reading.name = name;
+    if (Array.isArray(value)) {
+      read[name] = param.type === 'repeat' ? copiedRepeat(value, param.flag, reading) : copiedJoined(value, new WeakMap(), reading).copy;
+    } else if (param.type === 'list' || param.type === 'repeat') {
+      read[name] = value;
+    } else if (param.type === 'boolean' && value !== null && (typeof value === 'object' || typeof value === 'function')) {
+      const text = writtenOnce(value);
+      read[name] = typeof text === 'string' ? standIn(() => text) : text;
+    } else {
+      read[name] = writtenOnce(value);
+    }
+  }
+  const outDir = input.out_dir;
+  if (outDir !== undefined) read.out_dir = outDir;
+  return read;
+}
+
+/**
+ * A repeat as readCall copies it: its length read once (lengthOf), and its items in order, a list among them copied as
+ * copiedJoined copies one, any other kept as writtenOnce keeps it. A repeat of more than mostRepeated items, which the cap
+ * refuses whatever its items, is copied as that many items and one more, left as holes with none read. As it reads each item,
+ * the copy adds the cap's count of its copy (itemBytes) with its flag and string ends, a list met before too, as the cap adds
+ * it (repeatLongerThanMost); an item that holds the repeat itself is counted with the items read so far, where the cap counts
+ * them all, so the copy's count is never more than the cap's. The lists that count meets are added to the copy's count of them
+ * in the call's repeats (Reading.met), never more than the cap's count of them, which counts the lists of every value of the
+ * call from its first. It ends at an item the cap refuses the repeat for: one whose count passes MOST_VALUE_BYTES, as a text of
+ * more bytes or a list whose copy stopped past the cap or below MOST_NESTED lists and that the cap refuses as copied, the one
+ * with which the count passes MOST_REPEAT_BYTES, or the one with which the lists met pass MOST_LISTS. It ends too at its first
+ * item the command cannot write, as the command writes the items in order and ends there with that write's error: a value
+ * String cannot write, a list whose count meets an item String cannot write within the cap, and a list whose count meets the
+ * stack's RangeError, as join does on Node's default stack. So such an item costs no more than one, however many items share it
+ * or come after it. A stopped list that the cap does not refuse is such an item, as its count met the stack's RangeError or an
+ * item String cannot write, which an earlier item holds too, whose write then fails first: it is kept as a stand-in whose every
+ * write throws the stack's RangeError (tooNested).
+ */
+function copiedRepeat(top: readonly unknown[], flag: string | undefined, reading: Reading): unknown[] {
+  const copies = new WeakMap<object, unknown>();
+  const copy: unknown[] = [];
+  copies.set(top, copy);
+  const length = lengthOf(top);
+  const most = mostRepeated(flag);
+  if (length > most) {
+    copy.length = most + 1;
+    return copy;
+  }
+  const each = flagged(flag);
+  let all = 0;
+  for (let at = 0; at < length && all <= MOST_REPEAT_BYTES; at += 1) {
+    const item = top[at];
+    let kept: unknown;
+    let size: number | undefined;
+    if (!Array.isArray(item)) {
+      kept = writtenOnce(item);
+      size = itemBytes(kept, reading.met);
+    } else if ((kept = copies.get(item)) !== undefined) {
+      size = itemBytes(kept, reading.met);
+    } else {
+      const joined = copiedJoined(item, copies, reading);
+      kept = joined.copy;
+      size = itemBytes(kept, reading.met);
+      if ((joined.past || joined.deep) && (size === undefined || size <= MOST_VALUE_BYTES)) {
+        kept = tooNested();
+        copies.set(item, kept);
+        size = undefined;
+      }
+    }
+    copy.push(kept);
+    if (size === undefined || size > MOST_VALUE_BYTES) break;
+    all += each + size;
+  }
+  return copy;
+}
+
+/**
+ * What readCall's copy has read of a call so far: the parameter whose value it reads, the lists it has read (MOST_LISTS), and
+ * the lists the cap's count has met in the repeats it has read, each as often as join writes it (ListsMet).
+ */
+interface Reading {
+  name: string;
+  lists: number;
+  met: ListsMet;
+}
+
+/**
+ * The lists the cap's count (joinedLength) has met in a call's values so far, a list each time join would write it, held to
+ * MOST_LISTS: tooLongValue keeps one for a call, and readCall's copy one for the repeats it reads.
+ */
+interface ListsMet {
+  lists: number;
+}
+
+/**
+ * A list the command joins by commas, as readCall copies it, a list given for a parameter of one value too: each list met once,
+ * its length read once as join reads it (lengthOf), its items read in the order join reads them, a list met before given its
+ * copy, or the stand-in copiedRepeat keeps for it, with no call for a list in a list, so no depth runs the stack out here. As
+ * it goes it keeps the count the cap keeps of the text join writes (argumentLongerThanMost), in code units, a list's commas
+ * first as joinedLength adds them, a list met before counted as nothing, so the count is never more than the cap's count of
+ * the same items. It stops where that count passes MOST_VALUE_BYTES, `past`, where the cap's count has passed it too, and at
+ * an item String cannot write, such a stand-in among them, where the cap's count and the text join writes both end. It stops
+ * too at a list below MOST_NESTED lists, `deep`, keeping in its place a stand-in whose every write throws the stack's
+ * RangeError (tooNested), as join and the cap's count of the list given meet that error higher up on Node's default stack.
+ * Each list still open where it stops keeps the length read for it, its items not read left as holes, which join and the cap
+ * read as nothing, so the cap counts the commas it counts for the list given and gives the copy that list's answer. A list of
+ * more items is kept at MOST_VALUE_BYTES + 2, whose commas alone pass the cap, with none of its items read. Each list it reads
+ * counts toward the MOST_LISTS lists the copy reads of a call (`reading`), and the list past them refuses the call, unread.
+ */
+function copiedJoined(top: readonly unknown[], copies: WeakMap<object, unknown>, reading: Reading): { copy: unknown[]; past: boolean; deep: boolean } {
+  const open: Array<{ list: readonly unknown[]; copy: unknown[]; at: number; most: number }> = [];
+  let count = 0;
+  const begin = (list: readonly unknown[]): unknown[] => {
+    if (reading.lists >= MOST_LISTS) throw new ArgumentError(tooManyListsWords(reading.name));
+    reading.lists += 1;
+    const copy: unknown[] = [];
+    copies.set(list, copy);
+    const most = Math.min(lengthOf(list), MOST_VALUE_BYTES + 2);
+    open.push({ list, copy, at: 0, most });
+    count += Math.max(most - 1, 0);
+    return copy;
+  };
+  const copied = begin(top);
+  const stop = (past: boolean, deep = false) => {
+    for (const each of open) each.copy.length = each.most;
+    return { copy: copied, past, deep };
+  };
+  while (open.length) {
+    if (count > MOST_VALUE_BYTES) return stop(true);
+    const each = open[open.length - 1];
+    if (each.at >= each.most) {
+      open.pop();
+      continue;
+    }
+    const item = each.list[each.at];
+    each.at += 1;
+    if (Array.isArray(item)) {
+      const known = copies.get(item);
+      if (known !== undefined) {
+        each.copy.push(known);
+        if (!Array.isArray(known)) return stop(false);
+        continue;
+      }
+      if (open.length >= MOST_NESTED) {
+        each.copy.push(tooNested());
+        return stop(false, true);
+      }
+      each.copy.push(begin(item));
+      continue;
+    }
+    const written = writtenOnce(item);
+    each.copy.push(written);
+    if (written !== null && typeof written === 'object') return stop(false);
+    if (written !== null && written !== undefined) count += String(written).length;
+  }
+  return { copy: copied, past: false, deep: false };
+}
+
+/**
+ * A list's length as join reads it, once: as a number, cut to a whole one, with NaN and anything below 1 read as 0 and nothing
+ * past Number.MAX_SAFE_INTEGER, so a Proxy of a list whose length reads NaN, -1, 1.5 or the text 1 is copied as join writes it.
+ * A length that is a BigInt or a Symbol throws the TypeError join throws for it.
+ */
+function lengthOf(list: readonly unknown[]): number {
+  const length = Math.trunc(+list.length);
+  return length > 0 ? Math.min(length, Number.MAX_SAFE_INTEGER) : 0;
+}
+
+/**
+ * A value that is no list as readCall keeps it: a primitive as it is, any other as the text String writes for it once, or
+ * where String cannot write it, as an object whose every write throws what that write threw.
+ */
+function writtenOnce(value: unknown): unknown {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+  try {
+    return String(value);
+  } catch (error) {
+    return standIn(() => {
+      throw error;
+    });
+  }
+}
+
+/** An object with no prototype whose every write as text calls `write` (readCall). */
+function standIn(write: () => string): object {
+  return Object.assign(Object.create(null) as object, { toString: write });
+}
+
+/** The refusal of a text on which a kit's pattern runs V8's stack out, which names no length, as the text may be one MOST_VALUE_BYTES lets through. */
+export function unreadWords(name: string): string {
+  return `${name}: the value is too long for makersmcp to tell whether it is text the kit takes. Give the text as a file.`;
+}
+
+/**
+ * The refusal of a value on which a pattern that tells how the kit reads it runs V8's stack out, a filePattern that tells a
+ * file from an address, the addresses of a folder the kit replaces, or the end of a file it reads beside the file given
+ * (besideFiles), which names no length either.
+ */
+export function unreadHowWords(name: string): string {
+  return `${name}: the value is too long for makersmcp to tell how the kit reads it.`;
+}
+
+/**
+ * The refusal of a file that a file given names, as a film.json names its music, on whose name the end of a file the kit
+ * reads beside it runs V8's stack out (besideFiles), with the file written as a refusal writes one a call names.
+ */
+export function unreadNamedWords(name: string, file: string): string {
+  return `${name}: ${file} has a name too long for makersmcp to tell how the kit reads it.`;
+}
+
+/**
+ * The refusal of a file in a folder the kit makes again, on whose name the kit's `names` runs V8's stack out, so makersmcp
+ * cannot tell whether the kit replaces it (namedLikeOwn).
+ */
+export function unreadReplacedWords(file: string): string {
+  return `out_dir: ${file} has a name too long for makersmcp to tell whether the kit replaces it. Give another out_dir, or move it first.`;
+}
+
+/**
+ * A test of a text against a pattern of the kit's definition, matched in full, that tells how the kit reads a value of
+ * `name`: a text on which the pattern runs V8's stack out refuses the call in the words of unreadHowWords, not V8's.
+ */
+function matcher(name: string, source: string): (text: string) => boolean {
+  const pattern = inFull(source);
+  return text => {
+    try {
+      return pattern.test(text);
+    } catch (error) {
+      if (error instanceof RangeError) throw new ArgumentError(unreadHowWords(name));
+      throw error;
+    }
+  };
+}
+
+/**
+ * Whether the cap refuses the text String writes for a value: 'long' where it holds more than
+ * MOST_VALUE_BYTES bytes of UTF-8, a text as it is, a list as its items joined by commas, a list
+ * among them so too and one that holds the list it is in as nothing, as join writes them, and any
+ * other value as String writes it, like an object with a toString of its own or a BigInt a backend
+ * called without the handler may give; 'lists' where the lists of a list, each as often as join
+ * writes it, take the lists `met` holds of the call past MOST_LISTS. A list's length in code units
+ * and its lists are added up from its items first, joining none, so a list of more code units than
+ * the cap, or of more lists than that bound, is never joined, and one of more than a third of the
+ * cap is written once to count its bytes. A value String cannot write, like an object with no
+ * prototype, is not held, and a list with an item String cannot write is held only where the count
+ * up to that item passes the cap, counted then once more in bytes of UTF-8, as the cap is: the
+ * items before it and every comma of each list that holds it, the commas after it too, as
+ * joinedLength adds a list's commas first. No kit gets such a value, as buildCommand leaves a
+ * boolean of it out, refuses it for a list or a repeat as no list, and meets the error of writing
+ * it as text where it writes one. A list whose count meets the stack's RangeError before it passes
+ * the cap, as one nested a few thousand deep may, is not held either, nor is the copy's stand-in for
+ * one (tooNested). buildCommand asks this of its copy of the call (readCall), whose every value gives
+ * one text, or one error, at each write.
+ */
+function argumentLongerThanMost(value: unknown, met: ListsMet): 'long' | 'lists' | undefined {
+  if (typeof value === 'string') return longerThanMost(value) ? 'long' : undefined;
+  try {
+    if (!Array.isArray(value)) return longerThanMost(String(value)) ? 'long' : undefined;
+    const failed = { at: false };
+    const units = joinedLength(value, new Set(), text => text.length, failed, met);
+    if (met.lists > MOST_LISTS) return 'lists';
+    if (units > MOST_VALUE_BYTES) return 'long';
+    if (units * 3 <= MOST_VALUE_BYTES) return undefined;
+    if (!failed.at) return longerThanMost(String(value)) ? 'long' : undefined;
+    return joinedLength(value, new Set(), text => Buffer.byteLength(text, 'utf8'), { at: false }) > MOST_VALUE_BYTES ? 'long' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The count of an item of a repeat toward MOST_REPEAT_BYTES, or Infinity exactly where argumentLongerThanMost holds the item, as
+ * past the cap or, where `met` then holds more than MOST_LISTS lists, as one whose lists take the call's past that bound: the
+ * bytes of UTF-8 of the text String writes for it, a list's counted from its texts and commas as joinedLength counts them, so
+ * it is joined only where argumentLongerThanMost joins it, once. Undefined for an item the command cannot write, where
+ * buildCommand meets the error of writing it: a value String cannot write, and a list with an item String cannot write or
+ * whose count meets the stack's RangeError. repeatLongerThanMost adds up these counts for a repeat and ends at such an item,
+ * and copiedRepeat the same for its copy.
+ */
+function itemBytes(value: unknown, met: ListsMet): number | undefined {
+  try {
+    if (!Array.isArray(value)) {
+      const text = typeof value === 'string' ? value : String(value);
+      if (text.length > MOST_VALUE_BYTES) return Infinity;
+      const bytes = Buffer.byteLength(text, 'utf8');
+      return bytes > MOST_VALUE_BYTES ? Infinity : bytes;
+    }
+    const failed = { at: false };
+    const units = joinedLength(value, new Set(), text => text.length, failed, met);
+    if (units > MOST_VALUE_BYTES) return Infinity;
+    const bytes = units * 3 <= MOST_VALUE_BYTES || failed.at
+      ? joinedLength(value, new Set(), text => Buffer.byteLength(text, 'utf8'), { at: false })
+      : Buffer.byteLength(String(value), 'utf8');
+    if (bytes > MOST_VALUE_BYTES) return Infinity;
+    return failed.at ? undefined : bytes;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The length of the text String writes for a list, each item's text measured by `size` (in code units or in bytes) and the
+ * commas of each list the count opens added first, or a count past MOST_VALUE_BYTES once it passes it. At an item String
+ * cannot write the count ends there, with `failed.at` set, but at the stand-in of a list too deep for join (tooNested) it
+ * throws the stack's RangeError, as the count of that list would. With `met`, each list the count opens is added to it, a
+ * list that items share each time, as join writes it each time, and once `met` holds more than MOST_LISTS the count gives one
+ * past MOST_VALUE_BYTES without opening that list or any after it: the caller tells that end by `met`.
+ */
+function joinedLength(list: readonly unknown[], open: Set<unknown>, size: (text: string) => number, failed: { at: boolean }, met?: ListsMet): number {
+  if (met !== undefined && ++met.lists > MOST_LISTS) return MOST_VALUE_BYTES + 1;
+  open.add(list);
+  let units = Math.max(list.length - 1, 0);
+  for (const item of list) {
+    if (units > MOST_VALUE_BYTES || failed.at) break;
+    if (item === null || item === undefined || open.has(item)) continue;
+    if (typeof item === 'string') {
+      units += size(item);
+    } else if (Array.isArray(item)) {
+      units += joinedLength(item, open, size, failed, met);
+    } else {
+      if (nestedStandIns.has(item)) throw new RangeError('Maximum call stack size exceeded');
+      let text: string;
+      try {
+        text = String(item);
+      } catch {
+        failed.at = true;
+        break;
+      }
+      units += size(text);
+    }
+  }
+  open.delete(list);
+  return units;
+}
+
+/**
+ * The refusal of a call that gives a value longer than MOST_VALUE_BYTES as String writes it, for the
+ * first such parameter of the tool and then out_dir, or undefined. That text is the argument the kit
+ * gets for a value it takes as text, a list as its items joined by commas, as buildCommand gives a
+ * list and, from a backend called without the handler, a list given for a parameter of one value;
+ * each item of a repeat is held alone, as an argument of its own, and the repeat in all, as
+ * repeatLongerThanMost holds it. A boolean is held so too, though the kit gets only its flag. The
+ * lists of the call's values are counted as join writes them, a list that items share each time,
+ * in the order of the parameters, and the value with which they pass MOST_LISTS is refused in
+ * tooManyListsWords' words, before any join of it, where it is not past the cap first.
+ * out_dir is held only as text, the only out_dir buildCommand takes, and only where the call takes
+ * one (takesOutDir), where buildCommand refuses any other before it asks this: the kit of a call
+ * that takes none never gets out_dir, and such a call gets buildCommand's answer, told to leave
+ * out_dir out unless it names the folder the kit saves in, or for a tool that saves nothing, with
+ * any out_dir left out. No system hands a kit an argument that long, and the cuts pattern ran V8's
+ * stack out on a text of about 3 million characters in Node 22.22.1 and 24.22.1, so the handler
+ * and buildCommand ask this before any kit's pattern reads a value.
+ */
+export function tooLongValue(tool: ToolDefinition, input: Record<string, unknown>): string | undefined {
+  const met: ListsMet = { lists: 0 };
+  for (const [name, param] of Object.entries(tool.params)) {
+    const value = Object.hasOwn(input, name) ? input[name] : undefined;
+    const long = param.type === 'repeat' && Array.isArray(value) ? repeatLongerThanMost(value, param.flag, met) : argumentLongerThanMost(value, met);
+    if (long === 'lists') return tooManyListsWords(name);
+    if (long === 'long') return tooLongWords(name, param.type === 'text_or_path');
+  }
+  const outDir = Object.hasOwn(input, 'out_dir') ? input.out_dir : undefined;
+  return typeof outDir === 'string' && longerThanMost(outDir) && takesOutDir(tool, input) ? tooLongWords('out_dir', false) : undefined;
+}
+
+/**
+ * Whether the cap refuses a repeat (tooLongValue), as 'long': one of more than mostRepeated items, whose flags and string ends
+ * pass MOST_VALUE_BYTES alone, whatever its items; one with an item whose count (itemBytes) passes the cap alone, as
+ * argumentLongerThanMost holds it; and one whose count as the command writes it, each item's count with its flag and the
+ * bytes that end the strings, passes MOST_REPEAT_BYTES, more than any system hands a kit in all. As 'lists': one with an item
+ * with which the lists its count meets, as join writes them, take the lists `met` holds of the call past MOST_LISTS. Its
+ * items are read in order, as the command writes them, and no further than the item that settles it or the first item the
+ * command cannot write, where the command ends with that write's error, which the cap leaves to it: so a repeat of many items
+ * that share one long text or list is read a few items in.
+ */
+function repeatLongerThanMost(items: readonly unknown[], flag: string | undefined, met: ListsMet): 'long' | 'lists' | undefined {
+  if (items.length > mostRepeated(flag)) return 'long';
+  const each = flagged(flag);
+  let all = 0;
+  for (const item of items) {
+    const size = itemBytes(item, met);
+    if (met.lists > MOST_LISTS) return 'lists';
+    if (size === undefined) return undefined;
+    if (size > MOST_VALUE_BYTES) return 'long';
+    all += each + size;
+    if (all > MOST_REPEAT_BYTES) return 'long';
+  }
+  return undefined;
+}
+
+/**
+ * Whether the kit gets a parameter's value as a path: every value of a path, and a value of a
+ * url_or_path or a text_or_path that is no link, or no text the parameter takes as it is. A text
+ * on which the pattern runs V8's stack out, as the cuts pattern did on one of about 3 million
+ * characters in Node 22.22.1 and 24.22.1, is refused in words that name no length (unreadWords): a
+ * pattern may run out on a text shorter than MOST_VALUE_BYTES, which tooLongValue lets through, and
+ * a caller may not have asked tooLongValue first.
+ */
+function readsAsPath(name: string, param: ParamDefinition, text: string): boolean {
   if (param.type === 'url_or_path') return !isUrl(text);
-  if (param.type === 'text_or_path') return !textPattern(param).test(text);
+  if (param.type === 'text_or_path') {
+    const taken = takesText(param, text);
+    if (taken === undefined) throw new ArgumentError(unreadWords(name));
+    return !taken;
+  }
   return param.type === 'path';
 }
 
-/** The host part of a folder name, the way the kits name theirs: launch-film-linear.app. */
+/** Whether a text_or_path parameter takes a text as it is, or undefined for a text on which its pattern runs V8's stack out. */
+function takesText(param: ParamDefinition, text: string): boolean | undefined {
+  try {
+    return textPattern(param).test(text);
+  } catch (error) {
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The host part of a folder name, as launch-film's folderFor names its own: the hostname URL gives, without a www. at its
+ * start and with a hyphen for each character other than a to z, 0 to 9, a dot or a hyphen. So https://www.linear.app gives
+ * linear.app, https://a_b.com gives a-b.com, though launch-film itself refuses such a host, and https://www. gives nothing, for
+ * the folder launch-film-; up to 0.2.4 a host of www. alone named no folder, so the kit saved in its own and no check held it.
+ * Each kit whose folder name holds {host} gets the folder as --out, so one whose own default is named another way for some hosts
+ * saves in this one all the same. Undefined for a value that is no url, for a url whose host unreadHost refuses, which is never
+ * parsed, as buildCommand and the handler refuse it, and for a url that URL cannot parse: the kits refuse such a url before they
+ * name a folder.
+ */
 export function hostOf(value: string): string | undefined {
-  if (!isUrl(value)) return undefined;
+  if (!isUrl(value) || unreadHost(value) !== undefined) return undefined;
   try {
     return new URL(value).hostname.replace(/^www\./, '').replace(/[^a-z0-9.-]/gi, '-');
   } catch {
@@ -105,26 +978,350 @@ export function hostOf(value: string): string | undefined {
   }
 }
 
-/** A path with its links resolved, as far up as it exists, so a link cannot lead out of a folder. */
-function realPath(file: string): string {
-  let head = file;
-  const rest: string[] = [];
-  while (!existsSync(head)) {
-    const parent = path.dirname(head);
-    if (parent === head) break;
-    rest.unshift(path.basename(head));
-    head = parent;
+/**
+ * The most links the system follows on one path, as Linux counts them: it finds no path through
+ * more. macOS and the BSDs follow 32, and find no path through more than that themselves.
+ */
+const MOST_LINKS = 40;
+
+function codeOf(error: unknown): string {
+  return (error as NodeJS.ErrnoException).code ?? 'EINVAL';
+}
+
+/**
+ * The root of a path and the names below it, as a walk down it reads them: a path that is not
+ * absolute below the folder makersmcp runs in. On Windows the path is resolved by its text first,
+ * as realpathSync resolves one there.
+ */
+function rootAndNames(file: string): [string, string[]] {
+  const given = process.platform === 'win32' ? path.resolve(file) : path.isAbsolute(file) ? file : `${process.cwd()}${path.sep}${file}`;
+  const root = path.parse(given).root;
+  return [root, given.slice(root.length).split(path.sep).filter(name => name !== '')];
+}
+
+/** The path of the folder above `text`, a path with no . or .. in it: with `root`, that folder is the root. */
+function folderAbove(text: string, root: boolean): string {
+  const cut = text.lastIndexOf(path.sep);
+  return text.slice(0, root ? cut + 1 : cut);
+}
+
+/**
+ * Why a walk down a path stops at a link whose target is not UTF-8, a code of makersmcp's own
+ * that no system error has. Read as text, such a target has U+FFFD in place of the bytes it cannot
+ * read, and that text may name another path that is there, while the system follows the bytes.
+ */
+const NOT_UTF8 = 'NOT_UTF8';
+
+/**
+ * The target of the link at `file`, read as bytes, as text, or nothing when those bytes are not
+ * UTF-8: the text written back as UTF-8 then differs from them, so the text names another path.
+ */
+function linkTarget(file: string): string | undefined {
+  const bytes = readlinkSync(file, { encoding: 'buffer' });
+  const text = bytes.toString('utf8');
+  return Buffer.from(text, 'utf8').equals(bytes) ? text : undefined;
+}
+
+/**
+ * Where a walk down a path is: the root and the real names below it, its path, whether it is a folder, and the links followed.
+ * Where a step stopped in a link's target, `reached` is where that target's walk got to (stepReal).
+ */
+interface RealWalk {
+  root: string;
+  real: string[];
+  text: string;
+  folder: boolean;
+  links: number;
+  reached?: Reached;
+}
+
+/**
+ * Where a walk that stopped in a link's target got to (stepReal, Places.follow): `point`, the path down to the name that stopped
+ * it in the deepest target, that folder's real path then that name, and `after`, the names after it there and then after the
+ * link in each target and path around it, which lead on from whatever is made at that name later (stoppedAt).
+ */
+interface Reached {
+  point: string;
+  after: string[];
+}
+
+/** Where a walk got to (Reached) that got to `from` in the target or the path whose names are `names`, at the name `at` or in the target of the link of that name. */
+function reachedPath(from: Reached, names: string[], at: number): Reached {
+  return at + 1 === names.length ? from : { point: from.point, after: from.after.concat(names.slice(at + 1)) };
+}
+
+/**
+ * One step of a walk down a path, by `name`, as the system takes it: a . or an empty name stays where
+ * the walk is, a .. takes the folder above it, and a link is read (readlink) and its target walked
+ * the same way from the folder the link is in, a .. in it taking the folder above the real one the
+ * target reached, which realpathSync reads by the target's text instead. On Windows a target is read
+ * by its text, as realpathSync reads it there. A target that is not UTF-8 is not walked (NOT_UTF8).
+ * Gives why the step cannot be taken, or nothing. Where it cannot be taken in a link's target, the walk
+ * is back where it was before the link, and `reached` is where that target's walk got to: the path down
+ * to the name that stopped it in the deepest target, then the names after it in each target around it.
+ */
+function stepReal(walk: RealWalk, name: string): string | undefined {
+  if (name === '' || name === '.' || name === '..') {
+    if (!walk.folder) return 'ENOTDIR';
+    if (name === '..' && walk.real.pop() !== undefined) walk.text = folderAbove(walk.text, walk.real.length === 0);
+    return undefined;
   }
+  const at = walk.real.length ? `${walk.text}${path.sep}${name}` : `${walk.root}${name}`;
+  let target: string | undefined;
   try {
-    return path.join(realpathSync(head), ...rest);
+    const stats = lstatSync(at, { throwIfNoEntry: false });
+    if (stats === undefined) return 'ENOENT';
+    if (!stats.isSymbolicLink()) {
+      walk.real.push(name);
+      walk.text = at;
+      walk.folder = stats.isDirectory();
+      return undefined;
+    }
+    walk.links += 1;
+    if (walk.links > MOST_LINKS) return 'ELOOP';
+    target = linkTarget(at);
+  } catch (error) {
+    return codeOf(error);
+  }
+  if (target === undefined) return NOT_UTF8;
+  const before = { root: walk.root, real: [...walk.real], text: walk.text, folder: walk.folder };
+  let names: string[];
+  if (process.platform === 'win32') {
+    [walk.root, names] = rootAndNames(path.resolve(walk.real.length ? walk.text : walk.root, target));
+    Object.assign(walk, { real: [], text: walk.root, folder: true });
+  } else {
+    if (target.startsWith(path.sep)) Object.assign(walk, { root: path.sep, real: [], text: path.sep, folder: true });
+    names = target.split(path.sep);
+  }
+  for (let at = 0; at < names.length; at += 1) {
+    const why = stepReal(walk, names[at]!);
+    if (why !== undefined) {
+      walk.reached = reachedPath(walk.reached ?? { point: path.join(walk.text, names[at]!), after: [] }, names, at);
+      Object.assign(walk, before);
+      return why;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A path with its links resolved as the system resolves them, as far down as the walk can take it.
+ * It takes a path that path.resolve or path.join gave. A call may give a path of many thousands of
+ * names, so its names are walked from the root down (stepReal) to the first that is not there, as
+ * nothing below it can be: the calls on the file system grow with the depth of the folders that are
+ * there, not with the length of the path. The names from there are joined as one text, as so many
+ * arguments to one call would run out of stack. A name whose real path is longer than the system
+ * takes ends the walk too, and so does a link whose target, read as bytes, is not UTF-8 (NOT_UTF8),
+ * whatever its text with U+FFFD names: the folders above are still the real ones, but the system
+ * may go on where the walk stopped, through links the names joined below never show, so confine
+ * refuses a path whose walk stops at a name the system still finds, or at a link whose target is
+ * not UTF-8 (isInside), and holds one whose walk stops at any other name the system does not find
+ * by where the walk reached (stoppedAt).
+ */
+export function realPath(file: string): string {
+  return walkDown(file).real;
+}
+
+/**
+ * Where a walk down a path stopped (walkDown): the path as written down to the name it stopped at,
+ * why, the real path of the folder above that name, and the path's names with the index of that name.
+ * Where it stopped in the target of the link at that name, `reached` is where that target's walk got
+ * to, then the names after the link (stepReal).
+ */
+interface WalkStop {
+  at: string;
+  why: string;
+  above: string;
+  names: string[];
+  found: number;
+  reached?: Reached;
+}
+
+/** The walk down a path as realPath takes it: the real path, and where the walk stopped, if it stopped. */
+export function walkDown(file: string): { real: string; stop?: WalkStop } {
+  const [root, names] = rootAndNames(file);
+  const walk: RealWalk = { root, real: [], text: root, folder: true, links: 0 };
+  let found = 0;
+  let why: string | undefined;
+  while (found < names.length && (why = stepReal(walk, names[found]!)) === undefined) found += 1;
+  const real = path.join(walk.text, names.slice(found).join(path.sep));
+  if (found === names.length) return { real };
+  const stop: WalkStop = { at: `${root}${names.slice(0, found + 1).join(path.sep)}`, why: why!, above: walk.text, names, found };
+  if (walk.reached !== undefined) stop.reached = reachedPath(walk.reached, names, found);
+  return { real, stop };
+}
+
+/**
+ * Under confine, the path a walk that stopped (walkDown, Places.walkDown) is held to baseDir by, whose
+ * real path is `realBase`, or null where it is not known where the path leads. Where the system finds
+ * the path down to the name the walk stopped at, it goes on from there where the walk could not: null.
+ * A walk that stopped at a link whose target is not UTF-8, which it does not walk (NOT_UTF8), leads
+ * where it is not known wherever that link lies, as the bytes of its target may name a path inside
+ * baseDir or outside it, there or made later: null. Else, where the system finds nothing there, the path
+ * is held by where the walk got to (Reached): the name not there, in the deepest target where the walk
+ * stopped in a link's target, as at a link to a path not there yet, which a kit or another program may
+ * make before the kit follows the link, then the names after it, read as from a plain folder made
+ * there. Where that name, or a folder a .. after it goes up to, lies outside baseDir, the path down to
+ * there is given, as what is made there is no part of baseDir; else the whole path.
+ */
+function stoppedAt(stop: WalkStop, realBase: string): string | null {
+  if (existsSync(stop.at) || stop.why === NOT_UTF8) return null;
+  const { point, after } = stop.reached ?? { point: path.join(stop.above, stop.names[stop.found]!), after: stop.names.slice(stop.found + 1) };
+  if (!liesIn(realBase, point)) return point;
+  const below = path.relative(realBase, point);
+  let depth = below === '' ? 0 : below.split(path.sep).length;
+  for (let at = 0; at < after.length; at += 1) {
+    if (after[at] === '..') depth -= 1;
+    else if (after[at] !== '' && after[at] !== '.') depth += 1;
+    if (depth < 0) return path.join(point, after.slice(0, at + 1).join(path.sep));
+  }
+  return path.join(point, after.join(path.sep));
+}
+
+/**
+ * Whether `file` is inside `folder` by their real paths (realPath), or undefined when it is not known
+ * where the walk down `file` leads (stoppedAt), so it may lead out of `folder` or into it. `realFolder`
+ * is the real path of `folder` when the caller has it already.
+ */
+function isInside(folder: string, file: string, realFolder = realPath(folder)): boolean | undefined {
+  const real = followedPath(file, realFolder);
+  return real === null ? undefined : liesIn(realFolder, real);
+}
+
+/** realPath of `file`, or the path confine holds it by where its walk stopped (stoppedAt), with `realBase` the real path of baseDir, or null. */
+function followedPath(file: string, realBase: string): string | null {
+  const { real, stop } = walkDown(file);
+  return stop === undefined ? real : stoppedAt(stop, realBase);
+}
+
+/** Whether the real path `real` is the real path `realFolder` or one below it. */
+function liesIn(realFolder: string, real: string): boolean {
+  const relative = path.relative(realFolder, real);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+/** The refusal of a path outside baseDir under confine, by the parameter `name`, with the path as `shown` writes it. */
+function outsideBase(name: string, shown: string, baseDir: string): string {
+  return `${name}: ${shown} is outside ${baseDir}, the only folder this server reads from`;
+}
+
+/**
+ * The refusal under confine of a link whose target's text, which launch-film's copy reads, leads the copy outside baseDir
+ * (CopyGuard), by the parameter `name`, with the link as `shown` writes it. The place outside is not named, and the words
+ * say no more than the text tells: such a text may go out of baseDir and back in, through a link outside that makersmcp
+ * does not look at.
+ */
+function copiedOutside(name: string, shown: string, baseDir: string): string {
+  return `${name}: the kit's copy reads ${shown} by its target's text, which leads it outside ${baseDir}, the only folder this server reads from.`;
+}
+
+/**
+ * The refusal under confine of a folder the copy starts at by a path whose text lies outside every path the copy reads
+ * baseDir by (CopyGuard), by the parameter `name`, with the folder as `shown` writes it. Such a folder has no target of
+ * its own, and the hold of its path found that the system leads it into baseDir, so the path goes through a link outside
+ * baseDir, which the copy reads by its target's text: the guard holds the copy to baseDir by that text before its look
+ * looks at anything, so it does not look outside baseDir to tell where the link leads the copy.
+ */
+function copiedThrough(name: string, shown: string, baseDir: string): string {
+  return `${name}: the kit's copy reads ${shown} through a link outside ${baseDir}, and makersmcp does not look outside it to tell where that link leads the copy: give its path in ${baseDir}, the only folder this server reads from.`;
+}
+
+/**
+ * The paths launch-film's copy reads baseDir by, as realpathSync reads them, from baseDir as the host gives it to `real`, its
+ * real path: baseDir as given, then at each link on the way, the first one from the root, the path its target's text gives
+ * from the folder the link is in, with the names after the link. Each such link is one the system follows from baseDir to its
+ * real path, and each such path leads where baseDir does, so the guard of the copy's look holds a path in any of them as one
+ * in baseDir and lets the look stat each such link (CopyGuard): the copy reaches the folders in baseDir through them however
+ * many links the host puts above baseDir, one to another or one below another. They are read once in a call, from baseDir
+ * alone, never from what a call gives. Where the copy's reading and the system's may part, at a target whose text holds a ..
+ * after a name, which realpathSync takes back by the text where the system goes up from the folder that name leads to, or
+ * where the walk does not end at `real`, as at a target that is not UTF-8 or past MOST_LINKS links, they are baseDir as given
+ * and `real` alone, so a walk through such a link is held by where its text leads, and refused where that is elsewhere.
+ */
+function copiedForms(baseDir: string, real: string): string[] {
+  const given = path.resolve(baseDir);
+  const forms = [given];
+  let walked = given;
+  for (let links = 0; links <= MOST_LINKS; links += 1) {
+    const [root, names] = rootAndNames(walked);
+    let at = root;
+    let found = 0;
+    let link: string | undefined;
+    for (; found < names.length; found += 1) {
+      const next = found === 0 ? `${root}${names[0]}` : `${at}${path.sep}${names[found]}`;
+      let stats: Stats | undefined;
+      try {
+        stats = lstatSync(next, { throwIfNoEntry: false });
+      } catch {
+        return [given, real];
+      }
+      if (stats === undefined) return [given, real];
+      if (stats.isSymbolicLink()) {
+        link = next;
+        break;
+      }
+      at = next;
+    }
+    if (link === undefined) return walked === real ? forms : [given, real];
+    let target: string | undefined;
+    try {
+      target = linkTarget(link);
+    } catch {
+      return [given, real];
+    }
+    if (target === undefined || foldsAfterName(target)) return [given, real];
+    walked = path.resolve(path.resolve(at, target), names.slice(found + 1).join(path.sep));
+    forms.push(walked);
+  }
+  return [given, real];
+}
+
+/** Whether the text of a link's target holds a .. after a name, which realpathSync folds by the text (copiedForms). */
+function foldsAfterName(target: string): boolean {
+  let named = false;
+  for (const name of target.split(process.platform === 'win32' ? /[\\/]/ : path.sep)) {
+    if (name === '..') {
+      if (named) return true;
+    } else if (name !== '' && name !== '.') {
+      named = true;
+    }
+  }
+  return false;
+}
+
+/** The refusal of a path under confine whose walk stops at a link makersmcp cannot follow (isInside), by the parameter `name`, with the path as `shown` writes it. */
+function unfollowedLink(name: string, shown: string, baseDir: string): string {
+  return `${name}: ${shown} goes through a link makersmcp cannot follow, as one to a folder whose path is longer than the system takes or to a name that is not UTF-8, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such link.`;
+}
+
+/** Whether lstat finds a link at `file`; false where it finds nothing or cannot look. */
+function isLink(file: string): boolean {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
   } catch {
-    return file;
+    return false;
   }
 }
 
-function isInside(folder: string, file: string): boolean {
-  const relative = path.relative(realPath(folder), realPath(file));
-  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+/**
+ * The start of every path below `folder`: the folder and a separator. A root, as path.resolve
+ * writes one, ends in its separator already, so the paths below it start with the root itself.
+ */
+function startBelow(folder: string): string {
+  return folder.endsWith(path.sep) ? folder : `${folder}${path.sep}`;
+}
+
+/**
+ * A path read from a value a call gave, as a refusal writes it: as far as it runs along the base
+ * folder's path, which no call gave, as makersmcp's own lines write a path (shownPath), and the rest
+ * as shownGiven writes a value, so a format character the call gave does not hide in it.
+ */
+export function shownGivenPath(file: string, baseDir: string): string {
+  let along = baseDir;
+  while (file !== along && !file.startsWith(startBelow(along)) && path.dirname(along) !== along) along = path.dirname(along);
+  if (file === along) return shownPath(file);
+  const head = startBelow(along);
+  return file.startsWith(head) ? `${shownPath(head)}${shownGiven(file.slice(head.length))}` : shownGiven(file);
 }
 
 /**
@@ -137,41 +1334,207 @@ export function buildCommand(
   input: Record<string, unknown>,
   context: CommandContext,
 ): BuiltCommand {
+  // Each value of the call is read once, here: every check below and the command read this copy alone (readCall).
+  const call = readCall(tool, input);
   const { baseDir } = context;
+  // baseDir's real path under confine, taken once in the call.
+  let realBase: string | undefined;
+  const base = () => (realBase ??= realPath(baseDir));
   const resolve = (name: string, value: string): string => {
-    const full = path.resolve(baseDir, expandHome(value));
-    if (context.confine && !isInside(baseDir, full)) {
-      throw new ArgumentError(`${name}: ${value} is outside ${baseDir}, the only folder this server reads from`);
-    }
+    const full = resolvedPath(baseDir, value);
+    const inside = context.confine ? isInside(baseDir, full, base()) : true;
+    if (inside === undefined) throw new ArgumentError(unfollowedLink(name, shownGiven(value), baseDir));
+    if (!inside) throw new ArgumentError(outsideBase(name, shownGiven(value), baseDir));
     return full;
+  };
+  // Under confine a file the kit reads that the call does not give itself, one a file it gives names, one in a folder given
+  // or beside a file, or one a text names that the kit reads in place of the text, is held to baseDir by its real path, as
+  // a path the call gives is, before makersmcp looks at what it is: one outside, or one through a link makersmcp cannot
+  // follow, is refused, and is asked only what the walk to its real path asks, lstat of each name and readlink of each link,
+  // and where the walk stops at a name, whether the system finds the path down to that name (existsSync, which follows its
+  // links): makersmcp calls neither statSync nor openSync on it. Where the system finds nothing there, as at a link to a path
+  // not there yet, the file is held by the path the walk reached through that link's target (stoppedAt), where the kit would
+  // follow it once a kit or another program makes that path; a stop at a link whose target is not UTF-8 refuses the file
+  // wherever that link lies, as makersmcp cannot follow it. Such files may be many thousands in a few folders, so each
+  // folder is walked once, and a file itself only when lstat finds a link there, in a folder inside or outside, as a link
+  // outside may lead in. The walks share one bare look (Places): each path they meet is looked at with lstat once in the look,
+  // and each link is read once, but where a walk reads a link and passes MOST_LINKS on its target's way only for the links it
+  // followed before that link, nothing is kept of the link (Places.follow), so a later walk that meets it may read it again,
+  // and a walk reads 40 links at most. A link is walked from where its folder's walk ended, by its own name and its target's,
+  // so beside those reads it costs at most an lstat by its path, an lstat and a readlink by its name in its folder's real
+  // path, and a look at each path its target meets that the look has not met, whatever the depth of its folder. baseDir
+  // itself, which a film.json names by . or .., by its real path or through a link to the folder above it, is inside, though
+  // the folder above it is not. The folder the kit saves in, when the call does not give it, is held the same way, and so
+  // are, in the check of a folder the kit replaces (refuseReplacing), that folder, the one copied, the marker it reads and
+  // each link it would follow there.
+  const walks = new Places(true);
+  // Each folder's walk, as followedPath reads it: its end and the folder's real path; where it stopped and the system finds
+  // nothing there, no end and the path stoppedAt holds it by; and null where it is not known where the folder leads.
+  const folderWalk = new Map<string, { walk?: MetWalk; real: string } | null>();
+  // The real path of a walk's end or the path it is held by where it stopped, as followedPath gives it, or null.
+  const realOf = ({ walk, stop }: { walk: MetWalk; stop?: WalkStop }): string | null => {
+    if (stop === undefined) return walk.met.fullPath();
+    return stoppedAt(stop, base());
+  };
+  const own = path.resolve(baseDir);
+  // With `links`, a file that lstat does not find a link at is left as it is, as one in a folder held already lies inside.
+  const held = (name: string, file: string, links = false): void => {
+    if (!context.confine || file === own || file === base()) return;
+    let link: boolean | undefined;
+    if (links && !(link = isLink(file))) return;
+    const folder = path.dirname(file);
+    let at = folderWalk.get(folder);
+    if (at === undefined) {
+      const walked = walks.walkDown(folder);
+      const real = realOf(walked);
+      folderWalk.set(folder, (at = real === null ? null : { walk: walked.stop === undefined ? walked.walk : undefined, real }));
+    }
+    const refused = (inside: boolean | undefined) => new ArgumentError(
+      (inside === undefined ? unfollowedLink : outsideBase)(name, shownGivenPath(file, baseDir), baseDir),
+    );
+    if (at === null) throw refused(undefined);
+    link ??= isLink(file);
+    let inside: boolean | undefined = liesIn(base(), path.join(at.real, path.basename(file)));
+    if (link) {
+      const real = at.walk === undefined ? followedPath(file, base()) : realOf(walks.walkDown(file, at.walk));
+      inside = real === null ? undefined : liesIn(base(), real);
+    }
+    if (inside !== true) throw refused(inside);
   };
 
   const values: Record<string, unknown> = {};
   // The files and folders the call names, as the kit gets them.
   const files: string[] = [];
   const inputs: Record<string, string> = {};
+  // What stat gave for each of them and for each file a file the kit reads names (refuseNotOnDisk), so each is looked at
+  // once; under confine only one held inside baseDir is looked at.
+  const stated = new Map<string, Stats | undefined>();
+  // The files the kit reads in a folder given or beside a file, there or not, which the running jobs are held against too.
+  const nextTo: string[] = [];
+  // The files of a folder the kit copies that only the copy brings back to the folder it replaces (Copy.comesBack), which the
+  // running jobs are held against too, as the copy reads them after the kit starts.
+  const comesBack: string[] = [];
+  // A required parameter a backend called without the handler leaves out (leftOutValue: undefined, null, empty text, or for
+  // one of one value anything String writes as empty text, like an empty list), or a required list or repeat it gives as an
+  // empty list, is refused, as the schema refuses it: the kit would get no flag, the text undefined, an empty argument, or for
+  // a path the folder relative paths are read from. A parameter in args is taken as required, as a kit file must mark it. It
+  // is asked first, as whether the call takes out_dir rests on the parameters.
   for (const [name, param] of Object.entries(tool.params)) {
-    let value = input[name];
-    if (value === undefined || value === null || value === '') continue;
+    const value = call[name];
+    const empty = leftOutValue(param, value)
+      || ((param.type === 'list' || param.type === 'repeat') && Array.isArray(value) && value.length === 0);
+    if (empty && (param.required || tool.args.includes(`{${name}}`))) throw new ArgumentError(requiredWords(name));
+  }
+  // out_dir names a folder only as text, as the handler takes it. Any other out_dir a backend called without the handler gives a
+  // call that takes out_dir (takesOutDir) is refused: left out, it would start the job in the default folder, where a run
+  // replaces what an earlier one left. A call that takes none, of a tool that saves in a folder, is told below to leave it out
+  // unless it gives as text the folder the kit saves in, and a tool that saves nothing, like check_pwa_screenshots, leaves any
+  // out_dir out. Where whether the call takes out_dir rests on its values, takesOutDir writes a list given for a parameter of one
+  // value as the text the kit gets, so the cap holds each such list first (writtenTooLong) and no list is joined before the cap
+  // has counted it.
+  const outDir = call.out_dir;
+  if (outDir !== undefined && outDir !== null && typeof outDir !== 'string') {
+    const written = writtenTooLong(tool, call);
+    if (written !== undefined) throw new ArgumentError(written);
+    if (takesOutDir(tool, call)) throw new ArgumentError(OUT_DIR_NOT_TEXT);
+  }
+  // A kit file gives a list and a repeat a flag (validateKitDefinition): the kit gets a list as its items joined by commas after
+  // its flag and a repeat as its flag once for each item. So a value of either that is no list, which a backend called without
+  // the handler may give, is refused: a text given for a repeat would reach the kit one flag a character, and one given for a
+  // list would stop buildCommand with a TypeError where it joins the items, with no kit started. The refusal says to leave the
+  // value out only where the parameter is not required, read as the check above reads it.
+  for (const [name, param] of Object.entries(tool.params)) {
+    if (param.type !== 'list' && param.type !== 'repeat') continue;
+    const value = call[name];
+    if (value !== undefined && value !== null && value !== '' && !Array.isArray(value)) {
+      throw new ArgumentError(notListWords(name, param.required || tool.args.includes(`{${name}}`)));
+    }
+  }
+  // A value longer than MOST_VALUE_BYTES as the call gives it, a list joined by commas and a repeat item by item, by its count
+  // of items and in all (MOST_REPEAT_BYTES), is refused before any pattern reads it, here for a backend called without the
+  // handler; a path the kit gets resolved may be longer. So is a call whose values hold more than MOST_LISTS lists as join
+  // writes them, a list that items share each time, before any join of them below.
+  const long = tooLongValue(tool, call);
+  if (long !== undefined) throw new ArgumentError(long);
+  // A url the schema does not take, which a backend called without the handler may give, is refused too, read from the copy as
+  // the text the kit gets (readValue), the text the cap held: the kits read some such values as an address, like acme.com as
+  // https://acme.com or one with white space at an end without it, and save in their default folder for it, while a folder is
+  // named here only from an address isUrl takes, so the busy check, the brand check and, under confine, the hold of that folder
+  // would not see it.
+  for (const [name, param] of Object.entries(tool.params)) {
+    if (param.type !== 'url' || leftOutValue(param, call[name])) continue;
+    const value = readValue(param, call[name]);
+    if (typeof value !== 'string' || !isUrl(value)) throw new ArgumentError(notAddressWords(name, value));
+  }
+  // An address of a url or a url_or_path whose host makersmcp does not parse (unreadHost) is refused here, read from the copy as
+  // the text the kit gets, before any check below parses it, as a backend called without the handler may give one.
+  for (const [name, param] of Object.entries(tool.params)) {
+    if ((param.type !== 'url' && param.type !== 'url_or_path') || leftOutValue(param, call[name])) continue;
+    const value = readValue(param, call[name]);
+    const reason = typeof value === 'string' && isUrl(value) ? unreadHost(value) : undefined;
+    if (reason !== undefined) throw new ArgumentError(unreadHostWords(name, reason));
+  }
+  for (const [name, param] of Object.entries(tool.params)) {
+    let value = call[name];
+    if (leftOutValue(param, value)) continue;
+    // A parameter of one value is read from the copy as the text String writes for it (readValue), the text the checks above
+    // read, so the folder and the checks below read what the kit reads, a path resolved as the kit gets it.
+    value = readValue(param, value);
     if (param.type === 'path' || param.type === 'url_or_path' || param.type === 'text_or_path') {
       const text = String(value);
-      const kept = !readsAsPath(param, text);
+      const kept = !readsAsPath(name, param, text);
       // A kit that tells a file by the value itself, like one that ends in .json, takes what it
       // matches for a file, a link too, and anything else for an address. A link is no path, so
       // unprintablePath does not look at it: the refusal writes it in a code span, as MakersMCP-Api
       // writes its own, so a control or format character in it reaches the client as its escape.
-      const asFile = param.type === 'url_or_path' && param.filePattern !== undefined ? inFull(param.filePattern) : undefined;
-      if (kept && asFile?.test(text)) {
+      // A value on which that pattern runs V8's stack out is refused in makersmcp's words (matcher).
+      const asFile = param.type === 'url_or_path' && param.filePattern !== undefined ? matcher(name, param.filePattern) : undefined;
+      if (kept && asFile?.(text)) {
         throw new ArgumentError(`${name}: the kit takes ${codeSpan(text)} for a file, not for an address, and cannot download one. ${param.description}`);
+      }
+      // A kit that reads what has the text's name in baseDir, where kits run, in place of the text (readsFirst): under confine
+      // that name is held to baseDir as a file the kit reads is, before it is looked at.
+      if (kept && param.readsFirst !== undefined) {
+        const named = path.resolve(baseDir, text);
+        held(name, named);
+        refuseNamedText(name, param, kitOf(tool, context.installed), text, named, baseDir);
       }
       if (!kept) {
         if (param.type === 'text_or_path' && isUrl(text)) {
           throw new ArgumentError(`${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`);
         }
         value = resolve(name, text);
-        if (!existsSync(value as string)) throw new MissingFileError(nothingAt(name, param, value as string, text), value as string);
-        if (asFile && !asFile.test(value as string)) {
-          throw new ArgumentError(`${name}: the kit takes ${value as string} for an address, not for a file. ${param.description}`);
+        if (!existsSync(value as string)) {
+          throw new MissingFileError(nothingAt(name, param, shownGivenPath(value as string, baseDir), text, paddedValue(name, param, text, context, asFile)), value as string);
+        }
+        // A kit that takes a file here only by a name with one ending, as reframekit takes cuts by .json, would refuse any other.
+        if (param.fileEnding !== undefined && !endsIn(value as string, param.fileEnding)) {
+          throw new ArgumentError(`${name}: ${kitOf(tool, context.installed)} takes a file here only by a name that ends in ${param.fileEnding}, and would refuse ${shownGivenPath(value as string, baseDir)}. ${param.description}`);
+        }
+        if (asFile && !asFile(value as string)) {
+          throw new ArgumentError(`${name}: the kit takes ${shownGivenPath(value as string, baseDir)} for an address, not for a file. ${param.description}`);
+        }
+        const stats = refuseNotOnDisk(name, value as string, baseDir);
+        stated.set(value as string, stats);
+        // The files the kit reads in a folder given, each as a file: those the parameter's inFolder names, like a brand kit's
+        // brand.json and _brand.yml, and the marker of a folder given for the kit to copy in, like brand.json in the brand folder given.
+        const inside = [...(param.inFolder ?? []), ...Object.values(tool.out?.replaces ?? {}).filter(kind => kind.from === name).map(kind => kind.marker)];
+        if (inside.length && stats?.isDirectory()) {
+          for (const file of inside) {
+            const each = path.join(value as string, file);
+            held(name, each);
+            refuseNotOnDisk(name, each, baseDir);
+            nextTo.push(each);
+          }
+        }
+        // The files the kit reads next to a file given, each as a file: like a demo's steps.json beside its video, or a film's
+        // .timeline.json beside the film. A name on which an end runs V8's stack out is refused in makersmcp's words.
+        const besides = besideFiles(value as string, stats, param.beside);
+        if (besides === undefined) throw new ArgumentError(unreadHowWords(name));
+        for (const file of besides) {
+          held(name, file);
+          refuseNotOnDisk(name, file, baseDir);
+          nextTo.push(file);
         }
         files.push(value as string);
         inputs[name] = value as string;
@@ -203,26 +1566,47 @@ export function buildCommand(
   let folder: string | undefined;
   let movable = false;
   if (tool.out) {
-    const given = typeof input.out_dir === 'string' && input.out_dir ? input.out_dir : undefined;
+    const given = typeof outDir === 'string' && outDir ? outDir : undefined;
     const named = fill(tool.out.name, tool, values);
     const other = named === undefined && tool.out.otherwise !== undefined
       ? fill(tool.out.otherwise, tool, values)
       : undefined;
-    if (other !== undefined) {
-      // The kit picks this folder itself and takes no flag for it.
-      folder = path.resolve(baseDir, other);
-      if (given !== undefined && resolve('out_dir', given) !== folder) {
-        throw new ArgumentError(`out_dir: with these arguments ${tool.name} saves in ${folder} and cannot save anywhere else. Leave out_dir out.`);
+    // A folder the kit saves in that the call does not give, its default or one it picks itself, and a file a run writes in
+    // the folder (runFiles) are held to baseDir as a file the kit reads is (held): through a link outside, the kit would write
+    // there. Such a refusal names out_dir where the call gives it or could, and else the parameter the folder is taken from,
+    // like film for render_launch_film, which takes no out_dir.
+    const asked = given !== undefined || (other === undefined && tool.out.flag)
+      ? 'out_dir'
+      : folderParam(other !== undefined ? tool.out.otherwise! : tool.out.name, tool, values);
+    // The folder the kit picks itself and takes no flag for: one a file the call gives decides (out.otherwise), and that of a
+    // tool with no flag for a folder, like render_launch_film beside its film. out_dir cannot move it, so a call that gives
+    // another, or one that is not text, is told to leave it out: from a backend called without the handler, the job would else
+    // name a folder the kit never writes in as its own, and be held against the running jobs by that folder.
+    const own = other ?? (tool.out.flag ? undefined : named);
+    const away = outDir !== undefined && outDir !== null && outDir !== '';
+    if (own !== undefined) {
+      folder = path.resolve(baseDir, own);
+      // Any other out_dir is told to leave it out before it is held to baseDir, so under confine one outside is not told first
+      // that it is outside, and then to leave it out.
+      if (away && (given === undefined || resolvedPath(baseDir, given) !== folder)) {
+        throw new ArgumentError(`out_dir: with these arguments ${tool.name} saves in ${shownGivenPath(folder, baseDir)} and cannot save anywhere else. Leave out_dir out.`);
       }
+      if (given === undefined) held(asked, folder);
+      else resolve('out_dir', given);
+    } else if (!tool.out.flag) {
+      // A tool with no flag for a folder whose arguments do not say where the kit saves.
+      if (away) throw new ArgumentError(`out_dir: ${tool.name} takes no out_dir. Leave out_dir out.`);
     } else if (given !== undefined || named !== undefined) {
       folder = given !== undefined ? resolve('out_dir', given) : path.resolve(baseDir, named!);
-      if (tool.out.flag) {
-        refuseReplacing(tool, folder, values, files);
-        args.push(tool.out.flag, folder);
-        movable = true;
-      }
+      if (given === undefined) held(asked, folder);
+      refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
+      args.push(tool.out.flag, folder);
+      movable = true;
     }
-    if (folder !== undefined) refuseRunFiles(tool, folder, inputs);
+    if (folder !== undefined) {
+      for (const name of tool.out.runFiles ?? []) held(asked, path.join(folder, name));
+      refuseRunFiles(tool, folder, inputs, baseDir);
+    }
   }
 
   for (const [flag, kit] of Object.entries(tool.uses ?? {})) {
@@ -231,45 +1615,313 @@ export function buildCommand(
   }
 
   const reads = [...files];
+  // A film.json may name many thousands of files, and one file many times, so each is looked for in a set, not in the
+  // list, and so is each file the kit reads beside one.
+  const listed = new Set(reads);
+  const looked = new Set<string>();
   for (const [name, file] of Object.entries(inputs)) {
     const places = tool.params[name]?.reads;
-    if (places) for (const named of namedIn(file, places)) if (!reads.includes(named)) reads.push(named);
+    if (!places) continue;
+    let named: Array<[string, string]>;
+    try {
+      named = namedIn(file, places);
+    } catch (error) {
+      if (error instanceof PastSizeError) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${PAST_SIZE}`);
+      if (error instanceof TooLargeError) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${TOO_LARGE_TO_NAME}`);
+      throw error;
+    }
+    // The files met at each place, as the files the kit reads beside one depend on its place.
+    const met = new Map<string, Set<string>>();
+    for (const [place, each] of named) {
+      if (!listed.has(each)) {
+        held(name, each);
+        stated.set(each, refuseNotOnDisk(name, each, baseDir));
+        listed.add(each);
+        reads.push(each);
+      }
+      if (!met.has(place)) met.set(place, new Set());
+      const atPlace = met.get(place)!;
+      if (atPlace.has(each)) continue;
+      atPlace.add(each);
+      // The files the kit reads next to a file named at this place, like a cues.json beside the music a film.json names,
+      // each looked at once, though the film.json names that music many times or names other music of its folder.
+      const besides = besideFiles(each, stated.get(each), tool.params[name]?.beside, place);
+      if (besides === undefined) throw new ArgumentError(unreadNamedWords(name, shownGivenPath(each, baseDir)));
+      for (const beside of besides) {
+        if (looked.has(beside)) continue;
+        looked.add(beside);
+        held(name, beside);
+        refuseNotOnDisk(name, beside, baseDir);
+        nextTo.push(beside);
+      }
+    }
+  }
+  for (const file of [...nextTo, ...comesBack]) {
+    if (listed.has(file)) continue;
+    listed.add(file);
+    reads.push(file);
   }
   return { args, folder, movable, inputs, reads };
 }
 
-/** The largest JSON file whose names namedIn reads: a film.json is a few kilobytes. */
+/** The name of the installed kit whose tool `tool` is, or the kit in words where none is. */
+function kitOf(tool: ToolDefinition, installed: Map<string, InstalledKit>): string {
+  for (const kit of installed.values()) {
+    if (kit.definition.tools.some(entry => entry.name === tool.name)) return kit.definition.kit;
+  }
+  return 'the kit';
+}
+
+/**
+ * Whether the path `file` ends in `ending`, a dot and then letters A to Z or digits 0 to 9
+ * (ParamDefinition.fileEnding), in any letter case, as the kit tests the path it is given: by a regular
+ * expression with the i flag, which for such an ending folds the letters A to Z alone.
+ */
+function endsIn(file: string, ending: string): boolean {
+  return new RegExp(`\\${ending}$`, 'i').test(file);
+}
+
+/**
+ * Refuses a text a text_or_path parameter `name` takes as it is when something at `named`, the
+ * text's name in baseDir, where kits run, is what its kit `kit` reads there in place of the text
+ * (ParamDefinition.readsFirst): a regular file for "file", anything the system finds for
+ * "anything", its links followed as the kit follows them. A text given as a file is told to start
+ * with ./, which the pattern takes as no text; where the kit takes a file there only by a name with
+ * one ending (ParamDefinition.fileEnding), which no text the pattern takes has, ./ would not help,
+ * so the refusal says to rename the entry or write the text another way, and for a regular file, to
+ * give it a name with that ending. The refusal says what is there as lstat finds it, so a link is
+ * told as a link. Nothing there, a link that leads nowhere, and a name the system cannot look at
+ * start, as the kit takes the text then.
+ */
+function refuseNamedText(name: string, param: ParamDefinition, kit: string, text: string, named: string, baseDir: string): void {
+  let stats: Stats | undefined;
+  try {
+    stats = statSync(named, { throwIfNoEntry: false });
+  } catch {
+    return;
+  }
+  if (stats === undefined || (param.readsFirst === 'file' && !stats.isFile())) return;
+  const kind = isLink(named) ? 'a link'
+    : stats.isDirectory() ? 'a folder'
+      : stats.isFile() ? 'a file'
+        : stats.isFIFO() ? 'a fifo'
+          : stats.isSocket() ? 'a socket'
+            : 'a device';
+  const shown = shownGiven(text);
+  const read = `${name}: ${kit} reads ${kind} named ${shown} in ${baseDir}, the folder kits run in, in place of the text ${shown}`;
+  if (param.fileEnding === undefined) throw new ArgumentError(`${read}: give ${shownGiven(`./${text}`)} to use it, or rename it to use the text.`);
+  const file = stats.isFile() ? ` To use the file, give it a name that ends in ${param.fileEnding}, as ${kit} takes a file here by no other name.` : '';
+  throw new ArgumentError(`${read}: rename it, or write the text another way, to use the text.${file}`);
+}
+
+/** The most makersmcp reads of a file to find the names in it: a film.json or a kit's marker is a few kilobytes. */
 const MAX_NAMING_BYTES = 1024 * 1024;
 
 /**
- * The files a JSON file names at `places`, like the image of each of a film.json's clips at
- * clips.image, each read from the file's folder the way launch-film reads them. Nothing when
- * it is no regular file, is larger than MAX_NAMING_BYTES or is no JSON, which the kit says
- * itself. A fifo is opened without waiting on it, so it cannot hold the server.
+ * What a refusal says after the path of a JSON file a parameter's `reads` looks in, like a film.json,
+ * that is larger than MAX_NAMING_BYTES: makersmcp does not read it, so it could not check the files it
+ * names before the job starts, for one that reads on past its size (PAST_SIZE) or one a running job
+ * writes.
  */
-function namedIn(file: string, places: string[]): string[] {
-  let text: string;
-  let fd: number | undefined;
-  try {
-    fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_NAMING_BYTES) return [];
-    text = readFileSync(fd, 'utf8');
-  } catch {
-    return [];
-  } finally {
-    if (fd !== undefined) closeSync(fd);
+export const TOO_LARGE_TO_NAME = 'is larger than 1 MB, too large for makersmcp to read for the files it names.';
+
+/** A JSON file a parameter's `reads` looks in that is larger than MAX_NAMING_BYTES (namedIn). */
+class TooLargeError extends Error {}
+
+/**
+ * What a refusal says after the path of a file a call gives, one a file it gives names, or the
+ * marker of a folder it gives, that gives more bytes than the size the system gives for it, as
+ * /proc/self/pagemap says 0 and reads on for gigabytes: a kit that reads such a file whole may
+ * never end.
+ */
+export const PAST_SIZE = 'reads on past the size the system gives for it, as files under /proc do: give a file saved on a disk instead.';
+
+/** A file makersmcp read that gave more bytes than the size the system gave for it (readBounded, sameBytes). */
+class PastSizeError extends Error {
+  constructor(readonly file: string) {
+    super(`${file} reads on past its size`);
   }
+}
+
+/**
+ * What a refusal says after the path of a file a call gives, one a file it gives names, or the
+ * marker of a folder it gives, that is there and, its links followed, is a device, a fifo or a
+ * socket: a kit would read /dev/zero without end, and wait for good on a fifo no one writes to.
+ */
+export const NOT_ON_DISK = 'is a device, a fifo or a socket, not a file saved on a disk: give a file saved on a disk instead.';
+
+/** A regular file opened to read, with the size the system gives for it. */
+interface Opened {
+  fd: number;
+  size: number;
+}
+
+/**
+ * `file` opened to read when it is a regular file, its links followed, or undefined when it is
+ * not. It is looked at with stat first, or `stats` tells what a stat of it gave a moment before,
+ * so a device, a fifo or a socket is never opened, and it is opened without waiting, so a fifo put
+ * in its place in the meantime cannot hold the server either.
+ */
+function openRegular(file: string, stats: Stats = statSync(file)): Opened | undefined {
+  if (!stats.isFile()) return undefined;
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  let size: number | undefined;
+  try {
+    const stat = fstatSync(fd);
+    if (stat.isFile()) size = stat.size;
+  } finally {
+    if (size === undefined) closeSync(fd);
+  }
+  return size === undefined ? undefined : { fd, size };
+}
+
+/** Reads up to `length` bytes of `fd` from `position` into the start of `buffer`, until the file gives no more, and says how many it gave. */
+function readAt(fd: number, buffer: Buffer, length: number, position: number): number {
+  let got = 0;
+  for (let read = -1; read !== 0 && got < length; got += read) read = readSync(fd, buffer, got, length - got, position + got);
+  return got;
+}
+
+/**
+ * Whether a file opened to read gives more bytes than the size the system gives for it, as files
+ * under /proc do: one read at that size returns some, and the size is still the same after it. It
+ * asks for eight bytes, as /proc/self/pagemap reads only whole entries of eight.
+ */
+function readsOn(opened: Opened): boolean {
+  return readSync(opened.fd, Buffer.alloc(8), 0, 8, opened.size) > 0 && !resized(opened);
+}
+
+/**
+ * Whether the size the system gives for a file opened to read is no longer the one it gave when it
+ * was opened: another program is still writing the file, which grew between that look and a read
+ * that returned bytes past it. Such a file is taken as it was at that look, as one that does not
+ * grow during it is, and never as one under /proc, whose size stays as it is.
+ */
+function resized(opened: Opened): boolean {
+  return fstatSync(opened.fd).size !== opened.size;
+}
+
+/**
+ * Whether `file` is a regular file that reads on past its size (readsOn), with `stats` as
+ * openRegular takes them. One that cannot be opened or read there stays as it was.
+ */
+function readsPastSize(file: string, stats?: Stats): boolean {
+  let opened: Opened | undefined;
+  try {
+    opened = openRegular(file, stats);
+    return opened !== undefined && readsOn(opened);
+  } catch {
+    return false;
+  } finally {
+    if (opened !== undefined) closeSync(opened.fd);
+  }
+}
+
+/**
+ * Refuses a call that gives the kit, by the parameter `name`, a path that is there and, its links
+ * followed, is a device, a fifo or a socket (NOT_ON_DISK), or a regular file that reads on past its
+ * size (PAST_SIZE). The path is looked at with stat and only a regular file is opened, so a fifo
+ * never holds the server. A folder, and a path that is not there or cannot be looked at, stay as
+ * they were: the kit says what it makes of them. It gives what stat gave, undefined for a path
+ * that is not there or cannot be looked at, so the files the kit reads beside one are found
+ * without a second look (besideFiles). A path that is not there is told by stat's answer, not by
+ * an error, as an error costs more and a film.json may name many thousands.
+ */
+function refuseNotOnDisk(name: string, file: string, baseDir: string): Stats | undefined {
+  let stats: Stats | undefined;
+  try {
+    stats = statSync(file, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+  if (stats === undefined) return undefined;
+  if (!stats.isFile() && !stats.isDirectory()) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${NOT_ON_DISK}`);
+  if (readsPastSize(file, stats)) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${PAST_SIZE}`);
+  return stats;
+}
+
+/**
+ * The bytes of a regular file of at most `most` bytes (openRegular): null when it is no regular
+ * file, undefined when it holds more. It reads at most the size the system gives for the file and
+ * eight bytes more, so a file that says it holds less than it gives, as files under /proc do, is
+ * never read whole, and throws PastSizeError when more come while that size stays the same. A file
+ * another program is still writing, whose size grew meanwhile (resized), gives the bytes it held
+ * at that size.
+ */
+function readBounded(file: string, most: number): Buffer | null | undefined {
+  const opened = openRegular(file);
+  if (opened === undefined) return null;
+  try {
+    if (opened.size > most) return undefined;
+    const buffer = Buffer.alloc(opened.size + 8);
+    const length = readAt(opened.fd, buffer, buffer.length, 0);
+    if (length > opened.size && !resized(opened)) throw new PastSizeError(file);
+    return buffer.subarray(0, Math.min(length, opened.size));
+  } finally {
+    closeSync(opened.fd);
+  }
+}
+
+/**
+ * The files a JSON file names at `places`, like the image of each of a film.json's clips at
+ * clips.image, each read from the file's folder the way launch-film reads them, as plainPath
+ * folds it. Nothing when it is no regular file or is no JSON, which the kit says itself
+ * (readBounded); TooLargeError when it is larger than MAX_NAMING_BYTES, as the files it names
+ * would go unchecked, and PastSizeError when it gives more bytes than its size. Each comes with
+ * its place, for the files the kit reads next to it (besideFiles).
+ */
+function namedIn(file: string, places: string[]): Array<[string, string]> {
+  let bytes: Buffer | null | undefined;
+  try {
+    bytes = readBounded(file, MAX_NAMING_BYTES);
+  } catch (error) {
+    if (error instanceof PastSizeError) throw error;
+    return [];
+  }
+  if (bytes === undefined) throw new TooLargeError(file);
+  if (bytes === null) return [];
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = JSON.parse(bytes.toString('utf8'));
   } catch {
     return [];
   }
   const dir = path.dirname(file);
-  return places.flatMap(place => valuesAt(json, place))
+  return places.flatMap(place => valuesAt(json, place)
     .filter((value): value is string => typeof value === 'string' && value !== '')
-    .map(value => path.resolve(dir, value));
+    .map((value): [string, string] => [place, path.resolve(dir, plainPath(value))]));
+}
+
+/**
+ * The files the kit reads next to `file` by a parameter's `beside` (BesideFile), each a path in the
+ * folder `file` is in: those for `place` of the parameter's `reads`, or with no place, those for the
+ * file given. Only a regular file has them, so a folder given, or a file named that is not there, has
+ * none: `stats` is what stat gave for `file` (refuseNotOnDisk), undefined when it is not there.
+ * Undefined when an `end` runs V8's stack out on the file's name, as makersmcp then cannot tell which
+ * file the kit reads next to it, which the caller refuses.
+ */
+function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[] | undefined, place?: string): string[] | undefined {
+  const entries = (beside ?? []).filter(entry => entry.of === place);
+  if (!entries.length || !stats?.isFile()) return [];
+  const folder = path.dirname(file);
+  const own = path.basename(file);
+  const files: string[] = [];
+  for (const entry of entries) {
+    const start = entry.end === undefined ? '' : endTakenOff(entry.end, own);
+    if (start === undefined) return undefined;
+    files.push(childOf(folder, `${start}${entry.name}`));
+  }
+  return files;
+}
+
+/** `name` with what `end`, a pattern of the kit's definition, matches at its end taken off, or undefined when it runs V8's stack out. */
+function endTakenOff(end: string, name: string): string | undefined {
+  try {
+    return name.replace(nameEnd(end), '');
+  } catch (error) {
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  }
 }
 
 /** The values at a place in JSON like clips.image, a list met on the way taken item by item. */
@@ -289,99 +1941,249 @@ function valuesAt(json: unknown, place: string): unknown[] {
  * like a steps file saved as the demo's own steps.json: the kit would write over it once the
  * run ends well. A file is told by its identity on the disk, so
  * the same file by another path, in other letters on a disk that ignores case or through a
- * link, counts.
+ * link, counts. Under confine buildCommand holds each of those files first (held), so one
+ * through a link outside baseDir is refused before it is looked at here.
  */
-function refuseRunFiles(tool: ToolDefinition, folder: string, inputs: Record<string, string>): void {
+function refuseRunFiles(tool: ToolDefinition, folder: string, inputs: Record<string, string>, baseDir: string): void {
   for (const name of tool.out?.runFiles ?? []) {
     const own = identity(path.join(folder, name));
     if (own === undefined) continue;
     for (const [param, file] of Object.entries(inputs)) {
       if (identity(file) !== own) continue;
-      throw new ArgumentError(`${param}: ${file} is the ${name} of ${folder}, where ${tool.name} saves, and a run there writes over that file. Give it another name or folder, or give another out_dir.`);
+      throw new ArgumentError(`${param}: ${shownGivenPath(file, baseDir)} is the ${name} of ${shownGivenPath(folder, baseDir)}, where ${tool.name} saves, and a run there writes over that file. Give it another name or folder, or give another out_dir.`);
     }
   }
 }
 
-function nothingAt(name: string, param: ParamDefinition, full: string, text: string): string {
+/**
+ * What the refusal of a path there is nothing at says after its first sentence when the value has
+ * white space at its start or end that a path keeps, as a name may end in one, and is a path or a
+ * text the parameter takes without it, which the refusal would otherwise read as no file there.
+ */
+export const NOTHING_AT_PADDED = 'The value has white space or an invisible character at its start or end, which makersmcp keeps in a path, as a name may end in one: give the value without it.';
+
+/** What the refusal of an address given with white space at its start or end, one the argument takes without it, says after its reason. */
+export const ADDRESS_PADDED = 'The value has white space or an invisible character at its start or end, which no address has: give the address without it.';
+
+/**
+ * The sentence the refusal of a value that leads to nothing adds when the value has white space at
+ * its start or end, as JavaScript's trim takes it off, and is one the parameter takes without it:
+ * ADDRESS_PADDED for a link it takes for a site, and NOTHING_AT_PADDED for a text it takes as it is
+ * or a path to a file or a folder that is there, looked for only inside baseDir under confine, and
+ * for a parameter that tells a file by its name (filePattern) one whose path it matches, as
+ * buildCommand refuses any other there for an address. Undefined for a value of white space alone.
+ * Without the white space, a text on which the pattern runs V8's stack out counts as none the
+ * parameter takes, as makersmcp cannot tell, and is looked for as a path, as any such text is;
+ * one on which the filePattern runs it out refuses the call, as buildCommand refuses it (matcher).
+ */
+function paddedValue(name: string, param: ParamDefinition, text: string, context: CommandContext, asFile: ((text: string) => boolean) | undefined): string | undefined {
+  const trimmed = text.trim();
+  if (trimmed === text || trimmed === '') return undefined;
+  if (param.type === 'text_or_path' ? takesText(param, trimmed) === true : !readsAsPath(name, param, trimmed)) {
+    if (asFile?.(trimmed)) return undefined;
+    return param.type === 'url_or_path' ? ADDRESS_PADDED : NOTHING_AT_PADDED;
+  }
+  const full = resolvedPath(context.baseDir, trimmed);
+  const there = (!context.confine || isInside(context.baseDir, full) === true) && existsSync(full) && (!asFile || asFile(full));
+  return there ? NOTHING_AT_PADDED : undefined;
+}
+
+/** The refusal of a value read as a path that leads to nothing, at `at`, the path as shownGivenPath writes it, with the value as shownGiven does. */
+function nothingAt(name: string, param: ParamDefinition, at: string, text: string, padded: string | undefined): string {
+  const then = padded ? ` ${padded}` : '';
   if (param.type === 'url_or_path') {
-    return `${name}: there is nothing at ${full}. A website's address starts with https://, like https://linear.app.`;
+    return `${name}: there is nothing at ${at}.${then} A website's address starts with https://, like https://linear.app.`;
   }
   if (param.type === 'text_or_path') {
-    return `${name}: there is nothing at ${full}, and "${text}" is not text the kit takes. ${param.description}`;
+    return `${name}: there is nothing at ${at}, and "${shownGiven(text)}" is not text the kit takes.${then} ${param.description}`;
   }
-  return `${name}: there is nothing at ${full}`;
+  return padded ? `${name}: there is nothing at ${at}.${then}` : `${name}: there is nothing at ${at}`;
 }
 
 /**
  * Refuses a call that would have the kit lose a file in a folder of `folder` that it
- * makes again (out.replaces). Given a kit's folder in `from`, the kit deletes that folder
- * and copies the one given in its place, which therefore must be neither that folder under
- * another name, nor in it, nor around it; the folder then must hold nothing but a kit's own
- * files and files the copy brings back, and no file the call names, nor the marker of the
- * kit given, which the kit reads. The same goes when it deletes the folder to make its
- * own, on every call or for the addresses in `addresses`.
- * For any other address the kit makes the folder again where it is, keeping what is not
- * a kit's, so only a file with a name it writes (`names`) in any letter case or with a
- * character that does not show, or a link, a file or another disk where it keeps a folder
- * of its own files, stops it.
+ * makes again (out.replaces). Given a kit's folder in `from`, launch-film copies it as plain
+ * files, every link followed, and the copy takes the folder's place once the run ends well.
+ * Given the folder itself by its path, only what that copy leaves out goes (leftOut). Given
+ * another, it must be neither that folder under another name, nor in it, nor around it,
+ * and the folder then must hold nothing but a kit's own files and files the copy brings
+ * back, which makersmcp compares byte for byte up to MOST_COMPARED_BYTES in one call, no
+ * folder that two paths it looks through lead to, as each is looked through once
+ * (notOwn), while a link the copy holds too, to the same path outside the folder, comes back
+ * and is not looked through (sameEntry), and no file the call names, nor the marker of the kit
+ * given, which the kit reads. Each file of the copy it finds equal to a file that is no link
+ * and goes with the folder goes into `comesBack`, by the path it read it by (Copy.comesBack),
+ * for the running jobs to be held against: the copy reads it only after the kit starts.
+ * The same goes when it deletes the folder to make its own, on every call or for the
+ * addresses in `addresses`; an address on which their pattern runs V8's stack out refuses the
+ * call under the parameter that gives it (matcher).
+ * For any other address the kit makes the folder again in such a copy, keeping what is not
+ * a kit's, so only what the copy leaves out but for a kit's own file, a folder makersmcp
+ * cannot read or one that holds more folders (MOST_FOLDERS) or deeper ones (MOST_DEPTH)
+ * than it looks through, or a marker read for its version or lists that reads on past its
+ * size stops it, and for a kind with `names` also a file with a name it writes in any
+ * letter case or with a character that does not show, a link, a file, another disk or a
+ * folder named otherwise where it keeps a folder of its own files, a marker makersmcp
+ * cannot read, or a file or a link to one or to nothing in the folder's place; a name on
+ * which `names` runs V8's stack out refuses the call under out_dir (namedLikeOwn).
+ * Under confine, `held` holds to baseDir, as buildCommand holds a file the kit reads and the
+ * folder it saves in, the folder the kit replaces, the folder copied, the marker it reads and
+ * each link it would follow in them, before it stats, opens or lists through any of them, so a
+ * folder it looks through that is no link lies inside: one outside, or through a link makersmcp
+ * cannot follow, refuses the call in the words of such a path, under out_dir in the folder the
+ * kit replaces and under the parameter that gives the folder copied elsewhere, or under out_dir
+ * where the call gives no such folder, as from a website, so no answer depends on what a path
+ * outside holds. The copy reads a link's target by its text, which may
+ * name a place outside where the system leads the link inside, so the copy's look holds each
+ * path it would walk so by that text too (CopyGuard), before it looks at it, and one outside
+ * refuses the call in words that say the copy reads the link so (copiedOutside), or, for a
+ * folder the copy starts at by a path the system leads inside through a link outside, in
+ * words that say so (copiedThrough). That look holds each link it meets in baseDir as the
+ * system follows it too, before it stats the link as realpathSync does, so a link on such a
+ * text that makersmcp can follow and the system leads outside is refused in the words of a path
+ * outside, whatever is there, and one whose target is not UTF-8 in the words of a link
+ * makersmcp cannot follow, wherever it leads.
  */
-function refuseReplacing(tool: ToolDefinition, folder: string, values: Record<string, unknown>, files: string[]): void {
+function refuseReplacing(
+  tool: ToolDefinition, folder: string, values: Record<string, unknown>, files: string[], baseDir: string,
+  held: ((name: string, file: string, links?: boolean) => void) | undefined, base: () => string, comesBack: string[],
+): void {
+  const shown = (file: string) => shownGivenPath(file, baseDir);
+  // A path in `folder`, which the call gave or made from what it gave: that folder as shown writes
+  // it, and the names in it, the kit's own or found on the disk, as they are. A path in `copied`,
+  // the folder the call gives to copy, is written whole as shown writes it, wherever that folder
+  // lies, as it may lie in `folder` under a name the call gave.
+  const writtenUnder = (copied?: string) => (file: string) => {
+    const inCopied = copied !== undefined && (file === copied || file.startsWith(startBelow(copied)));
+    return !inCopied && file.startsWith(startBelow(folder)) ? `${shown(folder)}${file.slice(folder.length)}` : shown(file);
+  };
+  const under = writtenUnder();
+  // A file read there that gives more bytes than its size (readBounded), the marker of the folder the kit makes again or a
+  // file of the one it copies, refuses the call, under out_dir or the parameter that gives the folder copied.
+  const reading = (dir: string, from: string | undefined, look: () => string | undefined, written = under): string | undefined => {
+    try {
+      return look();
+    } catch (error) {
+      if (!(error instanceof PastSizeError)) throw error;
+      throw new ArgumentError(`${from === undefined || error.file.startsWith(`${dir}${path.sep}`) ? 'out_dir' : from}: ${written(error.file)} ${PAST_SIZE}`);
+    }
+  };
+  // The bytes compared with a folder the kit copies, counted once for the whole call.
+  const compared = { bytes: 0 };
+  // Under confine, the paths the copy reads baseDir by (copiedForms), read from baseDir alone once in the call, where the
+  // copy's look first asks; and a path in one of them written as in baseDir as given, the first of them.
+  let forms: string[] | undefined;
+  const ownForms = () => (forms ??= copiedForms(baseDir, base()));
+  const asGiven = (file: string): string => {
+    const [given, ...others] = ownForms();
+    const form = others.find(other => liesIn(other, file) && !liesIn(given!, file));
+    return form === undefined ? file : path.join(given!, path.relative(form, file));
+  };
   for (const [name, kind] of Object.entries(tool.out?.replaces ?? {})) {
     const dir = path.join(folder, name);
     const given = kind.from === undefined ? undefined : values[kind.from];
+    // The parameter that gives the folder copied, where the call gives one.
+    const source = typeof given === 'string' ? kind.from : undefined;
+    held?.('out_dir', dir);
+    // A path in the folder the kit replaces is held under out_dir, and one in the folder copied or elsewhere under the
+    // parameter that gives that folder; where the call gives none, as from a website, every such path is out_dir's.
+    const param = (file: string) => (source === undefined || file === dir || file.startsWith(`${dir}${path.sep}`) ? 'out_dir' : source);
+    // An entry or a marker the check would follow, in a folder held already, held when lstat finds a link there, each once.
+    const asked = new Set<string>();
+    const hold: Hold = held === undefined ? () => {} : file => {
+      if (asked.has(file)) return;
+      asked.add(file);
+      held(param(file), file, true);
+    };
+    // The copy reads a link's target by its text, which may name a place outside where the system follows the link
+    // inside, so each path its look would walk is held by that text, against each path the copy reads baseDir by, from
+    // baseDir as given to its real path (copiedForms). The refusal names the link whose text led the walk outside, or, where
+    // the walk starts at a link's target, the entry whose path it reads, written as the call gives baseDir. A folder the copy
+    // starts at by a path outside, with no target behind it, is refused at that start in words of its own (copiedThrough).
+    if (held !== undefined) {
+      const inBase = (file: string, raw: boolean) => ownForms().some(folder => liesIn(raw ? rawName(folder) : folder, file));
+      const copy = ((walked: string, raw: boolean, named: string, via?: string, start = false) => {
+        if (inBase(walked, raw)) return;
+        if (start) throw new ArgumentError(copiedThrough(param(named), shownGivenPath(named, baseDir), baseDir));
+        const shown = via === undefined ? named : raw ? Buffer.from(via, 'latin1').toString('utf8') : via;
+        throw new ArgumentError(copiedOutside(param(named), shownGivenPath(asGiven(shown), baseDir), baseDir));
+      }) as CopyGuard;
+      // A link the look meets in baseDir, which its stat would follow as the system does, is held so first; a folder above
+      // a path the copy reads baseDir by, each link the host puts on the way among them, is one of baseDir's own. Any other
+      // link outside baseDir is met only where the look walks a path as the system does (Places.followed, for sameEntry),
+      // whose hold has read that link with lstat and readlink: the look reads it so too and never stats it, so no stat of
+      // the look follows a link outside baseDir. A raw path is held by its bytes read as UTF-8, which they are here: the
+      // hold refuses a link in baseDir whose target is not UTF-8 before the look reads that target, and the guard refuses a
+      // text outside baseDir before the look walks it, so the look walks no target that is not UTF-8.
+      copy.link = (file, raw) => {
+        if (inBase(file, raw)) {
+          hold(raw ? Buffer.from(file, 'latin1').toString('utf8') : file);
+          return true;
+        }
+        return ownForms().some(folder => liesIn(file, raw ? rawName(folder) : folder));
+      };
+      hold.copy = copy;
+    }
     let how: string;
     let why: string | undefined;
     let then = 'Give another out_dir, or move those files first.';
-    if (typeof given === 'string') {
-      if (usedInPlace(given, dir)) continue;
+    if (typeof given === 'string' && usedInPlace(given, dir)) {
+      // The folder itself by its path: the kit copies it as it copies any kit, and the copy takes its place.
+      how = `replaces the ${name} folder in ${shown(folder)} with a copy of it`;
+      why = leftOut(dir, under, hold);
+    } else if (typeof given === 'string') {
       // The folder the kit copies: the one given, or the folder of the file given.
       const copied = isFolder(given) ? given : path.dirname(given);
-      how = `replaces the ${name} folder in ${folder} with a copy of ${copied}, deleting what is there`;
-      const deleted = foldersDeleted(dir);
+      const written = writtenUnder(copied);
+      held?.(kind.from!, copied);
+      how = `replaces the ${name} folder in ${shown(folder)} with a copy of ${shown(copied)}, deleting what is there`;
+      const deleted = foldersDeleted(dir, written);
       const from = identity(copied);
       if (typeof deleted === 'string') {
         why = deleted;
       } else if (from !== undefined && from === identity(dir, false) && deleted.has(from)) {
         // Given by another path, it is told as that folder by the path makersmcp checks it by.
-        why = `${copied} is that same folder under another name`;
-        then = `Give ${kind.from} as ${isFolder(given) ? dir : path.join(dir, path.basename(given))} to use it where it is.`;
+        why = `${shown(copied)} is that same folder under another name`;
+        then = `Give ${kind.from} as ${written(dir)}${isFolder(given) ? '' : `${path.sep}${shownGiven(path.basename(given))}`} to use it where it is.`;
       } else if (from !== undefined && deleted.has(from)) {
-        why = `${copied} is inside it`;
+        why = `${shown(copied)} is inside it`;
       } else if (within(dir, copied)) {
-        why = `${dir} is inside ${copied}, and a folder cannot be copied into itself`;
-        then = `Give an out_dir outside ${copied}.`;
+        why = `${written(dir)} is inside ${shown(copied)}, and a folder cannot be copied into itself`;
+        then = `Give an out_dir outside ${shown(copied)}.`;
       } else {
-        // Given a folder, the kit reads its marker, which may lead into the folder it deletes first.
+        // Given a folder, the kit reads its marker, which may lead into this folder: launch-film reads it from its
+        // copy, but a kit that deletes this folder before it copies would find it gone.
         const read = isFolder(given) ? [path.join(given, kind.marker)] : [];
-        why = namedInside(dir, [...files, ...read], deleted) ?? notAKitsOwn(dir, kind, { folder: copied, deleted });
+        why = namedInside(dir, [...files, ...read], deleted, baseDir) ?? reading(dir, source, () => notAKitsOwn(dir, kind, written, hold, { folder: copied, deleted, compared, places: new Places(false, hold.copy), hold, comesBack }), written);
       }
-    } else if (kind.addresses && !addressesOf(tool, values).some(address => inFull(kind.addresses!.pattern).test(address))) {
-      if (kind.names === undefined) continue;
-      how = `makes the ${name} folder in ${folder} again, which replaces a kit's own files there and any file named like one in any letter case`;
-      why = namedLikeOwn(dir, kind);
+    } else if (kind.addresses && !addressesOf(tool, values).some(([key, address]) => matcher(key, kind.addresses!.pattern)(address))) {
+      how = `makes the ${name} folder in ${shown(folder)} again, which replaces a kit's own files there and any file named like one in any letter case`;
+      why = reading(dir, source, () => (kind.names === undefined ? copyLeavesOut(dir, kind, under, hold) : namedLikeOwn(dir, kind, under, hold)));
     } else {
-      how = `replaces the ${name} folder in ${folder} with its own${kind.addresses ? ` for ${kind.addresses.about}` : ''}, deleting what is there`;
-      const deleted = foldersDeleted(dir);
-      why = typeof deleted === 'string' ? deleted : namedInside(dir, files, deleted) ?? notAKitsOwn(dir, kind);
+      how = `replaces the ${name} folder in ${shown(folder)} with its own${kind.addresses ? ` for ${kind.addresses.about}` : ''}, deleting what is there`;
+      const deleted = foldersDeleted(dir, under);
+      why = typeof deleted === 'string' ? deleted : namedInside(dir, files, deleted, baseDir) ?? reading(dir, source, () => notAKitsOwn(dir, kind, under, hold));
     }
     if (why) throw new ArgumentError(`${tool.name} ${how}, and ${why}. ${then}`);
   }
 }
 
 /**
- * The addresses a call gives, as given and as a URL parser writes them, the way a kit
- * reads them: with its host in lower case and / for \.
+ * The addresses a call gives, each with the parameter that gives it, as given and as a URL
+ * parser writes them, the way a kit reads them: with its host in lower case and / for \. One
+ * whose host unreadHost refuses is given only as given, never parsed.
  */
-function addressesOf(tool: ToolDefinition, values: Record<string, unknown>): string[] {
+export function addressesOf(tool: ToolDefinition, values: Record<string, unknown>): Array<[string, string]> {
   return Object.entries(tool.params)
     .filter(([, param]) => param.type === 'url' || param.type === 'url_or_path')
-    .map(([key]) => values[key])
-    .filter((value): value is string => typeof value === 'string' && isUrl(value))
-    .flatMap(value => {
+    .map(([key]): [string, unknown] => [key, values[key]])
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && isUrl(entry[1]))
+    .flatMap(([key, value]): Array<[string, string]> => {
+      if (unreadHost(value) !== undefined) return [[key, value]];
       try {
-        return [value, new URL(value).href];
+        return [[key, value], [key, new URL(value).href]];
       } catch {
-        return [value];
+        return [[key, value]];
       }
     });
 }
@@ -400,7 +2202,7 @@ function isFolder(file: string): boolean {
  * through a link or through a mount, where the paths themselves differ. With `follow`
  * false, a link is itself and not what it leads to.
  */
-function identity(file: string, follow = true): string | undefined {
+function identity(file: PathLike, follow = true): string | undefined {
   try {
     const stats = follow ? statSync(file, { bigint: true }) : lstatSync(file, { bigint: true });
     return `${stats.dev}:${stats.ino}`;
@@ -417,46 +2219,812 @@ function ancestors(file: string): string[] {
 }
 
 /**
- * Whether `file` is inside `folder` by identity: a folder above it, as its path gives them
- * or with its links resolved, is that folder.
+ * Whether `file` or a folder above it is the one `target` names, by identity with `follow` as
+ * identity takes it. A call may give a path of many thousands of names, so they are looked at from
+ * the root down to the first that is not there, as nothing below it is: the calls on the file
+ * system grow with the depth of the folders that are there, not with the length of the path. With
+ * `follow` false, a link that leads nowhere is there itself.
  */
-function within(file: string, folder: string): boolean {
+function leadsThrough(file: string, target: string, follow = true): boolean {
+  const above = ancestors(file);
+  for (let at = above.length - 1; at >= 0; at -= 1) {
+    const id = identity(above[at]!, follow);
+    if (id === undefined) return false;
+    if (id === target) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether `file` is inside `folder` by identity: a folder above it, as its path gives them
+ * with each link followed, as a copy that follows every link reaches it (leadsThrough), or
+ * with its links resolved as placeOf finds them, is that folder.
+ */
+export function within(file: string, folder: string): boolean {
   const target = identity(folder);
   if (target === undefined) return false;
   const above = path.dirname(file);
-  return [...new Set([...ancestors(above), ...ancestors(realPath(above))])].some(at => identity(at) === target);
+  return leadsThrough(above, target) || placeOf(above).there.includes(target);
+}
+
+/**
+ * Where a path leads, as the system tells one place from another: the folders on its way with its
+ * links resolved (realPath) that are there, from the root down, each by identity, and the names
+ * below the deepest of them as folded() writes them, as a disk that ignores letter case may take a
+ * name written otherwise for that one. Every path to one place gives the same, through a link, a
+ * mount or in other letters, as far as its folders are there and realPath walks it, or where that
+ * walk stops at a link whose target is not UTF-8, as far as the system finds them (Places.through).
+ * It takes a path that path.resolve or path.join gave. A place ends only where the system says a
+ * path is not there or cannot be followed (endsAPlace): any other error of a look is thrown on.
+ */
+export interface Place {
+  there: string[];
+  below: string[];
+}
+
+export function placeOf(file: string): Place {
+  const { real, stop } = walkDown(file);
+  return (stop?.why === NOT_UTF8 ? new Places().through(stop.above, stop.names, stop.found) : undefined) ?? placeAlong(real);
+}
+
+/**
+ * Whether `code`, the error of a look at a path (lstat or stat), says the path is not there as the system finds
+ * it or cannot be followed, so that a place ends there (placeAlong, Met.look): a name that is not there or lies
+ * past a file, more links than the system follows or a loop, a name or a path longer than it takes, a folder on
+ * the way it may not search or a link it may not follow (EACCES, EPERM, and EINVAL, as Windows says of a reparse
+ * point it cannot read), and a NUL, which no path holds (ERR_INVALID_ARG_VALUE, Node's own). Any other error, like
+ * ENOMEM or EIO, says nothing of where the path leads: a place that ended there would leave out folders that are
+ * on its way, so the look throws it on.
+ */
+function endsAPlace(code: string): boolean {
+  return PLACE_ENDS.has(code);
+}
+
+const PLACE_ENDS = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'EACCES', 'EPERM', 'EINVAL', 'ERR_INVALID_ARG_VALUE']);
+
+/** A folder's identity on a place's way, as identity gives it, or nothing where the system says it is not there or cannot be followed (endsAPlace). */
+function placeIdentity(file: string): string | undefined {
+  try {
+    const stats = statSync(file, { bigint: true });
+    return `${stats.dev}:${stats.ino}`;
+  } catch (error) {
+    if (endsAPlace(codeOf(error))) return undefined;
+    throw error;
+  }
+}
+
+/** The place of `real`, a path realPath gave: its folders from the root down by identity as far as they are there, and the names below. */
+function placeAlong(real: string): Place {
+  const root = path.parse(real).root;
+  const names = real.slice(root.length).split(path.sep).filter(name => name !== '');
+  const there: string[] = [];
+  let at = root;
+  for (let i = 0; ; i += 1) {
+    const id = placeIdentity(at);
+    if (id === undefined) break;
+    there.push(id);
+    if (i === names.length) break;
+    at = path.join(at, names[i]!);
+  }
+  return { there, below: names.slice(Math.max(there.length - 1, 0)).map(folded) };
+}
+
+/** A name as its bytes in UTF-8 read one character a byte (latin1), as a node that is `raw` names a path (Met). */
+function rawName(name: string): string {
+  return Buffer.from(name, 'utf8').toString('latin1');
+}
+
+/**
+ * Whether the place `inner` is `outer` or inside it (placeOf): a folder that is there holds what
+ * has it on its way, and one that is not holds what has its names below the same folder.
+ */
+export function placeHolds(outer: Place, inner: Place): boolean {
+  const deepest = outer.there.at(-1);
+  if (deepest === undefined) return false;
+  if (!outer.below.length) return inner.there.includes(deepest);
+  return inner.there.at(-1) === deepest && outer.below.length <= inner.below.length && outer.below.every((name, i) => inner.below[i] === name);
+}
+
+/**
+ * A path one look met (Places), as a node of the names below its root: whether it is there as stat
+ * tells it, a link at its end followed, with its identity then (identity), whether it is a link
+ * itself or a folder, where the system follows a link to (Places.follow), and, once a place ends at
+ * it or at a path in it, the identities from the root down to it. A node that is `raw` names a path
+ * by its bytes, one character a byte (latin1), as a walk by bytes meets it (Places.through), and a
+ * link there leads where its target read as bytes leads (Places.rawLeads). A node that is `bare` is
+ * looked at with lstat alone, so a link there is read but never followed by stat, and its identity is
+ * the link's own (Places with `bare`). A link outside baseDir that the guard of the copy's look, or
+ * of the look at the running jobs under confine, gives false for is looked at so too (CopyGuard,
+ * confinedLinks).
+ */
+class Met {
+  /** The first path met in it, and the others by name, as most folders on a way have one met. */
+  private first?: Met;
+  private others?: Map<string, Met>;
+  /** Its identity, or null when it is not there; undefined until it is looked at. */
+  id?: string | null;
+  /** Why it is not there, as lstat tells it. */
+  why?: string;
+  /** Whether lstat finds a link here, and whether it finds a folder. */
+  link = false;
+  folder = false;
+  /** For a link, the path the system follows it to, with the links followed for it, or why it leads nowhere. */
+  leads?: Met | string;
+  links = 0;
+  /** For a link that leads nowhere because its target's walk stopped, where that walk got to (Places.follow), as stepReal keeps it. */
+  reached?: Reached;
+  /** The identities from the root down to it, once a place ends at it or at a path in it. */
+  private ids?: string[];
+  /** For a folder a walk stopped in at a link whose target is not UTF-8, the raw node of its path (Places.through). */
+  twin?: Met;
+  /** For a link, its target as read once in the look (Places.targetOf), as bytes one character a byte for a raw node and as text for another, or null when it cannot be read. */
+  target?: string | null;
+  /**
+   * For a link of a raw node, the target launch-film's copy walks on from it, as Places.copiedTarget decides it once in the look,
+   * and whether that is its bytes where its text, which realpathSync reads, names nothing.
+   */
+  copiedAs?: string;
+  copiedBytes?: boolean;
+  /** For a link whose target cannot be read, why, as readlink tells it. */
+  unread?: string;
+
+  /** A root by its path, or a path met in `up` by its name there. */
+  constructor(readonly name: string, readonly up?: Met, readonly raw: boolean = up?.raw ?? false, readonly bare: boolean = up?.bare ?? false) {}
+
+  /** The path `name` in this one. */
+  named(name: string): Met {
+    if (this.first === undefined) {
+      this.first = new Met(name, this);
+      return this.first;
+    }
+    if (name === this.first.name) return this.first;
+    this.others ??= new Map();
+    let met = this.others.get(name);
+    if (met === undefined) {
+      met = new Met(name, this);
+      this.others.set(name, met);
+    }
+    return met;
+  }
+
+  /** Its path: the root's, then the names down to it. */
+  fullPath(): string {
+    const names: string[] = [];
+    let met: Met = this;
+    for (; met.up !== undefined; met = met.up) names.push(met.name);
+    return `${met.name}${names.reverse().join(path.sep)}`;
+  }
+
+  /**
+   * Looks at it by its path, as identity does: lstat, then stat for a link unless the node is bare. A link is
+   * given to `hold` first, by its path, before stat follows it (Places with `guard`); where that throws, the node
+   * stays as it was, not looked at, and the error goes on to the caller, and where it gives false, the link is
+   * looked at as a bare node is, with lstat alone. So does an error of lstat or stat that says nothing of where
+   * the path leads (endsAPlace), which a place does not end at.
+   */
+  look(hold?: (file: string) => boolean): void {
+    const file = this.raw ? Buffer.from(this.fullPath(), 'latin1') : this.fullPath();
+    this.id = null;
+    // Not there as lstat or stat tells it, as when a folder on its way is a file or cannot be looked into,
+    // its path is too long or goes through more links than the system follows, or it holds NUL.
+    let stats: BigIntStats | undefined;
+    try {
+      stats = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+    } catch (error) {
+      if (!endsAPlace(codeOf(error))) {
+        this.id = undefined;
+        throw error;
+      }
+      this.why = codeOf(error);
+      return;
+    }
+    if (stats?.isSymbolicLink()) {
+      let follow = !this.bare;
+      if (follow && hold !== undefined) {
+        this.id = undefined;
+        follow = hold(this.fullPath());
+        this.id = null;
+      }
+      if (follow) {
+        try {
+          stats = statSync(file, { bigint: true, throwIfNoEntry: false });
+        } catch (error) {
+          if (!endsAPlace(codeOf(error))) {
+            this.id = undefined;
+            throw error;
+          }
+          this.link = true;
+          this.why = codeOf(error);
+          return;
+        }
+      }
+      this.link = true;
+    } else {
+      this.folder = stats?.isDirectory() ?? false;
+    }
+    if (stats) this.id = `${stats.dev}:${stats.ino}`;
+    else this.why = 'ENOENT';
+  }
+
+  /**
+   * The identities from the root down to it, each of them there, found from those kept for the
+   * nearest path above it that has them, and kept here.
+   */
+  idsDown(): string[] {
+    if (this.ids) return this.ids;
+    const way: Met[] = [];
+    let met: Met | undefined = this;
+    for (; met !== undefined && met.ids === undefined; met = met.up) way.push(met);
+    const ids = met === undefined ? [] : [...met.ids!];
+    for (let at = way.length - 1; at >= 0; at -= 1) ids.push(way[at]!.id!);
+    this.ids = ids;
+    return ids;
+  }
+}
+
+/**
+ * Where a walk down a path is in a look (Places.step): the path met there, and the links followed. Where a step stopped at a
+ * link whose target's walk stopped, `reached` is where that walk got to (Met.reached).
+ */
+interface MetWalk {
+  met: Met;
+  links: number;
+  reached?: Reached;
+}
+
+/**
+ * One look's places of the many paths a call names (placeOf), like the files a film.json names, and
+ * of the running jobs' folders they are held against (jobs.ts). It walks each path as placeOf does:
+ * from the root down as realPath walks it (stepReal), each link on the way read and its target walked
+ * once in the look (follow), to the deepest of its folders that is there, then on by the names below
+ * it, each looked at by its path as placeOf looks. Each path met is a node of the names below its
+ * root, looked at once in the look, by lstat and by stat after it for a link, so the calls on the
+ * file system grow with the paths and links met that are there, and by one or two for each path,
+ * never with the paths times their depth, and a path of many thousands of names costs its length.
+ * Where a walk reads a link and passes MOST_LINKS on its target's way only for the links it followed
+ * before that link, nothing is kept of the link (follow), so a later walk that meets it may read it
+ * again, and a walk down a path reads 40 links at most.
+ * The identities from the root down are kept only for the deepest path there of a place, or for the
+ * folder of a path that is there in full, and the places that end there share them, so what is kept
+ * grows as the paths do. A walk that stops at a link whose target is not UTF-8 goes on by the bytes
+ * of the names (through) and counts no links, so it may read more than 40 links: each path met so a
+ * raw node is looked at once in the look, and each link there read by its bytes once in the look, so
+ * the link the walk stopped at, which the walk down read before, is read a second time. Each place
+ * is the one placeOf gives while nothing on the way changes.
+ * A look of its own gives launch-film's copy the paths realpathSync gives the folders it goes through
+ * (copied, copiedEntry), where the system follows a link to a file (followed) and the target of a link
+ * the copy compares (targetAt), each a node met the same way, and on Linux and macOS it reads each link
+ * once for all of them (targetOf). A look that is `bare` looks at each path with lstat alone and
+ * follows a link only by reading it (Met), as buildCommand holds a path to baseDir under confine,
+ * and walks a path as walkDown does (walkDown). Under confine the copy's look is given `guard`
+ * (CopyGuard), which holds each path copiedWalk would walk to baseDir before the look looks at it,
+ * and each link the look meets in baseDir as the system follows it before stat follows it (look),
+ * while a link it meets outside baseDir that is no folder above a path the copy reads baseDir by
+ * (copiedForms) is looked at with lstat alone. Under confine the look at the running jobs is given
+ * the same rule for links alone (confinedLinks), as it walks no copy.
+ */
+export class Places {
+  /** The paths met below each root, by the root. */
+  private readonly roots = new Map<string, Met>();
+  /** The paths a walk by bytes met (through) below each root, by the root. */
+  private readonly rawRoots = new Map<string, Met>();
+
+  constructor(private readonly bare = false, private readonly guard?: CopyGuard | { link: LinkHold }) {}
+
+  /** Looks at `met` (Met.look), under confine with each link given to the guard (CopyGuard, confinedLinks) first, which tells whether stat may follow it. */
+  private look(met: Met): void {
+    const guard = this.guard;
+    met.look(guard === undefined ? undefined : file => guard.link(file, met.raw));
+  }
+
+  /**
+   * The walk down `file`, a path that path.resolve or path.join gave, as walkDown takes it (stepReal), each
+   * path met looked at once in the look (step): from the root, or from `from`, where such a walk down the
+   * folder `file` is in ended, by the last name of `file` alone. Gives where the walk is at its end, and
+   * where it stopped, if it stopped, with the real path of the folder above that name (fullPath) and,
+   * where it stopped in a link's target, where that target's walk got to (WalkStop).
+   */
+  walkDown(file: string, from?: MetWalk): { walk: MetWalk; stop?: WalkStop } {
+    if (from !== undefined) {
+      const walk: MetWalk = { met: from.met, links: from.links };
+      const name = path.basename(file);
+      const why = this.step(walk, name);
+      return why === undefined ? { walk } : { walk, stop: { at: file, why, above: walk.met.fullPath(), names: [name], found: 0, reached: walk.reached } };
+    }
+    const [root, names] = rootAndNames(file);
+    const walk: MetWalk = { met: this.root(root), links: 0 };
+    let found = 0;
+    let why: string | undefined;
+    while (found < names.length && (why = this.step(walk, names[found]!)) === undefined) found += 1;
+    if (found === names.length) return { walk };
+    const stop: WalkStop = { at: `${root}${names.slice(0, found + 1).join(path.sep)}`, why: why!, above: walk.met.fullPath(), names, found };
+    if (walk.reached !== undefined) stop.reached = reachedPath(walk.reached, names, found);
+    return { walk, stop };
+  }
+
+  /** The place of `file`, a path that path.resolve or path.join gave, as placeOf gives it. */
+  of(file: string): Place {
+    const [root, names] = rootAndNames(file);
+    const top = this.root(root);
+    if (top.id === null) return { there: [], below: names.map(folded) };
+    const walk: MetWalk = { met: top, links: 0 };
+    let found = 0;
+    let why: string | undefined;
+    while (found < names.length && (why = this.step(walk, names[found]!)) === undefined) found += 1;
+    return (why === NOT_UTF8 ? this.through(walk.met, names, found) : undefined) ?? this.byPath(walk.met, names, found);
+  }
+
+  /**
+   * The place of the names from `from` on below `above`, the real folder a walk down a path stopped in
+   * at a link whose target is not UTF-8 (NOT_UTF8), the first of them, as the system follows that
+   * link: each name is walked by its bytes (rawStep), so the link and every link past it is read as
+   * bytes, once in the look and with no count of the links, and its target walked as the system walks
+   * it, to the first name that is not there. The folders on the way are those of the place, each by
+   * identity, and the names from there on are below. Nothing when the first name is not there, or on
+   * Windows, where Node reads a path given as bytes as UTF-8, so the bytes of a name that is not UTF-8
+   * name another file there.
+   */
+  through(above: Met | string, names: string[], from: number): Place | undefined {
+    if (process.platform === 'win32') return undefined;
+    let at = typeof above === 'string' ? this.rawAt(above) : (above.twin ??= this.rawAt(above.fullPath()));
+    if (at === undefined) return undefined;
+    let found = from;
+    for (; found < names.length; found += 1) {
+      const next = this.rawStep(at, rawName(names[found]!));
+      if (next === undefined) break;
+      at = next;
+    }
+    if (found === from) return undefined;
+    // As placeAt does, a path that is there in full keeps no identities of its own.
+    const there = found === names.length && at.up ? [...at.up.idsDown(), at.id!] : at.idsDown();
+    return { there, below: names.slice(found).map(folded) };
+  }
+
+  /**
+   * The node of the path launch-film's copy takes for the real path of `file`, a path that path.resolve or
+   * path.join gave: the one Node's realpathSync gives it (eachPlain), found by copiedWalk, by the bytes of each
+   * name on Linux and macOS, with each link's target read as realpathSync reads it (copiedTarget). Nothing where
+   * the walk finds nothing, as at a link that leads nowhere or a real path longer than the system takes, where
+   * realpathSync throws and the copy stops. PastLinksError for `file` where the walk passes MOST_LINKS links.
+   */
+  copied(file: string): Met | undefined {
+    const resolved = path.resolve(file);
+    return process.platform === 'win32' ? this.copiedWalk(resolved, false, file) : this.copiedWalk(rawName(resolved), true, file);
+  }
+
+  /**
+   * The node of the path realpathSync gives the entry `name` of `folder`, a node copied() or copiedEntry()
+   * gave: the entry itself when it is no link, else where copiedWalk takes its target (copiedTarget) from that
+   * folder. Each node is looked at once in the look and each link read once (targetOf), so a link costs a few
+   * calls whatever the depth of its folder. Nothing where the walk finds nothing, as at a link the look takes by
+   * its bytes (copiedTarget), the entry itself among them: realpathSync stops on such a link, and the copy with it,
+   * so what its bytes lead to is no folder of the copy's. PastLinksError for `file`, the entry's path as the caller
+   * writes it, where the walk passes MOST_LINKS links, the entry's own among them.
+   */
+  copiedEntry(folder: Met, name: string, file: string): Met | undefined {
+    const entry = this.copiedFolder(folder, name);
+    if (entry.id === undefined) this.look(entry);
+    if (entry.id === null) return undefined;
+    if (!entry.link) return entry;
+    const target = this.copiedTarget(entry, file, 1);
+    if (target === undefined || entry.copiedBytes === true) return undefined;
+    return this.copiedWalk(path.resolve(folder.fullPath(), target), folder.raw, file, 1, true);
+  }
+
+  /**
+   * The node of the entry `name` of `folder` (copiedEntry), not looked at. A folder the system lists as one may be
+   * a link there, where a link on the way to `folder` leads elsewhere as realpathSync reads it, so copiedEntry looks.
+   */
+  private copiedFolder(folder: Met, name: string): Met {
+    return folder.named(folder.raw ? rawName(name) : name);
+  }
+
+  /**
+   * The node where the system follows `file`, a path that path.resolve or path.join gave: its names walked from
+   * the root down as the system walks them, a link read as bytes on Linux and macOS (rawStep), by the one read
+   * the look makes of it (targetOf), and as text on Windows (step), each node looked at once in the look. Nothing
+   * when the system finds nothing there.
+   */
+  followed(file: string): Met | undefined {
+    const [root, names] = rootAndNames(file);
+    if (process.platform === 'win32') {
+      const walk: MetWalk = { met: this.root(root), links: 0 };
+      if (walk.met.id === null) return undefined;
+      for (const name of names) if (this.step(walk, name) !== undefined) return undefined;
+      return walk.met;
+    }
+    let at = this.rawRoot(rawName(root));
+    for (const name of names) {
+      if (at === undefined) return undefined;
+      at = this.rawStep(at, rawName(name));
+    }
+    return at;
+  }
+
+  /**
+   * The target of the link `file`, a path that path.resolve or path.join gave, as bytes one character a byte, as the
+   * system reads it: the link by its name in the folder the system finds for the folder it is in (followed), by the
+   * one read the look makes of it (targetOf), so a link that copiedEntry or followed has read is not read again.
+   * Nothing on Windows, where the look reads a target as text, or where the look cannot read it, as at a real path
+   * longer than the system takes: the caller then reads it by its path.
+   */
+  targetAt(file: string): string | undefined {
+    if (process.platform === 'win32') return undefined;
+    const folder = this.followed(path.dirname(file));
+    return folder === undefined ? undefined : this.targetOf(folder.named(rawName(path.basename(file))));
+  }
+
+  /**
+   * realpathSync's walk down `file`, a path that path.resolve gave, written as a node's path is (fullPath): its
+   * names from the root, each node looked at once in the look, and at a link, its target (copiedTarget) taken
+   * from the path of the folder the link is in by its text, so a .. in it folds the name before it where the
+   * system would go up from the folder that name leads to, then the names after the link, and the walk begun
+   * again from the root.
+   * Nothing where a node is not there, as realpathSync finds nothing there. realpathSync counts no links, and
+   * where a .. in a target folds a path back onto links it may read far more of them than the system reads on
+   * the same path, or never end, so past MOST_LINKS links, with `followed` those followed to reach `file`, the walk
+   * throws PastLinksError for `named`: what the copy makes of that path is not known. realpathSync stops on a link
+   * the look takes by its bytes (copiedTarget), and the copy with it, so with `stops`, as for an entry of a folder
+   * copied (copiedEntry) and in a walk that tells whether the text of a link's target names a path realpathSync
+   * finds, such a link ends the walk with nothing. Without it, as for the folder copied itself (copied), the walk
+   * goes on by those bytes, so a link back to that folder in it is told as makersmcp 0.2.4 told it, and past
+   * MOST_LINKS after such a link it finds nothing instead. Under confine each path it walks, `file` and the one each
+   * link's target gives, is held to baseDir by its text (guard) before the look looks at any of it, with the link whose
+   * target gave it, and `file` as the start of the walk where no link was followed to reach it (copied).
+   */
+  private copiedWalk(file: string, raw: boolean, named: string, followed = 0, stops = false): Met | undefined {
+    let walked = file;
+    let via: string | undefined;
+    let bytes = false;
+    for (let links = followed; links <= MOST_LINKS; links += 1) {
+      // A guard of links alone (confinedLinks) is the look at the running jobs', which walks no copy.
+      if (typeof this.guard === 'function') this.guard(walked, raw, named, via, links === 0);
+      const [root, names] = rootAndNames(walked);
+      const top = raw ? this.rawRoot(root) : this.root(root);
+      if (top === undefined || top.id === null) return undefined;
+      let at: Met = top;
+      let found = 0;
+      for (; found < names.length; found += 1) {
+        const next: Met = at.named(names[found]!);
+        if (next.id === undefined) this.look(next);
+        if (next.id === null) return undefined;
+        if (next.link) break;
+        at = next;
+      }
+      if (found === names.length) return at;
+      const link = at.named(names[found]!);
+      const target = this.copiedTarget(link, named, links + 1);
+      if (target === undefined || (stops && link.copiedBytes === true)) return undefined;
+      bytes ||= link.copiedBytes === true;
+      via = link.fullPath();
+      walked = path.resolve(path.resolve(at.fullPath(), target), names.slice(found + 1).join(path.sep));
+    }
+    if (bytes) return undefined;
+    throw new PastLinksError(named);
+  }
+
+  /**
+   * The target copiedWalk takes on from the link `link`, as realpathSync reads it: as UTF-8 text, with U+FFFD
+   * where Node's UTF-8 decoder puts one, one for each maximal ill formed part of the bytes. A raw target that is
+   * not UTF-8 is taken by that text, written by its bytes, where the path the text names from the link's folder
+   * is there as realpathSync finds it, walked by copiedWalk with `followed` the links followed so far, this one
+   * among them, and each link on its way by its text, one taken by its bytes ending that walk; else by its bytes
+   * (copiedBytes), as realpathSync then finds nothing and the copy stops on the link anyway. Decided once in the
+   * look for each link (copiedAs), so the walks through many such links walk the path of each once; a walk that
+   * meets the link again while that path is walked decides it again with the links counted on, and so passes
+   * MOST_LINKS where realpathSync would never end. Nothing when the target cannot be read (targetOf).
+   */
+  private copiedTarget(link: Met, named: string, followed: number): string | undefined {
+    const target = this.targetOf(link);
+    if (target === undefined || !link.raw) return target;
+    const text = rawName(Buffer.from(target, 'latin1').toString('utf8'));
+    if (text === target) return target;
+    if (link.copiedAs === undefined) {
+      const there = this.copiedWalk(path.resolve(link.up!.fullPath(), text), true, named, followed, true) !== undefined;
+      link.copiedAs = there ? text : target;
+      link.copiedBytes = !there;
+    }
+    return link.copiedAs;
+  }
+
+  /**
+   * The target of the link `link`, read once in the look by whichever of copiedTarget, rawLeads and targetAt asks for
+   * it first: as bytes one character a byte for a raw node, as text for another, or nothing when it cannot be
+   * read, with why in `unread`. A walk down a path reads a link itself and keeps no target (follow), so on Windows,
+   * where followed walks that way and targetAt leaves the read to its caller, a link read here may be read again there.
+   */
+  private targetOf(link: Met): string | undefined {
+    if (link.target === undefined) {
+      try {
+        link.target = link.raw
+          ? readlinkSync(Buffer.from(link.fullPath(), 'latin1'), { encoding: 'buffer' }).toString('latin1')
+          : readlinkSync(link.fullPath(), 'utf8');
+      } catch (error) {
+        link.target = null;
+        link.unread = codeOf(error);
+      }
+    }
+    return link.target ?? undefined;
+  }
+
+  /** The raw node of `file`, a path of folders that are there, walked by its bytes from the root (rawStep), or nothing when it is not there. */
+  private rawAt(file: string): Met | undefined {
+    const root = path.parse(file).root;
+    let at: Met | undefined = this.rawRoot(rawName(root));
+    for (const name of file.slice(root.length).split(path.sep)) {
+      if (at === undefined) break;
+      if (name !== '') at = this.rawStep(at, rawName(name));
+    }
+    return at;
+  }
+
+  /** The raw node of a root, by its path, looked at once in the look, or nothing when it is not there. */
+  private rawRoot(root: string): Met | undefined {
+    let met = this.rawRoots.get(root);
+    if (met === undefined) {
+      met = new Met(root, undefined, true, this.bare);
+      this.look(met);
+      this.rawRoots.set(root, met);
+    }
+    return met.id === null ? undefined : met;
+  }
+
+  /**
+   * One step of a walk by bytes from the folder `at` by `name`, read one character a byte, as the
+   * system takes it: a . or an empty name stays where it is, a .. takes the folder above, and a link
+   * leads where its target leads (rawLeads). Gives the path reached, a folder or a file and never a
+   * link, or nothing when it is not there, as when a link leads nowhere or more links than the system
+   * follows from that link's folder.
+   */
+  private rawStep(at: Met, name: string): Met | undefined {
+    if (name === '' || name === '.' || name === '..') {
+      if (!at.folder) return undefined;
+      return name === '..' ? (at.up ?? at) : at;
+    }
+    const next = at.named(name);
+    if (next.id === undefined) this.look(next);
+    if (next.id === null) return undefined;
+    return next.link ? this.rawLeads(next) : next;
+  }
+
+  /**
+   * Where the raw node `link`, a link the system follows, leads: its target read as bytes, by the one
+   * read the look makes of it (targetOf), which copiedEntry and targetAt take too, and walked from the
+   * folder it is in (rawStep), once in the look. Nothing when it leads nowhere or back to itself, which
+   * the system follows no further.
+   */
+  private rawLeads(link: Met): Met | undefined {
+    if (link.leads === undefined) {
+      const target = this.targetOf(link);
+      if (target === undefined) {
+        link.leads = link.unread!;
+        return undefined;
+      }
+      // While its target is walked, a way back to it is a loop.
+      link.leads = 'ELOOP';
+      let at = target.startsWith(path.sep) ? this.rawRoot(path.sep) : link.up;
+      for (const name of target.split(path.sep)) {
+        if (at === undefined) break;
+        at = this.rawStep(at, name);
+      }
+      link.leads = at ?? 'ENOENT';
+    }
+    return typeof link.leads === 'string' ? undefined : link.leads;
+  }
+
+  /**
+   * One step of a walk down a path, as stepReal takes it, each path met looked at once in the look and each link followed as follow
+   * says. Where it stops at a link whose target's walk stopped, `reached` is where that walk got to, as the look keeps it for the link.
+   */
+  private step(walk: MetWalk, name: string): string | undefined {
+    walk.reached = undefined;
+    if (name === '' || name === '.' || name === '..') {
+      if (!walk.met.folder) return 'ENOTDIR';
+      if (name === '..' && walk.met.up !== undefined) walk.met = walk.met.up;
+      return undefined;
+    }
+    const next = walk.met.named(name);
+    if (next.id === undefined) this.look(next);
+    if (!next.link) {
+      if (next.id === null) return next.why;
+      walk.met = next;
+      return undefined;
+    }
+    if (next.leads === undefined) {
+      const count = this.follow(next, walk.links);
+      if (count !== undefined) {
+        walk.links = count;
+        return 'ELOOP';
+      }
+    }
+    if (next.leads === NOT_UTF8) {
+      // Its way ends at a link whose target is not UTF-8 after the links it takes, which stepReal counts
+      // before it reads that target, so a walk that has followed more before it stops for the count.
+      walk.links += next.links;
+      walk.reached = next.reached;
+      return walk.links > MOST_LINKS ? 'ELOOP' : NOT_UTF8;
+    }
+    if (typeof next.leads === 'string') {
+      walk.reached = next.reached;
+      return next.leads;
+    }
+    walk.links += next.links;
+    if (walk.links > MOST_LINKS) return 'ELOOP';
+    walk.met = next.leads!;
+    return undefined;
+  }
+
+  /**
+   * Reads `link` and walks its target from the folder it is in, as stepReal does, after the `before`
+   * links the walk that met it has followed. As the system does, it counts the link before it reads
+   * it, and each link on the target's way, and reads on no further once the count passes MOST_LINKS,
+   * so a chain of links each naming the next is followed 40 deep at most. Where the link leads, with
+   * the links it takes itself, or why it leads nowhere is kept for the look, unless the walk stopped
+   * only for the links followed before it: then nothing is kept, as a walk that meets it after fewer
+   * may go on, and the count reached is given back. A target that is not UTF-8 is not walked, as
+   * stepReal does not walk one (NOT_UTF8): a walk stops at the link, which is kept with the links its
+   * way takes to there, as stepReal counts them before it stops, and its place goes on from the link
+   * as the system follows it (through). Where the target's walk stops, where it got to is kept too
+   * (reached), as stepReal gives it.
+   */
+  private follow(link: Met, before: number): number | undefined {
+    if (before + 1 > MOST_LINKS) return before + 1;
+    // While its target is walked, a way back to it is a loop, which the system follows no further.
+    link.leads = 'ELOOP';
+    let target: string | undefined;
+    try {
+      target = linkTarget(link.fullPath());
+    } catch (error) {
+      link.leads = codeOf(error);
+      return undefined;
+    }
+    if (target === undefined) {
+      link.leads = NOT_UTF8;
+      link.links = 1;
+      return undefined;
+    }
+    const walk: MetWalk = { met: link.up!, links: before + 1 };
+    let names: string[];
+    if (process.platform === 'win32') {
+      let root: string;
+      [root, names] = rootAndNames(path.resolve(link.up!.fullPath(), target));
+      walk.met = this.root(root);
+      if (walk.met.id === null) {
+        link.leads = walk.met.why!;
+        link.reached = { point: root, after: names };
+        return undefined;
+      }
+    } else {
+      if (target.startsWith(path.sep)) walk.met = this.root(path.sep);
+      names = target.split(path.sep);
+    }
+    for (let at = 0; at < names.length; at += 1) {
+      const why = this.step(walk, names[at]!);
+      if (why === undefined) continue;
+      // Only a stop for the count leaves it past MOST_LINKS: when the link's own share is past it too,
+      // the link takes that many from any walk, else the links followed before it brought the count up.
+      if (walk.links > MOST_LINKS && walk.links - before <= MOST_LINKS) {
+        link.leads = undefined;
+        return walk.links;
+      }
+      link.leads = why;
+      link.reached = reachedPath(walk.reached ?? { point: path.join(walk.met.fullPath(), names[at]!), after: [] }, names, at);
+      if (why === NOT_UTF8) link.links = walk.links - before;
+      return undefined;
+    }
+    link.leads = walk.met;
+    link.links = walk.links - before;
+    return undefined;
+  }
+
+  /** The place of the names from `from` on below `met`, each looked at by its path as placeOf looks. */
+  private byPath(met: Met, names: string[], from: number): Place {
+    let found = from;
+    for (; found < names.length; found += 1) {
+      const next = met.named(names[found]!);
+      if (next.id === undefined) this.look(next);
+      if (next.id === null) break;
+      met = next;
+    }
+    return placeAt(met, names, found);
+  }
+
+  /** The node of a root, by its path, looked at once in the look. */
+  private root(root: string): Met {
+    let met = this.roots.get(root);
+    if (met === undefined) {
+      met = new Met(root, undefined, false, this.bare);
+      this.look(met);
+      this.roots.set(root, met);
+    }
+    return met;
+  }
+}
+
+/**
+ * The place of a path whose first `found` names are there, the deepest of them `met`: a path that
+ * is there in full takes the identities kept for the folder it is in and its own, and any other
+ * those kept for `met`, which the places that end there share.
+ */
+function placeAt(met: Met, names: string[], found: number): Place {
+  const there = found === names.length && met.up ? [...met.up.idsDown(), met.id!] : met.idsDown();
+  return { there, below: names.slice(found).map(folded) };
 }
 
 /** The most folders a folder the kit deletes is searched through. */
 const MOST_FOLDERS = 10000;
 
 /**
+ * The most levels below a folder the kit deletes or copies that it is searched through: the system
+ * reads each path it is given from the root, so a deeper tree costs its folders times its depth.
+ */
+const MOST_DEPTH = 64;
+
+/** Why `dir` is not looked through when it holds a folder more than MOST_DEPTH levels below it, in words, as `shown` writes it. */
+function tooDeep(dir: string, shown: (file: string) => string): string {
+  return `${shown(dir)} holds folders more than ${MOST_DEPTH} levels below it, too deep to look through`;
+}
+
+/** A folder found more than MOST_DEPTH levels below the folder notOwn looks through. */
+class TooDeepError extends Error {}
+
+/** Why `dir` is not looked through when it holds MOST_FOLDERS folders or more, in words, as `shown` writes it. */
+function tooMany(dir: string, shown: (file: string) => string): string {
+  return `${shown(dir)} holds ${MOST_FOLDERS} folders or more, too many to look through`;
+}
+
+/** The MOST_FOLDERS-th folder found below the folder notOwn looks through. */
+class TooManyError extends Error {}
+
+/** A folder notOwn has looked through already, met again as `entry` in the folder it looks through, a link or not. */
+class TwiceError extends Error {
+  constructor(readonly entry: string, readonly link: boolean) {
+    super(`${entry} is a folder looked through already`);
+  }
+}
+
+/**
+ * The path of the entry `name` of the folder `parent`, a path path.join gave, as path.join gives it:
+ * a walk carries each folder's path down this way instead of joining it again from the top.
+ */
+function childOf(parent: string, name: string): string {
+  return parent.endsWith(path.sep) ? `${parent}${name}` : `${parent}${path.sep}${name}`;
+}
+
+/**
  * The folders that go when the kit deletes `dir` with all it holds, by identity: `dir`
  * and every folder in it, mounts too. Deleting a link deletes only the link, so none when
- * `dir` is one, or is not there. When the folders cannot all be told, why, in words.
+ * `dir` is one, or is not there, as when its path is longer than the system takes or holds a
+ * name longer than its disk takes, on which the kit stops on its own (namedLikeOwn). When the
+ * folders cannot all be told, why, in words, with each path as `shown` writes it: too many
+ * (MOST_FOLDERS) or too deep (MOST_DEPTH) among them.
  */
-function foldersDeleted(dir: string): Set<string> | string {
+function foldersDeleted(dir: string, shown: (file: string) => string): Set<string> | string {
   const found = new Set<string>();
   try {
     if (!lstatSync(dir).isDirectory()) return found;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    return code === 'ENOENT' || code === 'ENOTDIR' ? found : `${dir} cannot be read`;
+    return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG' ? found : `${shown(dir)} cannot be read`;
   }
-  const waiting = [dir];
-  for (let at = waiting.pop(); at !== undefined; at = waiting.pop()) {
+  // Each folder with how many levels below `dir` it is.
+  const waiting: Array<[string, number]> = [[dir, 0]];
+  for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
+    const [at, depth] = next;
     const id = identity(at, false);
-    if (id === undefined) return `${at} cannot be read`;
+    if (id === undefined) return `${shown(at)} cannot be read`;
     // A mount of a folder above it, met again.
     if (found.has(id)) continue;
-    if (found.size === MOST_FOLDERS) return `${dir} holds more than ${MOST_FOLDERS} folders, too many to look through`;
+    // With `dir` itself among those found, `at` is the MOST_FOLDERS-th folder in it.
+    if (found.size === MOST_FOLDERS) return tooMany(dir, shown);
+    if (depth > MOST_DEPTH) return tooDeep(dir, shown);
     found.add(id);
     try {
       for (const entry of readdirSync(at, { withFileTypes: true })) {
-        if (entry.isDirectory()) waiting.push(path.join(at, entry.name));
+        if (entry.isDirectory()) waiting.push([childOf(at, entry.name), depth + 1]);
       }
     } catch {
-      return `${at} cannot be read`;
+      return `${shown(at)} cannot be read`;
     }
   }
   return found;
@@ -465,23 +3033,24 @@ function foldersDeleted(dir: string): Set<string> | string {
 /**
  * A file the call names that goes, or is no longer where its path leads, once `dir` is
  * deleted and made again, in words: one whose path leads through `dir`, however it is
- * written, or one that really is in a folder that goes (`deleted`). Deleting a link
- * deletes only the link, so then only the path counts.
+ * written (leadsThrough), or one that really is in a folder that goes (`deleted`). Deleting
+ * a link deletes only the link, so then only the path counts.
  */
-function namedInside(dir: string, files: string[], deleted: Set<string>): string | undefined {
+export function namedInside(dir: string, files: string[], deleted: Set<string>, baseDir: string): string | undefined {
   const self = identity(dir, false);
   const inside = files.find(file => {
-    if (self !== undefined && ancestors(file).some(at => identity(at, false) === self)) return true;
+    if (self !== undefined && leadsThrough(file, self, false)) return true;
     const real = realPath(file);
     const id = identity(isFolder(real) ? real : path.dirname(real));
     return id !== undefined && deleted.has(id);
   });
-  return inside ? `${inside} is inside it` : undefined;
+  return inside ? `${shownGivenPath(inside, baseDir)} is inside it` : undefined;
 }
 
 /**
- * Whether a folder the call gives, or a file in it, is `dir` itself. The kit then uses
- * the folder where it is, the way it compares them: by path, links unresolved.
+ * Whether a folder the call gives, or a file in it, is `dir` itself by its path, links
+ * unresolved, as launch-film before 0.3.0 compared them to use the folder where it was.
+ * launch-film copies it all the same now, and the copy takes the folder's place.
  */
 function usedInPlace(value: unknown, dir: string): boolean {
   if (typeof value !== 'string') return false;
@@ -497,34 +3066,158 @@ interface Copy {
   folder: string;
   /** The folders deleting the other one deletes, by identity. */
   deleted: Set<string>;
+  /** The bytes of each side sameBytes has begun to compare in the call so far, shared by every folder it checks. */
+  compared: { bytes: number };
+  /** The look the real paths of the folders the copy goes through are found in (Trail). */
+  places: Places;
+  /** Holds a path the check would follow to baseDir under confine (Hold). */
+  hold: Hold;
+  /**
+   * Each file of the copy found equal byte for byte (sameEntry) to a file that is no link in one of
+   * the folders of `deleted`, whose bytes go with them, or in a folder whose identity cannot be read,
+   * which may go too, by the path the check read it by, through any link in the copy (notOwn).
+   * The copy brings those bytes back only when it reads that file, after the kit starts, so
+   * buildCommand holds the running jobs against it too (BuiltCommand.reads): a job that writes
+   * where its path leads may change it before then.
+   */
+  comesBack: string[];
 }
 
 /**
- * What in a folder the kit would delete is not a kit's own, in words. Nothing when the
- * folder is not there, is empty, or holds only its marker, its files and what the
- * marker lists. With `copy`, the folder the kit copies in its place, a file that one holds
- * too under the same name, byte for byte, comes back, and so does a link to the same place.
+ * Under confine, holds a path to baseDir before the check of a folder the kit replaces stats, opens
+ * or lists through it, and refuses the call when it leads outside (refuseReplacing); else nothing.
+ * Its `copy` is the guard of the copy's look under confine (CopyGuard), which a look of the copy takes.
  */
-function notAKitsOwn(dir: string, kind: ReplacedFolder, copy?: Copy): string | undefined {
-  try {
-    if (!statSync(dir).isDirectory()) return `${dir} is a file, not a folder`;
-    if (readdirSync(dir).every(entry => SYSTEM_FILES.has(entry))) return undefined;
-  } catch (error) {
-    // Not there, or a link to nothing: there is nothing to lose.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    return `${dir} cannot be read`;
-  }
-  // brand/ as the link the copy makes again, when the kit given is a link.
-  if (copy !== undefined && sameEntry(dir, copy.folder)) return undefined;
+interface Hold {
+  (file: string): void;
+  copy?: CopyGuard;
+}
 
-  const marker = kitMarker(dir, kind);
-  let others: string[];
-  try {
-    others = notOwn(dir, 'own' in marker ? marker.own : new Set(), copy);
-  } catch {
-    return `${dir} cannot be read`;
+/**
+ * Under confine, holds `walked`, a path launch-film's copy would walk as realpathSync reads it (Places.copiedWalk),
+ * by its bytes one character a byte when `raw`, to baseDir by its text before the copy's look looks at any of it,
+ * and refuses the call where it lies outside, under the parameter of `named`, the entry whose path the walk reads,
+ * naming `via`, the link whose target's text gave `walked`, or `named` where the walk starts at its target; with
+ * `start`, `walked` is the path of `named` itself, a folder the copy starts at with no link followed to reach it,
+ * refused in words of its own, as it has no target (copiedThrough; refuseReplacing).
+ * A path in baseDir is one in any path the copy reads baseDir by, from baseDir as given to its real path (copiedForms).
+ * Its `link` holds a link the look meets in baseDir, by its path, as the system follows it (Hold), before the look
+ * stats it (Met.look), as realpathSync stats each link before it reads it: where the system leads the link outside,
+ * that stat would follow it there, so the call is refused in the words of such a link. It gives whether the look
+ * may stat the link: true for one in baseDir, held so, and for a folder above such a path, one of baseDir's own, as
+ * each link the host puts on the way to baseDir; false for any other link outside baseDir, which only a walk as the
+ * system follows a path meets (Places.followed), after the hold of that path has read the link: the look then reads it
+ * with lstat alone, as a bare look does.
+ */
+interface CopyGuard {
+  (walked: string, raw: boolean, named: string, via?: string, start?: boolean): void;
+  link: LinkHold;
+}
+
+/**
+ * Whether a look may stat the link at `file`, a path it meets, written by its bytes one character a byte when `raw`
+ * (Met): where it gives false, the look reads the link with lstat alone, and reads its target and walks it as before
+ * (Met.look). The guard of the copy's look gives one under confine (CopyGuard), and so does the look at the running
+ * jobs (confinedLinks).
+ */
+type LinkHold = (file: string, raw: boolean) => boolean;
+
+/**
+ * Under confine, the links the look at the running jobs (jobs.ts, WritingLook) may stat, as the copy's look does
+ * (CopyGuard): one in `within`, the confined folder, by any path the copy reads it by, from `within` as given to its real
+ * path (copiedForms), and a folder above such a path, as each link the host puts on the way to it. Any other link outside
+ * it, as one a link in it leads out through and back in, is read with lstat alone, so no stat of that look follows a link
+ * outside the confined folder; its target is still read and walked, so each path's walk reaches the folders it reached.
+ * Those paths are read from `within` alone, once, at the first link the look meets.
+ */
+export function confinedLinks(within: string): { link: LinkHold } {
+  let forms: string[] | undefined;
+  const ownForms = () => (forms ??= copiedForms(within, realPath(within)));
+  return {
+    link: (file, raw) => ownForms().some(folder => {
+      const form = raw ? rawName(folder) : folder;
+      return liesIn(form, file) || liesIn(file, form);
+    }),
+  };
+}
+
+/**
+ * The folders launch-film's copy goes through down to one it copies, the folder copied first, as the copy tells
+ * them apart, by the paths realpathSync gives them: each the node of that path in one look (Places.copied,
+ * Places.copiedEntry), carried down from the one above it, or undefined where none is found, as for a real path
+ * longer than the system takes, where the copy stops too. A path realpathSync reads through more than MOST_LINKS
+ * links has no node: the look throws PastLinksError for it, as what the copy makes of it is not known.
+ */
+type Trail = Array<Met | undefined>;
+
+/**
+ * A folder launch-film copies, or a link in one, whose path realpathSync reads through more links than
+ * makersmcp follows (Places.copied), as `file` names it: what the copy keeps there is not known (pastLinks).
+ */
+class PastLinksError extends Error {
+  constructor(readonly file: string) {
+    super(`${file} is read through more than ${MOST_LINKS} links`);
   }
-  if (!others.length) return undefined;
+}
+
+/**
+ * Why makersmcp cannot tell what launch-film's copy keeps where it reads the path of `file` through more
+ * links than makersmcp follows (PastLinksError), in words, as `shown` writes the path.
+ */
+function pastLinks(file: string, shown: (file: string) => string): string {
+  return `launch-film's copy reads the path of ${shown(file)} through more than ${MOST_LINKS} links, more than makersmcp follows, so makersmcp cannot tell what the copy keeps`;
+}
+
+/**
+ * What in a folder the kit would delete is not a kit's own, in words, or what is in the
+ * folder's place when that is no folder (noFolderAt). Nothing when the folder is not
+ * there, is empty, or holds only its marker, its files and what the marker lists (kitMarker),
+ * and nothing when its path is longer than the system takes or holds a name longer than its
+ * disk takes, which leads to nothing and on which the kit stops on its own (namedLikeOwn).
+ * With `copy`, the folder the kit copies in its place, a file that one holds too under the
+ * same name, byte for byte as read through any link that does not lead into the folder,
+ * comes back, and so does a link to the same folder (sameEntry), or to one whose files all
+ * come back so (notOwn). A file of the copy that comes back so for a file that goes with the
+ * folder is held against the running jobs as a file the kit reads (Copy.comesBack), since the
+ * copy reads it only after the kit starts. When the files compared so would pass
+ * MOST_COMPARED_BYTES in the call, it says that instead (tooMuchToCompare). Each path is
+ * written as `shown` writes it. The refusal of a path `hold` holds goes on to the caller.
+ */
+function notAKitsOwn(dir: string, kind: ReplacedFolder, shown: (file: string) => string, hold: Hold, copy?: Copy): string | undefined {
+  const unfit = noFolderAt(dir, shown);
+  if (unfit) return unfit;
+  try {
+    if (readdirSync(dir, { withFileTypes: true }).every(entry => SYSTEM_FILES.has(entry.name) && entry.isFile())) return undefined;
+  } catch (error) {
+    // Not there: there is nothing to lose. A path too long, or with a name too long, leads to nothing either: a link whose
+    // way holds such a name is told above as one to nothing (noFolderAt), so here it is the path itself.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENAMETOOLONG') return undefined;
+    return `${shown(dir)} cannot be read`;
+  }
+  // brand/ as a link to the same place as the kit given, a link too: the copy puts what both lead to there.
+  if (copy !== undefined && sameEntry(dir, copy.folder, () => [], copy)) return undefined;
+
+  const marker = kitMarker(dir, kind, shown, hold);
+  let found: NotOwn;
+  try {
+    found = 'own' in marker ? notOwn(dir, marker.own, marker.listed, copy) : notOwn(dir, new Set(), new Set(), copy);
+  } catch (error) {
+    if (error instanceof PastSizeError || error instanceof ArgumentError) throw error;
+    if (error instanceof TooDeepError) return tooDeep(dir, shown);
+    if (error instanceof TooManyError) return tooMany(dir, shown);
+    if (error instanceof TooMuchToCompareError) return tooMuchToCompare(dir, copy!.folder, shown);
+    if (error instanceof PastLinksError) return pastLinks(error.file, shown);
+    if (error instanceof TwiceError) {
+      const what = error.link ? `${error.entry}, a link to a folder` : `${error.entry}/, a folder`;
+      return `${shown(dir)} holds ${what} makersmcp has already looked through by another path, and it looks through each folder only once`;
+    }
+    // The folder the system could not read, as its error gives it, like one a link in `dir` leads to.
+    const failed = (error as NodeJS.ErrnoException).path;
+    return `${shown(typeof failed === 'string' ? failed : dir)} cannot be read`;
+  }
+  const { others, told } = found;
+  if (!others.length && !told.length) return undefined;
   // A marker that is not a kit's is the reason, unless the copy brings it back.
   if ('problem' in marker && (marker.missing || copy === undefined || others.some(entry => entry === kind.marker || entry === `${kind.marker}/`))) {
     return marker.problem;
@@ -533,28 +3226,123 @@ function notAKitsOwn(dir: string, kind: ReplacedFolder, copy?: Copy): string | u
     'own' in marker ? (kind.lists?.length ? `its ${kind.marker} does not list` : 'no kit made') : undefined,
     copy !== undefined ? 'the copy would not bring back' : undefined,
   ].filter(Boolean).join(' and ');
-  return `${dir} holds ${namesInWords(others)}, which ${which}`;
+  // An entry in `told` is no kit's own whatever the marker lists, so its words say what it is instead.
+  const like = 'own' in marker ? byFolded([...marker.own, ...marker.listed]) : new Map<string, string>();
+  return [
+    others.length ? `${shown(dir)} holds ${namesInWords(others.map(name => namedLike(name, like)))}, which ${which}` : undefined,
+    told.length ? `${shown(dir)} holds ${namesInWords(told)}${copy !== undefined ? ', which the copy would not bring back' : ''}` : undefined,
+  ].filter(Boolean).join(', and ');
 }
 
-type KitMarker = { own: Set<string> } | { problem: string; missing: boolean };
+/**
+ * What is where the kit puts a folder, when that is no folder, in words: a file, or a link
+ * to one or to nothing. The kit cannot put its folder in its place, which it finds only
+ * once its run is done. A link whose way holds a name longer than its disk takes leads to
+ * nothing too, as no disk holds anything by that name. Nothing when a folder or a link to
+ * one is there, when nothing is, or when it cannot be looked at, which the caller tells.
+ */
+function noFolderAt(dir: string, shown: (file: string) => string): string | undefined {
+  let link: boolean;
+  try {
+    link = lstatSync(dir).isSymbolicLink();
+  } catch {
+    return undefined;
+  }
+  try {
+    if (statSync(dir).isDirectory()) return undefined;
+  } catch (error) {
+    // lstat found the path itself, so a name too long here is on the way the link leads: the system follows a link to a
+    // real path of any length, and stops only at a name longer than a disk takes.
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG' ? `${shown(dir)} is a link to nothing, not a folder` : undefined;
+  }
+  return `${shown(dir)} is ${link ? 'a link to a file' : 'a file'}, not a folder`;
+}
 
-/** A kit's own files in a folder, by its marker, or why the folder holds no kit. */
-function kitMarker(dir: string, kind: ReplacedFolder): KitMarker {
-  const markerFile = path.join(dir, kind.marker);
-  if (!existsSync(markerFile)) return { problem: `${dir} already holds other files (no ${kind.marker} in it)`, missing: true };
+type KitMarker = { own: Set<string>; listed: Set<string> } | { problem: string; missing: boolean; unread?: true };
+
+/**
+ * A kit's own files in a folder, by its marker, or why they cannot be told from it, with each
+ * path as `shown` writes it: the folder holds no kit, or its marker cannot be read or is larger
+ * than makersmcp reads (`unread`), which may still be a kit's and list any name; one that reads
+ * on past its size throws PastSizeError (markerText). `own` holds the marker, `files` and each name
+ * the marker lists that does not start with a dot, as easybrandkit takes no such name for an
+ * earlier kit's file and so never replaces one, and `listed` every name the marker lists.
+ * The marker is held (Hold) before it is looked at.
+ */
+function kitMarker(dir: string, kind: ReplacedFolder, shown: (file: string) => string, hold: Hold): KitMarker {
+  const markerFile = listedMarker(dir, kind.marker);
+  if (markerFile === undefined) return { problem: `${shown(dir)} already holds other files (no ${kind.marker} in it)`, missing: true };
+  hold(markerFile);
+  const unread: KitMarker = { problem: `${shown(markerFile)} cannot be read`, missing: false, unread: true };
   let marker: unknown;
   if (kind.version !== undefined || kind.lists?.length) {
+    const text = markerText(markerFile);
+    if (text === undefined) return unread;
+    if (text === LARGE) return { problem: `${shown(markerFile)} is larger than 1 MB, too large for makersmcp to read`, missing: false, unread: true };
     try {
-      marker = JSON.parse(readFileSync(markerFile, 'utf8'));
+      marker = JSON.parse(text ?? '');
     } catch {
-      return { problem: `${markerFile} is not one a kit made`, missing: false };
+      // Text that is no JSON, or no file at all, like a folder.
+      return { problem: `${shown(markerFile)} is not one a kit made`, missing: false };
     }
     if (kind.version !== undefined && (marker as { version?: unknown } | null)?.version !== kind.version) {
-      return { problem: `${markerFile} is not one a kit made (no "version": ${kind.version} in it)`, missing: false };
+      return { problem: `${shown(markerFile)} is not one a kit made (no "version": ${kind.version} in it)`, missing: false };
     }
+  } else if (!existsSync(markerFile)) {
+    return unread;
   }
-  return { own: new Set([kind.marker, ...(kind.files ?? []), ...(kind.lists ?? []).flatMap(where => listedIn(marker, where))]) };
+  const listed = (kind.lists ?? []).flatMap(where => listedIn(marker, where));
+  return { own: new Set([kind.marker, ...(kind.files ?? []), ...listed.filter(name => !name.startsWith('.'))]), listed: new Set(listed) };
 }
+
+/**
+ * The path of a folder's marker, or undefined when the folder holds none. A marker that is
+ * there but cannot be looked at, like a link to nothing, is there all the same. In a folder
+ * that can be listed but not searched, as at mode 600, no name in it can be looked at, so
+ * the listing tells, and a name folded() takes for the marker's counts, as a disk that
+ * ignores letter case may take it for that.
+ */
+function listedMarker(dir: string, marker: string): string | undefined {
+  const file = path.join(dir, marker);
+  try {
+    lstatSync(file);
+    return file;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+  }
+  try {
+    const names = readdirSync(dir);
+    const name = names.includes(marker) ? marker : names.find(entry => folded(entry) === folded(marker));
+    return name === undefined ? undefined : path.join(dir, name);
+  } catch {
+    // Not listed either: it may hold one.
+    return file;
+  }
+}
+
+/** markerText's answer for a marker larger than MAX_NAMING_BYTES. */
+const LARGE = Symbol('large');
+
+/**
+ * The text of a marker, null when it is no regular file, like a folder or a fifo, which no kit
+ * makes, undefined when it cannot be read, and LARGE when it is larger than MAX_NAMING_BYTES. Only
+ * a regular file is opened (openRegular), so a fifo cannot hold the server, and a marker that gives
+ * more bytes than its size throws PastSizeError (readBounded).
+ */
+function markerText(file: string): string | null | undefined | typeof LARGE {
+  let bytes: Buffer | null | undefined;
+  try {
+    bytes = readBounded(file, MAX_NAMING_BYTES);
+  } catch (error) {
+    if (error instanceof PastSizeError) throw error;
+    // Windows opens no folder.
+    return (error as NodeJS.ErrnoException).code === 'EISDIR' ? null : undefined;
+  }
+  return bytes === undefined ? LARGE : bytes && bytes.toString('utf8');
+}
+
 
 // The code points Unicode lets a name hold without showing them, like U+200B, the soft
 // hyphen or a variation selector. A Linux disk that ignores letter case leaves them out of
@@ -572,153 +3360,579 @@ export function folded(name: string): string {
 }
 
 /**
+ * How `name`, which folded() takes for `written`, is written otherwise, in words: in other
+ * letters, with code points folded() leaves out, which do not show, or both.
+ */
+function writtenOtherwise(name: string, written: string): string {
+  const plain = name.replace(UNSEEN, '');
+  const unseen = [...name].length - [...plain].length;
+  return [
+    plain === written ? undefined : 'in other letters',
+    unseen === 0 ? undefined : unseen === 1 ? 'with a character that does not show' : 'with characters that do not show',
+  ].filter(Boolean).join(' and ');
+}
+
+/**
+ * A name found in a kit's folder, a folder's with / after it, with how it is written otherwise
+ * than a name of `names` that folded() takes it for (writtenOtherwise), as in "logo-01.png (named
+ * like logo-01.png with a character that does not show)", so it does not read as that name; as
+ * it is when it is one of them or like none.
+ */
+function namedLike(found: string, names: Map<string, string>): string {
+  const name = found.endsWith('/') ? found.slice(0, -1) : found;
+  const like = names.get(folded(name));
+  return like === undefined || like === name ? found : `${found} (named like ${like} ${writtenOtherwise(name, like)})`;
+}
+
+/** The names a marker makes a kit's own or lists, by folded(), each as the marker writes it, the first of any two that fold alike. */
+function byFolded(names: Iterable<string>): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const name of names) if (!map.has(folded(name))) map.set(folded(name), name);
+  return map;
+}
+
+/**
  * In a folder the kit makes again where it is: what of it the kit would replace or
  * delete that is not a kit's own, in words. The kit writes and deletes its files by name,
  * and on a disk that ignores letter case a name in other letters, or with a character the
  * disk leaves out, is the same file, so a name counts as folded() gives it here, and only
- * one written the way the kit writes it is a kit's own. Where the kit keeps a folder of its files, like pages, a link, a file or
- * another disk mounted there would have it delete or write files elsewhere, and a folder
- * by that name in other letters holds none of its own. Nothing when the folder holds no
- * kit, which such a kit does not start in.
+ * one written the way the kit writes it is a kit's own. Where the kit keeps a folder of its
+ * files, like pages, a file leaves it no room, and a link or another disk mounted there is
+ * no place for them: launch-film makes the folder again in a copy that follows every link
+ * and takes the folder's place, so its files would go into a plain copy of what the link or
+ * the disk holds, and a kit that works where the folder is would write through it. A folder
+ * by that name in other letters holds none of its own.
+ * A file, or a link to one or to nothing, in the folder's place stops the kit too, and so
+ * does what the copy leaves out (leftOut), but for a kit's own file, which the kit replaces:
+ * a name the marker lists that starts with a dot is none (kitMarker). In a folder that holds
+ * no kit only what the copy leaves out does: such a kit makes no kit among other files, but
+ * takes the copy for an empty folder when the copy leaves out all the folder holds. A
+ * folder or a marker that cannot be read may hold or list any name. A path longer than the
+ * system takes, or with a name longer than its disk takes, is nothing there: the kit stops on
+ * it on its own, as it gets the same path. A link there whose way holds such a name is a link
+ * to nothing (noFolderAt), as the kit gets a path it takes and finds no folder only once its
+ * run is done. A name on which `names` runs V8's stack out refuses
+ * the call under out_dir, as makersmcp cannot tell whether the kit replaces that file
+ * (unreadReplacedWords). Each path is written as `shown` writes it, and the marker and each
+ * link the copy would follow held first (Hold).
  */
-function namedLikeOwn(dir: string, kind: ReplacedFolder): string | undefined {
+function namedLikeOwn(dir: string, kind: ReplacedFolder, shown: (file: string) => string, hold: Hold): string | undefined {
   try {
     if (!readdirSync(dir).length) return undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    // Nothing there, or no folder (noFolderAt). A path longer than the system takes, or with a name longer than its disk
+    // takes, as launch-film-<host> is for a host of 244 letters where a name holds 255 bytes at most, leads to nothing either:
+    // the kit, given the same path, stops on it on its own before it replaces anything. A link there whose way holds such a
+    // name is told as a link to nothing (noFolderAt): the kit gets a path it takes, reads past it and stops only at the end of
+    // its run, where it puts the folder. One that cannot be read may hold a name the kit writes.
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG' ? noFolderAt(dir, shown) : `${shown(dir)} cannot be read`;
   }
-  const marker = kitMarker(dir, kind);
-  if (!('own' in marker)) return undefined;
+  const marker = kitMarker(dir, kind, shown, hold);
+  if (!('own' in marker)) return marker.unread ? marker.problem : leftOut(dir, shown, hold);
   const own = marker.own;
   const written = new Set([...own].map(folded));
   // The folders the kit's own files are in, like pages for pages/home.md, as the kit writes them.
   const places = new Map([...own].flatMap(file => file.split('/').slice(0, -1)
     .map((_, i, parts) => parts.slice(0, i + 1).join('/'))).map(place => [folded(place), place]));
-  const names = new RegExp(`^(?:${kind.names ?? '(?!)'})$`, 'i');
+  const names = ownNames(kind.names);
+  // A name on which the pattern runs V8's stack out may be one the kit writes, so the call is refused in makersmcp's words.
+  const namedSo = (full: string, name: string) => {
+    try {
+      return names.test(name);
+    } catch (error) {
+      if (error instanceof RangeError) throw new ArgumentError(unreadReplacedWords(shown(full)));
+      throw error;
+    }
+  };
   const found: string[] = [];
   let elsewhere: string | undefined;
+  // The entries told of here already, which leftOut passes over, as it does a kit's own file that is no folder.
+  const told = new Set<string>();
   const walk = (relative: string) => {
+    const listed = new Set<string>();
     for (const entry of readdirSync(path.join(dir, relative), { withFileTypes: true }).sort(byName)) {
       const name = relative ? `${relative}/${entry.name}` : entry.name;
+      const full = path.join(dir, name);
+      // An entry its name does not lead to is no file the kit writes by that name: leftOut tells of it.
+      if (misnamed(full, entry.name, listed)) continue;
       const key = folded(name);
       const place = places.get(key);
-      const full = path.join(dir, name);
       if (place === name && entry.isDirectory()) {
         // A disk mounted there is another place, as a link is. One mounted from the same disk looks like any folder.
-        if (lstatSync(full).dev === statSync(path.join(dir, relative)).dev) walk(name);
-        else elsewhere ??= `${full} is another disk mounted there, so the kit would delete files named like its own on it`;
+        if (lstatSync(full).dev === statSync(path.join(dir, relative)).dev) {
+          walk(name);
+        } else {
+          elsewhere ??= `${shown(full)} is another disk mounted where the kit keeps its ${place} folder`;
+          told.add(name);
+        }
       } else if (place !== undefined) {
-        elsewhere ??= entry.isSymbolicLink()
-          ? `${full} is a link, so the kit would delete files named like its own where it leads`
-          : entry.isDirectory()
-            ? `${full} is named like the kit's ${place} folder in other letters, which a disk that ignores letter case takes for that one`
-            : `${full} is a file where the kit keeps its ${place} folder`;
-      } else if (written.has(key) || (!relative && names.test(folded(entry.name)))) {
-        if (!own.has(name) || entry.isDirectory()) found.push(entry.isDirectory() ? `${name}/` : name);
+        // Written otherwise, it is that folder only on a disk that ignores letter case.
+        const like = `named like the kit's ${place} folder ${writtenOtherwise(name, place)}, which a disk that ignores letter case takes for that one`;
+        const what = entry.isSymbolicLink() ? 'a link' : 'a file';
+        elsewhere ??= place === name
+          ? `${shown(full)} is ${what} where the kit keeps its ${place} folder`
+          : `${shown(full)} is ${entry.isDirectory() ? '' : `${what} `}${like}`;
+        told.add(name);
+      } else if (written.has(key) || (!relative && namedSo(full, folded(entry.name)))) {
+        if (!own.has(name) || entry.isDirectory()) {
+          found.push(entry.isDirectory() ? `${name}/` : name);
+          told.add(name);
+        }
       }
     }
   };
   try {
     walk('');
-  } catch {
-    return `${dir} cannot be read`;
+  } catch (error) {
+    if (error instanceof ArgumentError) throw error;
+    // The folder the system could not read, as its error gives it, like a pages folder in `dir`.
+    const failed = (error as NodeJS.ErrnoException).path;
+    return `${shown(typeof failed === 'string' ? failed : dir)} cannot be read`;
   }
-  const why = [found.length ? `${dir} holds ${namesInWords(found)}, which its ${kind.marker} does not list` : undefined, elsewhere];
+  const like = byFolded(own);
+  const why = [found.length ? `${shown(dir)} holds ${namesInWords(found.map(name => namedLike(name, like)))}, which its ${kind.marker} does not list` : undefined, elsewhere, leftOut(dir, shown, hold, told, own)];
   return why.filter(Boolean).join(', and ') || undefined;
 }
 
 /**
- * Whether `copy`, copied where `file` is, makes it again: the same file byte for byte,
- * or a link to the same place, since a copy turns a link into one to where it leads.
- * The two are compared by their bytes, never by identity: one file under two names goes
- * with the folder deleted, and notOwn leaves out a folder of the copy that goes too.
+ * In a folder a kit of a kind without `names` makes again where it is: what the copy leaves
+ * out, but for a kit's own file, or why the folder cannot be looked through (leftOut), in
+ * words. Nothing when nothing is there, or a file, or a link to one or to nothing, is in the
+ * folder's place, or when its path is longer than the system takes or holds a name longer than
+ * its disk takes, which leads to nothing and on which the kit stops on its own (namedLikeOwn).
+ * A place that cannot be looked at, in an out_dir that cannot be searched or as a link to
+ * itself, may be a folder that holds anything, so it is told as one that cannot be read. The
+ * marker and each link the copy would follow are held first (Hold).
  */
-function sameEntry(file: string, copy: string): boolean {
+function copyLeavesOut(dir: string, kind: ReplacedFolder, shown: (file: string) => string, hold: Hold): string | undefined {
   try {
-    const a = lstatSync(file);
-    const b = lstatSync(copy);
-    if (a.isSymbolicLink() || b.isSymbolicLink()) {
-      const target = (link: string) => path.resolve(path.dirname(link), readlinkSync(link));
-      return a.isSymbolicLink() && b.isSymbolicLink() && target(file) === target(copy);
+    if (!statSync(dir).isDirectory()) return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG' ? undefined : `${shown(dir)} cannot be read`;
+  }
+  const marker = kitMarker(dir, kind, shown, hold);
+  return leftOut(dir, shown, hold, undefined, 'own' in marker ? marker.own : undefined);
+}
+
+/** The names launch-film's runs keep for their own work, which its copy of a folder leaves out. */
+const RUN_NAME = /^\.launch-film-/;
+
+/**
+ * Whether the name a folder lists for an entry leads to some other entry or to none, so that
+ * launch-film's copy, which opens each entry by its name, leaves it out. Node lists a name
+ * that is not valid Unicode, like one whose bytes are no UTF-8 on Linux, with U+FFFD for
+ * what it cannot read, so only such a name is looked at: it leads to nothing, or to the entry
+ * really named so, which the listing then holds twice. `listed` holds the names of the folder
+ * met so far.
+ */
+function misnamed(file: string, name: string, listed: Set<string>): boolean {
+  if (!name.includes('\ufffd')) return false;
+  if (listed.has(name)) return true;
+  listed.add(name);
+  try {
+    lstatSync(file);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
+/** What misnamed() finds, in words. */
+const MISNAMED = 'a name that is not valid Unicode';
+
+/** A name a marker lists that starts with a dot, in words (kitMarker). */
+const DOTTED = 'a name that starts with a dot, which no kit takes for its own even when listed';
+
+/**
+ * A link and a folder the copy leaves out as a folder of its trail, in words (leftOutAs, leftOutFound):
+ * true as realpathSync reads the path, whatever the system does there.
+ */
+const LINK_BACK = 'a link the copy reads as one to a folder that holds it';
+const FOLDER_BACK = 'a folder the copy reads as one that holds it';
+
+/**
+ * What `file` is, in words, when launch-film's copy of a folder that holds it leaves it out,
+ * or undefined when the copy keeps it: a link that leads nowhere, a folder or a link to one
+ * that the copy reads as a folder of `trail`, the folders the copy goes through down to the
+ * one `file` is in, a pipe, a socket or a device, or a link to one, and a name of RUN_NAME.
+ * The copy keeps every other file and folder, through any link, but for one its name does
+ * not lead to (misnamed). One that cannot be looked at stops the copy, and the run with it,
+ * before anything is replaced. A folder, a plain one too, is taken where realpathSync takes it
+ * from the folder it is in, the trail's last, in the look of `places` (Places.copiedEntry),
+ * and compared with the trail by that path, as the copy compares every folder it goes
+ * through (eachPlain): neither by identity, as another mount of a folder has its identity
+ * under another path, nor where the system follows a link, which realpathSync leaves where a
+ * .. in a target follows another link. So a plain folder reached through a link may be one of
+ * the trail as realpathSync reads it, like the folder copied itself, met again through a link
+ * in it to the folder above it.
+ * Where realpathSync reads that path through more than MOST_LINKS links, it throws
+ * PastLinksError for `file`, as the copy may keep it or not.
+ */
+function leftOutAs(file: string, trail: Trail, places: Places): string | undefined {
+  if (RUN_NAME.test(path.basename(file))) return 'a name launch-film keeps for its runs';
+  let link = false;
+  let stats;
+  try {
+    link = lstatSync(file).isSymbolicLink();
+    stats = statSync(file);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return link && (code === 'ENOENT' || code === 'ELOOP') ? 'a link that leads nowhere' : undefined;
+  }
+  if (stats.isFile()) return undefined;
+  if (stats.isDirectory()) {
+    const above = trail.at(-1);
+    const real = above === undefined ? undefined : places.copiedEntry(above, path.basename(file), file);
+    if (real === undefined || !trail.includes(real)) return undefined;
+    return link ? LINK_BACK : FOLDER_BACK;
+  }
+  const what = stats.isFIFO() ? 'a pipe' : stats.isSocket() ? 'a socket' : 'a device';
+  return link ? `a link to ${what}` : what;
+}
+
+/**
+ * What in a folder launch-film's copy of it leaves out (leftOutAs, misnamed), in words, or why
+ * the folder cannot be looked through. The copy takes the folder's place, so that goes with
+ * it: every folder in it is looked through, a disk mounted there too, but no link, since
+ * what a link leads to stays where it is, and no folder the copy reads as one it goes
+ * through down to it (FOLDER_BACK), which it leaves out with all it holds. `told` holds
+ * paths in the folder that the caller tells of, and `kept` the paths of a kit's own files,
+ * like pages/home.md, which the kit replaces: an entry by such a path is left to the kit
+ * unless it is a folder, which is no file of the kit's and is looked through as any other.
+ * An entry either names only as Node lists it (misnamed) is told of here. The folder is
+ * written as `shown` writes it, and the names in it as they are. One that holds too many
+ * folders (MOST_FOLDERS), or one too deep (MOST_DEPTH), is not looked through. Its folders
+ * are told apart by the paths realpathSync gives them (Trail), each link's target read as
+ * realpathSync reads it (Places.copiedTarget); where none is found for the folder itself, the
+ * copy cannot start, so nothing is told. Where realpathSync reads the folder's path, or that of a
+ * folder or a link to one in it from the folder it is in, through more than MOST_LINKS links,
+ * that is told instead (pastLinks), as what the copy keeps is not known. A link is held (Hold)
+ * before it is followed to tell what it leads to.
+ */
+function leftOut(dir: string, shown: (file: string) => string, hold: Hold, told = new Set<string>(), kept = new Set<string>()): string | undefined {
+  try {
+    return leftOutFound(dir, shown, told, kept, hold);
+  } catch (error) {
+    if (error instanceof PastLinksError) return pastLinks(error.file, shown);
+    throw error;
+  }
+}
+
+/** What leftOut tells, when no path is read through more than MOST_LINKS links (PastLinksError). */
+function leftOutFound(dir: string, shown: (file: string) => string, told: Set<string>, kept: Set<string>, hold: Hold): string | undefined {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const places = new Places(false, hold.copy);
+  const root = places.copied(dir);
+  // The copy starts from the path realpathSync gives the folder, so where none is found the copy is not made, and the run stops before it replaces anything.
+  if (root === undefined) return undefined;
+  // Each folder by its name in `dir`, its path, and the folders the copy goes through down to it, its own last.
+  const waiting: [string, string, Trail][] = [['', dir, [root]]];
+  for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
+    const [relative, at, trail] = next;
+    const id = identity(at);
+    // A mount of a folder above it, met again.
+    if (id !== undefined && seen.has(id)) continue;
+    // With `dir` itself among those seen, `at` is the MOST_FOLDERS-th folder in it.
+    if (seen.size === MOST_FOLDERS) return tooMany(dir, shown);
+    if (trail.length > MOST_DEPTH + 1) return tooDeep(dir, shown);
+    if (id !== undefined) seen.add(id);
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(at, { withFileTypes: true });
+    } catch {
+      return `${shown(at)} cannot be read`;
     }
-    return a.isFile() && b.isFile() && a.size === b.size && readFileSync(file).equals(readFileSync(copy));
-  } catch {
+    const listed = new Set<string>();
+    for (const entry of entries) {
+      const name = relative ? `${relative}/${entry.name}` : entry.name;
+      const full = childOf(at, entry.name);
+      // An entry its name does not lead to is not the file of that name, which `told` or `kept` may hold.
+      if (misnamed(full, entry.name, listed)) {
+        found.push(`${name} (${MISNAMED})`);
+      } else if (told.has(name) || (kept.has(name) && !entry.isDirectory())) {
+        continue;
+      } else if (entry.isDirectory() && !RUN_NAME.test(entry.name)) {
+        // A folder listed as one is no link as the system reads it, but the copy takes the path realpathSync gives it: its name in
+        // the path realpathSync gives the folder it is in, followed where a link has that name there (copiedEntry). The copy
+        // leaves it out when that path is the trail's.
+        const above = trail.at(-1);
+        const real = above === undefined ? undefined : places.copiedEntry(above, entry.name, full);
+        if (real !== undefined && trail.includes(real)) found.push(`${name} (${FOLDER_BACK})`);
+        else waiting.push([name, full, [...trail, real]]);
+      } else if (!entry.isFile() || RUN_NAME.test(entry.name)) {
+        if (entry.isSymbolicLink() && !RUN_NAME.test(entry.name)) hold(full);
+        const what = leftOutAs(full, trail, places);
+        if (what) found.push(`${name} (${what})`);
+      }
+    }
+  }
+  return found.length ? `${shown(dir)} holds ${namesInWords(found.sort())}, which the copy the kit puts in the folder's place leaves out` : undefined;
+}
+
+/**
+ * The identity of the folder `link` leads to, or of the folder that holds the file it leads to,
+ * as the system follows it: a folder's by stat, and a file's folder as the link's path is walked
+ * in the look of `places` (Places.followed), each folder on it looked at once in the look and the
+ * link read as bytes, so a target that is not UTF-8 is followed too. It throws when the system
+ * finds nothing there.
+ */
+function folderLedTo(link: string, places: Places): string | undefined {
+  const stats = statSync(link, { bigint: true });
+  if (stats.isDirectory()) return `${stats.dev}:${stats.ino}`;
+  return places.followed(link)?.up?.id ?? undefined;
+}
+
+/**
+ * Whether `copy`, copied where `file` is, makes it again. The copy follows every link and
+ * makes a plain copy of what it leads to, so each of the two is taken for what it leads to:
+ * the same file byte for byte, or for a folder, a link to the same place when both are
+ * links, while notOwn looks through a link here to any other folder. A link the copy
+ * leaves out (leftOutAs, with `trail` the folders the copy goes through down to the one
+ * `copy` is in) makes nothing again, and nor does one into a folder of `deleted`, which a
+ * kit that deletes the folder before it copies would find gone, found where the system
+ * follows it (folderLedTo). Two links lead to the same path when their
+ * targets, each from the folder its link is in, do byte for byte, as the system reads them,
+ * the copy's by the one read the look of `places` makes of it (Places.targetAt).
+ * The two are compared by their bytes, never by identity: one file under two names goes
+ * with the folder deleted, and notOwn leaves out a folder of the copy that goes too. Two files
+ * that would take the bytes compared in the call past MOST_COMPARED_BYTES throw
+ * TooMuchToCompareError (sameBytes), and a link whose path realpathSync reads through more
+ * than MOST_LINKS links throws PastLinksError (leftOutAs). Each of the two is held (Hold)
+ * before anything follows it, and the refusal of a path held so goes on to the caller.
+ */
+function sameEntry(file: string, copy: string, trail: () => Trail, { deleted, compared, places, hold }: Copy): boolean {
+  hold(file);
+  hold(copy);
+  try {
+    if (lstatSync(copy).isSymbolicLink()) {
+      if (leftOutAs(copy, trail(), places) !== undefined) return false;
+      const where = folderLedTo(copy, places);
+      if (where === undefined || deleted.has(where)) return false;
+    }
+    const a = statSync(file);
+    const b = statSync(copy);
+    if (a.isFile() || b.isFile()) return a.isFile() && b.isFile() && a.size === b.size && sameBytes(file, copy, a.size, compared);
+    // Each target from its link's folder with one character a byte (latin1), so a target that is not UTF-8 keeps its bytes, the
+    // copy's by the one read the copy's look makes of it (Places.targetAt), where that look reads it.
+    const target = (link: string, read?: string) => path.resolve(Buffer.from(path.dirname(link)).toString('latin1'), read ?? readlinkSync(link, { encoding: 'latin1' }));
+    return lstatSync(file).isSymbolicLink() && lstatSync(copy).isSymbolicLink() && target(file) === target(copy, places.targetAt(copy));
+  } catch (error) {
+    if (error instanceof PastSizeError || error instanceof TooMuchToCompareError || error instanceof PastLinksError || error instanceof ArgumentError) throw error;
     return false;
   }
 }
 
+/** The most sameBytes reads of each file at once. */
+const PIECE_BYTES = 1024 * 1024;
+
 /**
- * The names a marker lists at a place like logos.file, the file of each of its logos. A
- * list met on the way, like logos, is taken item by item, but the value at the place
- * itself names a file only as a string, the way easybrandkit's kitFiles and launch-film
- * read a brand.json: a list there, like an object or a number, names none, so a file it
- * holds is not taken for a kit's own and lost with the folder. By name only, as the kits
- * read them, so a marker cannot name a file elsewhere.
+ * The most bytes of each side sameBytes compares in one call, by the size of each pair of files it
+ * begins: equal files are read to their end, and a file of zeros that takes no room on the disk, or
+ * many names of one file, can give terabytes to read while the server answers nothing else.
  */
-function listedIn(marker: unknown, where: string): string[] {
-  const flat = (values: unknown[]) => values.flatMap(value => (Array.isArray(value) ? value : [value]));
+const MOST_COMPARED_BYTES = 256 * 1024 * 1024;
+
+/** Why `dir` is not compared with `copied`, the folder the kit copies, when more than MOST_COMPARED_BYTES of its files would be, in words, each path as `shown` writes it. */
+function tooMuchToCompare(dir: string, copied: string, shown: (file: string) => string): string {
+  return `${shown(dir)} holds more than ${MOST_COMPARED_BYTES / (1024 * 1024)} MB of files that ${shown(copied)} holds too under the same names and sizes, too much to compare byte for byte`;
+}
+
+/** Two files sameBytes would compare past MOST_COMPARED_BYTES in the call. */
+class TooMuchToCompareError extends Error {}
+
+/**
+ * Whether two files of `size` bytes each hold the same bytes, compared a piece of at most
+ * PIECE_BYTES of each at a time, so two large pictures take no more memory than two pieces. Each
+ * is opened as readBounded opens a file (openRegular), and one that reads on past its size throws
+ * PastSizeError (readsOn) before any piece is compared. Their size is added to `compared` before
+ * any piece is read, and when that would take it past MOST_COMPARED_BYTES it throws
+ * TooMuchToCompareError instead, so the bytes read stay within it whatever sizes the files give.
+ */
+function sameBytes(file: string, copy: string, size: number, compared: { bytes: number }): boolean {
+  const opened: Opened[] = [];
+  try {
+    for (const each of [file, copy]) {
+      const one = openRegular(each);
+      if (one === undefined) return false;
+      opened.push(one);
+      if (readsOn(one)) throw new PastSizeError(each);
+      if (one.size !== size) return false;
+    }
+    if (compared.bytes + size > MOST_COMPARED_BYTES) throw new TooMuchToCompareError();
+    compared.bytes += size;
+    const [a, b] = opened as [Opened, Opened];
+    const ours = Buffer.alloc(Math.min(size, PIECE_BYTES));
+    const theirs = Buffer.alloc(ours.length);
+    for (let at = 0; at < size; at += ours.length) {
+      const length = Math.min(ours.length, size - at);
+      if (readAt(a.fd, ours, length, at) !== length || readAt(b.fd, theirs, length, at) !== length) return false;
+      if (!ours.subarray(0, length).equals(theirs.subarray(0, length))) return false;
+    }
+    return true;
+  } finally {
+    for (const { fd } of opened) closeSync(fd);
+  }
+}
+
+/**
+ * The names a marker lists at a place like logos[].file, the file of each of its logos, read
+ * the way easybrandkit's kitFiles reads an earlier kit: a step marked [], like logos[], as a
+ * list item by item or as one value, as [].concat takes it; the marker itself and every other
+ * step, like card in card.file, as one object, so a list there names nothing; and the value at
+ * the place itself as a string, so a list, an object or a number there names nothing either. A
+ * file only such a value names is no kit's own, so it is not lost with the folder. By name
+ * only, the last part of each path as path.basename gives it, the way kitFiles takes it, so a
+ * marker cannot name a file elsewhere, and on Linux and macOS a backslash is part of a name.
+ */
+export function listedIn(marker: unknown, where: string): string[] {
   let found: unknown[] = [marker];
-  for (const key of where.split('.')) {
-    found = flat(found).map(value => (value !== null && typeof value === 'object' && Object.hasOwn(value, key)
-      ? (value as Record<string, unknown>)[key]
-      : undefined));
+  for (const step of where.split('.')) {
+    const listed = step.endsWith('[]');
+    const key = listed ? step.slice(0, -2) : step;
+    found = found.flatMap(value => {
+      if (value === null || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, key)) return [];
+      const at = (value as Record<string, unknown>)[key];
+      return listed && Array.isArray(at) ? at : [at];
+    });
   }
   return found
     .filter((value): value is string => typeof value === 'string')
-    .map(value => value.split(/[\\/]/).pop() ?? '')
+    .map(value => path.basename(value))
     .filter(Boolean);
 }
 
 const byName = (a: Dirent, b: Dirent) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
+/** What notOwn() finds: in `others` the entries that are not a kit's own, and in `told` those that never are, each with what it is. */
+interface NotOwn {
+  others: string[];
+  told: string[];
+}
+
 /**
- * The entries of a folder that are not among its own files, like notes.md or drafts/,
+ * The entries of a folder that are not among its own files (`own`), like notes.md or drafts/,
  * in name order. Links are entries like files: deleting one leaves what it points to.
  * With `copy`, an entry the copy of that folder makes again is not among them either:
- * one it holds under the very same name, in a folder of it that is not deleted too.
+ * one it holds under the very same name (sameEntry), in a folder of it that is not deleted
+ * too, a folder of it or a link to one the copy keeps being looked through as a folder, and
+ * a link here to a folder too, as what it leads to, which the copy's plain folder then holds.
+ * A file that comes back so in place of one that is no link, in a folder of `copy.deleted`,
+ * whose bytes go with it, or in one whose identity cannot be read, is added to
+ * `copy.comesBack` by its path in the copy (Copy.comesBack); a link, or a file in a folder that
+ * stays, like one a link here leads to, loses nothing.
+ * A folder of the kit's own files, like pages, is looked through whether the copy keeps it or
+ * not, and against the copy's folder only where the copy keeps it (leftOutAs), so where the
+ * copy leaves it out only the kit's own files in it are not among them.
+ * A name of RUN_NAME, which the copy leaves out, and an entry its name does not lead to
+ * (misnamed) never come back. Such an entry, and one whose name the marker lists (`listed`)
+ * but that starts with a dot, which no kit takes for its own, are in `told` with what they are.
+ * A folder more than MOST_DEPTH levels below `dir`, through a link too, throws TooDeepError,
+ * and the MOST_FOLDERS-th folder looked through below it, through links too, TooManyError. A
+ * folder met again, through a link or as a folder, throws TwiceError: each is looked through
+ * once, as links that lead to one folder by many paths would have it read and compared again
+ * for each, twice as often at each level of links that lead to the next folder in pairs. A
+ * path of the copy that realpathSync reads through more than MOST_LINKS links, the copy's own
+ * or a link's in it, throws PastLinksError, as what the copy keeps there is not known. Each
+ * folder of the copy and each link either side is held (Hold) before anything follows it.
  */
-function notOwn(dir: string, own: Set<string>, copy?: Copy): string[] {
-  const found: string[] = [];
-  const walk = (relative: string) => {
-    const entries = readdirSync(path.join(dir, relative), { withFileTypes: true }).sort(byName);
-    const there = copy === undefined ? undefined : namesIn(path.join(copy.folder, relative), copy.deleted);
+function notOwn(dir: string, own: Set<string>, listed: Set<string>, copy?: Copy): NotOwn {
+  const found: NotOwn = { others: [], told: [] };
+  // Whether a path the copy comparison follows is a folder, held first.
+  const followed = (file: string) => {
+    copy!.hold(file);
+    return isFolder(file);
+  };
+  // The folders looked through so far, by identity, and how many, `dir` among them.
+  const walked = new Set<string>();
+  let entered = 0;
+  // The names in each folder of the copy, by identity, read once: links in the copy may lead many folders here to one folder there.
+  const copied = new Map<string, Set<string> | undefined>();
+  // The folders the kit's own files are in, like pages for pages/home.md, found once for every folder looked through.
+  const ownFolders = new Set([...own].flatMap(file => file.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))));
+  // at and copyAt: the paths of this folder and of the one by its name in the copy, each carried down from the one above it.
+  // trail: the folders the copy goes through down to the one at copyAt (Trail), each found once and only when asked, from
+  // the one above it by its name there, a link taken where realpathSync takes it, in the copy's look.
+  // link: whether this folder is met through a link.
+  const walk = (relative: string, at: string, copyAt: string | undefined, trail: () => Trail, depth: number, link = false) => {
+    if (depth > MOST_DEPTH) throw new TooDeepError();
+    // With `dir` itself among those entered, `at` is the MOST_FOLDERS-th folder in it.
+    if (entered === MOST_FOLDERS) throw new TooManyError();
+    entered += 1;
+    const id = identity(at);
+    if (id !== undefined) {
+      if (walked.has(id)) throw new TwiceError(relative, link);
+      walked.add(id);
+    }
+    const entries = readdirSync(at, { withFileTypes: true }).sort(byName);
+    if (copyAt !== undefined) copy!.hold(copyAt);
+    const there = copyAt === undefined ? undefined : namesIn(copyAt, copy!.deleted, copied);
+    const met = new Set<string>();
     for (const entry of entries) {
-      if (SYSTEM_FILES.has(entry.name)) continue;
+      if (SYSTEM_FILES.has(entry.name) && entry.isFile()) continue;
       const name = relative ? `${relative}/${entry.name}` : entry.name;
-      const back = there?.has(entry.name) ? path.join(copy!.folder, name) : undefined;
-      if (entry.isDirectory()) {
-        if ([...own].some(file => file.startsWith(`${name}/`)) || (back !== undefined && isRealFolder(back))) walk(name);
-        else found.push(`${name}/`);
-      } else if (!own.has(name) && !(back !== undefined && sameEntry(path.join(dir, name), back))) {
-        found.push(name);
+      const full = childOf(at, entry.name);
+      const inCopy = copyAt === undefined ? undefined : childOf(copyAt, entry.name);
+      const back = there?.has(entry.name) && !RUN_NAME.test(entry.name) ? inCopy : undefined;
+      // A folder of the copy there, which it keeps.
+      const kept = () => back !== undefined && followed(back) && leftOutAs(back, trail(), copy!.places) === undefined;
+      const inner = once((): Trail => {
+        const above = trail();
+        const last = above.at(-1);
+        return [...above, last === undefined ? undefined : copy!.places.copiedEntry(last, entry.name, inCopy!)];
+      });
+      if (misnamed(full, entry.name, met)) {
+        found.told.push(`${entry.isDirectory() ? `${name}/` : name} (${MISNAMED})`);
+      } else if (entry.isDirectory()) {
+        // An own folder the copy leaves out is looked through with no copy, so only the kit's own files in it are excused.
+        const keeps = kept();
+        if (ownFolders.has(name) || keeps) walk(name, full, keeps ? inCopy : undefined, inner, depth + 1);
+        else found.others.push(`${name}/`);
+      } else if (own.has(name)) {
+        continue;
+      } else if (back !== undefined && sameEntry(full, back, trail, copy!)) {
+        // A file that is no link, in a folder that goes with `dir` or may, as one whose identity cannot be read, comes back
+        // only when the copy reads it (Copy.comesBack).
+        if (entry.isFile() && (id === undefined || copy!.deleted.has(id))) copy!.comesBack.push(back);
+        continue;
+      } else if (entry.isSymbolicLink() && back !== undefined && followed(full) && kept()) {
+        walk(name, full, inCopy, inner, depth + 1, true);
+      } else if (!relative && listed.has(name)) {
+        found.told.push(`${name} (${DOTTED})`);
+      } else {
+        found.others.push(name);
       }
     }
   };
-  walk('');
+  walk('', dir, copy?.folder, once((): Trail => [copy!.places.copied(copy!.folder)]), 0);
   return found;
+}
+
+/** f's value, found at the first call only. */
+function once<T>(f: () => T): () => T {
+  let value: { is: T } | undefined;
+  return () => (value ??= { is: f() }).is;
 }
 
 /**
  * The names in a folder of the copy, as they are written, or none when that folder is not
- * there, or goes too with the folder deleted, like one mounted from it.
+ * there, or goes too with the folder deleted, like one mounted from it. A folder is read once:
+ * `read` keeps what each gave by its identity, so one that many links lead to costs one read.
  */
-function namesIn(folder: string, deleted: Set<string>): Set<string> | undefined {
+function namesIn(folder: string, deleted: Set<string>, read: Map<string, Set<string> | undefined>): Set<string> | undefined {
   const id = identity(folder);
   if (id === undefined || deleted.has(id)) return undefined;
+  if (read.has(id)) return read.get(id);
+  let names: Set<string> | undefined;
   try {
-    return new Set(readdirSync(folder));
+    names = new Set(readdirSync(folder));
   } catch {
-    return undefined;
+    names = undefined;
   }
-}
-
-/** A folder itself, not a link to one, as a copy makes it again. */
-function isRealFolder(file: string): boolean {
-  try {
-    return lstatSync(file).isDirectory();
-  } catch {
-    return false;
-  }
+  read.set(id, names);
+  return names;
 }
 
 /** A few names in words: a, a and b, or a, b, c and 2 more. */
@@ -734,7 +3948,8 @@ function namesInWords(names: string[]): string {
 // give with one would not lead to the file: a folder named after a file, like
 // musicfit-{stem:track}, takes _ for each of them in the file's name, and on the user's own machine
 // a call that gives a path holding one starts nothing (unprintablePath). A zero width joiner or
-// non joiner and a soft hyphen are taken, as file names in some languages hold them.
+// non joiner and a soft hyphen are taken here, as file names in some languages hold them; out_dir
+// reads the ends of each folder name the job would make on its own (invisibleEnds).
 
 /** What unprintablePath says a path holds, by the kind of character of PATH_ESCAPED `char` is. */
 function pathHolds(char: string): string {
@@ -759,7 +3974,7 @@ export function unprintablePath(tool: ToolDefinition, input: Record<string, unkn
   const paths: Array<[string, string]> = [];
   for (const [name, param] of Object.entries(tool.params)) {
     const value = input[name];
-    if (typeof value === 'string' && readsAsPath(param, value)) paths.push([name, value]);
+    if (typeof value === 'string' && readsAsPath(name, param, value)) paths.push([name, value]);
   }
   if (tool.out?.flag && typeof input.out_dir === 'string') paths.push(['out_dir', input.out_dir]);
   for (const [name, value] of paths) {
@@ -775,23 +3990,288 @@ export function unprintablePath(tool: ToolDefinition, input: Record<string, unkn
   return undefined;
 }
 
+/** What a backend called without the handler is refused with when it gives a call that takes out_dir (takesOutDir) an out_dir that is not text, like a list or an object. */
+export const OUT_DIR_NOT_TEXT = 'out_dir is not text: give the folder as text, or leave out_dir out for the default folder.';
+
+/** What a call on the user's own machine whose out_dir has white space or an invisible character at its start or end is refused with. */
+export const OUT_DIR_PADDED = 'out_dir has white space or an invisible character at its start or end: give the folder without it.';
+
+/** What a call on the user's own machine whose out_dir is BLANK is refused with. */
+export const OUT_DIR_BLANK = 'out_dir has only white space or characters that do not show: give the folder, or leave out_dir out for the default folder.';
+
+/** What a call on the user's own machine whose out_dir has a folder name that is BLANK is refused with. */
+export const OUT_DIR_BLANK_NAME = 'out_dir has a folder name of only white space or characters that do not show: give the folder, or leave out_dir out for the default folder.';
+
+/** What a call on the user's own machine whose out_dir has a folder name with white space or an invisible character at its start or end is refused with. */
+export const OUT_DIR_PADDED_NAME = 'out_dir has a folder name with white space or an invisible character at its start or end: give the folder without it.';
+
+/** What a call on the user's own machine whose out_dir has a folder name of one or two dots and characters of BLANK is refused with. */
+export const OUT_DIR_DOT_NAME = 'out_dir has a folder name of one or two dots with white space or characters that do not show: give the folder, or leave out_dir out for the default folder.';
+
+/**
+ * A text of white space, as JavaScript's trim takes it off, format characters (Unicode Cf) and
+ * characters that do not show alone: the code points Unicode lets a text hold without showing them
+ * (as UNSEEN), like a Hangul filler or a variation selector, and the characters a font draws as
+ * empty space though Unicode marks none of them white space, a format character or default
+ * ignorable: the braille pattern blank, the musical null notehead, the Khitan small script filler
+ * and the Egyptian hieroglyph full and half blank. The prepended concatenation marks, like U+0600
+ * and U+06DD, are format characters that draw a glyph, so they are left out.
+ */
+const BLANK = /^(?:(?![\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}])[\s\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u{1d159}\u{13441}\u{13442}\u{16fe4}])+$/u;
+
+/** Splits a folder name into graphemes, the characters a reader sees one at a time. */
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** One variation selector, which picks the look of the character before it, as in an emoji or a Japanese name. */
+const VARIATION_SELECTOR = /^[\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u180b-\u180d\u180f]$/u;
+
+/** The tag characters of a flag, as in the flags of England, Scotland and Wales, which follow U+1F3F4. */
+const FLAG_TAGS = /^[\u{e0020}-\u{e007e}]+\u{e007f}$/u;
+
+/**
+ * The characters of BLANK at the end of a name, after its last character that is not of BLANK, read
+ * one at a time from the end, so a long name costs no more than its end. codePointAt reads a
+ * character outside the first plane, two code units, from the first of them.
+ */
+function tailOf(name: string): string {
+  let at = name.length;
+  while (at > 0) {
+    const from = at > 1 && name.codePointAt(at - 2)! > 0xffff ? at - 2 : at - 1;
+    if (!BLANK.test(name.slice(from, at))) break;
+    at = from;
+  }
+  return name.slice(at);
+}
+
+/**
+ * Whether a folder name that is not BLANK alone reads, or may read, as the name without its start,
+ * or without its end. Its start is invisible when its first character is of BLANK, white space as
+ * JavaScript's trim takes it off among them, like a zero width space before made, even where that
+ * character falls in one grapheme, as Intl.Segmenter splits a name, with characters that show, as
+ * U+115F does with a Hangul syllable after it and U+1160 with a final consonant: no name needs such
+ * a character first. Its end is invisible when it has white space there, or its last grapheme holds
+ * nothing but characters of BLANK, like made then a zero width space or a Hangul filler, and also
+ * when the characters of BLANK after its last character that is not of BLANK (tailOf) are any but
+ * one variation selector, which picks the look of that character, as in an emoji or a Japanese
+ * name, or the tag characters of a flag right after U+1F3F4, as in the flags of England,
+ * Scotland and Wales, even where they fall in the grapheme of that character: a zero width joiner
+ * or non joiner there joins nothing, and a combining grapheme joiner, a Hangul filler after a
+ * syllable, a second variation selector or a tag character of no flag draws nothing. A joiner there
+ * makes an invisible end even after a virama or most Arabic letters, where it asks for another form
+ * of the letter before it, as whether a line shows that form depends on the letter and the font;
+ * the Malayalam chillus and the Bengali khanda ta have letters of their own (U+0D54 to U+0D56,
+ * U+0D7A to U+0D7F and U+09CE).
+ */
+export function invisibleEnds(name: string): { start: boolean; end: boolean } {
+  if (name === '' || BLANK.test(name)) return { start: false, end: false };
+  const tail = tailOf(name);
+  const tailShows = tail === '' || VARIATION_SELECTOR.test(tail)
+    || (FLAG_TAGS.test(tail) && name.codePointAt(name.length - tail.length - 2) === 0x1f3f4);
+  // Segmenting costs more than the rest, so it is left to a tail that may end a name, which must
+  // still not be a grapheme of its own.
+  return {
+    start: BLANK.test([...name.slice(0, 2)][0]!),
+    end: !tailShows || (tail !== '' && BLANK.test(GRAPHEMES.segment(name).containing(name.length - 1)!.segment)),
+  };
+}
+
+/**
+ * OUT_DIR_BLANK for a call that takes out_dir (takesOutDir) and gives one of white space and
+ * characters that do not show alone (BLANK) that names a folder the job would make (madeNames),
+ * else undefined: no line a person reads shows that folder's name. A folder of that name that is
+ * there is taken as it is while the backend says where it saves (baseDir); without it, the name is
+ * read (madeNames). A call that takes no out_dir gets buildCommand's answer. takesOutDir is asked
+ * before BLANK reads the text: the out_dir of a call that takes none is not held to the cap
+ * (tooLongValue), and BLANK ran V8's stack out on about 8.4 million spaces with V8's regexp
+ * optimizations and about 4.2 million without, in Node 22.22.1 and 24.22.1.
+ */
+export function blankOutDir(tool: ToolDefinition, input: Record<string, unknown>, baseDir?: string): string | undefined {
+  const given = input.out_dir;
+  return typeof given === 'string' && takesOutDir(tool, input) && BLANK.test(given) && madeNames(given, baseDir).length > 0
+    ? OUT_DIR_BLANK : undefined;
+}
+
+/**
+ * OUT_DIR_PADDED for a call that takes out_dir (takesOutDir) and gives one that starts with the
+ * name of a folder the job would make (madeNames) while it has white space at its start, as
+ * JavaScript's trim takes it off, and is not white space alone, or while that name has an invisible
+ * start (invisibleEnds), or likewise ends with such a name, else undefined: such a folder reads as
+ * the one without it in every line a person reads, and the job would make it beside the one meant.
+ * A call that takes no out_dir gets buildCommand's answer. Only the name that starts the out_dir and
+ * the one that ends it are read here, each once (outDirFolders reads every name).
+ */
+export function paddedOutDir(tool: ToolDefinition, input: Record<string, unknown>, baseDir?: string): string | undefined {
+  const given = input.out_dir;
+  if (typeof given !== 'string' || !takesOutDir(tool, input)) return undefined;
+  const spaced = given.trim() !== '';
+  return madeNames(given, baseDir).some(({ name, starts, ends }) => {
+    if (!starts && !ends) return false;
+    const invisible = invisibleEnds(name);
+    return (starts && ((spaced && given.trimStart() !== given) || invisible.start))
+      || (ends && ((spaced && given.trimEnd() !== given) || invisible.end));
+  }) ? OUT_DIR_PADDED : undefined;
+}
+
+/** Whether a folder name is one or two dots once the characters of BLANK in it are left out, and holds one. */
+function isDotName(name: string): boolean {
+  const shown = [...name].filter(char => !BLANK.test(char)).join('');
+  return (shown === '.' || shown === '..') && shown !== name;
+}
+
+/**
+ * The folder names a path gives: its parts between slashes, and on Windows, which reads a
+ * backslash as a slash, between backslashes too, the empty ones left out.
+ */
+export function folderNames(given: string, windows = process.platform === 'win32'): string[] {
+  return given.split(windows ? /[\\/]/ : '/').filter(name => name !== '');
+}
+
+/**
+ * Whether a path leads to one folder from any folder it is read from: an absolute one, and on
+ * Windows one with its drive or share too, as Windows reads a root alone on the drive of the
+ * folder it is read from.
+ */
+export function namesOneFolder(given: string, windows = process.platform === 'win32'): boolean {
+  const { isAbsolute, parse } = windows ? path.win32 : path.posix;
+  return isAbsolute(given) && (!windows || parse(given).root.length > 1);
+}
+
+/**
+ * The names of the folders the job would make for an out_dir, each with whether the text starts
+ * or ends with it. buildCommand resolves out_dir from the root, from the home folder after a ~,
+ * else from baseDir, and the job makes each folder of that path that is not there yet. So a folder
+ * that is there is taken as it is, whatever its name, the one the job saves in too, as a person may
+ * name a folder with a space first to sort it first; a name a later .. takes back names no folder
+ * of that path; and the folder relative paths are read from and those above it, which makersmcp
+ * sets, are never read. While baseDir is not known, a relative name's folder is not known either,
+ * nor that of a name after a HOME or a root that does not lead to one folder from any folder, like a
+ * relative HOME (namesOneFolder), and the name is read. An out_dir may hold many thousands of names,
+ * so the walk keeps the names alone, not a path for each, and looks at the disk only down to the
+ * first folder not there, as none below it is there, so its time and memory grow in proportion to
+ * the length of out_dir.
+ */
+function madeNames(given: string, baseDir: string | undefined): Array<{ name: string; starts: boolean; ends: boolean }> {
+  const home = expandHome(given) !== given;
+  const rest = home ? given.slice(2) : given;
+  const root = home ? '' : path.parse(rest).root;
+  const parts = folderNames(rest.slice(root.length));
+  // The text ends with its last name unless a slash, or on Windows a backslash, follows it.
+  const last = (process.platform === 'win32' ? /[\\/]$/ : /\/$/).test(given) ? -1 : parts.length - 1;
+  // The folder the names kept go in: a .. with no name left to take back moves it up. HOME may hold a . or
+  // a .. or be relative, so it is resolved from baseDir, as buildCommand resolves it, and so is a root. While
+  // baseDir is not known, such a start is known only when it leads to one folder from any (namesOneFolder);
+  // else the walk starts from no folder, and every name is read.
+  const start = home ? os.homedir() : root !== '' ? root : undefined;
+  let from = start === undefined ? baseDir
+    : baseDir !== undefined ? path.resolve(baseDir, start) : namesOneFolder(start) ? path.resolve(start) : undefined;
+  const kept: Array<{ name: string; index: number }> = [];
+  parts.forEach((name, index) => {
+    if (name === '..') {
+      if (kept.length > 0) kept.pop();
+      else if (from !== undefined) from = path.dirname(from);
+    } else if (name !== '.') {
+      kept.push({ name, index });
+    }
+  });
+  const along = (at: string) => baseDir !== undefined
+    && (at === baseDir || baseDir.startsWith(at.endsWith(path.sep) ? at : `${at}${path.sep}`));
+  // The folders along baseDir and those there come first on the path; the job makes the rest.
+  let first = from === undefined ? 0 : kept.length;
+  for (let index = 0, folder = from; folder !== undefined && index < kept.length; index += 1) {
+    folder = path.join(folder, kept[index]!.name);
+    if (!along(folder) && !existsSync(folder)) {
+      first = index;
+      break;
+    }
+  }
+  return kept.slice(first)
+    .map(({ name, index }) => ({ name, starts: index === 0 && root === '' && !home, ends: index === last }));
+}
+
+/**
+ * OUT_DIR_BLANK_NAME for a call that takes out_dir (takesOutDir) and gives one where the name of a
+ * folder the job would make (madeNames) is BLANK, like a Hangul filler then a slash,
+ * OUT_DIR_PADDED_NAME for one where such a name has an invisible start or end (invisibleEnds), like
+ * made and a space then a slash, and OUT_DIR_DOT_NAME for one where such a name is a dot name
+ * (isDotName), like a dot, a zero width space and a dot, else undefined. blankOutDir reads the text
+ * as a whole and paddedOutDir only its ends, and such a name can be anywhere in it: a BLANK name
+ * gives a folder no line shows, a padded one a folder beside the one meant, and a dot name one a
+ * line may read as the folder it is in or the one above. A call that takes no out_dir gets
+ * buildCommand's answer.
+ */
+export function outDirFolders(tool: ToolDefinition, input: Record<string, unknown>, baseDir?: string): string | undefined {
+  const given = input.out_dir;
+  if (typeof given !== 'string' || !takesOutDir(tool, input)) return undefined;
+  const made = madeNames(given, baseDir).map(({ name }) => name);
+  const padded = (name: string) => {
+    const { start, end } = invisibleEnds(name);
+    return start || end;
+  };
+  return made.some(name => BLANK.test(name)) ? OUT_DIR_BLANK_NAME
+    : made.some(padded) ? OUT_DIR_PADDED_NAME
+      : made.some(isDotName) ? OUT_DIR_DOT_NAME : undefined;
+}
+
+/**
+ * The cap's refusal (tooLongValue) of a list given for a parameter of one value, which takesOutDir writes as the text the kit
+ * gets (readValue) where whether the call takes out_dir rests on its values (out.otherwise), else undefined. buildCommand asks
+ * it before it asks takesOutDir of an out_dir that is not text, so no list is joined before the cap has counted it, and such a
+ * call is told what the cap tells before what the out_dir check would tell.
+ */
+function writtenTooLong(tool: ToolDefinition, input: Record<string, unknown>): string | undefined {
+  if (!tool.out?.flag || tool.out.otherwise === undefined) return undefined;
+  const lists: Record<string, unknown> = {};
+  for (const [name, param] of Object.entries(tool.params)) {
+    if (param.type !== 'list' && param.type !== 'repeat' && param.type !== 'boolean' && Array.isArray(input[name])) lists[name] = input[name];
+  }
+  return tooLongValue(tool, lists);
+}
+
 /**
  * Whether out_dir can give a call another folder, as buildCommand decides it: the tool takes a
  * folder (out.flag), and the kit does not pick its own from a file the call gives (out.otherwise),
- * as make_launch_stills given a film.json saves next to it and nowhere else.
+ * as make_launch_stills given a film.json saves next to it and nowhere else. The values are read as
+ * buildCommand reads them, those it leaves out left out (leftOutValue) and that of a parameter of
+ * one value as the text String writes for it (readValue), so a film.json a backend called without the
+ * handler gives as a list of one path is a file here too. buildCommand resolves a path from baseDir
+ * first, which changes nothing fill asks: whether the value is text, and for a parameter that is
+ * not a path, whether it is an address.
  */
 function takesOutDir(tool: ToolDefinition, input: Record<string, unknown>): boolean {
   const out = tool.out;
   if (!out?.flag) return false;
+  if (out.otherwise === undefined) return true;
   const values: Record<string, unknown> = {};
-  for (const name of Object.keys(tool.params)) {
+  for (const [name, param] of Object.entries(tool.params)) {
     const value = input[name];
-    if (value !== undefined && value !== null && value !== '') values[name] = value;
+    if (!leftOutValue(param, value)) values[name] = readValue(param, value);
   }
-  return fill(out.name, tool, values) !== undefined || out.otherwise === undefined || fill(out.otherwise, tool, values) === undefined;
+  return fill(out.name, tool, values) !== undefined || fill(out.otherwise, tool, values) === undefined;
 }
 
-/** Fills {host}, {dir:param}, {stem:param} and {param}, or gives undefined. */
+/**
+ * The parameter a folder's template takes the folder from, by its first part that names one: the parameter itself for
+ * {dir:param}, {stem:param} and {param}, and for {host} the address the host is read from, as fill reads it; out_dir when
+ * none does.
+ */
+function folderParam(template: string, tool: ToolDefinition, values: Record<string, unknown>): string {
+  for (const [, fn, name] of template.matchAll(/\{(?:(dir|stem):)?(\w+)\}/g)) {
+    if (!fn && name === 'host') {
+      const address = Object.entries(tool.params)
+        .find(([key, param]) => (param.type === 'url' || param.type === 'url_or_path') && typeof values[key] === 'string' && hostOf(values[key] as string) !== undefined);
+      if (address) return address[0];
+    } else if (tool.params[name] !== undefined) {
+      return name;
+    }
+  }
+  return 'out_dir';
+}
+
+/**
+ * Fills {host}, {dir:param}, {stem:param} and {param}, or gives undefined. A path's value is never
+ * an address here: buildCommand resolves it from baseDir, and takesOutDir, which reads it as given,
+ * asks what buildCommand would fill.
+ */
 function fill(template: string, tool: ToolDefinition, values: Record<string, unknown>): string | undefined {
   let ok = true;
   const filled = template.replace(/\{(?:(dir|stem):)?(\w+)\}/g, (_, fn: string | undefined, name: string) => {
@@ -801,12 +4281,12 @@ function fill(template: string, tool: ToolDefinition, values: Record<string, unk
         .map(([key]) => values[key])
         .filter((value): value is string => typeof value === 'string')
         .map(hostOf)
-        .find(Boolean);
-      if (!host) ok = false;
+        .find(part => part !== undefined);
+      if (host === undefined) ok = false;
       return host ?? '';
     }
     const value = values[name];
-    if (typeof value !== 'string' || (fn && isUrl(value))) {
+    if (typeof value !== 'string' || (fn && tool.params[name]?.type !== 'path' && isUrl(value))) {
       ok = false;
       return '';
     }

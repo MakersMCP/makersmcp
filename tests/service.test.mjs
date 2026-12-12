@@ -3,12 +3,12 @@
 // it. Another user's processes are stood in for by refusing every signal this process
 // sends, the way the system refuses them (EPERM).
 import assert from 'node:assert/strict';
-import { ChildProcess, spawnSync } from 'node:child_process';
+import { ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs, { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -34,7 +34,10 @@ const alive = pid => {
     return error.code !== 'ESRCH';
   }
 };
-async function until(check, ms = 8000) {
+// Waits for what a process does: a launcher's run, or a kit's start or end. Here the fake kit started in about 0.3 s and was
+// gone about 10 ms after its stop (2026-12-11), so the 30 s bound holds on a machine many times slower, and a test that waits
+// that long has failed.
+async function until(check, ms = 30_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (check()) return true;
@@ -42,6 +45,9 @@ async function until(check, ms = 8000) {
   }
   return check();
 }
+// A process a test here runs with spawnSync or watches, as one that would read a fifo or /proc/self/pagemap, is ended after 10 s
+// or 30 s only so that a hang fails the test instead of holding the run; no test here asserts a time, and each such test took
+// at most about 0.6 s whole here (2026-12-11), so those bounds hold on a machine many times slower.
 const groupOf = pid => Number(spawnSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim());
 const sh = value => `'${value.replace(/'/g, "'\\''")}'`;
 
@@ -140,7 +146,10 @@ test('a launcher starts each kit\'s supervisor in place of node, with the kit\'s
     try {
       const { backend, start } = backendWith({ baseDir, launcher, confine: true, env: { PATH: process.env.PATH, ONLY_FOR_THE_KIT: 'yes' } });
       const started = await start('fake_make', { url: 'https://example.com' });
-      const view = await backend.wait(started.id, 20);
+      // Waited for to its end, the wait called again while the job runs, so no time decides the test; a quick job of the fake
+      // kit ended here in about 0.3 s (2026-12-11), and one still running after six waits of 20 s has hung.
+      let view = await backend.wait(started.id, 20);
+      for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(started.id, 20);
       assert.equal(view.status, 'done', view.failure);
       const folder = path.join(baseDir, 'fakekit-example.com');
       const call = launched();
@@ -219,9 +228,30 @@ test('a launcher job that does not stop is given up on after killAfterMs, and le
     const job = backend.jobs.get(started.id);
     try {
       assert.ok(await until(() => existsSync(log)), 'the launcher ran');
-      const before = Date.now();
-      await asAnotherUser(() => job.cancel(300));
-      assert.ok(Date.now() - before < 3000, 'the cancel did not wait for the kit');
+      // The cancel's timer runs on node:test's mock timers: the job ends as canceled once 300 ms have passed on that clock and
+      // not before, while what the launcher started still runs, so the cancel did not wait for the kit, and no time is waited.
+      // The cancel is asked as another user, whose signals fail; a launcher's cancel sends none, and the test's own clean-up
+      // signals as itself again, so a cancel that never ends fails the test instead of holding it.
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        let settled = false;
+        let asked;
+        await asAnotherUser(async () => {
+          asked = job.cancel(300);
+        });
+        const canceled = asked.then(() => {
+          settled = true;
+        });
+        mock.timers.tick(299);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(settled, false, 'the cancel ended the job before its 300 ms');
+        mock.timers.tick(1);
+        for (let turns = 0; turns < 10 && !settled; turns++) await new Promise(resolve => setImmediate(resolve));
+        assert.equal(settled, true, 'the cancel did not end the job at its 300 ms');
+        await canceled;
+      } finally {
+        mock.timers.reset();
+      }
       assert.equal(job.status, 'canceled');
       assert.match(job.stderr, /The kit had not stopped 0\.3 s after the cancel, so stopping it is left to its launcher\./);
       assert.ok(alive(job.pid), 'what the launcher started still runs, for its own clean-up');
@@ -258,21 +288,112 @@ test('a kit\'s doc is read only as a regular file with one name: a link, a hard 
   });
 });
 
-test('a film.json that is a fifo names no files the kit reads, and holds nothing up', { skip: notPosix }, async () => {
+// A fifo no one writes to would hold a kit that reads it for good, so one given as a file, named in a film.json or as the brand.json
+// of the brand folder given is refused before anything starts. makersmcp only looks at a fifo, there and as the brand.json of the
+// brand/ a kit makes again, which is not one a kit made, and never opens it. buildCommand runs in a process of its own, which this test
+// kills after 30 s, and which tells every path it opened.
+test('a fifo given as a file, named in a film.json or as the brand.json of the brand folder given is refused before anything starts, and is never opened', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, async () => {
+  const { NOT_ON_DISK } = await import('../dist/args.js');
   await withFolder(async ({ baseDir }) => {
     const film = path.join(baseDir, 'film.json');
-    assert.equal(spawnSync('mkfifo', [film]).status, 0, 'mkfifo');
+    const marker = path.join(baseDir, 'kit', 'brand.json');
+    const made = path.join(baseDir, 'out', 'brand', 'brand.json');
+    mkdirSync(path.join(baseDir, 'kit'));
+    mkdirSync(path.join(baseDir, 'out', 'brand'), { recursive: true });
+    for (const fifo of [film, marker, made]) assert.equal(spawnSync('mkfifo', [fifo]).status, 0, 'mkfifo');
+    writeFileSync(path.join(baseDir, 'named.json'), JSON.stringify({ clips: [{ image: 'film.json' }] }));
     const render = {
       name: 'fake_render', title: 'Fake render', description: 'Renders a file where it is.', args: ['render', '{file}'], out: { name: '{dir:file}' },
       params: { file: { type: 'path', required: true, reads: ['brand', 'clips.image'], description: 'A film.json.' } },
     };
-    // In a process of its own, so a file that holds it cannot hold the tests.
-    const script = `import { buildCommand } from ${JSON.stringify(pathToFileURL(path.join(here, '..', 'dist', 'server.js')).href)};\n`
-      + `process.stdout.write(JSON.stringify(buildCommand(${JSON.stringify(render)}, { file: 'film.json' }, { baseDir: ${JSON.stringify(baseDir)}, installed: new Map() }).reads));`;
-    const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 10_000 });
+    const script = 'import fs from \'node:fs\';\nimport { syncBuiltinESMExports } from \'node:module\';\n'
+      + 'const opened = [];\nconst { openSync } = fs;\n'
+      + 'fs.openSync = (file, ...rest) => { opened.push(String(file)); return openSync(file, ...rest); };\nsyncBuiltinESMExports();\n'
+      + `const { buildCommand, loadKitDefinitions } = await import(${JSON.stringify(pathToFileURL(path.join(here, '..', 'dist', 'server.js')).href)});\n`
+      + 'const film = loadKitDefinitions().flatMap(kit => kit.tools).find(entry => entry.name === \'make_launch_film\');\n'
+      + `const said = (tool, input) => { try { return { args: buildCommand(tool, input, { baseDir: ${JSON.stringify(baseDir)}, installed: new Map() }).args }; } catch (error) { return { refused: error.message }; } };\n`
+      + `const answers = [said(${JSON.stringify(render)}, { file: 'film.json' }), said(${JSON.stringify(render)}, { file: 'named.json' }), said(film, { url: 'https://acme.com', brand: 'kit', out_dir: 'x' }), said(film, { url: 'https://apps.apple.com/app/id12345', out_dir: 'out' })];\n`
+      + `process.stdout.write(JSON.stringify({ answers, opened: opened.filter(file => ${JSON.stringify([film, marker, made])}.includes(file)) }));`;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     assert.equal(run.status, 0, run.error ? `buildCommand did not return: ${run.error.message}` : run.stderr);
-    assert.deepEqual(JSON.parse(run.stdout), [film]);
+    const { answers, opened } = JSON.parse(run.stdout);
+    assert.deepEqual(answers.slice(0, 3), [
+      { refused: `file: ${film} ${NOT_ON_DISK}` },
+      { refused: `file: ${film} ${NOT_ON_DISK}` },
+      { refused: `brand: ${marker} ${NOT_ON_DISK}` },
+    ]);
+    assert.equal(answers[3].refused, `make_launch_film replaces the brand folder in ${path.join(baseDir, 'out')} with its own for an App Store page, deleting what is there, and ${made} is not one a kit made. Give another out_dir, or move those files first.`);
+    assert.deepEqual(opened, []);
   });
+});
+
+// A fifo where a parameter's beside names a file the kit reads next to a file given or named, as reframekit reads the steps.json
+// and the .timeline.json beside a video and launch-film the cues.json beside a film's music, would hold the kit for good, so it is
+// refused before anything starts, and makersmcp only looks at it. buildCommand runs in a process of its own, which this test kills
+// after 30 s, and which tells every path it opened.
+test('a fifo a parameter\'s beside names next to a file given or named is refused before anything starts, and is never opened', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, async () => {
+  const { NOT_ON_DISK } = await import('../dist/args.js');
+  await withFolder(async ({ baseDir }) => {
+    for (const folder of ['steps', 'timeline', 'music/track']) mkdirSync(path.join(baseDir, folder), { recursive: true });
+    for (const file of ['steps/v.mp4', 'timeline/v.mp4', 'music/track/song.wav']) writeFileSync(path.join(baseDir, file), 'not a video');
+    writeFileSync(path.join(baseDir, 'music', 'film.json'), JSON.stringify({ music: 'track/song.wav' }));
+    const fifos = [path.join(baseDir, 'steps', 'steps.json'), path.join(baseDir, 'timeline', 'v.timeline.json'), path.join(baseDir, 'music', 'track', 'cues.json')];
+    for (const fifo of fifos) assert.equal(spawnSync('mkfifo', [fifo]).status, 0, 'mkfifo');
+    const beside = [{ name: 'steps.json' }, { end: '\\.[^./\\\\]+', name: '.timeline.json' }, { of: 'music', name: 'cues.json' }];
+    const reframe = {
+      name: 'fake_reframe', title: 'Fake reframe', description: 'Reframes a video next to it.', args: ['{file}'], out: { name: '{dir:file}' },
+      params: { file: { type: 'path', required: true, reads: ['music'], beside, description: 'A video, or a film.json.' } },
+    };
+    const script = 'import fs from \'node:fs\';\nimport { syncBuiltinESMExports } from \'node:module\';\n'
+      + 'const opened = [];\nconst { openSync } = fs;\n'
+      + 'fs.openSync = (file, ...rest) => { opened.push(String(file)); return openSync(file, ...rest); };\nsyncBuiltinESMExports();\n'
+      + `const { buildCommand } = await import(${JSON.stringify(pathToFileURL(path.join(here, '..', 'dist', 'server.js')).href)});\n`
+      + `const said = input => { try { return { args: buildCommand(${JSON.stringify(reframe)}, input, { baseDir: ${JSON.stringify(baseDir)}, installed: new Map() }).args }; } catch (error) { return { refused: error.message }; } };\n`
+      + 'const answers = [said({ file: \'steps/v.mp4\' }), said({ file: \'timeline/v.mp4\' }), said({ file: \'music/film.json\' })];\n'
+      + `process.stdout.write(JSON.stringify({ answers, opened: opened.filter(file => ${JSON.stringify(fifos)}.includes(file)) }));`;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+    assert.equal(run.status, 0, run.error ? `buildCommand did not return: ${run.error.message}` : run.stderr);
+    const { answers, opened } = JSON.parse(run.stdout);
+    assert.deepEqual(answers, fifos.map(fifo => ({ refused: `file: ${fifo} ${NOT_ON_DISK}` })));
+    assert.deepEqual(opened, []);
+  });
+});
+
+// /proc/self/pagemap says it holds 0 bytes and reads on for gigabytes, so a read of it whole, makersmcp's or a kit's, takes memory
+// as fast as it reads. buildCommand runs in a process of its own, which this test kills once its memory passes 256 MB or after 30 s.
+test('a film.json that reads on past the size the system gives for it, like /proc/self/pagemap, is refused before anything starts, and never read whole', { skip: process.platform !== 'linux' && 'only Linux has /proc/self/pagemap' }, async () => {
+  const { PAST_SIZE } = await import('../dist/args.js');
+  const render = {
+    name: 'fake_render', title: 'Fake render', description: 'Renders a file where it is.', args: ['render', '{file}'], out: { name: '{dir:file}' },
+    params: { file: { type: 'path', required: true, reads: ['brand', 'clips.image'], description: 'A film.json.' } },
+  };
+  const script = `import { buildCommand } from ${JSON.stringify(pathToFileURL(path.join(here, '..', 'dist', 'server.js')).href)};\n`
+    + 'let said;\n'
+    + `try { said = { reads: buildCommand(${JSON.stringify(render)}, { file: '/proc/self/pagemap' }, { baseDir: '/', installed: new Map() }).reads }; }\n`
+    + 'catch (error) { said = { refused: error.message }; }\n'
+    + 'process.stdout.write(JSON.stringify(said));';
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', chunk => { stdout += chunk; });
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const started = Date.now();
+  let most = 0;
+  const watch = setInterval(() => {
+    let rss = 0;
+    try {
+      rss = Number(/VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${child.pid}/status`, 'utf8'))?.[1] ?? 0) * 1024;
+    } catch {
+      // Gone already.
+    }
+    most = Math.max(most, rss);
+    if (rss > 256 * 1024 * 1024 || Date.now() - started > 30_000) child.kill('SIGKILL');
+  }, 20);
+  const [code, signal] = await new Promise(resolve => child.on('close', (...end) => resolve(end)));
+  clearInterval(watch);
+  assert.equal(signal, null, `buildCommand did not return: killed after ${Date.now() - started} ms at ${most} bytes of memory`);
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(JSON.parse(stdout), { refused: `file: /proc/self/pagemap ${PAST_SIZE}` });
 });
 
 test('a long doc is still cut, with where the rest is', async () => {
@@ -284,7 +405,7 @@ test('a long doc is still cut, with where the rest is', async () => {
   });
 });
 
-test('a file swapped for a link while its folder is listed is left out', { skip: notPosix }, async () => {
+test('a file swapped for a link while its folder is listed is left out', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, async () => {
   await withFolder(async ({ root, baseDir }) => {
     const secret = path.join(root, 'secret.env');
     writeFileSync(secret, 'DB_PASSWORD=only-the-service\n');
@@ -329,6 +450,13 @@ test('within a folder, as under confine, no doc or file comes from a folder that
 
     assert.deepEqual(listFiles(path.join(baseDir, 'out'), undefined, baseDir), []);
     assert.deepEqual(readDocs(path.join(baseDir, 'out'), ['REPORT.md'], baseDir), []);
+    // The kit's own folder swapped for a link whose target goes through another link and then .., which the system takes as
+    // the folder above the job's, where its text alone reads as the job's folder itself.
+    write('outside.txt');
+    symlinkSync('.', path.join(baseDir, 'q'));
+    symlinkSync(`q${path.sep}..`, path.join(baseDir, 'up'));
+    assert.deepEqual(listFiles(path.join(baseDir, 'up'), undefined, baseDir), []);
+    assert.deepEqual(readDocs(path.join(baseDir, 'up'), ['outside.txt'], baseDir), []);
     assert.deepEqual(readDocs(path.join(baseDir, 'alias'), ['REPORT.md'], baseDir), []);
     assert.deepEqual(readDocs(path.join(baseDir, 'inner'), ['REPORT.md', 'stills/REPORT.md'], baseDir).map(doc => doc.name), ['REPORT.md']);
     assert.deepEqual(listFiles(path.join(baseDir, 'real'), undefined, baseDir).map(file => file.path), ['REPORT.md', path.join('stills', 'STILLS.md')]);

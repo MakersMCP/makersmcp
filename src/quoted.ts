@@ -3,15 +3,18 @@
 // end, so a line in it that looks like makersmcp's own, such as a Next line, stays inside.
 // makersmcp's own lines (the heading, the Next line, the notes) stay outside them.
 //
-// Neither shows a character that a reader cannot see or that a terminal acts on as it is: each
-// goes in as its escape, a backslash, u and four hex digits, or u and the hex digits in braces
-// past U+FFFF, as MakersMCP-Api's helpers/kits/quoted.js and MakersMCP-Server's src/quoted.ts
-// write one. Up to 0.2.3 both kept them, so an ESC or a BEL, which start and end a terminal's
-// escape sequences (OSC 52 sets the clipboard), a NEL, which Unicode counts as a line break,
-// a right to left override, which turns the order a line is shown in, and the invisible tag
-// characters, which carry words an assistant reads and a person does not see, reached the
-// client as a name, a last line, a site's text or a kit's words gave them (kit lessons 3.18
-// and 7.32).
+// Neither shows as it is a control, a bidi control or a tag character, but a fence keeps a tab and
+// a line feed: a code span folds each run of white space to one space and leaves it out at both
+// ends, a fence writes a carriage return as a line feed, and each other one goes in as its escape,
+// a backslash, u and four hex digits, or u and the hex digits in braces past U+FFFF, as
+// MakersMCP-Api's helpers/kits/quoted.js writes one.
+// Up to 0.2.3 both kept them, so an ESC or a BEL, which start and end a terminal's escape
+// sequences (OSC 52 sets the clipboard), a NEL, which Unicode counts as a line break, a right to
+// left override, which turns the order a line is shown in, and the invisible tag characters, which
+// carry words an assistant reads and a person does not see, reached the client as a name, a last
+// line, a site's text or a kit's words gave them (kit lessons 3.18 and 7.32). A code span writes
+// every other format character as its escape too, but for the byte order mark, which JavaScript
+// takes for white space and a span folds as such. MakersMCP-Server quotes values with codeSpan.
 
 /** Backticks longer than any run of backticks in the text, and at least `minimum`, so the text cannot close them. */
 export function longerBackticks(text: string, minimum: number): string {
@@ -20,25 +23,29 @@ export function longerBackticks(text: string, minimum: number): string {
   return '`'.repeat(Math.max(minimum, longest + 1));
 }
 
-/** The text on one line, each run of white space one space. */
+/**
+ * The text on one line, each run of white space one space and the white space at its start and
+ * end left out, as JavaScript's \s and trim take it, so white space alone gives an empty text.
+ */
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
 /**
  * What a code span writes as escapes once white space is folded: every control, format, line
- * separator and paragraph separator character, and a lone half of a surrogate pair, which no text
- * can show, as MakersMCP-Api's helpers/kits/quoted.js takes them.
+ * separator and paragraph separator character, a lone half of a surrogate pair, which no text can
+ * show, and every tag character, U+E0000 to U+E007F, as a fence and a path write them, since the
+ * 31 Unicode has not assigned, U+E0000 and U+E0002 to U+E001F, are no format characters.
  */
-const SPAN_ESCAPED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
+const SPAN_ESCAPED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\u{e0000}-\u{e007f}]/gu;
 
 /**
  * What a fence writes as escapes: every control but a line feed and a tab (a carriage return
  * goes before, as a line feed), so ESC, BEL, DEL and the C1 controls, NEL and U+009B among them;
  * the bidi controls, U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069; the tag
  * characters, U+E0000 to U+E007F; and a lone half of a surrogate pair. The other format
- * characters, like a zero width joiner or non joiner, a soft hyphen or a variation selector, stay
- * as they are, since languages and emoji need them.
+ * characters, like a zero width joiner or non joiner or a soft hyphen, stay as they are, and so
+ * does a variation selector, which is no format character, since languages and emoji need them.
  */
 const FENCE_ESCAPED = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}\p{Cs}]/u;
 
@@ -95,6 +102,16 @@ export function shownPath(path: string): string {
   return path.replace(PATH_ESCAPED_ALL, escaped);
 }
 
+/**
+ * A path or a value a call gave, as a refusal writes it: as it is but for each character of
+ * SPAN_ESCAPED, written as its escape, a zero width space, a word joiner and the byte order mark
+ * among them, which a code span folds as white space instead, so a value that holds one does not
+ * read as the value without it.
+ */
+export function shownGiven(value: string): string {
+  return value.replace(SPAN_ESCAPED, escaped);
+}
+
 /** The pieces of the text as a fence shows them (inFence), in order, so a cut between two never falls inside an escape or a surrogate pair. */
 function piecesInFence(text: string): string[] {
   return Array.from(text.matchAll(PIECE), ([piece]) => pieceInFence(piece));
@@ -144,22 +161,50 @@ function cutOnCodePoint(text: string, most: number): string {
 
 /**
  * What a code span holds of a value, without its backticks: the value on one line, each run of
- * white space one space, at most `most` of its characters with "..." after a value cut short,
- * and each character of SPAN_ESCAPED that folding white space leaves written as its escape. The
- * cut counts the value's own characters and comes before the escapes, so none is cut in two.
+ * white space one space and none at its start or end (oneLine), at most `most` of its characters
+ * with "..." after a value cut short, and each character of SPAN_ESCAPED that folding white space
+ * leaves written as its escape. The cut counts the value's own characters and comes before the
+ * escapes, so none is cut in two.
  * Empty for a value of white space alone. A progress message and the structured content's
  * last_line give a kit's line so, the latter uncut.
  */
 export function spanText(value: string, most = 200): string {
-  const line = oneLine(value);
+  const line = foldedStart(value, most);
   const cut = line.length > most;
   return (cut ? cutOnCodePoint(line, most) : line).replace(SPAN_ESCAPED, escaped) + (cut ? '...' : '');
 }
 
 /**
+ * oneLine of as much of the value as a cut to `most` characters reads: the value is folded in
+ * pieces whose ends double, each piece's fold added to the fold with one space where white space
+ * came between, until the fold is longer than `most` and one more. So each character is read once
+ * at most: a value is read no further than twice its shortest start whose fold is that long, or
+ * 2 (most + 2) characters, and one whose fold never gets that long is read whole.
+ */
+function foldedStart(value: string, most: number): string {
+  let line = '';
+  // Whether white space came after the last character the fold holds.
+  let gap = false;
+  for (let at = 0, end = 2 * (most + 2); at < value.length; at = end, end *= 2) {
+    const piece = value.slice(at, end);
+    const folded = oneLine(piece);
+    if (folded === '') {
+      gap = true;
+    } else {
+      if (line !== '' && (gap || /^\s/.test(piece))) line += ' ';
+      line += folded;
+      gap = /\s/.test(piece.charAt(piece.length - 1));
+    }
+    if (line.length > most + 1) return line;
+  }
+  return line;
+}
+
+/**
  * A short value inside a line of makersmcp's own text, like a name a client gave: spanText of it
- * in a code span that it cannot close. A value with none of SPAN_ESCAPED's characters and no
- * surrogate pair at the cut is written as makersmcp 0.2.3 wrote it.
+ * in a code span that it cannot close, or (blank) for a value of white space alone, of which the
+ * span holds nothing. A value with none of SPAN_ESCAPED's characters and no surrogate pair at the
+ * cut is written as makersmcp 0.2.3 wrote it.
  */
 export function codeSpan(value: string, most = 200): string {
   const line = spanText(value, most);

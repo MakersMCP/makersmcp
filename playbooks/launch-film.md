@@ -67,7 +67,7 @@ plan_launch_film {"url": "https://linear.app", "out_dir": "launch/film-16x9"}
 plan_launch_film {"url": "https://linear.app", "brand": "launch/brand", "out_dir": "launch/film-16x9"}
 ```
 <!-- end -->
-2. Read the result, which holds `film.json`, `words.json` and `brand/BRAND.md`. Check the brand's name first: the kit takes it from the site's name, its title or its host, and the film shows it. Then check every word on screen against `words.json`, and look at `brand/card.png`. When the brand is wrong, as with a cookie wall, a login page or no logo, tell the user what came back and ask for the logo file or for the product's own site. Never render a wrong brand: the film would show it as the product's.
+2. Read the result, which holds `film.json`, `words.json` and `brand/BRAND.md`. Check the brand's name first: the kit takes it from the site's name, its title or its host. Then check every word on screen against `words.json`, and look at `brand/card.png`. When the brand is wrong, as with a cookie wall, a login page or no logo, tell the user what came back and ask for the logo file or for the product's own site. Never render a wrong brand: the film would show it as the product's.
 <!-- with easybrandkit -->
    The brand topic says which address of a site gives its brand, and what each note in `brand/BRAND.md` means: with "Run it again" or "in the page as it was read", plan again first, or make a kit given as `brand` again.
 <!-- end -->
@@ -144,7 +144,7 @@ make_launch_film {"url": "https://linear.app", "aspect": "9:16", "wait_seconds":
 <!-- end -->
 <!-- local -->
 - `keep` keeps each clip's MP4 in a launch-film-work- folder in the system's temp folder.
-- `out_dir` is the film's folder, launch-film-<host> unless given. Give each film its own: a second plan there replaces `film.json`, `words.json` and brand/ and leaves the old `film.mp4`, `film.timeline.json`, frames/ and stills/, which no longer match it; a render replaces `film.mp4` and `film.timeline.json`. A run puts its files in place only once it has ended well: one that fails or is canceled leaves the folder as it was. Given a `film.json`, `make_launch_stills` saves next to it and takes no `out_dir`.
+- `out_dir` is the film's folder, launch-film-<host> unless given. Give each film its own: a second plan there replaces `film.json`, `words.json` and brand/ and leaves the old `film.mp4`, `film.timeline.json`, frames/ and stills/, which no longer match it. A run replaces the files it writes, a user's file by such a name too unless read-only, `check_video`'s in check/ next to the video too, but only once it has ended well: one that fails or is canceled leaves the folder as it was. Given a `film.json`, `make_launch_stills` saves next to it and takes no `out_dir`.
 - Given `brand`, the kit deletes brand/ in `out_dir` and copies the kit in its place, and makersmcp does not start it while that brand/ holds a file of the user's the copy would not bring back. Without `brand`, the kit makes brand/ again where it is, replacing a kit's own files and keeping the others, except for an App Store page, which gets a new brand/.
 <!-- end -->
 
@@ -222,7 +222,7 @@ A run writes only the places it is given, and `stills/STILLS.md` lists only thos
 - `The brand could not be read: ask for the logo file and the main colors, or give a kit with brand.` ends the reason when the site answered with a bot check. No tool here takes a logo file or colors in place of the site's own, and a brand kit of the same site stops the same way, so ask for the product's own site when the address is not it, or for an app its App Store listing: a plan from it with no `brand` is made from the listing alone when the site it names cannot be read.
 <!-- end -->
 <!-- local -->
-- `replaces the <brand> folder in <folder> with a copy of <kit>, deleting what is there`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again, which replaces a kit's own files there`: nothing was deleted; give another `out_dir`, or that brand/ folder as `brand`.
+- `replaces the <brand> folder in <folder> with a copy of <kit>`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again, which replaces a kit's own files there`: nothing was deleted; give another `out_dir`, or have the user move them.
 - `<kit> is that same folder under another name`, then `Give <brand> as <folder> to use it where it is.`
 - `out_dir: with these arguments <tool> saves in <folder> and cannot save anywhere else. Leave out_dir out.`
 <!-- end -->

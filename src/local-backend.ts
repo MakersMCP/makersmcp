@@ -22,7 +22,7 @@ import { shownPath } from './quoted.js';
 /** The most files a job lists in `files`. */
 export const MAX_FILES = 200;
 // Entries looked at in one listing, so a folder that holds a whole project stays quick.
-const MAX_ENTRIES = 20_000;
+export const MAX_ENTRIES = 20_000;
 // Some file systems keep the time a file changed to the second, or to two.
 const MTIME_SLACK_MS = 2000;
 const MAX_DOC_CHARS = 40_000;
@@ -45,10 +45,14 @@ function contains(root: string, target: string): boolean {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
-/** A folder with its links resolved, or nothing when it is not there. */
+/**
+ * A folder with its links resolved as the system resolves them, by its own realpath, or nothing
+ * when it is not there: realpathSync reads a .. in a link's target by its text, where the system
+ * takes the folder above the one the target reached.
+ */
 function resolved(folder: string): string | undefined {
   try {
-    return realpathSync(folder);
+    return realpathSync.native(folder);
   } catch {
     return undefined;
   }
@@ -61,7 +65,7 @@ function resolved(folder: string): string | undefined {
  * no folder is entered through one. With `within`, for a folder a kit wrote under confine,
  * a folder that leads out of `within`, like one a kit swapped for a link, is not looked
  * in: given such a folder, it visits nothing. Gives whether it looked at every entry,
- * which it does not once it has looked at MAX_ENTRIES.
+ * which it does not when there are more than MAX_ENTRIES: it stops at the one past them.
  */
 function eachFile(folder: string, within: string | undefined, visit: (relative: string, stat: Stats) => boolean): boolean {
   const root = within === undefined ? undefined : resolved(within);
@@ -69,7 +73,6 @@ function eachFile(folder: string, within: string | undefined, visit: (relative: 
   const queue = [folder];
   let seen = 0;
   while (queue.length) {
-    if (seen >= MAX_ENTRIES) return false;
     const dir = queue.shift()!;
     if (root !== undefined) {
       const real = resolved(dir);
@@ -235,7 +238,8 @@ function tail(text: string, lines = TAIL_LINES): string {
 /**
  * What a failed kit said on stderr, for the agent. An argument error (exit code 2) gives
  * its reason first and the kit's usage after it: the reason is kept, the usage is not.
- * A long log keeps its first lines and its last ones, where an error usually is.
+ * A long log keeps its first lines and its last ones, where an error usually is. The blank
+ * lines at its start and end go in one cut, as a kit may print many thousands of them.
  */
 export function failureText(stderr: string, exitCode: number | null): string {
   let lines = stderr.split(/\r?\n/);
@@ -243,8 +247,11 @@ export function failureText(stderr: string, exitCode: number | null): string {
     const usage = lines.findIndex(line => /^Usage:/.test(line));
     if (usage > 0 && lines.slice(0, usage).some(line => line.trim())) lines = lines.slice(0, usage);
   }
-  while (lines.length && !lines[0]!.trim()) lines.shift();
-  while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
+  let start = 0;
+  let end = lines.length;
+  while (start < end && !lines[start]!.trim()) start += 1;
+  while (end > start && !lines[end - 1]!.trim()) end -= 1;
+  lines = lines.slice(start, end);
   if (lines.length > HEAD_LINES + TAIL_LINES + 1) {
     const cut = lines.length - HEAD_LINES - TAIL_LINES;
     lines = [...lines.slice(0, HEAD_LINES), `(${cut} more lines)`, ...lines.slice(-TAIL_LINES)];
@@ -432,7 +439,7 @@ export class LocalBackend implements KitBackend {
       // A file that is not there yet, or no longer, in a running job's folder: that job may still
       // write it, as a render writes its film.mp4, or have cleared it to write it again, as a
       // demo clears its demo.yaml. The call waits for that job, as for a file of it that is there.
-      const busy = error instanceof MissingFileError ? this.jobs.writing(error.file) : undefined;
+      const busy = error instanceof MissingFileError ? this.jobs.writing(error.file, this.confine ? this.baseDir : undefined) : undefined;
       if (busy) throw busyRefusal(new FolderBusyError(busy, (error as MissingFileError).file, true), tool, false);
       if (error instanceof ArgumentError) throw new NotStartedError(error.message);
       throw error;

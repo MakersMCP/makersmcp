@@ -151,8 +151,12 @@ export interface KitBackend {
   /** For each definition, the kit as it runs here, or why it cannot. */
   available(definitions: KitDefinition[]): Array<AvailableKit | UnavailableKit>;
   start(request: StartRequest): Promise<JobView>;
-  /** Waits until the job ends or `seconds` pass. Undefined when there is no such job. */
+  /**
+   * Waits until the job ends or `seconds` pass. Undefined when there is no such job. An id a call
+   * gave comes without the white space at its start and end (tools.ts, registerCoreTools).
+   */
   wait(id: string, seconds: number, options?: WaitOptions): Promise<JobView | undefined>;
+  /** Undefined when there is no such job. The id comes as wait's does. */
   cancel(id: string): Promise<JobView | undefined>;
   /** Its jobs, newest first. */
   list(): Promise<JobView[]>;

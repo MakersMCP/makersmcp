@@ -10,7 +10,7 @@ order: 80
 ---
 # Jobs, waits and files
 
-Every kit tool call starts one job, which runs the kit, saves files and ends done, failed or canceled. A check ends done too, with `passed` true or false. `wait_for_job`, `list_jobs` and `cancel_job` work on every job, whichever tool started it.
+Every kit tool call starts one job, which runs the kit and ends done, failed or canceled. A check ends done too, with `passed` true or false. `wait_for_job`, `list_jobs` and `cancel_job` work on every job, whichever tool started it.
 
 ## Waiting for a job
 
@@ -65,7 +65,13 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 
 - The base folder is {base_dir}. Every relative path in a call, a file going in or an `out_dir`, is read from there, and a leading ~ is the home folder.
 - makersmcp's own lines write the base folder as it is but for a line break, a control, bidi or tag character or a lone half of a surrogate pair in it, which they write as its escape, wherever they name a path in it, as the Folder line, the paths in the Next lines and in refusals, and the line of `check_setup` that says where files go do. A path with such an escape leads to no file: ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one.
-- Each kit tool that saves files uses one folder: `out_dir` when given, else a folder named after its input. In those names <host> is the address's host without www and without the port, so two sites on one host share a folder, and so do two apps of one store.
+<!-- with check_video -->
+- Each kit tool that saves files uses one folder: `out_dir` when given, else a folder named after its input or the folder of a file it was given, and for `check_video` check/ next to the video.
+<!-- end -->
+<!-- without check_video -->
+- Each kit tool that saves files uses one folder: `out_dir` when given, else a folder named after its input or the folder of a file it was given.
+<!-- end -->
+  In those names <host> is the address's host as a URL parser writes it, with a hyphen for each character other than a to z, 0 to 9, a dot or a hyphen, and without www and without the port, so two sites on one host share a folder, and so do two apps of one store.
 <!-- end -->
 <!-- with easybrandkit -->
 <!-- local -->
@@ -85,7 +91,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- with launch-film -->
 <!-- local -->
 - `plan_launch_film`, `make_launch_film` and `make_launch_stills` given an address save in launch-film-<host>. `render_launch_film` saves next to its film.json, `make_launch_stills` given a film.json saves in stills/ next to it, and `check_video` saves in check/ next to the video.
-- A new plan replaces film.json, words.json and brand/ in its folder, and leaves an earlier film.mp4, film.timeline.json, frames/ and stills/ there, which no longer match it. Given `brand`, these tools copy that kit into brand/, and a brand/ that holds a file of the user's stops the call before anything changes. The launch-film topic has the rest.
+- A new plan replaces film.json, words.json and brand/ in its folder, and leaves an earlier film.mp4, film.timeline.json, frames/ and stills/ there, which no longer match it. Given `brand`, these tools copy that kit into brand/, and a brand/ that holds a file of the user's stops the call before anything changes. Any other file of the user's under a name these tools write, like film.json, or `check_video`'s CHECK.md in check/ next to the video, is replaced unless it is read-only. The launch-film topic has the rest.
 <!-- end -->
 <!-- end -->
 <!-- with musicfit -->
@@ -105,6 +111,9 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- local -->
 - Every kit puts a run's files in place only once the run has ended well, so one that fails or is canceled leaves its folder as it was. A kit stops before any work at a file of the user's under a name it writes, and the brand, font, screenshot and reframe kits at any folder that holds neither nothing nor an earlier run of theirs. A run that ends well replaces an earlier result there, so before a run into a folder that holds a result the user wants, give another `out_dir`.
+<!-- with launch-film -->
+- launch-film's tools do not stop at a file of the user's under a name they write: they replace it, unless it is read-only.
+<!-- end -->
 - A result lists the files the job saved or changed in its folder, without hidden files: 40 in the text and up to 200 in `files`. The kit's notes come after them. The list and the notes stay as they were when the job ended: what a later job saves in that folder, or in one inside it, never shows under this one, though it may have replaced some of these files since.
 <!-- end -->
 
