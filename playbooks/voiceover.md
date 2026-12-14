@@ -78,7 +78,7 @@ check_video {"film": "job:<job_id>/mix.mp4", "lufs": -16}
 <!-- end -->
 <!-- hosted -->
 <!-- with fit_music -->
-- No music goes under the voice in a fit here: fit the voice alone, then give its `voice.wav` to `fit_music` as `voice`, with the track, the video's length and the video, and `video_sound` drop where the voice took the place of its sound. Start it within the time the fit's result gives for its files.
+- No music goes under the voice in a fit here: fit the voice alone, then give its `voice.wav` to `fit_music` as `voice`, with the track, the video's length and the video, and `video_sound` drop where the voice took the place of its sound. Start it within the time the fit's result gives for its files. Here `fit_music` with a `voice` and a `video` fits 12 minutes at most, and a job's track and voice run 15 minutes together at most, as the music topic says: music under a longer voiceover is laid on the user's own machine.
 ```call
 fit_music {"track": "https://example.com/track.mp3", "length": "30", "voice": "job:<job_id>/voice.wav", "video": "job:<job_id>/demo.mp4", "video_sound": "drop"}
 ```
@@ -163,7 +163,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "to split it": the take runs its lines together, or a room that changes level, or music with no rest, hides its pauses. Ask for one file per line, a take with a clear pause between lines, or the script and its word times as `words`.
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or one file per line.
 - "Give one file per": the line files and the cues differ in count; ask which belong.
-- "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cues`: the kit would read the entry of that name there, so give ./ before the name to use it, or rename it to use the text.
+- "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for a JSON list given as `cues`: a file there has the list's name, and the kit would read that file in place of the list, so give ./ before the name to use it, or rename it to use the text.
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": the folder holds more line files than this machine lets a run keep open. Ask the user to join them into one take, or to raise the limit of open files for the client.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
 - "another folder came in the place of the run's hidden folder": something else wrote in that folder while the run worked, and nothing of the run's went in. Tell the user, and run again with another `out_dir`.

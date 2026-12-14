@@ -66,6 +66,17 @@ export interface ParamDefinition {
    */
   readsFirst?: 'file' | 'anything';
   /**
+   * With readsFirst, for a kit that looks up only some of the texts the pattern takes by their names: a regular expression for
+   * those texts, matched in full, like a JSON list of voiceoverfit's cues, whose seconds it always takes as text. Any other text
+   * reaches the kit as it is, whatever has its name in the folder kits run in.
+   */
+  readsFirstPattern?: string;
+  /**
+   * With readsFirst, for a kit that takes the white space off a text's ends before it looks the text up by its name, as
+   * voiceoverfit does with a list given as cues: the name makersmcp looks for, and readsFirstPattern reads, is the text so trimmed.
+   */
+  readsFirstTrimmed?: boolean;
+  /**
    * For text_or_path, when the kit takes a file there only by a name that ends in one way, as reframekit
    * takes a cuts file only by a name that ends in .json, in any letter case: that ending, a dot and then
    * letters A to Z or digits 0 to 9. makersmcp refuses a path that does not end so before anything starts,
@@ -787,6 +798,16 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         if (param.readsFirst !== 'file' && param.readsFirst !== 'anything') {
           fail(`${tool.name}.${name}: readsFirst is "file" or "anything", what the kit reads by a text's name in the folder kits run in`);
         }
+      }
+      if ((param.readsFirstPattern !== undefined || param.readsFirstTrimmed !== undefined) && param.readsFirst === undefined) {
+        fail(`${tool.name}.${name}: readsFirstPattern and readsFirstTrimmed say which texts the kit reads by their names, so they go with readsFirst`);
+      }
+      if (param.readsFirstPattern !== undefined) {
+        if (!isPattern(param.readsFirstPattern)) fail(`${tool.name}.${name}: the readsFirstPattern is not a regular expression`);
+        runsEach(`${tool.name}.${name}`, 'readsFirstPattern', param.readsFirstPattern);
+      }
+      if (param.readsFirstTrimmed !== undefined && typeof param.readsFirstTrimmed !== 'boolean') {
+        fail(`${tool.name}.${name}: readsFirstTrimmed is true or false`);
       }
       if (param.fileEnding !== undefined) {
         if (param.type !== 'text_or_path') fail(`${tool.name}.${name}: only text_or_path takes fileEnding`);

@@ -1329,7 +1329,13 @@ test('the kit files say what the installed kits read by a cuts text\'s name, as 
     `const TIMES = new RegExp(\`^\\\\s*\${TIME}(?:\\\\s*,\\\\s*\${TIME})*\\\\s*$\`);`,
     'const inline = /\\n/.test(String(value));',
   ]) assert.ok(cues.includes(line), line);
-  // The pattern of fit_voice's cues takes the times the kit's TIMES takes, and a JSON list without a list in it.
+  // The pattern of fit_voice's cues takes the times the kit's TIMES takes, and a JSON list without a list in it; of those, the kit
+  // looks up by its name only a list, trimmed, as isList reads it.
+  assert.equal(tool('fit_voice').params.cues.readsFirstPattern, /^\[[\s\S]*\]$/.source.slice(1, -1));
+  assert.equal(tool('fit_voice').params.cues.readsFirstTrimmed, true);
+  const unpaired = structuredClone(kits.find(kit => kit.kit === 'voiceoverfit'));
+  delete unpaired.tools[0].params.cues.readsFirst;
+  assert.throws(() => validateKitDefinition(unpaired), /fit_voice\.cues: readsFirstPattern and readsFirstTrimmed say which texts the kit reads by their names, so they go with readsFirst/);
   const time = JSON.parse(/^const TIME = (".*");$/m.exec(cues)[1]);
   assert.equal(tool('fit_voice').params.cues.pattern, `\\s*${time}(?:\\s*,\\s*${time})*\\s*|\\s*\\[[^\\[\\]]*\\]\\s*`);
   assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'fit_voice.cues file any name', 'fit_voice.script none any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
@@ -1419,6 +1425,13 @@ test('a cues list a refusal tells to give as ./<name> is one voiceoverfit reads 
     assert.equal(typed(given), false, 'voiceoverfit reads ./[2.5] as a file');
     assert.equal(JSON.parse(call('[4.5]').stdin).cues, '[4.5]');
     assert.equal(typed('[4.5]'), true);
+    // Seconds are never looked up by name, as voiceoverfit tests them first and takes them as text, so an entry named like them
+    // refuses nothing; a list is looked up by its name with the white space at its ends taken off, as the kit trims it first.
+    writeFileSync(path.join(baseDir, '0,2,4'), '[1]');
+    assert.equal(JSON.parse(call('0,2,4').stdin).cues, '0,2,4');
+    assert.equal(typed('0,2,4'), true);
+    assert.throws(() => call('[2.5] '), /^Error: cues: voiceoverfit reads a file named \[2\.5\] in .*, the folder kits run in, in place of the text \[2\.5\]: give \.\/\[2\.5\] to use it, or rename it to use the text\.$/);
+    assert.throws(() => call(' [2.5]'), /give \.\/\[2\.5\] to use it/);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }

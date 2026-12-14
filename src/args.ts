@@ -1503,11 +1503,14 @@ export function buildCommand(
         throw new ArgumentError(`${name}: the kit takes ${codeSpan(text)} for a file, not for an address, and cannot download one. ${param.description}`);
       }
       // A kit that reads what has the text's name in baseDir, where kits run, in place of the text (readsFirst): under confine
-      // that name is held to baseDir as a file the kit reads is, before it is looked at.
-      if (kept && param.readsFirst !== undefined) {
-        const named = path.resolve(baseDir, text);
+      // that name is held to baseDir as a file the kit reads is, before it is looked at. The name is the text as the kit looks it
+      // up, its white space taken off its ends where the kit takes it off (readsFirstTrimmed), and only a text the kit looks up at
+      // all, where it looks up some alone (readsFirstPattern), like voiceoverfit a list and never seconds, is looked for.
+      const looked = param.readsFirstTrimmed ? text.trim() : text;
+      if (kept && param.readsFirst !== undefined && (param.readsFirstPattern === undefined || matcher(name, param.readsFirstPattern)(looked))) {
+        const named = path.resolve(baseDir, looked);
         held(name, named);
-        refuseNamedText(name, param, kitOf(tool, context.installed), text, named, baseDir);
+        refuseNamedText(name, param, kitOf(tool, context.installed), looked, named, baseDir);
       }
       if (!kept) {
         if (param.type === 'text_or_path' && isUrl(text)) {

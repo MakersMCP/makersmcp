@@ -63,7 +63,7 @@ export function ownNames(names: string | undefined): RegExp {
 }
 
 /** Where a kit's definition gives a pattern: a parameter's pattern, filePattern or the end of a file beside, and the addresses or names of a folder it replaces. */
-export type PatternPlace = 'pattern' | 'filePattern' | 'end' | 'addresses' | 'names';
+export type PatternPlace = 'pattern' | 'filePattern' | 'end' | 'addresses' | 'names' | 'readsFirstPattern';
 
 /**
  * Every regular expression makersmcp makes of a pattern given at `place`, each made when it is asked for, so that one V8
@@ -82,5 +82,7 @@ export function patternForms(place: PatternPlace, source: string): { alone: () =
       return { alone: () => inFull(source) };
     case 'names':
       return { alone: () => ownNames(source) };
+    case 'readsFirstPattern':
+      return { alone: () => inFull(source) };
   }
 }
