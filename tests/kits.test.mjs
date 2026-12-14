@@ -3036,14 +3036,16 @@ test('voiceoverfit refuses each call its kit file lists before any work, leaving
 // one: no call makes that happen, so the test swaps the folder for another as soon as it is made, watching with inotify.
 test('voiceoverfit stops a fit or a clean whose hidden folder another folder took the place of while it worked, as a refusal, and the folder above it is as it was', { skip: (process.platform !== 'linux' && 'the swap is watched with inotify, and voiceoverfit holds the folder by a descriptor on Linux') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-swap-'));
-  const made = path.join(baseDir, 'made');
-  mkdirSync(made);
-  const server = createMcpServer({ backend: new LocalBackend({ baseDir, kitPaths }) });
-  const client = new Client({ name: 'test-client', version: '1.0.0' });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  let server;
+  let client;
   try {
+    const made = path.join(baseDir, 'made');
+    mkdirSync(made);
+    server = createMcpServer({ backend: new LocalBackend({ baseDir, kitPaths }) });
+    client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
     const earlier = voiceEarlier(made);
     writeFileSync(path.join(baseDir, 'take.wav'), earlier.take);
     for (const [tool, args] of [['fit_voice', { cues: '0,2,4', script: 'One line here.\nTwo lines here.\nThree lines here.\n' }], ['clean_voice', {}]]) {
@@ -3079,50 +3081,55 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
       assert.match(result.structuredContent.next, /lists this tool's errors and their fixes\.$/, tool);
     }
   } finally {
-    await client.close();
-    await server.close();
+    await client?.close();
+    await server?.close();
     rmSync(baseDir, { recursive: true, force: true });
   }
 });
 
-/** Every process's command line and environment this process may read in /proc, as [pid, argv, environment]. */
-function processWords() {
+/**
+ * The command line and environment of each process in one of the process groups `groups` and of this process, as [pid, argv,
+ * environment], read in /proc: a job's supervisor leads a group of its own, which holds the kit and every ffmpeg and ffprobe it
+ * starts. Processes outside them, like a shell whose own command holds the test's words, are no part of the job.
+ */
+function processWords(groups) {
   const found = [];
   for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
     const read = name => {
       try {
-        return readFileSync(`/proc/${pid}/${name}`, 'latin1').split('\0').filter(Boolean);
+        return readFileSync(`/proc/${pid}/${name}`, 'latin1');
       } catch {
-        return [];
+        return '';
       }
     };
-    const argv = read('cmdline');
-    if (argv.length) found.push([pid, argv, read('environ')]);
+    // The process group is the fifth field of stat, the third after the name in brackets, which may hold any character.
+    const group = Number(read('stat').slice(read('stat').lastIndexOf(')') + 2).split(' ')[2]);
+    if (Number(pid) !== process.pid && !groups.has(group)) continue;
+    const argv = read('cmdline').split('\0').filter(Boolean);
+    if (argv.length) found.push([pid, argv, read('environ').split('\0').filter(Boolean)]);
   }
   return found;
 }
 
-// The injection plan's I9: a canary in the script's text, the cue text and the file names never stands in any process's command
-// line or environment while a voiceoverfit job runs, read from /proc every 50 ms, through a launcher and confined as a service runs
-// a job; the absolute path of the person's take on the command lines of the ffmpeg and ffprobe the kit runs is the one exception,
-// as they take files by their paths (I3). The output folder's name holds the canary too, and stands on no command line.
+// The injection plan's I9: a canary in the script's text, the cue text and the file names never stands in the command line or the
+// environment of any process of a voiceoverfit job, the supervisor, the kit and every ffmpeg and ffprobe it starts, nor of makersmcp,
+// while the job runs, read from /proc every 50 ms, through a launcher and confined as a service runs a job; the absolute path of
+// the person's take on the command lines of the ffmpeg and ffprobe the kit runs is the one exception, as they take files by their
+// paths (I3). The output folder's name holds the canary too, and stands on no command line.
 test('no value a call gives voiceoverfit stands on any command line or in any environment while its job runs, but its take\'s path on ffmpeg\'s and ffprobe\'s', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-canary-'));
   const script = 'Quokka7Lantern opens the board.\nTwo lines here.\nThree lines here.\n';
   const cues = '0,2.137931,4.271828';
   const take = path.join(baseDir, 'take-Zebra3Kettle.wav');
-  voiceTake(take);
   const kit = resolveKit(kits.find(entry => entry.kit === 'voiceoverfit'), kitPaths);
-  const backend = new LocalBackend({ baseDir, kitPaths, confine: true, launcher: launcherWith({}) });
-  const server = createMcpServer({ backend });
-  const client = new Client({ name: 'test-client', version: '1.0.0' });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+  let server;
+  let client;
+  let backend;
   const wrong = new Set();
   const seen = { ffmpeg: 0, supervisor: false, kit: false };
   const look = () => {
-    for (const [pid, argv, environment] of processWords()) {
+    const groups = new Set((backend?.jobs.list() ?? []).filter(job => job.status === 'running' && job.pid).map(job => job.pid));
+    for (const [pid, argv, environment] of processWords(groups)) {
       for (const value of environment) {
         if (/Quokka7Lantern|2\.137931|Zebra3Kettle/.test(value)) wrong.add(`${pid} has ${value.slice(0, 80)} in its environment`);
       }
@@ -3138,8 +3145,16 @@ test('no value a call gives voiceoverfit stands on any command line or in any en
       }
     }
   };
-  const sampler = setInterval(look, 50);
+  let sampler;
   try {
+    voiceTake(take);
+    backend = new LocalBackend({ baseDir, kitPaths, confine: true, launcher: launcherWith({}) });
+    server = createMcpServer({ backend });
+    client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    sampler = setInterval(look, 50);
     const result = await ended(client, { name: 'fit_voice', arguments: { voice: path.basename(take), cues, script, out_dir: 'vo-Zebra3Kettle' } });
     clearInterval(sampler);
     look();
@@ -3149,8 +3164,8 @@ test('no value a call gives voiceoverfit stands on any command line or in any en
     assert.ok(seen.ffmpeg > 0, 'an ffmpeg or ffprobe of the kit\'s was seen, so the look ran while the kit worked');
   } finally {
     clearInterval(sampler);
-    await client.close();
-    await server.close();
+    await client?.close();
+    await server?.close();
     rmSync(baseDir, { recursive: true, force: true });
   }
 });
