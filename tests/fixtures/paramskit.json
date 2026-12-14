@@ -1,0 +1,29 @@
+{
+  "kit": "paramskit",
+  "package": "paramskit",
+  "input": "params",
+  "field": "test",
+  "about": "A kit for the tests that takes its call as one JSON object on its stdin.",
+  "repository": "https://example.com/paramskit",
+  "needs": [],
+  "tools": [
+    {
+      "name": "params_make",
+      "title": "Params make",
+      "description": "Makes a folder from a file and the words given.",
+      "stdin": { "command": "make", "source": "{source}" },
+      "out": { "flag": "--out", "name": "paramskit-{stem:source}" },
+      "destructive": true,
+      "params": {
+        "source": { "type": "path", "required": true, "description": "A file." },
+        "words": { "type": "text_or_path", "flag": "--words", "pattern": "[\\s\\S]*\\n[\\s\\S]*", "description": "Words with a line break in them, or a file." },
+        "deep": { "type": "boolean", "flag": "--deep", "description": "A switch passed when true." },
+        "plain": { "type": "boolean", "flag": "--no-plain", "when": false, "description": "A switch passed when false." },
+        "sizes": { "type": "list", "flag": "--sizes", "description": "Joined with commas." },
+        "page": { "type": "repeat", "flag": "--page", "description": "Repeated." },
+        "count": { "type": "integer", "flag": "--count", "min": 1, "max": 5, "description": "An integer." }
+      },
+      "docs": ["PARAMS.json"]
+    }
+  ]
+}

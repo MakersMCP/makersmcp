@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
-import { ArgumentError, MissingFileError, buildCommand, expandHome } from './args.js';
+import { ArgumentError, MissingFileError, buildCommand, expandHome, type BuiltCommand } from './args.js';
 import {
   NotStartedError,
   type AvailableKit,
@@ -276,23 +276,28 @@ function toolSettings(kit: KitDefinition, tool: ToolDefinition, installed: Map<s
   return lists;
 }
 
-/** Whether a running job was started by a call identical to this one: the same tool, run with the same arguments. */
-function sameCall(job: Job, tool: ToolDefinition, args: string[] | undefined): boolean {
+/**
+ * Whether a running job was started by a call identical to this one: the same tool, run with the same arguments and, for a
+ * kit whose input is params, the same line on its stdin, as every call of such a kit has the same arguments, --params -.
+ */
+function sameCall(job: Job, tool: ToolDefinition, command: Pick<BuiltCommand, 'args' | 'stdin'> | undefined): boolean {
   const { spec } = job;
-  return args !== undefined && spec.tool === tool.name && spec.args.length === args.length && spec.args.every((arg, i) => arg === args[i]);
+  if (command === undefined || spec.tool !== tool.name || spec.stdin !== command.stdin) return false;
+  const { args } = command;
+  return spec.args.length === args.length && spec.args.every((arg, i) => arg === args[i]);
 }
 
 /**
  * A call refused while a running job writes in a folder it would save in or read from. A job
- * an identical call started (`args`, as the kit would get them) is this call's own, so it is
- * told to wait for that one, and never offered another out_dir, which would start the same
- * work twice. Otherwise another out_dir helps only a call that can take one (`movable`), and
- * only when it reads no file that job may still change: not one whose folder follows a file it
- * gave, nor a check of a film a render is still making.
+ * an identical call started (`command`, its arguments and stdin as the kit would get them) is
+ * this call's own, so it is told to wait for that one, and never offered another out_dir, which
+ * would start the same work twice. Otherwise another out_dir helps only a call that can take one
+ * (`movable`), and only when it reads no file that job may still change: not one whose folder
+ * follows a file it gave, nor a check of a film a render is still making.
  */
-function busyRefusal(error: FolderBusyError, tool: ToolDefinition, movable: boolean, args?: string[]): NotStartedError {
+function busyRefusal(error: FolderBusyError, tool: ToolDefinition, movable: boolean, command?: Pick<BuiltCommand, 'args' | 'stdin'>): NotStartedError {
   const { job } = error;
-  if (sameCall(job, tool, args)) {
+  if (sameCall(job, tool, command)) {
     return new NotStartedError(
       `${error.message}. That is the job an identical call started ${job.elapsedSeconds} s ago: wait for it with wait_for_job (job_id ${job.id}), and do not call ${tool.name} again for it.`,
       job.id,
@@ -474,6 +479,7 @@ export class LocalBackend implements KitBackend {
         title: tool.title,
         script: installed.script,
         args: command.args,
+        ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         cwd: this.baseDir,
         folder: command.folder,
         docs: docNames(tool),
@@ -486,7 +492,7 @@ export class LocalBackend implements KitBackend {
         reads: command.reads,
       });
     } catch (error) {
-      if (error instanceof FolderBusyError) throw busyRefusal(error, tool, command.movable, command.args);
+      if (error instanceof FolderBusyError) throw busyRefusal(error, tool, command.movable, command);
       throw error;
     }
     keepSaved(job, before);

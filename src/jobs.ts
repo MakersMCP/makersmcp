@@ -16,6 +16,12 @@ export interface JobSpec {
   title: string;
   script: string;
   args: string[];
+  /**
+   * For a kit whose input is params: the call as one line of JSON (BuiltCommand.stdin), written on the supervisor's stdin
+   * once it is started, which the supervisor reads and hands the kit on the kit's own stdin. That pipe is never ended
+   * here, as it stays the line the supervisor stops the kit by once this process is gone.
+   */
+  stdin?: string;
   cwd: string;
   folder?: string;
   docs?: string[];
@@ -361,7 +367,7 @@ export class Job extends EventEmitter {
       this.child = spawn(command!, words, {
         cwd: spec.cwd,
         env: spec.env ?? process.env,
-        // stdin stays open and unused: it closes when this process ends, however it ends,
+        // stdin stays open, unused but for a params kit's line: it closes when this process ends, however it ends,
         // or when a launcher's job is canceled, and the supervisor then stops the kit.
         stdio: ['pipe', 'pipe', 'pipe'],
         // Its own process group on POSIX, so a cancel also stops its Chrome and ffmpeg.
@@ -398,8 +404,11 @@ export class Job extends EventEmitter {
       return;
     }
     child.stdin.on('error', () => {
-      // The supervisor is gone; it only ever reads the end of this pipe.
+      // The supervisor is gone; it reads only a params kit's line and then the end of this pipe.
     });
+    // A params kit's call, one line, for the supervisor to hand the kit. The pipe stays open after it: its end, however this
+    // process ends, is how the supervisor knows to stop the kit (supervise.ts), and a cancel through a launcher ends it.
+    if (spec.stdin !== undefined) child.stdin.write(`${spec.stdin}\n`);
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       if (this.stdout.length < STDOUT_LIMIT) this.stdout += chunk.slice(0, STDOUT_LIMIT - this.stdout.length);

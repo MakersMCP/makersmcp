@@ -3052,3 +3052,56 @@ test('a kit tool named like a name every JavaScript object has is refused, as no
   assert.throws(() => validateKitDefinition(broken), /tool name "constructor" is a name every JavaScript object has, which no tool may take/);
   for (const kit of kits) for (const tool of kit.tools) assert.equal(Object.hasOwn(Object.prototype, tool.name), false, tool.name);
 });
+
+// A kit whose input is params gets its call as one JSON object on its stdin: a tool of it with args or uses would put values on a
+// command line, a positional parameter needs a member of stdin, and each member comes once, so no value of the call is lost.
+test('a kit file whose input is params is held to it as it loads: stdin in place of args, no uses, each positional parameter in stdin and each member once', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  assert.doesNotThrow(() => validateKitDefinition(fixture));
+  const broken = change => {
+    const copy = structuredClone(fixture);
+    change(copy, copy.tools[0]);
+    return () => validateKitDefinition(copy);
+  };
+  assert.throws(broken((kit, tool) => { tool.args = ['{source}']; }), /params_make: a kit whose input is params takes no args/);
+  assert.throws(broken((kit, tool) => { tool.uses = { '--with': 'otherkit' }; }), /params_make: a kit whose input is params takes no uses/);
+  assert.throws(broken((kit, tool) => { delete tool.stdin; }), /params_make: stdin is an object of the members the kit reads/);
+  assert.throws(broken((kit, tool) => { delete tool.stdin.source; }), /params_make\.source: needs a flag or a place in stdin/);
+  assert.throws(broken((kit, tool) => { tool.stdin.source = '{sauce}'; }), /params_make: stdin\.source uses \{sauce\}, which is not a parameter/);
+  assert.throws(broken((kit, tool) => { tool.stdin.source = 'from {source}'; }), /params_make: stdin\.source is a text without braces, or \{<param>\} alone/);
+  assert.throws(broken((kit, tool) => { tool.stdin.deep = 'yes'; }), /params_make: the member "deep" is given twice, by deep's flag --deep and before it/);
+  assert.throws(broken((kit, tool) => { tool.stdin.out = 'here'; }), /params_make: the member "out" is given twice, by out\.flag --out and before it/);
+  assert.throws(broken((kit, tool) => { tool.params.count.flag = '--deep'; }), /params_make: the member "deep" is given twice, by count's flag --deep and before it/);
+  assert.throws(broken((kit, tool) => { tool.stdin.Command = 'make'; }), /params_make: stdin\.Command gives the member "Command"/);
+  assert.throws(broken((kit, tool) => { tool.params.words.required = false; tool.stdin.words = '{words}'; delete tool.params.words.flag; }), /params_make\.words: a positional parameter must be required/);
+  assert.throws(broken(kit => { kit.input = 'stdin'; }), /input is "params"/);
+  // A command line kit has args and no stdin.
+  const musicfit = structuredClone(kits.find(kit => kit.kit === 'musicfit'));
+  musicfit.tools[0].stdin = { track: '{track}' };
+  assert.throws(() => validateKitDefinition(musicfit), /fit_music: stdin is for a kit whose input is params/);
+  delete musicfit.tools[0].stdin;
+  delete musicfit.tools[0].args;
+  assert.throws(() => validateKitDefinition(musicfit), /fit_music: args is a list of the kit's positional arguments/);
+});
+
+test('buildCommand makes a params kit\'s call one line of JSON after the checks it makes of any call, and --params - its arguments', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const [tool] = fixture.tools;
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    const command = buildCommand(tool, { source: 'take.wav', words: 'a\n"b" c', deep: false, plain: false, page: [], sizes: [], count: 5 }, { baseDir, installed: new Map() });
+    assert.deepEqual(command.args, ['--params', '-']);
+    assert.doesNotMatch(command.stdin, /\n/);
+    const folder = path.join(baseDir, 'paramskit-take');
+    assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), words: 'a\n"b" c', 'no-plain': true, count: '5', out: folder });
+    assert.equal(command.folder, folder);
+    assert.deepEqual(command.inputs, { source: path.join(baseDir, 'take.wav') });
+    // The checks of any call hold: a file that is not there, a required value left out, and a path outside under confine.
+    assert.throws(() => buildCommand(tool, { source: 'none.wav' }, { baseDir, installed: new Map() }), /source: there is nothing at /);
+    assert.throws(() => buildCommand(tool, { source: '' }, { baseDir, installed: new Map() }), /source/);
+    assert.throws(() => buildCommand(tool, { source: '/etc/hostname' }, { baseDir, installed: new Map(), confine: true }), /source: .*outside/);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});

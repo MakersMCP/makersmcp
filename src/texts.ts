@@ -452,12 +452,15 @@ export function listedKit(kit: KitDefinition, context: TextContext): KitDefiniti
 export function flagWords(kit: KitDefinition, first?: ToolDefinition, where: 'local' | 'hosted' = 'local'): Map<string, string> {
   const words = new Map<string, string>();
   const tools = first ? [first, ...kit.tools.filter(tool => tool !== first)] : kit.tools;
-  // A hosted server takes no out_dir and no local parameter, so their flags stay as the kit wrote them there.
+  // A hosted server takes no out_dir and no local parameter, so their flags stay as the kit wrote them there. A kit whose input is
+  // params takes no flag on any command line, so its messages name a flag only for the parameter it stands for: a local one's is
+  // written as that parameter on a hosted server too, like --music as music, which the hosted topic answers, never as a flag.
   const hosted = where === 'hosted';
+  const keepsLocal = hosted && kit.input !== 'params';
   for (const tool of tools) {
     if (tool.out?.flag && !hosted && !words.has(tool.out.flag)) words.set(tool.out.flag, 'out_dir');
     for (const [name, param] of Object.entries(tool.params)) {
-      if (!param.flag || words.has(param.flag) || (hosted && param.where === 'local')) continue;
+      if (!param.flag || words.has(param.flag) || (keepsLocal && param.where === 'local')) continue;
       words.set(param.flag, param.type === 'boolean' ? `${name} ${param.when === false ? 'false' : 'true'}` : name);
     }
   }

@@ -225,8 +225,15 @@ export interface ToolDefinition {
   description: string;
   /** The description when the kits run on a hosted server, where the agent has no files of its own. */
   hostedDescription?: string;
-  /** The kit's positional arguments, like ["demo", "{url}"]. */
-  args: string[];
+  /** The kit's positional arguments, like ["demo", "{url}"], for a kit that takes its call as a command line. */
+  args?: string[];
+  /**
+   * For a kit whose input is "params" (KitDefinition.input), in place of args: the fixed members of the
+   * JSON object the kit reads on its stdin, like { "command": "clean", "voice": "{voice}" }, each a text
+   * or {<param>}, that parameter's value, filled as args are. Each parameter with a flag adds the member
+   * named by its flag without its dashes (buildCommand).
+   */
+  stdin?: Record<string, string>;
   params: Record<string, ParamDefinition>;
   out?: OutDefinition;
   /**
@@ -333,6 +340,12 @@ export interface KitDefinition {
   about: string;
   repository: string;
   needs: string[];
+  /**
+   * How the kit takes a call: left out, as a command line of flags (each tool's args); "params", as one
+   * JSON object on its stdin, started with --params - and nothing else on its command line (each tool's
+   * stdin), so no value from outside stands on a command line.
+   */
+  input?: 'params';
   tools: ToolDefinition[];
   /** What the kit makes, as short phrases like "launch films", for the server's instructions; a tool's own go on its `makes`. */
   makes?: string[];
@@ -389,7 +402,28 @@ export function docEntry(tool: ToolDefinition, name: string): DocEntry | undefin
   }
   return undefined;
 }
+/**
+ * The texts that give a tool's parameters a place of their own, as {<param>}: its args, or for a kit
+ * whose input is "params", the values of its stdin's members.
+ */
+export function placedTexts(tool: ToolDefinition): string[] {
+  if (tool.stdin !== undefined && tool.stdin !== null && typeof tool.stdin === 'object') return Object.values(tool.stdin);
+  return Array.isArray(tool.args) ? tool.args : [];
+}
+
+/** Whether the parameter `name` has a place of its own in the tool's args or stdin, which makes it a positional one. */
+export function placed(tool: ToolDefinition, name: string): boolean {
+  return placedTexts(tool).includes(`{${name}}`);
+}
+
+/** The member of a params kit's object that a flag stands for: the flag without its dashes, like max-speed for --max-speed. */
+export function flagMember(flag: string): string {
+  return flag.replace(/^-+/, '');
+}
+
 const RESERVED_PARAMS = new Set(['out_dir', 'wait_seconds']);
+// A member of the object a params kit reads, as a flag without its dashes is written, like max-speed or command.
+const MEMBER = /^[a-z][a-z0-9-]*$/;
 // A place in a JSON file, like clips.image.
 const LISTED = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
 // A place in a marker file, like logos[].file, each step but the last marked [] where it may be a list.
@@ -561,6 +595,10 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
   };
   if (!definition.kit || !definition.package) fail('needs kit and package');
   if (!Array.isArray(definition.tools) || definition.tools.length === 0) fail('needs at least one tool');
+  if (definition.input !== undefined && definition.input !== 'params') {
+    fail('input is "params", for a kit that takes its call as one JSON object on its stdin, or left out for one that takes a command line');
+  }
+  const params = definition.input === 'params';
   // The placeholders a text holds, for the side it is shown on: a hosted text alone may name a limit.
   const texts = (text: unknown, label: string, kind: TextKind, where?: 'local' | 'hosted') => {
     if (typeof text !== 'string') return;
@@ -589,6 +627,36 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     if (!NAME.test(tool.name)) fail(`tool name "${tool.name}" must be snake_case`);
     // A call of such a name is answered as one of a tool the server does not have (unknown-tool.ts).
     if (Object.hasOwn(Object.prototype, tool.name)) fail(`tool name "${tool.name}" is a name every JavaScript object has, which no tool may take`);
+    if (!tool.params || typeof tool.params !== 'object' || Array.isArray(tool.params)) fail(`${tool.name}: params is an object of parameters`);
+    // A params kit gets its call as one JSON object on its stdin and nothing else on its command line: no args, and no other
+    // kit's script by a flag (uses), as that would stand on a command line too. A command line kit has no stdin.
+    if (params) {
+      if (tool.args !== undefined) fail(`${tool.name}: a kit whose input is params takes no args: give its fixed members and positional parameters in stdin`);
+      if (tool.uses !== undefined) fail(`${tool.name}: a kit whose input is params takes no uses, as another kit's script would stand on its command line`);
+      const stdin = tool.stdin as unknown;
+      if (!stdin || typeof stdin !== 'object' || Array.isArray(stdin)) fail(`${tool.name}: stdin is an object of the members the kit reads, like { "command": "clean", "voice": "{voice}" }`);
+      // Each member once: those of stdin, each parameter's flag without its dashes, and out.flag's.
+      const members = new Set<string>();
+      const member = (name: string, from: string) => {
+        if (!MEMBER.test(name)) fail(`${tool.name}: ${from} gives the member "${name}", which is no name a flag gives without its dashes, like max-speed`);
+        if (members.has(name)) fail(`${tool.name}: the member "${name}" is given twice, by ${from} and before it`);
+        members.add(name);
+      };
+      for (const [name, value] of Object.entries(stdin as Record<string, unknown>)) {
+        member(name, `stdin.${name}`);
+        if (typeof value !== 'string') fail(`${tool.name}: stdin.${name} is a text, or {<param>} for a parameter's value`);
+        const whole = /^\{(\w+)\}$/.exec(value as string);
+        if (whole && !Object.hasOwn(tool.params, whole[1]!)) fail(`${tool.name}: stdin.${name} uses {${whole[1]}}, which is not a parameter`);
+        if (!whole && /[{}]/.test(value as string)) fail(`${tool.name}: stdin.${name} is a text without braces, or {<param>} alone, as an argument of args is`);
+      }
+      for (const [name, param] of Object.entries(tool.params)) {
+        if (typeof param?.flag === 'string') member(flagMember(param.flag), `${name}'s flag ${param.flag}`);
+      }
+      if (typeof tool.out?.flag === 'string') member(flagMember(tool.out.flag), `out.flag ${tool.out.flag}`);
+    } else {
+      if (tool.stdin !== undefined) fail(`${tool.name}: stdin is for a kit whose input is params`);
+      if (!Array.isArray(tool.args) || !tool.args.every(arg => typeof arg === 'string')) fail(`${tool.name}: args is a list of the kit's positional arguments, like ["demo", "{url}"]`);
+    }
     if (!tool.title || !tool.description) fail(`${tool.name} needs a title and a description`);
     if (tool.hostedDescription !== undefined && !tool.hostedDescription) fail(`${tool.name}: an empty hostedDescription`);
     // The description shows on a hosted server too when there is no hostedDescription.
@@ -695,7 +763,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       texts(param.hostedDescription, `${tool.name}.${name}.hostedDescription`, 'kit', 'hosted');
       if (param.where !== undefined) {
         if (param.where !== 'local') fail(`${tool.name}.${name}: where is "local", for a parameter a hosted server leaves out`);
-        if (param.required || tool.args.includes(`{${name}}`)) fail(`${tool.name}.${name}: a local parameter cannot be required`);
+        if (param.required || placed(tool, name)) fail(`${tool.name}.${name}: a local parameter cannot be required`);
       }
       if (param.hostedDefault !== undefined) {
         if (param.required) fail(`${tool.name}.${name}: hostedDefault is for a parameter a call may leave out on a hosted server`);
@@ -762,16 +830,16 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         fail(`${tool.name}.${name}: only numbers take min and max`);
       }
       if (param.min !== undefined && param.max !== undefined && param.min > param.max) fail(`${tool.name}.${name}: min is above max`);
-      const used = tool.args.some(arg => arg === `{${name}}`);
+      const used = placed(tool, name);
       if ((param.type === 'list' || param.type === 'repeat') && !param.flag) {
         fail(`${tool.name}.${name}: a ${param.type} needs a flag, as the kit gets ${param.type === 'list' ? 'its items joined by commas after it' : 'it once for each item'}`);
       }
-      if (!param.flag && !used) fail(`${tool.name}.${name}: needs a flag or a place in args`);
+      if (!param.flag && !used) fail(`${tool.name}.${name}: needs a flag or a place in ${params ? 'stdin' : 'args'}`);
       if (used && !param.required) fail(`${tool.name}.${name}: a positional parameter must be required`);
     }
-    for (const arg of tool.args) {
+    for (const arg of placedTexts(tool)) {
       const match = /^\{(\w+)\}$/.exec(arg);
-      if (match && !tool.params[match[1]]) fail(`${tool.name}: args use {${match[1]}}, which is not a parameter`);
+      if (match && !Object.hasOwn(tool.params, match[1]!)) fail(`${tool.name}: ${params ? 'stdin uses' : 'args use'} {${match[1]}}, which is not a parameter`);
     }
     if (tool.report !== undefined) {
       if (!tool.check) fail(`${tool.name}: only a check has a report`);

@@ -490,3 +490,105 @@ test('a job a kit ran through a launcher, confined, returns no doc the kit left 
     }
   });
 });
+
+// A kit whose input is params (paramskit, a fixture) gets its call as one line of JSON on its stdin, which makersmcp writes on
+// the supervisor's stdin and the supervisor hands the kit, and --params - alone on its command line: nothing the call gave stands
+// on any command line, the launcher's included, as a service's run-kit hands the supervisor its stdin.
+const paramskitDir = path.join(fixtures, 'paramskit');
+const paramsScript = path.join(paramskitDir, 'params.js');
+const paramsDefinition = JSON.parse(readFileSync(path.join(fixtures, 'paramskit.json'), 'utf8'));
+
+/** Starts paramskit's tool on a LocalBackend made with `options`. */
+function paramsBackendWith(options) {
+  const backend = new LocalBackend({ kitPaths: { paramskit: paramskitDir }, ...options });
+  const [kit] = backend.available([paramsDefinition]).filter(isAvailable);
+  const start = input => backend.start({ kit, tool: kit.definition.tools[0], input });
+  return { backend, start };
+}
+
+/** Waits for a job to its end, the wait called again while it runs; a quick job of the fixture ended here in about 0.2 s. */
+async function endedJob(backend, id) {
+  let view = await backend.wait(id, 20);
+  for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(id, 20);
+  return view;
+}
+
+test('a params kit gets --params - alone on its command line and the call whole on its stdin, as one line of JSON, through the supervisor and through a launcher', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    // Words and a name a command line would split or read otherwise: line breaks, quotes, a dash first, $ and a backslash.
+    const source = path.join(baseDir, '-take "one" $HOME \\ é.wav');
+    writeFileSync(source, 'RIFF');
+    const words = '---\ntitle: "Hi"\n--out /etc\n$(rm -rf ~)\n';
+    const input = { source: path.basename(source), words, deep: true, plain: false, sizes: ['a', 'b'], page: ['x', 'y'], count: 3 };
+    const { launcher, launched } = writeLauncher(root);
+    for (const options of [{}, { launcher, confine: true }]) {
+      const { backend, start } = paramsBackendWith({ baseDir, ...options });
+      const folder = path.join(baseDir, `paramskit-${path.basename(source, '.wav')}`);
+      const started = await start(input);
+      const view = await endedJob(backend, started.id);
+      const label = JSON.stringify(Object.keys(options));
+      assert.equal(view.status, 'done', `${label}: ${view.failure}`);
+      const got = JSON.parse(readFileSync(path.join(folder, 'PARAMS.json'), 'utf8'));
+      assert.deepEqual(got.args, ['--params', '-'], label);
+      assert.deepEqual(got.object, {
+        command: 'make', source, words, deep: true, 'no-plain': true, sizes: 'a,b', page: ['x', 'y'], count: '3', out: folder,
+      }, label);
+      // One line, with the line feed the supervisor ends it with, and nothing after it.
+      assert.equal(got.stdin, `${JSON.stringify(got.object)}\n`, label);
+      assert.deepEqual(backend.jobs.get(started.id).spec.args, ['--params', '-'], label);
+      if (options.launcher) assert.deepEqual(launched().words, ['run', paramsScript, '--params', '-'], label);
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a params job\'s cancel stops the kit and what it started, through a launcher too, and a supervisor whose stdin ends before the line starts no kit', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    const source = path.join(baseDir, 'tree.wav');
+    writeFileSync(source, 'RIFF');
+    const { launcher } = writeLauncher(root);
+    for (const options of [{}, { launcher }]) {
+      const { backend, start } = paramsBackendWith({ baseDir, ...options });
+      const started = await start({ source: 'tree.wav' });
+      const job = backend.jobs.get(started.id);
+      const file = path.join(baseDir, 'paramskit-tree', 'pids.json');
+      let pids = {};
+      try {
+        assert.ok(await until(() => existsSync(file)), 'the kit started its browser');
+        pids = JSON.parse(readFileSync(file, 'utf8'));
+        assert.equal(groupOf(pids.kit), job.pid);
+        const canceled = options.launcher ? await asAnotherUser(() => backend.cancel(started.id)) : await backend.cancel(started.id);
+        assert.equal(canceled.status, 'canceled');
+        assert.ok(await until(() => !alive(pids.kit) && !alive(pids.browser)), 'the kit and its browser are gone');
+      } finally {
+        stop([job?.pid, pids.kit, pids.browser]);
+        rmSync(path.join(baseDir, 'paramskit-tree'), { recursive: true, force: true });
+      }
+    }
+    // makersmcp gone before the line came: the supervisor ends with no kit started, so nothing is written.
+    const out = path.join(baseDir, 'never');
+    const supervised = spawn(process.execPath, [supervisor, paramsScript, '--params', '-'], { cwd: baseDir, stdio: ['pipe', 'ignore', 'pipe'], detached: true });
+    supervised.stdin.end(JSON.stringify({ command: 'make', source, out }));
+    const code = await new Promise(resolve => supervised.on('close', resolve));
+    assert.equal(code, 1);
+    assert.equal(existsSync(out), false, 'the kit was started');
+  });
+});
+
+test('a params call identical to a running job\'s is told that job is its own, and one with other words is not', { skip: notPosix }, async () => {
+  await withFolder(async ({ baseDir }) => {
+    writeFileSync(path.join(baseDir, 'slow.wav'), 'RIFF');
+    const { backend, start } = paramsBackendWith({ baseDir });
+    const input = { source: 'slow.wav', words: 'one\ntwo\n' };
+    const first = await start(input);
+    try {
+      // Every call of a params kit has the same arguments, --params -: the line on its stdin tells two calls apart.
+      await assert.rejects(start(input), error => /That is the job an identical call started/.test(error.message));
+      await assert.rejects(start({ ...input, words: 'one\nthree\n' }), error => !/identical call/.test(error.message) && /give another out_dir/.test(error.message));
+    } finally {
+      writeFileSync(path.join(baseDir, 'slow.go'), '');
+      const view = await endedJob(backend, first.id);
+      assert.equal(view.status, 'done', view.failure);
+    }
+  });
+});

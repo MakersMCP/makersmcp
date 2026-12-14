@@ -4,7 +4,8 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { BesideFile, InstalledKit, ParamDefinition, ReplacedFolder, ToolDefinition } from './kits.js';
+import { flagMember, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
+import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 
@@ -40,7 +41,13 @@ export class MissingFileError extends ArgumentError {
 }
 
 export interface BuiltCommand {
+  /** The kit's command line after its script: for a kit whose input is params, --params - alone. */
   args: string[];
+  /**
+   * For a kit whose input is params: the call as one line of JSON, with no line feed in it, which the kit reads on its stdin
+   * (JobSpec.stdin) in place of a command line.
+   */
+  stdin?: string;
   /** Where the kit writes, when it is known. */
   folder?: string;
   /**
@@ -1327,7 +1334,10 @@ export function shownGivenPath(file: string, baseDir: string): string {
 /**
  * Turns a tool call into the kit's arguments: the positional ones from `args`,
  * then a flag for each parameter given, then the folder and the other kits the
- * tool uses. Relative paths are read from baseDir, where the folders go too.
+ * tool uses. Relative paths are read from baseDir, where the folders go too. For a
+ * kit whose input is params, the same values, after the same checks, make one JSON
+ * object, with the members of the tool's `stdin`, a member for each flag and `out`
+ * for the folder, which the kit gets on its stdin, its arguments --params - alone.
  */
 export function buildCommand(
   tool: ToolDefinition,
@@ -1423,7 +1433,7 @@ export function buildCommand(
     const value = call[name];
     const empty = leftOutValue(param, value)
       || ((param.type === 'list' || param.type === 'repeat') && Array.isArray(value) && value.length === 0);
-    if (empty && (param.required || tool.args.includes(`{${name}}`))) throw new ArgumentError(requiredWords(name));
+    if (empty && (param.required || placed(tool, name))) throw new ArgumentError(requiredWords(name));
   }
   // out_dir names a folder only as text, as the handler takes it. Any other out_dir a backend called without the handler gives a
   // call that takes out_dir (takesOutDir) is refused: left out, it would start the job in the default folder, where a run
@@ -1447,7 +1457,7 @@ export function buildCommand(
     if (param.type !== 'list' && param.type !== 'repeat') continue;
     const value = call[name];
     if (value !== undefined && value !== null && value !== '' && !Array.isArray(value)) {
-      throw new ArgumentError(notListWords(name, param.required || tool.args.includes(`{${name}}`)));
+      throw new ArgumentError(notListWords(name, param.required || placed(tool, name)));
     }
   }
   // A value longer than MOST_VALUE_BYTES as the call gives it, a list joined by commas and a repeat item by item, by its count
@@ -1543,21 +1553,44 @@ export function buildCommand(
     values[name] = value;
   }
 
-  const args = tool.args.map(arg => {
-    const match = /^\{(\w+)\}$/.exec(arg);
-    return match ? String(values[match[1]]) : arg;
+  // A kit whose input is params (a tool with stdin) gets one JSON object on its stdin and --params - alone on its command
+  // line: the object holds what the command line would, each value as its flag would get it, under the member its flag names
+  // without its dashes, a switch as true and a repeat's items as a list, so no value from outside stands on any command line.
+  const object: Record<string, unknown> | undefined = tool.stdin ? Object.create(null) as Record<string, unknown> : undefined;
+  const filled = (texts: string[]) => texts.map(text => {
+    const match = /^\{(\w+)\}$/.exec(text);
+    return match ? String(values[match[1]!]) : text;
   });
+  const args = object ? [] : filled(tool.args ?? []);
+  if (object) {
+    const members = Object.entries(tool.stdin!);
+    filled(members.map(([, text]) => text)).forEach((value, i) => {
+      object[members[i]![0]] = value;
+    });
+  }
 
   for (const [name, param] of Object.entries(tool.params)) {
     const value = values[name];
     if (!param.flag || value === undefined) continue;
+    const member = flagMember(param.flag);
     if (param.type === 'boolean') {
-      if (value === (param.when ?? true)) args.push(param.flag);
+      if (value !== (param.when ?? true)) continue;
+      if (object) object[member] = true;
+      else args.push(param.flag);
     } else if (param.type === 'list') {
       const items = value as string[];
-      if (items.length) args.push(param.flag, items.join(','));
+      if (!items.length) continue;
+      if (object) object[member] = items.join(',');
+      else args.push(param.flag, items.join(','));
     } else if (param.type === 'repeat') {
-      for (const item of value as string[]) args.push(param.flag, String(item));
+      const items = (value as string[]).map(item => String(item));
+      if (object) {
+        if (items.length) object[member] = items;
+      } else {
+        for (const item of items) args.push(param.flag, item);
+      }
+    } else if (object) {
+      object[member] = String(value);
     } else {
       args.push(param.flag, String(value));
     }
@@ -1600,7 +1633,8 @@ export function buildCommand(
       folder = given !== undefined ? resolve('out_dir', given) : path.resolve(baseDir, named!);
       if (given === undefined) held(asked, folder);
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
-      args.push(tool.out.flag, folder);
+      if (object) object[flagMember(tool.out.flag)] = folder;
+      else args.push(tool.out.flag, folder);
       movable = true;
     }
     if (folder !== undefined) {
@@ -1661,7 +1695,20 @@ export function buildCommand(
     listed.add(file);
     reads.push(file);
   }
-  return { args, folder, movable, inputs, reads };
+  if (!object) return { args, folder, movable, inputs, reads };
+  // JSON.stringify writes a line feed in a value as \n, so the object is one line. One past what the supervisor reads of it is
+  // refused before anything starts, where every value alone passed the caps above: a value of control characters, each written
+  // as an escape of six, can make a few of them that long.
+  const line = JSON.stringify(object);
+  const bytes = Buffer.byteLength(line);
+  if (bytes > MOST_PARAMS_LINE_BYTES) throw new ArgumentError(paramsTooLongWords(bytes));
+  return { args: ['--params', '-'], stdin: line, folder, movable, inputs, reads };
+}
+
+/** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */
+export function paramsTooLongWords(bytes: number): string {
+  const mib = (n: number) => Math.ceil(n / (1024 * 1024));
+  return `The call's values make ${mib(bytes)} MiB as the kit's parameters, more than the ${mib(MOST_PARAMS_LINE_BYTES)} MiB makersmcp hands a kit: give a long text as a file.`;
 }
 
 /** The name of the installed kit whose tool `tool` is, or the kit in words where none is. */

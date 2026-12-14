@@ -1,0 +1,8 @@
+{
+  "name": "paramskit",
+  "version": "2.3.4",
+  "private": true,
+  "bin": {
+    "paramskit": "params.js"
+  }
+}
