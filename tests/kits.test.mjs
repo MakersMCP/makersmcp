@@ -1725,7 +1725,7 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   const expected = (text, places, one) => {
     let json;
     try {
-      json = JSON.parse(text.replace(/^﻿/, ''));
+      json = JSON.parse(text.replace(/^\uFEFF/, ''));
     } catch {
       return undefined;
     }
@@ -1749,12 +1749,12 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   const broken = text => {
     if (random() < 0.7) return text;
     const at = Math.floor(random() * (text.length + 1));
-    return `${text.slice(0, at)}${pick([',', ']', '}', '"', ':', '\\', 'x', '\u0001', ' ', '﻿', '0', '-', '.', 'e', 'é'])}${text.slice(at)}`;
+    return `${text.slice(0, at)}${pick([',', ']', '}', '"', ':', '\\', 'x', '\u0001', ' ', '\uFEFF', '0', '-', '.', 'e', 'é'])}${text.slice(at)}`;
   };
   const sets = [['video.file', 'source.videoFile', 'source.videoAt'], ['brand', 'clips.image', 'clips.images', 'music'], ['x.x.x', 'file', 'video'], ['__proto__.file', 'length', 'video.length']];
   let unread = 0;
   for (let n = 0; n < 20000; n++) {
-    const text = `${random() < 0.1 ? '﻿' : ''}${broken(value(0))}`;
+    const text = `${random() < 0.1 ? '\uFEFF' : ''}${broken(value(0))}`;
     const places = pick(sets);
     for (const one of [false, true]) {
       const want = expected(text, places, one);
@@ -1769,7 +1769,7 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   assert.deepEqual(stringsAt(clips, ['clips.image'], false), [['e.png']]);
   assert.deepEqual(stringsAt(Buffer.from('{"clips": [{"image": "a.png"}, [{"image": "b.png"}], {"image": ["c.png", ["d.png"]]}]}'), ['clips.image'], false), [['a.png', 'c.png']]);
   assert.deepEqual(stringsAt(Buffer.from('{"video": [{"file": "a.mp4"}], "source": {"videoAt": ["b.mp4"]}}'), ['video.file', 'source.videoAt'], true), [[], []]);
-  assert.deepEqual(stringsAt(Buffer.from('﻿{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}'), ['video.file'], true), [['b.mp4']]);
+  assert.deepEqual(stringsAt(Buffer.from('\uFEFF{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}'), ['video.file'], true), [['b.mp4']]);
 });
 
 // A cues file of 16 MB costs about what one of 1 MB did: read in one pass that builds none of it, with JSON.parse given no more
