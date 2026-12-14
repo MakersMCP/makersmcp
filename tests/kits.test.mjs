@@ -1079,7 +1079,7 @@ test('a file a parameter\'s beside names next to a file given or named that read
     delete plain.params.video.beside;
     assert.ok(buildCommand(plain, { video: 'plan_reframe-v.mp4-steps.json-zero/v.mp4' }, { baseDir, installed: new Map() }).args.length);
     // beside names files in the folder of a file, each with a name and at most an end and an of, for a parameter that takes a file.
-    const words = /beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, and an of, a place of reads/;
+    const words = /beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads/;
     for (const [change, problem] of [
       [video => { video.beside = []; }, words],
       [video => { video.beside = 'steps.json'; }, words],
@@ -1091,6 +1091,9 @@ test('a file a parameter\'s beside names next to a file given or named that read
       [video => { video.beside = [{ name: '.timeline.json', end: '(' }]; }, words],
       [video => { video.beside = [{ name: 'cues.json', of: 'music' }]; }, words],
       [video => { video.beside = [{ name: 'steps.json', at: 'here' }]; }, words],
+      // endOnly goes with an end, and is true or false.
+      [video => { video.beside = [{ name: '.timeline.json', endOnly: true }]; }, words],
+      [video => { video.beside = [{ name: '.timeline.json', end: '\\.[^./\\\\]+', endOnly: 'yes' }]; }, words],
       [(video, params) => { params.pad.beside = [{ name: 'steps.json' }]; }, /only a parameter that takes a file reads files beside it/],
     ]) {
       const broken = structuredClone(reframekit);
@@ -1295,6 +1298,13 @@ test('the files the kit files name beside a file and in a folder given are read 
   const [filmBeside] = tool('fit_voice').params.cues.beside;
   for (const each of ['film.timeline.json', 'film.TIMELINE.JSON', 'a.b.Timeline.Json']) assert.equal(made(filmBeside, each), each.replace(/\.timeline\.json$/i, '.mp4'), each);
   assert.deepEqual(tool('fit_voice').params.cues.reads, ['video.file', 'source.videoFile', 'source.videoAt']);
+  // voiceoverfit takes a steps.json's video and an earlier fit's by their base names next to the file, the first trimmed, and a
+  // film's .mp4 only next to a .timeline.json, where reframekit and launch-film read their timelines next to any video.
+  assert.deepEqual(tool('fit_voice').params.cues.readsName, ['video.file', 'source.videoFile']);
+  assert.deepEqual(tool('fit_voice').params.cues.readsNameTrimmed, ['video.file']);
+  assert.equal(filmBeside.endOnly, true);
+  for (const name of ['reframe_video', 'plan_reframe']) assert.equal(tool(name).params.video.beside[1].endOnly, undefined, name);
+  assert.equal(tool('check_video').params.film.beside[0].endOnly, undefined);
 });
 
 // What a kit file's readsFirst says of a text_or_path is what the installed kit's code reads by the text's name in the folder it
@@ -1795,7 +1805,7 @@ test('a cues file of 16 MB of nested lists or of a list of many thousand videos 
       longest = 0;
       const built = buildCommand(tool, { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: new Map() });
       assert.ok(longest < 1000, `JSON.parse was given ${longest} characters`);
-      assert.deepEqual(built.reads.map(file => path.basename(file)), ['take.wav', 'steps.json', 'steps.json.mp4']);
+      assert.deepEqual(built.reads.map(file => path.basename(file)), ['take.wav', 'steps.json']);
     }
   } finally {
     JSON.parse = parse;
@@ -1811,7 +1821,7 @@ test('a kit file\'s readsMost and readsOne go with reads, readsMost a whole numb
     change(definition.tools.find(entry => entry.name === tool).params[param]);
     return () => validateKitDefinition(definition);
   };
-  const withReads = /readsMost and readsOne say how the kit reads a file that names others, so they go with reads/;
+  const withReads = /readsMost, readsOne, readsName and readsNameTrimmed say how the kit reads a file that names others, so they go with reads/;
   assert.throws(broken('fit_voice', 'video', param => { param.readsMost = 1048576; }), withReads);
   assert.throws(broken('fit_voice', 'video', param => { param.readsOne = true; }), withReads);
   for (const most of [0, 1048575, 1048577, 1.5 * 1048576, 17 * 1048576, '16777216', -1048576]) {
@@ -1829,6 +1839,81 @@ test('a kit file\'s readsMost and readsOne go with reads, readsMost a whole numb
   }
   broken('render_launch_film', 'film', param => { param.readsMost = 1048576; })();
   assert.throws(broken('render_launch_film', 'film', param => { param.readsMost = 2 * 1048576; }), /readsMost above 1 MiB goes with readsOne true/);
+});
+
+// voiceoverfit takes the video a steps.json names at video.file, trimmed, and the one an earlier fit's cues.json names at
+// source.videoFile only by their base names, as files next to the file (lib/cues.js readCues), and a film's .mp4 only next to its
+// .timeline.json, so makersmcp looks only at those (readsName, readsNameTrimmed and endOnly): a steps.json whose video.file leads
+// up a folder names the demo.mp4 next to it, which the kit's dry run gives as the video it takes, and under confine starts though
+// the path leads out of baseDir; a cues.json starts with a link to /dev/zero named cues.json.mp4 next to it, which the kit never
+// reads, while a film.timeline.json with one named film.mp4 is refused, as the kit reads that film.
+test('fit_voice looks only at the files voiceoverfit reads by a cues file: a named video by its base name next to it, and a film\'s .mp4 only next to its .timeline.json', { skip: process.platform === 'win32' && 'its links lead to /dev/zero' }, async () => {
+  const { NOT_ON_DISK } = await import('../dist/args.js');
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const tool = kit.tools.find(entry => entry.name === 'fit_voice');
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
+  const at = (...names) => path.join(baseDir, ...names);
+  const build = (cues, options = {}) => buildCommand(tool, { voice: 'take.wav', cues }, { baseDir, installed: new Map(), ...options });
+  try {
+    writeFileSync(at('take.wav'), '');
+    mkdirSync(at('demo'));
+    writeFileSync(at('demo.mp4'), 'not the video');
+    writeFileSync(at('demo', 'steps.json'), JSON.stringify({ kind: 'demo', steps: [{ start: 0, note: 'Open it.' }], video: { file: '../demo.mp4' } }));
+    assert.deepEqual(build('demo/steps.json').reads, [at('take.wav'), at('demo', 'steps.json'), at('demo', 'demo.mp4')]);
+    if (hasFfmpeg) {
+      // The kit's own dry run gives the video it takes: the demo.mp4 next to the steps.json.
+      tinyVideo(baseDir);
+      fs.copyFileSync(at('tiny.mp4'), at('demo', 'demo.mp4'));
+      const outcome = await paramsDryRun(resolveKit(kit, kitPaths), tool, { cues: 'demo/steps.json' }, baseDir);
+      assert.ok(outcome.ran, outcome.result.stderr);
+      assert.equal(/^ {2}video +(.+)$/m.exec(outcome.result.stderr)?.[1], at('demo', 'demo.mp4'), outcome.result.stderr);
+    }
+    // Under confine a path that leads out of baseDir names the file of its base name next to the steps.json all the same.
+    writeFileSync(at('steps.json'), JSON.stringify({ kind: 'demo', steps: [{ start: 0 }], video: { file: '../outside.mp4' } }));
+    assert.deepEqual(build('steps.json', { confine: true }).reads, [at('take.wav'), at('steps.json'), at('outside.mp4')]);
+    // video.file is trimmed and source.videoFile is not; a base name that is . or .. names no file.
+    const named = json => {
+      writeFileSync(at('demo', 'cues.json'), JSON.stringify(json));
+      return build('demo/cues.json').reads.slice(2);
+    };
+    assert.deepEqual(named({ video: { file: ' clips/demo.mp4 ' } }), [at('demo', 'demo.mp4')]);
+    assert.deepEqual(named({ source: { videoFile: '../clips/v.mp4', videoAt: '../clips/v.mp4' } }), [at('demo', 'v.mp4'), at('clips', 'v.mp4')]);
+    assert.deepEqual(named({ source: { videoFile: ' v.mp4' } }), [at('demo', ' v.mp4')]);
+    for (const file of ['..', '.', 'a/..', '/']) assert.deepEqual(named({ video: { file }, source: { videoFile: file } }), [], file);
+    assert.deepEqual(named({ video: { file: '  ' } }), []);
+    // A cues.json has no film next to it: a link named cues.json.mp4 there is not looked at, as the kit never reads it.
+    symlinkSync('/dev/zero', at('demo', 'cues.json.mp4'));
+    assert.deepEqual(named([0, 4.5]), []);
+    writeFileSync(at('demo', 'film.timeline.json'), JSON.stringify({ seconds: 6, clips: [{ start: 0, seconds: 3 }, { start: 3, seconds: 3 }] }));
+    symlinkSync('/dev/zero', at('demo', 'film.mp4'));
+    assert.throws(() => build('demo/film.timeline.json'), { message: `cues: ${at('demo', 'film.mp4')} ${NOT_ON_DISK}` });
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// readsName and readsNameTrimmed go with reads: readsName lists places of reads, each once, and readsNameTrimmed places of readsName.
+test('a kit file\'s readsName lists places of reads and readsNameTrimmed places of readsName, each once', () => {
+  const broken = change => {
+    const definition = structuredClone(kits.find(kit => kit.kit === 'voiceoverfit'));
+    change(definition.tools.find(entry => entry.name === 'fit_voice').params);
+    return () => validateKitDefinition(definition);
+  };
+  const withReads = /readsMost, readsOne, readsName and readsNameTrimmed say how the kit reads a file that names others, so they go with reads/;
+  assert.throws(broken(params => { params.video.readsName = ['file']; }), withReads);
+  assert.throws(broken(params => { params.video.readsNameTrimmed = ['file']; }), withReads);
+  for (const list of [[], 'video.file', ['video.file', 'video.file'], ['video'], ['clips.image'], [3]]) {
+    assert.throws(broken(params => { params.cues.readsName = list; }), /readsName lists places of reads, each once, whose value the kit takes only by its base name next to the file/, JSON.stringify(list));
+  }
+  for (const list of [[], 'video.file', ['video.file', 'video.file'], ['source.videoAt']]) {
+    assert.throws(broken(params => { params.cues.readsNameTrimmed = list; }), /readsNameTrimmed lists places of readsName, each once, whose value the kit trims first/, JSON.stringify(list));
+  }
+  assert.throws(broken(params => { delete params.cues.readsName; }), /readsNameTrimmed lists places of readsName/);
+  broken(params => { delete params.cues.readsNameTrimmed; })();
+  broken(params => {
+    params.cues.readsName = ['source.videoAt'];
+    delete params.cues.readsNameTrimmed;
+  })();
 });
 
 // Each file a film.json names is looked for among those met before in a set, so a film.json that names many thousands costs time that

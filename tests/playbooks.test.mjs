@@ -4838,6 +4838,18 @@ test('docs/kits.md says what readsMost and readsOne do, the refusal past readsMo
   assert.ok(one.includes('true for a kit that reads each place as one value through objects alone, as voiceoverfit reads the video a cues file names at `video.file`: a list on the way to a place, or at the place, then names no file,'), one);
 });
 
+// A parameter's readsName and readsNameTrimmed and a beside entry's endOnly (src/kits.ts) say which files a kit reads by a file
+// that names others, as voiceoverfit reads a cues file: docs/kits.md says each, with what makersmcp then looks at.
+test('docs/kits.md says what readsName, readsNameTrimmed and a beside entry\'s endOnly do', () => {
+  const lines = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n');
+  const name = lines.find(line => line.startsWith('  - `readsName`:'));
+  assert.ok(name.includes('the places of it whose value the kit takes only by its base name, the last part of the path, as a file of that name next to the file, like voiceoverfit\'s `video.file` and `source.videoFile`: a steps.json whose `video.file` is ../demo.mp4 names the demo.mp4 next to the steps.json, which is the one the kit reads, and a base name that is . or .. names none, as the kit takes no folder there.'), name);
+  const trimmed = lines.find(line => line.startsWith('  - `readsNameTrimmed`:'));
+  assert.ok(trimmed.includes('places of `readsName` whose value the kit takes the white space off first, as voiceoverfit does with `video.file` and not with `source.videoFile`.'), trimmed);
+  const beside = lines.find(line => line.startsWith('  - `beside`:'));
+  assert.ok(beside.includes('a name `end` does not match kept whole, as reframekit reads v.timeline.json next to a video named v. With `endOnly` true, only a file whose own name `end` matches has one, as voiceoverfit reads a film\'s .mp4 only next to its .timeline.json and none next to a cues.json.'), beside);
+});
+
 // clean_voice and fit_voice write voice.wav 24-bit at 48000 Hz in stereo whatever the take, a mono voice on both channels (the
 // facts bits, sample_rate and channels, which tests/facts.test.mjs reads from voiceoverfit's writeWav and its calls), so an hour
 // of it is about 1 GB, and a clean of about half an hour fills the 500 MB of finished jobs' files a Free account keeps

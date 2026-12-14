@@ -1945,7 +1945,15 @@ function namedIn(file: string, param: ParamDefinition): Array<[string, string]> 
   const strings = stringsAt(bytes, places, param.readsOne === true);
   if (strings === undefined) return [];
   const dir = path.dirname(file);
-  return places.flatMap((place, i) => strings[i].map((value): [string, string] => [place, path.resolve(dir, plainPath(value))]));
+  const byName = new Set(param.readsName ?? []);
+  const trimmed = new Set(param.readsNameTrimmed ?? []);
+  return places.flatMap((place, i) => strings[i].flatMap((value): Array<[string, string]> => {
+    if (!byName.has(place)) return [[place, path.resolve(dir, plainPath(value))]];
+    // The kit takes such a value by its base name next to the file, trimmed first where it trims it, as voiceoverfit joins
+    // path.basename of a steps.json's video.file to the steps.json's folder: . or .. there is a folder, which it never takes.
+    const name = path.basename(trimmed.has(place) ? value.trim() : value);
+    return name === '' || name === '.' || name === '..' ? [] : [[place, path.join(dir, name)]];
+  }));
 }
 
 /**
@@ -1963,17 +1971,24 @@ function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[
   const own = path.basename(file);
   const files: string[] = [];
   for (const entry of entries) {
-    const start = entry.end === undefined ? '' : endTakenOff(entry.end, own);
+    const start = entry.end === undefined ? '' : endTakenOff(entry.end, own, entry.endOnly === true);
     if (start === undefined) return undefined;
+    // A file the kit reads only next to one whose name the end matches (endOnly), and this one's does not.
+    if (start === null) continue;
     files.push(childOf(folder, `${start}${entry.name}`));
   }
   return files;
 }
 
-/** `name` with what `end`, a pattern of the kit's definition, matches at its end taken off, or undefined when it runs V8's stack out. */
-function endTakenOff(end: string, name: string): string | undefined {
+/**
+ * `name` with what `end`, a pattern of the kit's definition, matches at its end taken off, or undefined when it runs V8's stack
+ * out. With `only`, null when `end` does not match there, as such a kit then reads no file next to it (BesideFile.endOnly).
+ */
+function endTakenOff(end: string, name: string, only = false): string | null | undefined {
   try {
-    return name.replace(nameEnd(end), '');
+    const pattern = nameEnd(end);
+    if (only && !pattern.test(name)) return null;
+    return name.replace(pattern, '');
   } catch (error) {
     if (error instanceof RangeError) return undefined;
     throw error;

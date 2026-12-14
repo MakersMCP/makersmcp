@@ -33,6 +33,11 @@ export interface BesideFile {
   name: string;
   /** A regular expression for what the kit takes off the end of that file's own name, like \.[^./\\]+ for its extension. */
   end?: string;
+  /**
+   * With end, true where the kit reads the file only next to one whose name `end` matches at its end, as voiceoverfit reads
+   * a film's .mp4 only next to its .timeline.json; without it, next to any, the whole name kept where `end` does not match.
+   */
+  endOnly?: boolean;
   /** A place of the parameter's `reads`, like music: the file is next to each file named there, not next to the file given. */
   of?: string;
 }
@@ -112,6 +117,14 @@ export interface ParamDefinition {
    * is taken item by item, as launch-film reads the image of each of a film's clips.
    */
   readsOne?: boolean;
+  /**
+   * With reads, the places of it whose value the kit takes only by its base name, the last part of the path, as a file of that
+   * name next to the file it reads, as voiceoverfit takes the video a steps.json names at video.file: a value that leads up a
+   * folder names the file of its base name next to the file all the same, and a base name that is . or .. names none.
+   */
+  readsName?: string[];
+  /** Places of readsName whose value the kit takes the white space off first, with String's trim, as voiceoverfit does with video.file. */
+  readsNameTrimmed?: string[];
   /**
    * For a path the kit also takes as a folder, like a brand kit's folder: the files it reads in such
    * a folder, each a path from it, like brand.json and _brand.yml. A folder given where one of them
@@ -468,13 +481,15 @@ function staysInside(relative: string): boolean {
 /**
  * Whether `entry` names a file next to another as `beside` takes one (BesideFile): a name with no slash
  * or backslash, so it stays in that file's folder, and that is no . or .. when it stands alone, at most
- * an `end` that is a regular expression, and an `of` that is a place of the parameter's `reads`.
+ * an `end` that is a regular expression, with an `endOnly` that is true or false, and an `of` that is a
+ * place of the parameter's `reads`.
  */
 function besideEntry(entry: unknown, reads: string[] | undefined): boolean {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return false;
-  const { name, end, of, ...rest } = entry as Record<string, unknown>;
+  const { name, end, endOnly, of, ...rest } = entry as Record<string, unknown>;
   if (Object.keys(rest).length || typeof name !== 'string' || !name || /[\\/]/.test(name)) return false;
-  if (end === undefined ? name === '.' || name === '..' : !isPattern(end)) return false;
+  if (end === undefined ? name === '.' || name === '..' || endOnly !== undefined : !isPattern(end)) return false;
+  if (endOnly !== undefined && typeof endOnly !== 'boolean') return false;
   return of === undefined || (typeof of === 'string' && Boolean(reads?.includes(of)));
 }
 
@@ -852,8 +867,16 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
           fail(`${tool.name}.${name}: reads lists places in the file, like brand or clips.image`);
         }
       }
-      if ((param.readsMost !== undefined || param.readsOne !== undefined) && param.reads === undefined) {
-        fail(`${tool.name}.${name}: readsMost and readsOne say how the kit reads a file that names others, so they go with reads`);
+      if ((param.readsMost !== undefined || param.readsOne !== undefined || param.readsName !== undefined || param.readsNameTrimmed !== undefined) && param.reads === undefined) {
+        fail(`${tool.name}.${name}: readsMost, readsOne, readsName and readsNameTrimmed say how the kit reads a file that names others, so they go with reads`);
+      }
+      const placesOf = (list: unknown, of: string[] | undefined) => Array.isArray(list) && list.length > 0 && new Set(list).size === list.length
+        && list.every(place => typeof place === 'string' && Boolean(of?.includes(place)));
+      if (param.readsName !== undefined && !placesOf(param.readsName, param.reads)) {
+        fail(`${tool.name}.${name}: readsName lists places of reads, each once, whose value the kit takes only by its base name next to the file, like ["video.file"]`);
+      }
+      if (param.readsNameTrimmed !== undefined && !placesOf(param.readsNameTrimmed, param.readsName)) {
+        fail(`${tool.name}.${name}: readsNameTrimmed lists places of readsName, each once, whose value the kit trims first`);
       }
       if (param.readsOne !== undefined && typeof param.readsOne !== 'boolean') fail(`${tool.name}.${name}: readsOne is true or false`);
       if (param.readsMost !== undefined) {
@@ -873,7 +896,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       if (param.beside !== undefined) {
         if (!FILE_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a parameter that takes a file reads files beside it`);
         if (!(Array.isArray(param.beside) && param.beside.length && param.beside.every(entry => besideEntry(entry, param.reads)))) {
-          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, and an of, a place of reads, like { "name": "steps.json" }`);
+          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads, like { "name": "steps.json" }`);
         }
         for (const { end } of param.beside) {
           if (end !== undefined) runsEach(`${tool.name}.${name}`, 'end', end);
