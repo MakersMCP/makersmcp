@@ -256,6 +256,14 @@ const READERS = [
     assert.equal(stated(read('skills/voiceoverfit/scripts/lib/voice-clean.js'), /not to a number of seconds over 0, like (\d+)\./, 'voice-clean.js'), said);
     return said;
   }],
+  // The largest cues file voiceoverfit reads, in MB of 1,048,576 bytes, as readJson in lib/cues.js refuses a larger one by its
+  // size and reads no more of one; the kit file's readsMost for fit_voice's cues is the same in bytes (tests/kits.test.mjs).
+  ['voiceoverfit', /^cues_mb$/, ({ read }) => {
+    const cues = read('skills/voiceoverfit/scripts/lib/cues.js');
+    const most = stated(cues, /refuseLarge\(file, \{ most: (\d+) \* 1048576, kind: "a cues file", what \}\);/, 'cues.js');
+    assert.equal(stated(cues, /text = readRegular\(file, \{ most: (\d+) \* 1048576 \}\)\.replace\(\/\^\uFEFF\/, ""\);/, 'cues.js'), most);
+    return most;
+  }],
 ];
 
 /** Facts no file of a kit states, since they are measured: by the slow part, or by hand with real sites. */
@@ -312,7 +320,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['easybrandkit', ['screen_size', 'card_size', 'logo_min_side', 'facts_timeout', 'slow_timeout', 'run_seconds', 'facts_run_minutes']],
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'limits_read']],
-    ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max']],
+    ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'cues_mb']],
   ];
   const reached = new Set();
   const value = (owner, key) => {

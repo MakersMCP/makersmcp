@@ -7,6 +7,7 @@ import path from 'node:path';
 import { flagMember, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
+import { stringsAt } from './places.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
@@ -1657,14 +1658,18 @@ export function buildCommand(
   const listed = new Set(reads);
   const looked = new Set<string>();
   for (const [name, file] of Object.entries(inputs)) {
-    const places = tool.params[name]?.reads;
-    if (!places) continue;
+    const param = tool.params[name];
+    if (!param?.reads) continue;
     let named: Array<[string, string]>;
     try {
-      named = namedIn(file, places);
+      named = namedIn(file, param);
     } catch (error) {
       if (error instanceof PastSizeError) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${PAST_SIZE}`);
-      if (error instanceof TooLargeError) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${TOO_LARGE_TO_NAME}`);
+      if (error instanceof TooLargeError) {
+        // Past the kit's own bound (readsMost), the kit would refuse the file too, and the refusal says so, with what it takes.
+        if (param.readsMost === undefined) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${TOO_LARGE_TO_NAME}`);
+        throw new ArgumentError(`${name}: ${kitOf(tool, context.installed)} takes a file here only up to ${param.readsMost / (1024 * 1024)} MB, and would refuse ${shownGivenPath(file, baseDir)}, which is larger. ${param.description}`);
+      }
       throw error;
     }
     // The files met at each place, as the files the kit reads beside one depend on its place.
@@ -1682,7 +1687,7 @@ export function buildCommand(
       atPlace.add(each);
       // The files the kit reads next to a file named at this place, like a cues.json beside the music a film.json names,
       // each looked at once, though the film.json names that music many times or names other music of its folder.
-      const besides = besideFiles(each, stated.get(each), tool.params[name]?.beside, place);
+      const besides = besideFiles(each, stated.get(each), param.beside, place);
       if (besides === undefined) throw new ArgumentError(unreadNamedWords(name, shownGivenPath(each, baseDir)));
       for (const beside of besides) {
         if (looked.has(beside)) continue;
@@ -1764,18 +1769,22 @@ function refuseNamedText(name: string, param: ParamDefinition, kit: string, text
   throw new ArgumentError(`${read}: rename it, or write the text another way, to use the text.${file}`);
 }
 
-/** The most makersmcp reads of a file to find the names in it: a film.json or a kit's marker is a few kilobytes. */
+/**
+ * The most makersmcp reads of a file to find the names in it, where the kit file gives no readsMost: a film.json or a kit's
+ * marker is a few kilobytes.
+ */
 const MAX_NAMING_BYTES = 1024 * 1024;
 
 /**
  * What a refusal says after the path of a JSON file a parameter's `reads` looks in, like a film.json,
  * that is larger than MAX_NAMING_BYTES: makersmcp does not read it, so it could not check the files it
  * names before the job starts, for one that reads on past its size (PAST_SIZE) or one a running job
- * writes.
+ * writes. One larger than a kit file's readsMost is refused in words that say the kit takes none so
+ * large either (buildCommand).
  */
 export const TOO_LARGE_TO_NAME = 'is larger than 1 MB, too large for makersmcp to read for the files it names.';
 
-/** A JSON file a parameter's `reads` looks in that is larger than MAX_NAMING_BYTES (namedIn). */
+/** A JSON file a parameter's `reads` looks in that is larger than its readsMost, or MAX_NAMING_BYTES (namedIn). */
 class TooLargeError extends Error {}
 
 /**
@@ -1913,33 +1922,30 @@ function readBounded(file: string, most: number): Buffer | null | undefined {
 }
 
 /**
- * The files a JSON file names at `places`, like the image of each of a film.json's clips at
- * clips.image, each read from the file's folder the way launch-film reads them, as plainPath
- * folds it. Nothing when it is no regular file or is no JSON, which the kit says itself
- * (readBounded); TooLargeError when it is larger than MAX_NAMING_BYTES, as the files it names
- * would go unchecked, and PastSizeError when it gives more bytes than its size. Each comes with
- * its place, for the files the kit reads next to it (besideFiles).
+ * The files a JSON file names at the places of a parameter's `reads`, like the image of each of a
+ * film.json's clips at clips.image, each read from the file's folder the way launch-film reads them,
+ * as plainPath folds it, and through lists or as one value as the parameter's readsOne says
+ * (stringsAt, which reads the file in one pass without building it, after a UTF-8 byte order mark,
+ * which voiceoverfit takes off its cues). Nothing when it is no regular file or is no JSON, which the
+ * kit says itself (readBounded); TooLargeError when it is larger than the parameter's readsMost, or
+ * MAX_NAMING_BYTES, as the files it names would go unchecked, and PastSizeError when it gives more
+ * bytes than its size. Each comes with its place, for the files the kit reads next to it (besideFiles).
  */
-function namedIn(file: string, places: string[]): Array<[string, string]> {
+function namedIn(file: string, param: ParamDefinition): Array<[string, string]> {
+  const places = param.reads ?? [];
   let bytes: Buffer | null | undefined;
   try {
-    bytes = readBounded(file, MAX_NAMING_BYTES);
+    bytes = readBounded(file, param.readsMost ?? MAX_NAMING_BYTES);
   } catch (error) {
     if (error instanceof PastSizeError) throw error;
     return [];
   }
   if (bytes === undefined) throw new TooLargeError(file);
   if (bytes === null) return [];
-  let json: unknown;
-  try {
-    json = JSON.parse(bytes.toString('utf8'));
-  } catch {
-    return [];
-  }
+  const strings = stringsAt(bytes, places, param.readsOne === true);
+  if (strings === undefined) return [];
   const dir = path.dirname(file);
-  return places.flatMap(place => valuesAt(json, place)
-    .filter((value): value is string => typeof value === 'string' && value !== '')
-    .map((value): [string, string] => [place, path.resolve(dir, plainPath(value))]));
+  return places.flatMap((place, i) => strings[i].map((value): [string, string] => [place, path.resolve(dir, plainPath(value))]));
 }
 
 /**
@@ -1972,18 +1978,6 @@ function endTakenOff(end: string, name: string): string | undefined {
     if (error instanceof RangeError) return undefined;
     throw error;
   }
-}
-
-/** The values at a place in JSON like clips.image, a list met on the way taken item by item. */
-function valuesAt(json: unknown, place: string): unknown[] {
-  const flat = (values: unknown[]) => values.flatMap(value => (Array.isArray(value) ? value : [value]));
-  let found: unknown[] = [json];
-  for (const key of place.split('.')) {
-    found = flat(found).flatMap(value => (value !== null && typeof value === 'object' && Object.hasOwn(value, key)
-      ? [(value as Record<string, unknown>)[key]]
-      : []));
-  }
-  return flat(found);
 }
 
 /**

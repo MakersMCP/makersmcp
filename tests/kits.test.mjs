@@ -1648,6 +1648,189 @@ test('a film.json larger than 1 MB refuses the call, and one of 1 MB is read for
   }
 });
 
+// voiceoverfit reads a cues file of up to 16 MB, by its size, and the video it names at each place as one value, never through a
+// list (lib/cues.js readJson and readCues), so fit_voice's cues say both (readsMost and readsOne, tests/facts.test.mjs reading
+// cues_mb from the same code), while every other parameter that reads a file for the files it names is read as before, through
+// its lists and up to 1 MB. A cues file of 2 MB and those just under and at the bound start the kit, whose dry run reads and parses
+// the file as a fit does and ends with 0; one a byte past it is refused before the kit starts, in words that say the bound and
+// that the kit would refuse it, as the kit does, given it alone, with exit code 2.
+test('fit_voice\'s cues are read up to voiceoverfit\'s 16 MB, each place as one value, and a cues file of 2 MB, of 16 MB and just under is taken in its dry run, while one past is refused in words that say the bound', { skip: !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const tool = kit.tools.find(entry => entry.name === 'fit_voice');
+  const cues = tool.params.cues;
+  assert.equal(cues.readsMost, kit.facts.cues_mb * 1048576);
+  assert.equal(cues.readsOne, true);
+  const code = readFileSync(path.join(path.dirname(createRequire(import.meta.url).resolve('voiceoverfit/package.json')), 'skills/voiceoverfit/scripts/lib/cues.js'), 'utf8');
+  for (const line of [
+    `refuseLarge(file, { most: ${kit.facts.cues_mb} * 1048576, kind: "a cues file", what });`,
+    'const given = json.video && typeof json.video === "object" ? json.video : {};',
+    'const source = json.source && typeof json.source === "object" ? json.source : {};',
+    'const at = was && typeof source.videoAt === "string" && relative(source.videoAt) && source.videoAt.split("/").pop() === was ? path.resolve(dir, source.videoAt) : null;',
+  ]) assert.ok(code.includes(line), line);
+  const others = kits.flatMap(entry => entry.tools.flatMap(each => Object.entries(each.params)
+    .filter(([name, param]) => param.reads && !(each.name === 'fit_voice' && name === 'cues'))
+    .map(([name, param]) => `${each.name}.${name} ${param.readsMost ?? 'as before'} ${param.readsOne ?? 'as before'}`)));
+  assert.deepEqual(others, ['render_launch_film.film as before as before', 'make_launch_stills.source as before as before']);
+
+  const installed = resolveKit(kit, kitPaths);
+  assert.ok(installed.script, `voiceoverfit cannot run here: ${installed.reason}`);
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+  try {
+    const json = JSON.stringify({ fps: 30, cuts: [96, 225] });
+    const sized = bytes => writeFileSync(path.join(folder, 'cues.json'), `${json}${' '.repeat(bytes - json.length)}`);
+    for (const bytes of [2 * 1048576, cues.readsMost - 1, cues.readsMost]) {
+      sized(bytes);
+      const outcome = await paramsDryRun(installed, tool, { cues: 'cues.json' }, folder);
+      assert.ok(outcome.ran, `${bytes}: ${outcome.result.stderr}`);
+    }
+    sized(cues.readsMost + 1);
+    const file = path.join(folder, 'cues.json');
+    writeFileSync(path.join(folder, 'take.wav'), '');
+    assert.throws(
+      () => buildCommand(tool, { voice: 'take.wav', cues: 'cues.json' }, { baseDir: folder, installed: new Map([[kit.kit, installed]]) }),
+      { message: `cues: voiceoverfit takes a file here only up to ${kit.facts.cues_mb} MB, and would refuse ${file}, which is larger. ${cues.description}` },
+    );
+    // The kit given that file itself refuses it by its size, before any work.
+    const run = spawnSync(process.execPath, [installed.script, '--params', '-'], {
+      cwd: folder, encoding: 'utf8', timeout: 60_000, input: `${JSON.stringify({ voice: path.join(folder, 'take.wav'), cues: file, 'dry-run': true })}\n`,
+    });
+    assert.equal(run.status, 2, run.stderr);
+    assert.match(run.stderr, new RegExp(`cues\\.json is ${kit.facts.cues_mb * 1024 + 1} KB, more than the ${kit.facts.cues_mb * 1024} KB a cues file may hold;`));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A file a parameter's reads looks in is read in one pass over its bytes that builds none of it but the strings at its places
+// (src/places.ts), as JSON.parse would read it: here against JSON.parse and the reading the parameter asks for, through lists as
+// launch-film reads a film.json's clips, or each place as one value as voiceoverfit reads a cues file's video, on documents made
+// from a fixed seed, with keys given twice, keys and strings with escapes, a key that is no own key of a list, a byte order mark,
+// and documents broken by one character, which name nothing as JSON.parse refuses them.
+test('a file a parameter\'s reads looks in is read as JSON.parse reads it, through lists or each place as one value, and a file that is no JSON names nothing', async () => {
+  const { stringsAt } = await import('../dist/places.js');
+  const through = (json, place) => {
+    const flat = values => values.flatMap(value => (Array.isArray(value) ? value : [value]));
+    let found = [json];
+    for (const key of place.split('.')) found = flat(found).flatMap(value => (value !== null && typeof value === 'object' && Object.hasOwn(value, key) ? [value[key]] : []));
+    return flat(found);
+  };
+  const asOne = (json, place) => {
+    let found = json;
+    for (const key of place.split('.')) {
+      if (found === null || typeof found !== 'object' || Array.isArray(found) || !Object.hasOwn(found, key)) return [];
+      found = found[key];
+    }
+    return [found];
+  };
+  const expected = (text, places, one) => {
+    let json;
+    try {
+      json = JSON.parse(text.replace(/^﻿/, ''));
+    } catch {
+      return undefined;
+    }
+    return places.map(place => (one ? asOne : through)(json, place).filter(value => typeof value === 'string' && value !== ''));
+  };
+  let seed = 20261215;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const pick = list => list[Math.floor(random() * list.length)];
+  const KEYS = ['video', 'file', 'source', 'videoFile', 'videoAt', 'clips', 'image', 'x', '__proto__', 'length', 'vid\\u0065o', 'fil\\u0065', 'vide\\u006F', 'video\\n'];
+  const STRINGS = ['a', '', 'demo.mp4', 'x\\ny', '\\u00e9', 'é', '\\ud800', 'p q', '../c', '\\"', '\\\\'];
+  const value = depth => {
+    const roll = random();
+    if (depth > 4 || roll < 0.3) return pick(['0', '-1.5e3', '2E+2', 'true', 'false', 'null', ...STRINGS.map(each => `"${each}"`)]);
+    const count = Math.floor(random() * 4);
+    if (roll < 0.65) return `{${Array.from({ length: count }, () => `${pick(['', ' '])}"${pick(KEYS)}"${pick(['', '\n'])}:${value(depth + 1)}`).join(',')}}`;
+    return `[${Array.from({ length: count }, () => value(depth + 1)).join(pick([',', ', ']))}]`;
+  };
+  const broken = text => {
+    if (random() < 0.7) return text;
+    const at = Math.floor(random() * (text.length + 1));
+    return `${text.slice(0, at)}${pick([',', ']', '}', '"', ':', '\\', 'x', '\u0001', ' ', '﻿', '0', '-', '.', 'e', 'é'])}${text.slice(at)}`;
+  };
+  const sets = [['video.file', 'source.videoFile', 'source.videoAt'], ['brand', 'clips.image', 'clips.images', 'music'], ['x.x.x', 'file', 'video'], ['__proto__.file', 'length', 'video.length']];
+  let unread = 0;
+  for (let n = 0; n < 20000; n++) {
+    const text = `${random() < 0.1 ? '﻿' : ''}${broken(value(0))}`;
+    const places = pick(sets);
+    for (const one of [false, true]) {
+      const want = expected(text, places, one);
+      if (want === undefined) unread++;
+      assert.deepEqual(stringsAt(Buffer.from(text), places, one), want, JSON.stringify({ text, places, one }));
+    }
+  }
+  // Both kinds came up: documents JSON.parse reads and documents it refuses.
+  assert.ok(unread > 2000 && unread < 30000, `${unread}`);
+  // Through lists, a list found at a step is taken item by item and a list in it is not; as one value, a list names nothing.
+  const clips = Buffer.from('{"clips": [{"image": "a.png"}, [{"image": "b.png"}], {"image": ["c.png", ["d.png"]]}], "clips": [{"image": "e.png"}]}');
+  assert.deepEqual(stringsAt(clips, ['clips.image'], false), [['e.png']]);
+  assert.deepEqual(stringsAt(Buffer.from('{"clips": [{"image": "a.png"}, [{"image": "b.png"}], {"image": ["c.png", ["d.png"]]}]}'), ['clips.image'], false), [['a.png', 'c.png']]);
+  assert.deepEqual(stringsAt(Buffer.from('{"video": [{"file": "a.mp4"}], "source": {"videoAt": ["b.mp4"]}}'), ['video.file', 'source.videoAt'], true), [[], []]);
+  assert.deepEqual(stringsAt(Buffer.from('﻿{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}'), ['video.file'], true), [['b.mp4']]);
+});
+
+// A cues file of 16 MB costs about what one of 1 MB did: read in one pass that builds none of it, with JSON.parse given no more
+// than each string found, and as one value at each place, so a list of many thousand videos names none, where read through its
+// lists it named each, every one looked at on the disk before the kit started.
+test('a cues file of 16 MB of nested lists or of a list of many thousand videos is read with JSON.parse given only the strings found, and names no file from a list', () => {
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const tool = kit.tools.find(entry => entry.name === 'fit_voice');
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
+  const { parse } = JSON;
+  let longest = 0;
+  JSON.parse = function (text, ...rest) {
+    longest = Math.max(longest, String(text).length);
+    return parse.call(this, text, ...rest);
+  };
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), '');
+    const most = tool.params.cues.readsMost;
+    const half = Math.floor(most / 2);
+    const videos = Array.from({ length: 100000 }, (_, i) => `{"file":"v${i}.mp4"}`).join(',');
+    for (const body of ['['.repeat(half) + ']'.repeat(half), `{"kind":"demo","steps":[{"start":0}],"video":[${videos}]}`]) {
+      writeFileSync(path.join(baseDir, 'steps.json'), `${body}${' '.repeat(most - body.length)}`);
+      longest = 0;
+      const built = buildCommand(tool, { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: new Map() });
+      assert.ok(longest < 1000, `JSON.parse was given ${longest} characters`);
+      assert.deepEqual(built.reads.map(file => path.basename(file)), ['take.wav', 'steps.json', 'steps.json.mp4']);
+    }
+  } finally {
+    JSON.parse = parse;
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// readsMost and readsOne go with reads; readsMost is a whole number of MiB from 1 to 16, and one above 1 MiB goes with readsOne, as
+// a file that large read through its lists could name a million files, each looked at on the disk before the kit starts.
+test('a kit file\'s readsMost and readsOne go with reads, readsMost a whole number of MiB from 1 to 16 and above 1 MiB only with readsOne', () => {
+  const broken = (tool, param, change) => {
+    const definition = structuredClone(kits.find(kit => kit.tools.some(entry => entry.name === tool)));
+    change(definition.tools.find(entry => entry.name === tool).params[param]);
+    return () => validateKitDefinition(definition);
+  };
+  const withReads = /readsMost and readsOne say how the kit reads a file that names others, so they go with reads/;
+  assert.throws(broken('fit_voice', 'video', param => { param.readsMost = 1048576; }), withReads);
+  assert.throws(broken('fit_voice', 'video', param => { param.readsOne = true; }), withReads);
+  for (const most of [0, 1048575, 1048577, 1.5 * 1048576, 17 * 1048576, '16777216', -1048576]) {
+    assert.throws(broken('fit_voice', 'cues', param => { param.readsMost = most; }), /readsMost is the largest file the kit reads there, in bytes, a whole number of MiB from 1 to 16, like 16777216/, String(most));
+  }
+  for (const one of [undefined, false]) {
+    assert.throws(broken('fit_voice', 'cues', param => { param.readsOne = one; }), /readsMost above 1 MiB goes with readsOne true/, String(one));
+  }
+  assert.throws(broken('fit_voice', 'cues', param => { param.readsOne = 'true'; }), /readsOne is true or false/);
+  for (const [most, one] of [[1048576, undefined], [1048576, false], [2 * 1048576, true], [16 * 1048576, true]]) {
+    broken('fit_voice', 'cues', param => {
+      param.readsMost = most;
+      param.readsOne = one;
+    })();
+  }
+  broken('render_launch_film', 'film', param => { param.readsMost = 1048576; })();
+  assert.throws(broken('render_launch_film', 'film', param => { param.readsMost = 2 * 1048576; }), /readsMost above 1 MiB goes with readsOne true/);
+});
+
 // Each file a film.json names is looked for among those met before in a set, so a film.json that names many thousands costs time that
 // grows with their count, where a look through the list for each cost its square.
 test('a film.json that names 10,000 files is read with no look through the list of files for each', () => {

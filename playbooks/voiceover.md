@@ -164,6 +164,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or one file per line.
 - "Give one file per": the line files and the cues differ in count; ask which belong.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for a JSON list given as `cues`: a file there has the list's name, and the kit would read that file in place of the list, so give ./ before the name to use it, or rename it to use the text.
+- "<kit> takes a file here only up to <n> MB", for `cues`: voiceoverfit reads a cues file of up to {fact:voiceoverfit.cues_mb} MB, so the file given is likely not the cues meant: ask the user which file holds them.
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": the folder holds more line files than this machine lets a run keep open. Ask the user to join them into one take, or to raise the limit of open files for the client.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
 - "another folder came in the place of the run's hidden folder": something else wrote in that folder while the run worked, and nothing of the run's went in. Tell the user, and run again with another `out_dir`.
@@ -175,6 +176,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or check that the words file is this take's.
 - "as its whitelist of formats leaves it out" or "as its whitelist of codecs leaves": this service does not read that file: ask the user for it as WAV, MP3, M4A, FLAC or MP4.
 - "VOICEOVERFIT_MAX_SECONDS allows": `clean_voice` here takes a take of up to {fact:voiceoverfit.hosted_clean_max} seconds; the user cuts a longer one into parts first.
+- "is a JSON document over <n> MB, too large to use here", for `cues`: a job here reads a JSON document of up to 5 MB, where voiceoverfit on the user's own machine reads a cues file of up to {fact:voiceoverfit.cues_mb} MB. A larger one is likely not the cues meant: ask the user which file holds them.
 <!-- with fit_music -->
 - A note or warning to give the music with `music`: no fit lays music here; give the fit's `voice.wav` to `fit_music` as `voice`, as The mix and music says.
 <!-- end -->

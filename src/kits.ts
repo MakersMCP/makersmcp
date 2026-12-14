@@ -99,6 +99,20 @@ export interface ParamDefinition {
    */
   reads?: string[];
   /**
+   * With reads, the largest file the kit reads there, in bytes, a whole number of MiB from 1 to 16 (MOST_READS_BYTES), like
+   * 16 MiB for voiceoverfit's cues, which it refuses past that: makersmcp reads a file up to that size for the places of
+   * reads, and refuses a larger one before anything starts, as the kit would refuse it. Without it, makersmcp reads 1 MiB,
+   * as a film.json is a few kilobytes. One above 1 MiB goes with readsOne, so a larger file names at most one file at each
+   * place of reads.
+   */
+  readsMost?: number;
+  /**
+   * With reads, true where the kit reads each place as one value through objects alone, as voiceoverfit reads the video a
+   * cues file names: a list on the way to a place, or at the place, names no file. Without it, each list found on the way
+   * is taken item by item, as launch-film reads the image of each of a film's clips.
+   */
+  readsOne?: boolean;
+  /**
    * For a path the kit also takes as a folder, like a brand kit's folder: the files it reads in such
    * a folder, each a path from it, like brand.json and _brand.yml. A folder given where one of them
    * is a device, a fifo or a socket, or a file that reads on past its size, is refused before
@@ -439,6 +453,12 @@ const MEMBER = /^[a-z][a-z0-9-]*$/;
 const LISTED = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
 // A place in a marker file, like logos[].file, each step but the last marked [] where it may be a list.
 const MARKED = /^(?:[A-Za-z_]\w*(?:\[\])?\.)*[A-Za-z_]\w*$/;
+const MIB = 1024 * 1024;
+/**
+ * The most a kit file's readsMost may say, 16 MiB, the most any kit reads of a file that names others, voiceoverfit of its
+ * cues: makersmcp reads such a file in the call, before the kit starts, in one pass whose time grows with its size (places.ts).
+ */
+export const MOST_READS_BYTES = 16 * MIB;
 
 /** A path that stays inside the folder it is read from, like brand or stills/STILLS.md. */
 function staysInside(relative: string): boolean {
@@ -830,6 +850,18 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         if (!FILE_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a parameter that takes a file reads files it names`);
         if (!(Array.isArray(param.reads) && param.reads.length && param.reads.every(place => typeof place === 'string' && LISTED.test(place)))) {
           fail(`${tool.name}.${name}: reads lists places in the file, like brand or clips.image`);
+        }
+      }
+      if ((param.readsMost !== undefined || param.readsOne !== undefined) && param.reads === undefined) {
+        fail(`${tool.name}.${name}: readsMost and readsOne say how the kit reads a file that names others, so they go with reads`);
+      }
+      if (param.readsOne !== undefined && typeof param.readsOne !== 'boolean') fail(`${tool.name}.${name}: readsOne is true or false`);
+      if (param.readsMost !== undefined) {
+        if (!(Number.isInteger(param.readsMost) && param.readsMost % MIB === 0 && param.readsMost >= MIB && param.readsMost <= MOST_READS_BYTES)) {
+          fail(`${tool.name}.${name}: readsMost is the largest file the kit reads there, in bytes, a whole number of MiB from 1 to ${MOST_READS_BYTES / MIB}, like ${MOST_READS_BYTES}`);
+        }
+        if (param.readsMost > MIB && param.readsOne !== true) {
+          fail(`${tool.name}.${name}: readsMost above 1 MiB goes with readsOne true, as a larger file read through its lists could name a million files, each looked at before the kit starts`);
         }
       }
       if (param.inFolder !== undefined) {
