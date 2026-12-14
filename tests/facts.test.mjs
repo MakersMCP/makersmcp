@@ -193,7 +193,8 @@ const READERS = [
   ['easyscreenshotkit', /^demo\.window$/, ({ read }) => stated(read(`${SHOTS}/demo.js`), /const viewport = \{ width: (\d+), height: (\d+) \}/, 'demo.js')],
   // The time a step of a demo starts within: a minute, or a quarter of a shorter run's time.
   ['easyscreenshotkit', /^demo\.time_left$/, ({ read }) => millis(read(`${SHOTS}/demo.js`), /const reserve = Math\.min\(([\d_]+), timeLimit \/ 4\);/, 'demo.js')],
-  ['easyscreenshotkit', /^tour\.pick_seconds$/, ({ read }) => millis(read(`${SHOTS}/tour.js`), /visits < wanted \* 3 && timeLeft\(\) > ([\d_]+)\)/, 'tour.js')],
+  // 0.1.4 writes the number in the tour's loop, 0.1.5 as LOOK_MS, which the loop compares.
+  ['easyscreenshotkit', /^tour\.pick_seconds$/, ({ read }) => millis(read(`${SHOTS}/tour.js`), /(?:visits < wanted \* 3 && timeLeft\(\) > |const LOOK_MS = )([\d_]+)/, 'tour.js')],
   // A steps file's limits, as steps.js reads one, and how long a step waits for its target.
   ['easyscreenshotkit', /^steps\.\w+$/, ({ read, key }) => {
     const steps = read(`${SHOTS}/steps.js`);

@@ -57,6 +57,7 @@
           "A url refused as \"on a host whose name answers with an address on the public internet\" is not opened whatever its other answer: tell the user, and take it only once the machine answers that name with the address meant alone.",
           "A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never opens, in any spelling: tell the user.",
           "A url refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a run with that address as url, made only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
+          "The kit names an address a site led to by its first 200 characters, so before you give one that long as url, ask the user for it whole.",
           "A run that fails leaves {folder} as it was, earlier screenshots there too."
         ]
       },
@@ -101,7 +102,7 @@
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 60, "max": 1800, "default": 900, "description": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone, and a step starts while {fact:easyscreenshotkit.demo.time_left} seconds are left, or a quarter of a shorter run's time.", "hostedDescription": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A job here stops after {limit:job_minutes} whatever this says, so more does not help. A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone." }
       },
       "docs": [{ "file": "steps.json", "site": true }],
-      "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "Not a web address", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges"],
+      "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges"],
       "writes": ["demo.mp4", "demo.gif", "poster.png", "steps.json", "demo.yaml"],
       "next": {
         "done": [
@@ -117,6 +118,7 @@
           "One refused as \"on a host whose name answers with an address on the public internet\" is not opened as url either, whatever its other answer: tell the user, and record it only once the machine answers that name with the address meant alone.",
           "A url \"was asked for but not taken\" with its reason, and \"No demo was recorded.\": tell the user why, as for one that \"moved on to <address> once it had loaded\", whose page sends its visitors to an address that does not answer.",
           "A url refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a demo with that address as url, recorded only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
+          "The kit names an address a site led to by its first 200 characters, so before you give one that long as url or in a visit, ask the user for it whole.",
           "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
           "A run that fails leaves {folder} as it was, an earlier demo there too."
         ]
@@ -165,7 +167,8 @@
           "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
           "A manifest or site refused as \"on a host whose name answers with an address on the public internet\" is not read whatever its other answer: tell the user, and check it only once the machine answers that name with the address meant alone.",
           "A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never reads, in any spelling: tell the user.",
-          "A site or manifest refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names or another site or program of the user's machine or network: tell the user where it leads, and offer a check of that address, made only once the user says it is the same site."
+          "A site or manifest refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names or another site or program of the user's machine or network: tell the user where it leads, and offer a check of that address, made only once the user says it is the same site.",
+          "The check names an address a site led to by its first 200 characters, so before you give one that long as manifest, ask the user for it whole."
         ]
       },
       "hostedNext": {

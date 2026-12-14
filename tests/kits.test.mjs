@@ -2584,7 +2584,9 @@ const AFTER_THE_FOLDER = {
   make_brand_kit: ['No Chrome, Chromium, Edge or Brave found', 'Could not open', 'answered with a bot check', 'still shows no content'],
   make_font_kit: ['No Chrome, Chromium, Edge or Brave found', 'answered with a bot check', 'showed no text and loaded no fonts'],
   take_screenshots: ['No Chrome, Chromium, Edge or Brave found', 'Could not open', 'answered with a bot check', 'No page could be captured', 'Could not save'],
-  record_demo_video: ['No Chrome, Chromium, Edge or Brave found', 'nothing on the page matches', 'answered with a bot check', 'time ran out while recording', 'No frame was recorded'],
+  // easyscreenshotkit 0.1.5 fails a visit step whose address new URL() cannot read in "Not a web address: <address>" as it
+  // records (lib/record.js), so those words are no refusal of record_demo_video's.
+  record_demo_video: ['No Chrome, Chromium, Edge or Brave found', 'nothing on the page matches', 'answered with a bot check', 'time ran out while recording', 'No frame was recorded', 'Not a web address'],
   plan_launch_film: ['No Chrome, Chromium, Edge or Brave found', 'Could not open', 'answered with a bot check', 'still shows no content'],
   make_launch_film: ['No Chrome, Chromium, Edge or Brave found', 'Could not open', 'answered with a bot check', 'still shows no content', 'Chrome was not found', 'film.json has problems'],
 };
@@ -2689,7 +2691,6 @@ const REFUSALS = [
   ['record_demo_video', 'The demo needs ffmpeg', { url: SITE }, EARLIER.demo, 'none'],
   ['record_demo_video', 'has no H.264 encoder', { url: SITE }, EARLIER.demo, 'no H.264'],
   ['record_demo_video', 'holds no earlier easyscreenshotkit demo', { url: SITE }, { 'notes.txt': 'mine' }, 'H.264'],
-  ['record_demo_video', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.demo],
   ['record_demo_video', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.demo],
   ['record_demo_video', 'takes IP addresses and CIDR ranges', { url: SITE }, EARLIER.demo, 'a refusal setting that does not parse'],
   ['record_demo_video', 'easyscreenshotkit demo: {steps:name}: ', { url: SITE, steps: '@/bad.yaml' }, { ...EARLIER.demo, 'bad.yaml': BAD_STEPS }],

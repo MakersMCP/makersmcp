@@ -142,6 +142,13 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - Other files go as https links where a parameter takes a file: a public address that sends the file within 5 minutes. How large a file may be depends on the user's account, and a larger one fails with "The file is over <size>.", which names the most it takes. A parameter that takes an address or a file reads a link as the address.
 - Nothing here uploads a file the assistant wrote, so a file goes in only as a link the user gives or as a file an earlier job saved, used as it is. Say so instead of offering to change one.
 - "Job <job_id> has no file <path>." means the path is not as that job's file list writes it. "There is no job <job_id> with files to use." means the job is not the user's, did not end done, or its files are gone, as they are once the time its result gave has passed.
+- An earlier job's files that cannot come in fail the later job before its kit starts, and the words say why:
+  - "Job <job_id> keeps its files on another server; run it again here.": a job here cannot reach that job's files. Run that job again, and give the new job's file.
+  - "Job <job_id> has no files to use here.": that job kept no folder of files to give.
+  - "Job <job_id>'s files could not be read right now; nothing was taken from it. Try again in a while.": start the later job again in a few minutes, while that job's files are still kept.
+  - "Job <job_id>'s files could not be copied here; nothing was taken from it.": tell the user.
+  - "Job <job_id> holds too many files and folders to use here" or "Job <job_id>'s files are too large to use here": its whole folder would come along, which is more than a job here takes: tell the user.
+- A job whose files could not be kept fails with "The job's files could not be stored. Run it again.", and keeps none: run it again.
 - A link that fails says why: "The link's host <host> was not found.", "The link's host <host> is not on the public internet.", "The link could not be opened: <reason>", "The link answered <status> instead of the file.", "The file is over <size>.", "The link took too long to answer.", "The link took more than <time> to send the file.", "The link stopped sending the file.", "The download stopped: <reason>", "The link redirects too many times.", "The link redirects to an address that is not a link.", "A link with a user name or password in it is not allowed." or "Only http and https links work." Ask the user for a public link to the file itself.
 <!-- end -->
 

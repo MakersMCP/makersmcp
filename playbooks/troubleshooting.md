@@ -65,6 +65,7 @@ Read the result before anything else: its first line says what happened, and the
 <!-- end -->
 <!-- hosted -->
 - "It ran longer than <time> and was stopped.": a job here stops after {limit:job_minutes}, so ask for less, like fewer pages or a shorter film. "Something went wrong on our side. Try again in a while.": tell the user. A failed job keeps no files.
+- "The job's files could not be stored. Run it again.": the kit ran, but its files could not be kept, so the job failed with none: run it again. "The job made more files and folders than can be kept" or "The job's files are larger than can be kept": ask for less, like fewer places or a shorter video.
 - "spawn <program> <code> (<words>)": the service could not start the kit, and nothing ran. With E2BIG an argument is longer than the system takes: give a shorter value, or the text at a link. With any other code try again in a while, and tell the user if it comes back.
 <!-- with easycaptionkit, reframekit -->
 - A video too large for a job here, in a form other than 4:2:0 at 8 or 10 bits as a ProRes or 4:4:4 master is, with more streams than a job reads, or too long to end in the job's time even as easy footage, fails before its kit starts, and the failure names what fits. Tell the user, and offer a smaller copy in H.264 or HEVC with one picture and one sound, a shorter cut or a run on their own machine. A video that passed that check can still be stopped at the job's time limit, as footage with grain takes two to three times as long as easy footage. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A failure that says the time this job has left "is too little for <tool> to start on it" means its inputs took the rest of the job's time to come in: start it again, with a link that downloads faster if one was slow.
@@ -103,13 +104,14 @@ Read the result before anything else: its first line says what happened, and the
 
 `check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. makersmcp gives the programs those lines name to every kit. A setting names a program by its path, or by a command name that is on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
 
-- Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary."
+- Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found".
 <!-- with launch-film -->
   launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another browser, which a line "launch-film's Chrome: <path>" then shows.
 <!-- end -->
 - "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found and did not start. Try once more before you ask the user to.
 <!-- with easyscreenshotkit -->
 - easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
+- "could not write the browser's Local State": have the user set TMPDIR in this server's entry to a folder they can write to, or do what the words say.
 <!-- end -->
 - ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop, with "musicfit needs ffmpeg", "The demo needs ffmpeg, and none was found", a crash that names spawn ffmpeg ENOENT, or "<file> could not be read as a video" from a check.
 <!-- with reframekit -->

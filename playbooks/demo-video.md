@@ -20,14 +20,12 @@ order: 55
 <!-- local -->
 - A local or intranet site is recorded without files another port or private host serves: say so first.
 <!-- end -->
-- A voice or music goes on afterwards, timed from `steps.json`, since the video has no sound.
 <!-- local -->
 - A steps file needs an assistant that can write files. Without that, offer a tour, with `page` for the pages that must be in it.
 <!-- end -->
 <!-- hosted -->
 - `steps` is an https link to a steps file, or job:<job_id>/demo.yaml of an earlier tour, used as it is. Nothing here uploads a file you wrote, so offer a tour with `page`, or ask the user to put the steps file at a link.
 <!-- end -->
-- For still pictures, use the screenshots topic.
 
 ## Steps
 
@@ -38,7 +36,7 @@ record_demo_video {"url": "https://linear.app", "pages": 3}
 ```
 <!-- local -->
 ```call
-record_demo_video {"url": "https://example.com", "steps": "demo/app.yaml", "gif": false, "out_dir": "launch/demo"}
+record_demo_video {"url": "https://example.com", "steps": "demo/app.yaml", "out_dir": "launch/demo"}
 ```
 <!-- end -->
 <!-- hosted -->
@@ -50,12 +48,6 @@ record_demo_video {"url": "https://example.com", "steps": "job:<job_id>/demo.yam
 2. Read the summary, with the length and each step's start, and `steps.json` in the result for the exact times.
 <!-- with check_video -->
 3. Measure it with `check_video`, with `expect` {fact:easyscreenshotkit.demo.size}@<fps> for the `fps` it was recorded at (the checks topic).
-
-<!-- local -->
-```call
-check_video {"film": "launch/demo/demo.mp4", "expect": "{fact:easyscreenshotkit.demo.size}@{default:record_demo_video.fps}"}
-```
-<!-- end -->
 <!-- hosted -->
 ```call
 check_video {"film": "job:<job_id>/demo.mp4", "expect": "{fact:easyscreenshotkit.demo.size}@{default:record_demo_video.fps}"}
@@ -81,6 +73,7 @@ The actions:
 - `hover`: a target the pointer moves to and rests on.
 - `wait`: seconds, up to {fact:easyscreenshotkit.steps.wait_max}, or a target to wait for, `{ for: <target>, timeout: 30 }`, {fact:easyscreenshotkit.steps.timeout} seconds by default and {fact:easyscreenshotkit.steps.timeout_max} at most.
 - Any step can carry `label`, its name in `steps.json`; `note`, words for whoever writes the narration, kept in `steps.json`; and `pause`, seconds to hold after it, up to {fact:easyscreenshotkit.steps.pause_max}.
+- A `wait`, and the `pause` of a visit, scroll or wait, keep their seconds in the video though the page moves on, up to two pages; any other `pause` ends where the page moves on.
 
 A target is a CSS selector, or `text=` with the words on it. `text=` takes a link, button or other control whose words are exactly those before plain text, then words that hold them, in any letter case. A bare word like Plants is read as a CSS selector and matches nothing: write `text=Plants`. Put a selector that starts with # in quotes, since YAML reads the rest of the line as a comment. A click, a hover or a scroll waits up to {fact:easyscreenshotkit.steps.find_seconds} seconds for its target.
 
@@ -107,22 +100,19 @@ A form takes three more steps:
 ```
 
 End on a `wait` to hold the last screen.
-<!-- local -->
-After a tour, `demo.yaml` is a complete file to start from.
-<!-- end -->
 
 ## Every other parameter
 
-- `pages` and `page` are for a tour: either one next to `steps` stops the run. `pages` counts the home page, and each `page` is taken even past it, a view of a web app by its #route, like /app/#/plants, too.
+- `pages` and `page` are for a tour: either one next to `steps` stops the run. `pages` counts the home page, and each `page` is taken even past it.
 - `clean` also hides a box that floats up later, unless a click or a key just opened it or it shows by the pointer.
 - `timeout_seconds`: keep the default, {default:record_demo_video.timeout_seconds}. A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, `url` and each `page` alone, and a step of a steps file starts only while {fact:easyscreenshotkit.demo.time_left} seconds are left, or a quarter of a shorter run's time.
 <!-- hosted -->
   A job here stops after {limit:job_minutes} whatever this says, and a stopped job keeps no files.
 <!-- end -->
 <!-- local -->
-- `out_dir`: by default easyscreenshotkit-demo-<host> in {base_dir}. It must be empty or hold an earlier demo, which a run replaces once it has ended well: one that fails or is canceled leaves it as it was. A steps file kept there stays, and a tour replaces `demo.yaml`.
+- `out_dir`: by default easyscreenshotkit-demo-<host> in {base_dir}. It must be empty or hold an earlier demo, which only a run that ends well replaces. A steps file kept there stays, and a tour replaces `demo.yaml`.
 <!-- end -->
-- `zoom`, `background`, `frame`, `fps`, `theme`, `lang`, `hide`, `reduced_motion` and `gif` do what their descriptions say. `demo.gif` is made smaller until it is {fact:easyscreenshotkit.demo.gif_max_mb} MB at most, with a note when it cannot be.
+- `zoom`, `background`, `frame`, `fps`, `theme`, `lang`, `hide`, `reduced_motion` and `gif` do what their descriptions say.
 
 ## What it writes
 
@@ -130,6 +120,7 @@ After a tour, `demo.yaml` is a complete file to start from.
 - `demo.gif`, the same video smaller, and `poster.png`, the first page at rest, for a cover.
 - `steps.json`: `video` with its `fps`, `frames` and `duration`; `pages`, each with its `start` and `end`, a view by its #route a page of its own; and `steps`, each with its `action`, `label`, `note`, `start` and `end` in seconds, `startFrame` and `endFrame`. A click, and a `type` with `into`, also has `at`, the point in the video's pixels, `pressedAt`, the second it pressed, and `pressedFrame`.
 - `demo.yaml`, after a tour only: the tour as a steps file. A run from a steps file never touches it.
+- `steps.json`, the notes and a step's words name an address a site led to by its first 200 characters; `demo.yaml` keeps a visit whole.
 
 ## Timing what comes after
 
@@ -157,7 +148,7 @@ Look at `poster.png` or the GIF, the right pages, no cookie banner, no login pag
 <!-- hosted -->
 Give the user the links to `poster.png` and the GIF with what to look for, the right pages, no cookie banner, no login page, since nothing here shows you a picture.
 <!-- end -->
-Then read the notes in the summary. "Left out <url>: <reason>." names a page the tour did not take, "The link for <url> led to <url>." a click that went elsewhere, and a note on slow motion means animations a script drives may run fast. "A page asked for <address>, which is <reason>: nothing was sent there." and "the run does not open: nothing was sent there." mean the video shows that page without what was asked for: tell the user.
+Then read the notes in the summary. "Left out <url>: <reason>." names a page the tour did not take, "The link for <url> led to <url>." a click that went elsewhere, and a note on slow motion means animations a script drives may run fast. "A page asked for <address>, which is <reason>: nothing was sent there." and "the run does not open: nothing was sent there." mean the video shows that page without what was asked for: tell the user. "which gave no answer in <time>: the demo stopped it" means the video stayed on the page shown; a tour then visits a page of its own that was stopped so.
 
 ## When something goes wrong
 
@@ -165,8 +156,8 @@ Each error as the result shows it, then the fix.
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "The demo needs ffmpeg, and none was found. Install it (brew install ffmpeg, sudo apt install ffmpeg, winget install ffmpeg) or point FFMPEG_PATH at it.": ask the user to install ffmpeg, or to set FFMPEG_PATH in this server's entry in the MCP client's settings and start the client again.
-- "<ffmpeg> has no H.264 encoder (x264, VideoToolbox, OpenH264 or Media Foundation). Install a full build of ffmpeg.": the user needs a full ffmpeg build.
+- "The demo needs ffmpeg, and none was found": ask the user to install ffmpeg, or to set FFMPEG_PATH in this server's entry in the MCP client's settings and start the client again.
+- "<ffmpeg> has no H.264 encoder": the user needs a full ffmpeg build.
 <!-- end -->
 - "step <n> (<action>): <reason>": that step of the file failed, and the recording with it. The reasons:
   - "nothing on the page matches <target>": check the target against the page, give words as `text=<words>`, add a `wait` for it first, or set `clean` false when it sits in a fixed bar.
@@ -174,16 +165,19 @@ Each error as the result shows it, then the fix.
   - A reason that ends in "is not a CSS selector the browser can read": fix the selector.
   - "<url> answered <status>." or "<url> could not be opened.": a page the step opened did not load.
   - "Could not open <url>: it is <reason>.": check one "on a host whose name could not be looked up" with the user, and leave any other visit out.
+  - "Could not open <url>: it leads to <address>, which gave no answer in <time>.": that page sends its visitors on to an address that gave no answer: tell the user, and leave the step out.
+- "moved on or reloaded as it was made ready for the video": that page cannot be recorded: tell the user, and leave it out.
+- "lost its <file> while it was recorded" or "while it was opened", "longer than the <n> KB that easyscreenshotkit's proxy takes" and "The pages stored <what> in the browser": the screenshots topic says what to do.
 - "opening <url>: <reason>" or "Could not open <url>: <reason>": the page at `url` did not open; check the address.
-- "<url> answered <status>, so no demo was recorded." or "<url> answered with a bot check ("<title>") instead of its page, so no demo was recorded. Open the site in a normal browser to check it.": check the address, or ask the user for another way to show the product. Never try to get past a bot check: the site asked for a person.
+- "<url> answered <status>, so no demo was recorded." or "<url> answered with a bot check ("<title>") instead of its page": check the address, or ask the user for another way to show the product. Never try to get past a bot check: the site asked for a person.
 - "time ran out while recording; give more with timeout_seconds": raise `timeout_seconds`, or record fewer pages.
 - "No frame was recorded.": try once more; a page that never drew leaves nothing to record.
 - "pages and page are for the tour; a steps file says which pages to visit": leave them out next to `steps`.
 - "hide takes a CSS selector" with "<selector> is not one: <reason>": fix `hide`.
-- A steps file the kit cannot read stops it before the site opens, naming the file, and the step where one is at fault, with reasons like "a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors", "unknown key <key>; <action> takes <keys>", "one action per step, got <actions>" or "<word> is read as a comment; put a selector that starts with # in quotes: <step>". Fix that step, or the file's hide.
+- A steps file the kit cannot read stops it before the site opens, naming the file, and the step where one is at fault, with reasons like "a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors", "one action per step, got <actions>" or "<word> is read as a comment; put a selector that starts with # in quotes: <step>". Fix that step, or the file's hide.
 <!-- local -->
 - MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server's entry, or tell the user what it says.
-- "<folder> is not empty and holds no earlier easyscreenshotkit demo. Pick another folder with out_dir.": give another `out_dir`.
+- "<folder> is not empty and holds no earlier easyscreenshotkit demo": give another `out_dir`.
 - "<param>: <file> is the <name> of <folder>, where <tool> saves, and a run there writes over that file.": nothing started. Give the steps file or the picture another name, or the demo another `out_dir`.
 <!-- end -->
 <!-- hosted -->
@@ -193,7 +187,7 @@ Each error as the result shows it, then the fix.
 ## Files
 
 <!-- local -->
-`steps` is a path, absolute or relative to {base_dir}. The file may sit in the demo's own folder under any name but `demo.mp4`, `demo.gif`, `poster.png` and `steps.json`, which a run writes over there.
+`steps` is a path, absolute or relative to {base_dir}.
 <!-- with check_video -->
 Pass `demo.mp4` on by its path.
 <!-- end -->
