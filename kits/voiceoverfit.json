@@ -6,7 +6,7 @@
   "about": "A voice fitted to a video: cleaned and leveled, each line on its step or scene, with captions from the script.",
   "repository": "https://github.com/MakersMCP/voiceoverfit",
   "needs": ["ffmpeg"],
-  "facts": {"length_min": 1, "fit_length_max": 1800, "clean_length_max": 14400, "hosted_clean_max": 3600, "cues_mb": 16},
+  "facts": {"length_min": 1, "fit_length_max": 1800, "clean_length_max": 14400, "hosted_clean_max": 3600, "sample_rate": 48000, "bits": 24, "channels": "stereo", "cues_mb": 16},
   "tools": [
     {
       "name": "fit_voice",

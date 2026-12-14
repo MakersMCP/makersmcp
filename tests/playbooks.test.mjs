@@ -4838,6 +4838,26 @@ test('docs/kits.md says what readsMost and readsOne do, the refusal past readsMo
   assert.ok(one.includes('true for a kit that reads each place as one value through objects alone, as voiceoverfit reads the video a cues file names at `video.file`: a list on the way to a place, or at the place, then names no file,'), one);
 });
 
+// clean_voice and fit_voice write voice.wav 24-bit at 48000 Hz in stereo whatever the take, a mono voice on both channels (the
+// facts bits, sample_rate and channels, which tests/facts.test.mjs reads from voiceoverfit's writeWav and its calls), so an hour
+// of it is about 1 GB, and a clean of about half an hour fills the 500 MB of finished jobs' files a Free account keeps
+// (tests/fixtures/hosted-errors.json, keptMB): the hosted voiceover topic says so, where it said an hour's voice.wav was half a
+// gigabyte for a mono take.
+test('the voiceover topic gives voice.wav\'s size as voiceoverfit writes it, and when a clean fills the files a Free account keeps', async () => {
+  const { sample_rate: rate, bits, channels } = loadKitDefinitions().find(entry => entry.kit === 'voiceoverfit').facts;
+  assert.equal(channels, 'stereo');
+  const perSecond = rate * (bits / 8) * 2;
+  // About 1 GB an hour, in either sense of a GB, and about half an hour in 500 MB of 1,048,576 bytes.
+  assert.equal(Math.round((perSecond * 3600) / 1e9), 1);
+  assert.equal(Math.round((perSecond * 3600) / 2 ** 30), 1);
+  const { keptMB } = hostedBounds();
+  const minutes = (keptMB * 1048576) / perSecond / 60;
+  assert.ok(Math.abs(minutes - 30) < 3, `${minutes} minutes`);
+  const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover']);
+  assert.ok(hosted.includes(`\`clean_voice\` and \`fit_voice\` write \`voice.wav\` ${bits}-bit at ${rate} Hz in ${channels} whatever the take, so an hour of it is about 1 GB, which counts toward the files the account keeps: a clean of about half an hour fills the ${keptMB} MB a Free account keeps, and a new job can start only once those files go.`), hosted);
+  for (const text of [hosted, await readTopics({}, ['voiceover'])]) assert.doesNotMatch(text, /gigabyte|mono take/);
+});
+
 // The largest cues file is the voiceover topic's on each side: on the user's own machine voiceoverfit's own, cues_mb, as
 // makersmcp's refusal of a larger one says it (readsMost), and hosted the largest JSON document a job reads
 // (tests/fixtures/hosted-errors.json, documentMB), as MakersMCP-Api's refusal says it, each quoted as it is said.

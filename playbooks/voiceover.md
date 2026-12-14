@@ -100,7 +100,7 @@ clean_voice {"voice": "audio/episode.wav", "max_pause": 0.8, "out_dir": "audio/c
 ```call
 clean_voice {"voice": "https://example.com/episode.wav", "max_pause": 0.8}
 ```
-A take of up to {fact:voiceoverfit.hosted_clean_max} seconds is cleaned here. An hour's `voice.wav` is about half a gigabyte for a mono take and twice that for a stereo one, which counts toward the files the account keeps, so after a long clean a new job may wait until those files go.
+A take of up to {fact:voiceoverfit.hosted_clean_max} seconds is cleaned here. `clean_voice` and `fit_voice` write `voice.wav` {fact:voiceoverfit.bits}-bit at {fact:voiceoverfit.sample_rate} Hz in {fact:voiceoverfit.channels} whatever the take, so an hour of it is about 1 GB, which counts toward the files the account keeps: a clean of about half an hour fills the 500 MB a Free account keeps, and a new job can start only once those files go.
 <!-- end -->
 Given a video, its sound is cleaned with no cut, into `clean.mp4`. Show `wave.png`.
 

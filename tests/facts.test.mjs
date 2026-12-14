@@ -256,6 +256,19 @@ const READERS = [
     assert.equal(stated(read('skills/voiceoverfit/scripts/lib/voice-clean.js'), /not to a number of seconds over 0, like (\d+)\./, 'voice-clean.js'), said);
     return said;
   }],
+  // The WAV files voiceoverfit writes, a fit's and a clean's voice.wav and a fit's mix.wav, by writeWav in lib/ffmpeg.js: at
+  // RATE, as 24-bit PCM, and in stereo, as a voice.wav is a mono voice written on both channels whatever the take.
+  ['voiceoverfit', /^sample_rate$/, ({ read }) => {
+    assert.ok(read('skills/voiceoverfit/scripts/lib/ffmpeg.js').includes('async function writeWav(source, file, { channels = 1, rate = RATE, stereo = false, comment = "" } = {}) {'), 'writeWav writes at RATE');
+    return stated(read('skills/voiceoverfit/scripts/lib/ffmpeg.js'), /^const RATE = (\d+);$/m, 'ffmpeg.js');
+  }],
+  ['voiceoverfit', /^bits$/, ({ read }) => stated(read('skills/voiceoverfit/scripts/lib/ffmpeg.js'), /args\.push\("-c:a", "pcm_s(\d+)le", "-rf64", "auto", "-y", file\);/, 'ffmpeg.js')],
+  ['voiceoverfit', /^channels$/, ({ read }) => {
+    assert.ok(read('skills/voiceoverfit/scripts/lib/ffmpeg.js').includes('if (stereo && channels === 1) args.push("-af", "pan=stereo|c0=c0|c1=c0");'), 'writeWav writes a mono voice on both channels');
+    assert.ok(read('skills/voiceoverfit/scripts/lib/voice-clean.js').includes('await writeWav(raw.data || raw.file, out.file("voice.wav"), { channels: 1, stereo: true, comment: mark });'), 'a clean writes voice.wav in stereo');
+    assert.ok(read('skills/voiceoverfit/scripts/lib/voice-fit.js').includes('await writeWav(voiceOut, out.file("voice.wav"), { channels: 1, stereo: true, comment: `voiceoverfit fit: the voice alone, ${on}` });'), 'a fit writes voice.wav in stereo');
+    return ({ 2: 'stereo' })[stated(read('skills/voiceoverfit/scripts/lib/voice-fit.js'), /writeWav\(mixed\.raw\.data \|\| mixed\.raw\.file, out\.file\("mix\.wav"\), \{ channels: (\d+), comment: mark \}\)/, 'voice-fit.js')];
+  }],
   // The largest cues file voiceoverfit reads, in MB of 1,048,576 bytes, as readJson in lib/cues.js refuses a larger one by its
   // size and reads no more of one; the kit file's readsMost for fit_voice's cues is the same in bytes (tests/kits.test.mjs).
   ['voiceoverfit', /^cues_mb$/, ({ read }) => {
@@ -320,7 +333,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['easybrandkit', ['screen_size', 'card_size', 'logo_min_side', 'facts_timeout', 'slow_timeout', 'run_seconds', 'facts_run_minutes']],
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'limits_read']],
-    ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'cues_mb']],
+    ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'sample_rate', 'bits', 'channels', 'cues_mb']],
   ];
   const reached = new Set();
   const value = (owner, key) => {
