@@ -20,7 +20,7 @@ order: 76
 <!-- hosted -->
 - The voice: one take, by link or as a job's file, which the run splits at its pauses into the script's lines. A job takes one file here, so line files from a text-to-speech model are joined into one take first, with a pause between lines, or fitted on the user's own machine. No tool here makes a voice: ask the user for one.
 <!-- end -->
-- The cues, where the lines go: an earlier fit's `cues.json`, for a new take on the same cues with that fit's words, a JSON file of cuts in frames like {"fps": 30, "cuts": [96, 225]}, a JSON list of seconds like "[0, 4.5, 9]", or seconds like "0,4.5,9".
+- The `cues`, where the lines go: an earlier fit's `cues.json`, for a new take on the same cues with that fit's words, a JSON file of cuts in frames like {"fps": 30, "cuts": [96, 225]}, a JSON list of seconds like "[0, 4.5, 9]", or seconds like "0,4.5,9".
 <!-- with easyscreenshotkit -->
   A demo from `record_demo_video` has its `steps.json`, whose step notes are the script unless one is given.
 <!-- end -->
@@ -142,7 +142,7 @@ check_voice {"voice": "job:<job_id>/voice.wav", "lufs": -16}
 - `out_dir`: by default voiceoverfit-fit-<take's name> for `fit_voice` and voiceoverfit-clean-<name> for `clean_voice`, in {base_dir}, and check-<name> next to the track for `check_voice`. Two takes of one name, each voice.wav cleaned, and a check of `mix.wav` beside one of `mix.mp4` need one each.
 <!-- end -->
 <!-- hosted -->
-- A fit places up to {fact:voiceoverfit.fit_length_max} seconds of voice and a clean takes up to {fact:voiceoverfit.hosted_clean_max}; a check reads what a job's time allows. A longer take is cleaned or checked in parts, or on the user's own machine, where a clean takes up to {fact:voiceoverfit.clean_length_max} seconds. A raw DV file and an animated WebP are refused here before a job starts: ask for an MP4 or a WAV.
+- A fit places up to {fact:voiceoverfit.fit_length_max} seconds of voice and a clean takes up to {fact:voiceoverfit.hosted_clean_max}; a check reads what a job's time allows. A longer take is cleaned or checked in parts, or on the user's own machine, where a clean takes up to {fact:voiceoverfit.clean_length_max} seconds. A raw DV file and an animated WebP are not read here: ask for an MP4 or a WAV.
 <!-- end -->
 - `wait_seconds`: fitting a long take to a long video takes minutes.
 
@@ -158,11 +158,12 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 
 ## When something goes wrong
 
-- "a list of other files or streams for ffmpeg to open", "and its first bytes are those of none of them", "which counts where its samples lie from the file's first byte" or "frames of one kind follow it in a row": the file is a playlist, of a format voiceoverfit does not read, an MP4 behind an ID3 tag, or an MP3 or AAC with other bytes before too few frames. The message gives the ffmpeg command that makes a copy that reads: it is the user's to run on their own file.
+- "a list of other files or streams for ffmpeg to open", "and its first bytes are those of none of them", "which counts where its samples lie from the file's first byte" or "frames of one kind follow it in a row": the file is a playlist, of a format voiceoverfit does not read, an MP4 behind an ID3 tag, or an MP3 or AAC with other bytes before too few frames. Ask for the recording itself in place of a playlist, and for a WAV, MP3 or MP4 of another format; for a tag or a few frames the message gives the ffmpeg command that makes a copy that reads, the user's to run on their own file.
 <!-- local -->
 - "to split it": the take runs its lines together, or a room that changes level, or music with no rest, hides its pauses. Ask for one file per line, a take with a clear pause between lines, or the script and its word times as `words`.
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or one file per line.
 - "Give one file per": the line files and the cues differ in count; ask which belong.
+- "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cues`: the kit would read the entry of that name there, so give ./ before the name to use it, or rename it to use the text.
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": the folder holds more line files than this machine lets a run keep open. Ask the user to join them into one take, or to raise the limit of open files for the client.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
 - "another folder came in the place of the run's hidden folder": something else wrote in that folder while the run worked, and nothing of the run's went in. Tell the user, and run again with another `out_dir`.

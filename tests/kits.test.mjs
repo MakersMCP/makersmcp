@@ -4,7 +4,7 @@
 // the way the CLI takes it, like MAKERSMCP_KIT_PATHS=musicfit=../musicfit npm test.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
@@ -1366,7 +1366,7 @@ test('a cuts path a refusal tells to give, or that makersmcp starts with, is one
     mkdirSync(path.join(baseDir, '3'));
     symlinkSync('cuts.json', path.join(baseDir, '12'));
     const tools = kits.flatMap(kit => kit.tools.map(tool => [kit.kit, tool]))
-      .filter(([, tool]) => Object.values(tool.params).some(param => param.readsFirst !== undefined));
+      .filter(([, tool]) => tool.params.cuts?.readsFirst !== undefined);
     assert.deepEqual(tools.map(([, tool]) => tool.name).sort(), ['check_video', 'plan_reframe', 'reframe_video']);
     let told = 0;
     for (const [kit, tool] of tools) {
@@ -1398,6 +1398,29 @@ test('a cuts path a refusal tells to give, or that makersmcp starts with, is one
     assert.ok(told > 0, 'no refusal told a ./ path at all');
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// voiceoverfit reads a regular file of a JSON list's name in the folder it runs in in place of the list given as cues: the refusal of
+// such a text tells ./<name>, which the kit reads as that file, as it is then no list and no times, while a list that no entry is
+// named after reaches the kit as the text it is.
+test('a cues list a refusal tells to give as ./<name> is one voiceoverfit reads as a file, and one with no entry of its name stays text', () => {
+  const definition = kits.find(kit => kit.kit === 'voiceoverfit');
+  const tool = definition.tools.find(entry => entry.name === 'fit_voice');
+  const { typed } = createRequire(resolveKit(definition, kitPaths).script)('./lib/cues');
+  const baseDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-cues-')));
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    writeFileSync(path.join(baseDir, '[2.5]'), '[2.5]');
+    const call = cues => buildCommand(tool, { voice: 'take.wav', cues }, { baseDir, installed: new Map([['voiceoverfit', resolveKit(definition, kitPaths)]]) });
+    assert.throws(() => call('[2.5]'), /^Error: cues: voiceoverfit reads a file named \[2\.5\] in .*, the folder kits run in, in place of the text \[2\.5\]: give \.\/\[2\.5\] to use it, or rename it to use the text\.$/);
+    const given = JSON.parse(call('./[2.5]').stdin).cues;
+    assert.equal(given, path.join(baseDir, '[2.5]'));
+    assert.equal(typed(given), false, 'voiceoverfit reads ./[2.5] as a file');
+    assert.equal(JSON.parse(call('[4.5]').stdin).cues, '[4.5]');
+    assert.equal(typed('[4.5]'), true);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
   }
 });
 
@@ -3385,11 +3408,11 @@ test('buildCommand makes a params kit\'s call one line of JSON after the checks 
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
   try {
     writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
-    const command = buildCommand(tool, { source: 'take.wav', words: 'a\n"b" c', deep: false, plain: false, page: [], sizes: [], count: 5 }, { baseDir, installed: new Map() });
+    const command = buildCommand(tool, { source: 'take.wav', words: 'a\n"b"\u2028c', deep: false, plain: false, page: [], sizes: [], count: 5 }, { baseDir, installed: new Map() });
     assert.deepEqual(command.args, ['--params', '-']);
     assert.doesNotMatch(command.stdin, /\n/);
     const folder = path.join(baseDir, 'paramskit-take');
-    assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), words: 'a\n"b" c', 'no-plain': true, count: '5', out: folder });
+    assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), words: 'a\n"b"\u2028c', 'no-plain': true, count: '5', out: folder });
     assert.equal(command.folder, folder);
     assert.deepEqual(command.inputs, { source: path.join(baseDir, 'take.wav') });
     // The checks of any call hold: a file that is not there, a required value left out, and a path outside under confine.

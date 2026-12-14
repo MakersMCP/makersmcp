@@ -3263,7 +3263,7 @@ test('with launch-film\'s film tools held back, no topic of a film, its film.jso
     const playbook = listed.tools.find(tool => tool.name === 'makersmcp_playbook');
     assert.ok([...filmTopics].every(name => playbook.inputSchema.properties.topics.items.enum.includes(name)));
     assert.match(listed.instructions, / Before a job with more than one step, like a launch film or a launch kit, call makersmcp_playbook/);
-    assert.match(listed.instructions, / so the files it names come with it: give a film\.json or a brand kit that way\. /);
+    assert.match(listed.instructions, / so the files it names come with it: give a film\.json or a brand kit so\. /);
     assert.match(listed.tools.find(tool => tool.name === 'launch_film_guide').description, new RegExp(' It is for picking the look of plan_launch_film or make_launch_film, '
       + "or for reading the film\\.json of a plan, whose clip kinds and each type's other fields are in the film-json playbook\\. "
       + 'The launch-film playbook \\(makersmcp_playbook\\) has the whole job\\. '));
@@ -4992,39 +4992,44 @@ test('checks and reframe answer the refusal of a cuts text that names what the k
   try {
     writeFileSync(path.join(root, 'film.mp4'), 'x');
     writeFileSync(path.join(root, '7.5'), '[1, 2]');
+    writeFileSync(path.join(root, '[7.5]'), '[1, 2]');
     const kits = loadKitDefinitions();
+    // The parameter each tool reads by a text's name, and a text of it that names an entry there: fit_voice's cues as a JSON list.
+    const texts = { check_video: ['cuts', '7.5'], plan_reframe: ['cuts', '7.5'], reframe_video: ['cuts', '7.5'], fit_voice: ['cues', '[7.5]'] };
     const refusal = name => {
       const kit = kits.find(entry => entry.tools.some(each => each.name === name));
-      const input = name === 'check_video' ? { film: 'film.mp4', cuts: '7.5' } : { video: 'film.mp4', cuts: '7.5' };
+      const [param, value] = texts[name];
+      const input = name === 'check_video' ? { film: 'film.mp4', [param]: value } : name === 'fit_voice' ? { voice: 'film.mp4', [param]: value } : { video: 'film.mp4', [param]: value };
       try {
         buildCommand(kit.tools.find(each => each.name === name), input, { baseDir: root, installed: new Map([[kit.kit, { definition: kit, dir: '', script: '', version: '' }]]) });
       } catch (error) {
         return error.message;
       }
-      return assert.fail(`${name} started with cuts 7.5 beside a file of that name`);
+      return assert.fail(`${name} started with ${texts[name].join(' ')} beside a file of that name`);
     };
     const marked = kits.flatMap(kit => kit.tools)
       .filter(each => Object.values(each.params).some(param => param.readsFirst !== undefined))
       .map(each => [each.playbook, each.name]);
-    assert.deepEqual([...marked].sort(), [['checks', 'check_video'], ['reframe', 'plan_reframe'], ['reframe', 'reframe_video']]);
+    assert.deepEqual([...marked].sort(), [['checks', 'check_video'], ['reframe', 'plan_reframe'], ['reframe', 'reframe_video'], ['voiceover', 'fit_voice']]);
     for (const [topic, name] of marked) {
+      const [param, value] = texts[name];
       const said = refusal(name);
       const lines = (await readTopics({}, [topic])).split('\n').filter(line => line.includes('the folder kits run in'));
       assert.equal(lines.length, 1, `${topic}: ${lines.join('\n')}`);
       const quotes = topic === 'checks' ? spansOf(lines[0]).filter(span => /\s/.test(span)) : doubleQuoted(lines[0]);
       assert.ok(quotes.length === 1 && quotedPattern(quotes[0]).test(said), `${topic}: ${lines[0]} does not quote ${said}`);
       // The advice after the quote is what the tool's own refusal says to do.
-      const ending = kits.flatMap(kit => kit.tools).find(each => each.name === name).params.cuts.fileEnding;
-      const advice = said.includes('give ./7.5 to use it')
+      const ending = kits.flatMap(kit => kit.tools).find(each => each.name === name).params[param].fileEnding;
+      const advice = said.includes(`give ./${value} to use it`)
         ? ' so give ./ before the name to use it, or rename it to use the text.'
         : ` so give the seconds as text written another way, as the string 3.0 for 3, or rename the entry; a file of cuts goes by a name that ends in ${ending}.`;
-      assert.equal(said.includes('give ./7.5 to use it'), ending === undefined, `${name}: ${said}`);
+      assert.equal(said.includes(`give ./${value} to use it`), ending === undefined, `${name}: ${said}`);
       if (ending !== undefined) {
         assert.ok(said.includes(`rename it, or write the text another way, to use the text. To use the file, give it a name that ends in ${ending},`), `${name}: ${said}`);
       }
       assert.ok(lines[0].endsWith(advice), `${topic}: ${lines[0]}`);
       const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, [topic]);
-      assert.match(hosted, /`cuts`/, `${topic}, hosted`);
+      assert.match(hosted, new RegExp(`\`${param}\``), `${topic}, hosted`);
       assert.doesNotMatch(hosted, /the folder kits run in/, `${topic}, hosted`);
     }
   } finally {
