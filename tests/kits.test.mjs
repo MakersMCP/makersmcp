@@ -3046,15 +3046,22 @@ test('voiceoverfit refuses each call its kit file lists before any work, leaving
 
 // voiceoverfit 0.2.0 holds its hidden folder by a descriptor on Linux and, where the folder it makes is not there yet, stops with
 // exit code 2 when another folder took the hidden folder's place in the folder above while it worked, as another user could put
-// one: no call makes that happen, so the test swaps the folder for another as soon as it is made, watching with inotify.
-test('voiceoverfit stops a fit or a clean whose hidden folder another folder took the place of while it worked, as a refusal, and the folder above it is as it was', { skip: (process.platform !== 'linux' && 'the swap is watched with inotify, and voiceoverfit holds the folder by a descriptor on Linux') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+// one. No call makes that happen, so the test swaps the folder for another while the run waits for it: a preload the kit's process
+// loads through NODE_OPTIONS (tests/fixtures/voiceoverfit-swap-gate.cjs) holds the run once the folder is its own, opened and held
+// with its .work made in it, until the test has made the swap, so the swap comes after the run holds the folder and before its work
+// on any machine. Swapped as soon as inotify told the folder was made, it could come before the run opened it, which then took the
+// test's folder for its own and ended well, as on GitHub's runners.
+test('voiceoverfit stops a fit or a clean whose hidden folder another folder took the place of while it worked, as a refusal, and the folder above it is as it was', { skip: (process.platform !== 'linux' && 'voiceoverfit holds the folder by a descriptor on Linux alone') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-swap-'));
+  const gate = path.join(baseDir, 'gate');
+  const preload = fileURLToPath(new URL('./fixtures/voiceoverfit-swap-gate.cjs', import.meta.url));
   let server;
   let client;
   try {
     const made = path.join(baseDir, 'made');
     mkdirSync(made);
-    server = createMcpServer({ backend: new LocalBackend({ baseDir, kitPaths }) });
+    const env = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(preload)}`.trim(), VOICEOVERFIT_SWAP_GATE: gate };
+    server = createMcpServer({ backend: new LocalBackend({ baseDir, kitPaths, env }) });
     client = new Client({ name: 'test-client', version: '1.0.0' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
@@ -3068,24 +3075,26 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
         writeFileSync(path.join(folder, file), body);
       }
       const before = filesIn(folder);
-      let swapped = 0;
-      const watcher = fs.watch(folder, (event, name) => {
-        if (swapped || !name || !/^\.voiceoverfit-/.test(name)) return;
-        try {
-          fs.renameSync(path.join(folder, name), path.join(baseDir, `moved-${tool}`));
-          mkdirSync(path.join(folder, name));
-          swapped++;
-        } catch {
-          // Not there yet, or gone: the next event tries again.
-        }
-      });
-      let result;
-      try {
-        result = await ended(client, { name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out` } });
-      } finally {
-        watcher.close();
+      rmSync(`${gate}.ready`, { force: true });
+      rmSync(`${gate}.go`, { force: true });
+      const started = await client.callTool({ name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out`, wait_seconds: 0 } });
+      const id = started.structuredContent?.job_id;
+      assert.ok(id, text(started));
+      // The run waits at the gate once its hidden folder in the folder above is its own; a job that ended first never got there.
+      let ready = false;
+      let job = started.structuredContent;
+      for (let looks = 0; looks < 6000 && !ready && job?.status === 'running'; looks++) {
+        ready = existsSync(`${gate}.ready`);
+        if (!ready) job = (await client.callTool({ name: 'wait_for_job', arguments: { job_id: id, wait_seconds: 0 } })).structuredContent;
+        if (!ready) await new Promise(resolve => setTimeout(resolve, 20));
       }
-      assert.equal(swapped, 1, `${tool}: the hidden folder was swapped`);
+      assert.ok(ready, `${tool} never held its hidden folder: ${JSON.stringify(job)}`);
+      const hidden = readdirSync(folder).filter(name => /^\.voiceoverfit-/.test(name));
+      assert.equal(hidden.length, 1, `${tool}: ${hidden.join(', ')}`);
+      fs.renameSync(path.join(folder, hidden[0]), path.join(baseDir, `moved-${tool}`));
+      mkdirSync(path.join(folder, hidden[0]));
+      writeFileSync(`${gate}.go`, '');
+      const result = await ended(client, { name: 'wait_for_job', arguments: { job_id: id } });
       assert.equal(result.structuredContent?.status, 'failed', text(result));
       assert.match(text(result), /another folder came in the place of the run's hidden folder/, tool);
       assert.equal(existsSync(path.join(folder, 'out')), false, `${tool} made no folder`);
