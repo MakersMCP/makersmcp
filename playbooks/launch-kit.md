@@ -6,7 +6,7 @@ description: Runs the whole set of launch files for a product's site with the Ma
 kit: makersmcp
 requires: [launch-film]
 any: [make_launch_film, plan_launch_film]
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, musicfit, reframekit, easycaptionkit, check_video, fit_music]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, musicfit, reframekit, easycaptionkit, voiceoverfit, check_video, fit_music]
 order: 20
 ---
 # Everything a launch needs
@@ -19,6 +19,9 @@ A launch kit is the set of files a launch takes, all made from the product's own
 - The places it is for. The place map below says what each one takes. When the user names none, make the film and the pictures for every place, and say which places those are.
 - The shape of the film: 16:9, 9:16 for phones, or both, which is two plans.
 - The music: the film's own, or a track of the user's fitted under the rendered film.
+<!-- with voiceoverfit -->
+- A voiceover: a take of the user's, laid on the rendered film's clips by `fit_voice` with its film.timeline.json as `cues` (the voiceover topic).
+<!-- end -->
 <!-- with easybrandkit -->
 - The claims: when copy for the launch needs the site's numbers, customers, quotes or prices, run `make_brand_kit` with `facts`. The film reads the page itself and does not use them.
 <!-- end -->

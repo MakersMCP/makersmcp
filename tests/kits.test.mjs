@@ -3,7 +3,7 @@
 // a value the kit refuses. MAKERSMCP_KIT_PATHS runs a kit's checkout instead of its package,
 // the way the CLI takes it, like MAKERSMCP_KIT_PATHS=musicfit=../musicfit npm test.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
@@ -90,7 +90,7 @@ function dryRun(kit, tool, extra, folder) {
     if (param.type === 'url' || param.type === 'url_or_path') return 'https://example.com';
     return path.join(folder, `no-${name}`);
   };
-  const positional = tool.args.map(arg => /^\{(\w+)\}$/.test(arg) ? placeholder(arg.slice(1, -1)) : arg);
+  const positional = (tool.args ?? []).map(arg => /^\{(\w+)\}$/.test(arg) ? placeholder(arg.slice(1, -1)) : arg);
   switch (kit.kit) {
     case 'easybrandkit':
     case 'easyfontkit':
@@ -123,7 +123,8 @@ function dryRun(kit, tool, extra, folder) {
   }
 }
 
-// One value each kit must refuse, to show its dry run tells a refusal at all.
+// One value each kit must refuse, to show its dry run tells a refusal at all: flags for a kit that takes a command line, and the
+// call's arguments for a kit whose input is params.
 const REFUSED = {
   easybrandkit: ['make_brand_kit', ['--timeout', '601']],
   easyfontkit: ['make_font_kit', ['--timeout', '29']],
@@ -132,7 +133,48 @@ const REFUSED = {
   'launch-film': ['check_video', ['--lufs', '0']],
   reframekit: ['reframe_video', ['--lufs', '-4']],
   easycaptionkit: ['caption_video', ['--size', '21']],
+  voiceoverfit: ['clean_voice', { lufs: -4 }],
 };
+
+const SUPERVISE = fileURLToPath(new URL('../dist/supervise.js', import.meta.url));
+
+/**
+ * A params kit's dry run as makersmcp starts the kit: the call built by buildCommand, with every check it makes, and its line
+ * handed to the kit by the supervisor, with "dry-run" added, which makersmcp never sends. Each file a required parameter takes is
+ * a placeholder that is gone again before the kit starts, as a dry run takes a file that is not there yet: voiceoverfit checks its
+ * numbers before it reads the voice, and a fit needs cues to plan by. `ran` tells from the run whether the kit took the call:
+ * voiceoverfit ends a dry run with 0, and a refused value with 2. The supervisor's stdin stays open until the kit has ended, as
+ * its end is the stop.
+ */
+async function paramsDryRun(installed, tool, input, folder) {
+  const call = { ...(tool.name === 'fit_voice' ? { cues: '0' } : {}), ...input };
+  const placeholders = [];
+  for (const [name, param] of Object.entries(tool.params)) {
+    if (!param.required || call[name] !== undefined || !['path', 'text_or_path', 'url_or_path'].includes(param.type)) continue;
+    call[name] = `no-${name}`;
+    placeholders.push(path.join(folder, call[name]));
+  }
+  for (const file of placeholders) writeFileSync(file, '');
+  let command;
+  try {
+    command = buildCommand(tool, call, { baseDir: folder, installed: new Map() });
+  } finally {
+    for (const file of placeholders) rmSync(file, { force: true });
+  }
+  assert.deepEqual(command.args, ['--params', '-'], tool.name);
+  const line = JSON.stringify({ ...JSON.parse(command.stdin), 'dry-run': true });
+  const kit = spawn(process.execPath, [SUPERVISE, installed.script, ...command.args], { cwd: folder, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+  let said = '';
+  kit.stdout.on('data', chunk => { said += chunk; });
+  kit.stderr.on('data', chunk => { said += chunk; });
+  kit.stdin.write(`${line}\n`);
+  // A kit that hangs is stopped after 60 s, so it fails the test instead of holding the run.
+  const timer = setTimeout(() => kit.stdin.end(), 60_000);
+  const status = await new Promise(resolve => kit.on('close', resolve));
+  clearTimeout(timer);
+  kit.stdin.end();
+  return { ran: status === 0, result: { status, stderr: said, stdout: '' } };
+}
 
 function tinyVideo(folder) {
   const file = path.join(folder, 'tiny.mp4');
@@ -147,11 +189,14 @@ function tinyVideo(folder) {
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
 
-  test(`${kit.kit}: the kit takes every number at the bounds its tools offer`, () => {
+  // A params kit's dry run needs ffmpeg here: voiceoverfit checks for it before it reads its numbers.
+  const params = kit.input === 'params';
+  test(`${kit.kit}: the kit takes every number at the bounds its tools offer`, { skip: params && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
     assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
     const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
     try {
-      const run = (tool, extra) => {
+      const run = async (tool, extra) => {
+        if (params) return paramsDryRun(installed, tool, Array.isArray(extra) ? {} : extra, folder);
         const dry = dryRun(kit, tool, extra, folder);
         assert.ok(dry, `${kit.kit} has no dry run in tests/kits.test.mjs: add one`);
         if (dry.needsVideo) {
@@ -167,7 +212,7 @@ for (const kit of kits) {
         for (const [name, param] of Object.entries(tool.params)) {
           if (param.type !== 'integer' && param.type !== 'number') continue;
           for (const bound of [param.min, param.max].filter(value => value !== undefined)) {
-            const outcome = run(tool, [param.flag, String(bound)]);
+            const outcome = await run(tool, params ? { [name]: bound } : [param.flag, String(bound)]);
             if (!outcome) continue;
             tried++;
             assert.ok(outcome.ran, `${tool.name}.${name} ${bound}: the kit refused it:\n${outcome.result.stderr}${outcome.result.stdout}`);
@@ -176,8 +221,8 @@ for (const kit of kits) {
       }
       const [refusedTool, refusedArgs] = REFUSED[kit.kit] ?? [];
       assert.ok(refusedTool, `${kit.kit} has no refused value in tests/kits.test.mjs: add one`);
-      const refused = run(kit.tools.find(tool => tool.name === refusedTool), refusedArgs);
-      if (refused) assert.equal(refused.ran, false, `${refusedTool} ${refusedArgs.join(' ')} should be refused, so the dry run can tell`);
+      const refused = await run(kit.tools.find(tool => tool.name === refusedTool), refusedArgs);
+      if (refused) assert.equal(refused.ran, false, `${refusedTool} ${JSON.stringify(refusedArgs)} should be refused, so the dry run can tell`);
       assert.ok(tried > 0 || !kit.tools.some(tool => Object.values(tool.params).some(param => param.min !== undefined)), 'nothing was tried');
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -1239,6 +1284,17 @@ test('the files the kit files name beside a file and in a folder given are read 
   for (const each of names) assert.equal(made(timeline, each), `${each.replace(/\.mp4$/i, '')}.timeline.json`, `check_video ${each}`);
   assert.deepEqual(tool('render_launch_film').params.film.beside, [{ of: 'music', name: 'cues.json' }]);
   assert.ok(tool('render_launch_film').params.film.reads.includes('music'));
+  // voiceoverfit takes a launch-film timeline's film beside it by its name, a steps.json's video and an earlier fit's by the name
+  // the file gives, in the document's folder.
+  const cuesCode = read('voiceoverfit', 'skills/voiceoverfit/scripts/lib/cues.js');
+  for (const line of [
+    'const named = /\\.timeline\\.json$/i.test(file) ? path.join(dir, path.basename(file).replace(/\\.timeline\\.json$/i, ".mp4")) : null;',
+    'const video = textOf(given.file) ? path.join(dir, path.basename(given.file.trim())) : null;',
+    'const was = typeof source.videoFile === "string" ? path.basename(source.videoFile) : null;',
+  ]) assert.ok(cuesCode.includes(line), line);
+  const [filmBeside] = tool('fit_voice').params.cues.beside;
+  for (const each of ['film.timeline.json', 'film.TIMELINE.JSON', 'a.b.Timeline.Json']) assert.equal(made(filmBeside, each), each.replace(/\.timeline\.json$/i, '.mp4'), each);
+  assert.deepEqual(tool('fit_voice').params.cues.reads, ['video.file', 'source.videoFile', 'source.videoAt']);
 });
 
 // What a kit file's readsFirst says of a text_or_path is what the installed kit's code reads by the text's name in the folder it
@@ -1264,7 +1320,19 @@ test('the kit files say what the installed kits read by a cuts text\'s name, as 
   const marked = kits.flatMap(kit => kit.tools.flatMap(entry => Object.entries(entry.params)
     .filter(([, param]) => param.type === 'text_or_path')
     .map(([name, param]) => `${entry.name}.${name} ${param.readsFirst ?? 'none'} ${param.fileEnding ?? 'any name'}`)));
-  assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
+  // voiceoverfit reads a regular file of a JSON list's name in place of the list, links followed, and a script with a line break as
+  // its text, never as a name.
+  const cues = read('voiceoverfit', 'skills/voiceoverfit/scripts/lib/cues.js');
+  for (const line of [
+    'const isList = (value) => /^\\[[\\s\\S]*\\]$/.test(String(value).trim()) && !isFile(path.resolve(String(value).trim()));',
+    'return fs.statSync(f).isFile();',
+    `const TIMES = new RegExp(\`^\\\\s*\${TIME}(?:\\\\s*,\\\\s*\${TIME})*\\\\s*$\`);`,
+    'const inline = /\\n/.test(String(value));',
+  ]) assert.ok(cues.includes(line), line);
+  // The pattern of fit_voice's cues takes the times the kit's TIMES takes, and a JSON list without a list in it.
+  const time = JSON.parse(/^const TIME = (".*");$/m.exec(cues)[1]);
+  assert.equal(tool('fit_voice').params.cues.pattern, `\\s*${time}(?:\\s*,\\s*${time})*\\s*|\\s*\\[[^\\[\\]]*\\]\\s*`);
+  assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'fit_voice.cues file any name', 'fit_voice.script none any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
   assert.equal(tool('plan_reframe').params.cuts.pattern, tool('reframe_video').params.cuts.pattern);
 });
 
@@ -2187,6 +2255,13 @@ test('each kit gets the Chrome, the ffmpeg and the ffprobe check_setup reports u
       assert.deepEqual(report({ PATH: bin, FFPROBE_PATH: gone }, { enabled: new Set([kit]) }), [`Chrome: ${pathChrome}`, `ffmpeg: ${pathFfmpeg}`,
         `ffprobe: not found beside ffmpeg or on PATH. ${kit} reads videos with it: install it with ffmpeg, or set FFPROBE_PATH.`, noProgram('FFPROBE_PATH', gone)], kit);
     }
+    // voiceoverfit reads every voice with ffprobe, a sound file's too, and says so in words of its own.
+    assert.deepEqual(report(both, { enabled: new Set(['voiceoverfit']) }), [noChrome, `ffmpeg: ${ffmpeg}`, `ffprobe: ${ffprobe}`]);
+    assert.deepEqual(report({ PATH: bin, FFPROBE_PATH: gone }, { enabled: new Set(['voiceoverfit']) }), [`Chrome: ${pathChrome}`, `ffmpeg: ${pathFfmpeg}`,
+      'ffprobe: not found beside ffmpeg or on PATH. voiceoverfit reads every voice and video with it: install it with ffmpeg, or set FFPROBE_PATH.', noProgram('FFPROBE_PATH', gone)]);
+    assert.deepEqual(report({ PATH: bin }, { enabled: new Set(['launch-film', 'reframekit', 'voiceoverfit']) }).slice(-1), [
+      'ffprobe: not found beside ffmpeg or on PATH. launch-film reads videos and pictures with it, and reframekit reads videos with it, and voiceoverfit reads every voice and video with it: install it with ffmpeg, or set FFPROBE_PATH.',
+    ]);
     assert.deepEqual(report(unusable, { enabled: new Set(['reframekit']) }).slice(-2), [
       'ffprobe: not found beside ffmpeg or on PATH. reframekit reads videos with it: install it with ffmpeg, or set FFPROBE_PATH.',
       noProgram('LAUNCH_FILM_FFPROBE', path.join(dir, 'old', 'ffprobe')),
@@ -2228,12 +2303,13 @@ test('each kit gets the Chrome, the ffmpeg and the ffprobe check_setup reports u
     assert.deepEqual(settingsRead('reframekit', ['ffmpeg']), [['FFMPEG_PATH', 'LAUNCH_FILM_FFMPEG'], ['FFPROBE_PATH', 'LAUNCH_FILM_FFPROBE']]);
     assert.deepEqual(settingsRead('easycaptionkit', ['chrome', 'ffmpeg']), [['CHROME_PATH'], ['FFMPEG_PATH'], ['FFPROBE_PATH']]);
     assert.deepEqual(settingsRead('easycaptionkit', []), []);
+    assert.deepEqual(settingsRead('voiceoverfit', ['ffmpeg']), [['FFMPEG_PATH'], ['FFPROBE_PATH']]);
     assert.deepEqual(settingsRead('musicfit', ['ffmpeg']), [['FFMPEG_PATH']]);
     assert.deepEqual(settingsRead('launch-film', ['chrome', 'ffmpeg']), [['LAUNCH_FILM_CHROME', 'CHROME_PATH'], ['LAUNCH_FILM_FFMPEG'], ['LAUNCH_FILM_FFPROBE']]);
     // An FFPROBE_PATH that names no file, with no setting for an ffmpeg to give way to, stops the kits that read it, and only them.
     const badProbe = env({ PATH: bin, FFPROBE_PATH: gone });
     assert.deepEqual(badProbe, { PATH: bin, CHROME_PATH: pathChrome, LAUNCH_FILM_CHROME: pathChrome, FFMPEG_PATH: pathFfmpeg, LAUNCH_FILM_FFMPEG: pathFfmpeg, FFPROBE_PATH: gone });
-    for (const kit of ['reframekit', 'easycaptionkit']) assert.deepEqual(settingProblems(badProbe, settingsRead(kit, ['ffmpeg'])), [noProgram('FFPROBE_PATH', gone)], kit);
+    for (const kit of ['reframekit', 'easycaptionkit', 'voiceoverfit']) assert.deepEqual(settingProblems(badProbe, settingsRead(kit, ['ffmpeg'])), [noProgram('FFPROBE_PATH', gone)], kit);
     for (const kit of ['musicfit', 'launch-film']) assert.deepEqual(settingProblems(badProbe, settingsRead(kit, ['ffmpeg'])), [], kit);
     // launch-film reads its own names, CHROME_PATH after LAUNCH_FILM_CHROME: a CHROME_PATH that names a folder stops the kits that
     // read it, while launch-film runs the Chrome found for its own name.
@@ -2493,7 +2569,8 @@ test('a tool that reads a program from a setting that names no program file does
       assert.deepEqual(filesIn(path.join(baseDir, 'demo')), demo, `${tool} left the folder as it was`);
     }
     assert.ok(!existsSync(path.join(baseDir, 'check')), 'check_video wrote nothing');
-    // An FFPROBE_PATH that names nothing stops the tools of reframekit and easycaptionkit, which read videos with it, before
+    // An FFPROBE_PATH that names nothing stops the tools of reframekit and easycaptionkit, which read videos with it, and of
+    // voiceoverfit, which reads every voice with it, before
     // anything is made, while check_video, which reads launch-film's own LAUNCH_FILM_FFPROBE, starts, and list_caption_styles,
     // which runs no program, runs.
     const noProbe = await connect({ FFPROBE_PATH: gone, PATH });
@@ -2501,10 +2578,11 @@ test('a tool that reads a program from a setting that names no program file does
     for (const [tool, args] of [
       ['plan_reframe', { video: 'film.mp4' }], ['reframe_video', { video: 'film.mp4' }], ['check_place_limits', { target: 'film.mp4' }],
       ['caption_video', { video: 'film.mp4', words: 'words.srt' }], ['make_subtitles', { words: 'words.srt', video: 'film.mp4' }],
+      ['fit_voice', { voice: 'film.mp4', cues: '0' }], ['clean_voice', { voice: 'film.mp4' }], ['check_voice', { voice: 'film.mp4' }],
     ]) {
       await notStarted(noProbe, tool, args, noProgram('FFPROBE_PATH', gone));
     }
-    for (const folder of ['reframekit-film', 'reframekit-check-film', 'easycaptionkit-film', 'easycaptionkit-subtitles-words']) {
+    for (const folder of ['reframekit-film', 'reframekit-check-film', 'easycaptionkit-film', 'easycaptionkit-subtitles-words', 'voiceoverfit-fit-film', 'voiceoverfit-clean-film', 'check-film']) {
       assert.ok(!existsSync(path.join(baseDir, folder)), `${folder} was not made`);
     }
     await starts(noProbe, 'check_video', { film: 'film.mp4', out_dir: 'probe-check' });
@@ -2713,9 +2791,64 @@ const LAUNCH_FILM_CHROME_REFUSALS = [
   ['plan_launch_film', "not the brand's own site", { url: 'https://x.com/acme' }, EARLIER.film],
 ];
 
+// voiceoverfit's refusals, each a call it refuses with those words, by exit code 2, while the folder it saves in holds an earlier
+// voiceoverfit run that the test makes with ffmpeg first: [tool, refuses entry, arguments, the folder's files from the earlier
+// runs (VOICE_EARLIER), the setting]. A take of each kind voiceoverfit 0.2.0 refuses before any work: a list of other files under a
+// media name, a file of no format of its table, an MP4 behind an ID3 tag, an MP3 with other bytes before too few of its frames, and
+// a folder of more line files than the kit may keep open beside its work, under a lower limit of open files.
+const HLS = '#EXTM3U\n#EXT-X-VERSION:3\nsegment.ts\n';
+const NOT_MEDIA = 'This is a note, not a recording.\n';
+/** An MP4's first box after an ID3v2 tag of 10 bytes of its own, which ffmpeg 9 reads none of and ffmpeg 8 and 4.4 misread. */
+const TAGGED_MP4 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 10]), Buffer.alloc(10),
+  Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(4), Buffer.from('mp42isom'), Buffer.alloc(100)]);
+/** Five frames of an MPEG-1 Layer III stream at 128 kb/s and 44.1 kHz, 417 bytes each, with other bytes before and after them. */
+const FEW_FRAMES = Buffer.concat([Buffer.from('JUNK'.repeat(30)), ...Array.from({ length: 5 }, () => Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x00]), Buffer.alloc(413, 0x11)])), Buffer.from('TAIL'.repeat(30))]);
+/** A WAV of half a second of 48 kHz mono silence, as a line file whose first bytes voiceoverfit tells. */
+function shortWav() {
+  const samples = 24000;
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + samples * 2, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(48000, 24);
+  head.writeUInt32LE(96000, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(samples * 2, 40);
+  return Buffer.concat([head, Buffer.alloc(samples * 2)]);
+}
+const LINE_FILES = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`lines/${String(i + 1).padStart(2, '0')}.wav`, shortWav()]));
+const FORTY_CUES = Array.from({ length: 40 }, (_, i) => String(i * 2)).join(',');
+const UNREAD = [
+  ['a list of other files or streams for ffmpeg to open', 'list.wav', HLS],
+  ['and its first bytes are those of none of them', 'note.wav', NOT_MEDIA],
+  ["which counts where its samples lie from the file's first byte", 'tagged.mp4', TAGGED_MP4],
+  ['frames of one kind follow it in a row', 'cut.mp3', FEW_FRAMES],
+];
+const VOICE_REFUSALS = [
+  ...UNREAD.map(([words, name, body]) => ['fit_voice', words, { voice: `@/${name}`, cues: '0,2,4' }, earlier => ({ ...earlier.fit, [name]: body })]),
+  ['fit_voice', 'voiceoverfit keeps each open from the look that tells it to the end of the run', { voice: '@/lines', cues: FORTY_CUES }, earlier => ({ ...earlier.fit, ...LINE_FILES }), 'few open files'],
+  ['fit_voice', 'which this run would write over', { voice: '@/take.wav', cues: '0,2,4' }, earlier => ({ 'voice.wav': 'mine', 'take.wav': earlier.take })],
+  ...UNREAD.map(([words, name, body]) => ['clean_voice', words, { voice: `@/${name}` }, earlier => ({ ...earlier.fit, [name]: body })]),
+  ['clean_voice', 'which this run would write over', { voice: '@/take.wav' }, earlier => ({ 'voice.wav': 'mine', 'take.wav': earlier.take })],
+  ...UNREAD.map(([words, name, body]) => ['check_voice', words, { voice: `@/${name}` }, earlier => ({ ...earlier.check, [name]: body })]),
+  // A check given a fit's folder as out_dir, which would replace the fit's wave.png.
+  ['check_voice', 'would replace its wave.png with its own', { voice: '@/take.wav' }, earlier => ({ ...earlier.fit, 'take.wav': earlier.take })],
+];
+// The run's hidden folder swapped for another while it works, which voiceoverfit 0.2.0 refuses with exit code 2, leaving the folder
+// as it was: the test below makes the swap, as no call can.
+const VOICE_SWAPS = [
+  ['fit_voice', "another folder came in the place of the run's hidden folder"],
+  ['clean_voice', "another folder came in the place of the run's hidden folder"],
+];
+
 test('every refusal a kit file lists has a call here that the kit refuses with it', () => {
   const tools = new Map(kits.flatMap(kit => kit.tools.map(tool => [tool.name, tool])));
-  const rows = [...REFUSALS, ...LAUNCH_FILM_CHROME_REFUSALS];
+  const rows = [...REFUSALS, ...LAUNCH_FILM_CHROME_REFUSALS, ...VOICE_REFUSALS, ...VOICE_SWAPS];
   for (const [name, tool] of tools) {
     for (const words of tool.refuses ?? []) {
       assert.ok(rows.some(([which, entry]) => which === name && entry === words), `${name}.refuses: "${words}" has no call in REFUSALS or LAUNCH_FILM_CHROME_REFUSALS of tests/kits.test.mjs`);
@@ -2757,7 +2890,9 @@ async function refusalBench() {
       const program = ffmpeg && ffmpeg !== 'a Chrome script' && ffmpegs[ffmpeg] ? { FFMPEG_PATH: ffmpegs[ffmpeg] } : {};
       // A MAKERSMCP_REFUSE_ADDRESSES that does not parse, which easyscreenshotkit refuses before any work.
       const refusals = ffmpeg === 'a refusal setting that does not parse' ? { MAKERSMCP_REFUSE_ADDRESSES: 'not-an-address' } : {};
-      const backend = new LocalBackend({ baseDir, kitPaths, env, launcher: launcherWith({ ...noBrowser(baseDir), ...chrome, ...program, ...refusals }) });
+      // Fewer open files than voiceoverfit needs to keep a folder's 40 line files open beside its work, by a shell's ulimit.
+      const few = ffmpeg === 'few open files' ? ['/bin/sh', '-c', 'ulimit -n 48 && exec "$@"', 'sh'] : [];
+      const backend = new LocalBackend({ baseDir, kitPaths, env, launcher: [...few, ...launcherWith({ ...noBrowser(baseDir), ...chrome, ...program, ...refusals })] });
       const server = createMcpServer({ backend });
       const client = new Client({ name: 'test-client', version: '1.0.0' });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -2834,6 +2969,166 @@ test('a call a kit refuses, or a run that fails, leaves an earlier run in its fo
     }
   } finally {
     await bench.close();
+  }
+});
+
+/** A take of seven seconds that voiceoverfit reads as three lines of speech with a pause after each, made with ffmpeg. */
+function voiceTake(file) {
+  const tone = '(sin(2*PI*180*t)+0.5*sin(2*PI*360*t)+0.3*sin(2*PI*720*t))*0.3*lt(mod(t,2),1.2)*(0.6+0.4*sin(2*PI*4*t))';
+  const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${tone}':s=48000:d=7`, '-ac', '1', file], { timeout: 60_000 });
+  assert.equal(made.status, 0, String(made.stderr));
+}
+
+/**
+ * The files of an earlier fit of that take on three cues and of a check of its voice.wav, made by the installed voiceoverfit in
+ * `dir`, by name, for a test to lay in a folder as an earlier run the kit takes for its own: { take, fit, check }.
+ */
+function voiceEarlier(dir) {
+  const voice = resolveKit(kits.find(kit => kit.kit === 'voiceoverfit'), kitPaths);
+  const take = path.join(dir, 'take.wav');
+  voiceTake(take);
+  const run = object => spawnSync(process.execPath, [voice.script, '--params', '-'], { cwd: dir, input: JSON.stringify(object), encoding: 'utf8', timeout: 120_000 });
+  const fit = run({ voice: take, cues: '0,2,4', script: 'One line here.\nTwo lines here.\nThree lines here.\n', out: path.join(dir, 'fit') });
+  assert.equal(fit.status, 0, fit.stderr);
+  const check = run({ command: 'check', voice: path.join(dir, 'fit', 'voice.wav'), out: path.join(dir, 'check') });
+  assert.ok(check.status === 0 || check.status === 1, check.stderr);
+  const filesOf = folder => Object.fromEntries(filesIn(folder).map(name => [name, readFileSync(path.join(folder, name))]));
+  return { take: readFileSync(take), fit: filesOf(path.join(dir, 'fit')), check: filesOf(path.join(dir, 'check')) };
+}
+
+test('voiceoverfit refuses each call its kit file lists before any work, leaving an earlier run in its folder as it was, and its Next line says nothing was deleted', { skip: (process.platform === 'win32' && 'its launcher needs /usr/bin/env and a shell') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+  const bench = await refusalBench();
+  const made = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-voice-'));
+  try {
+    const earlier = voiceEarlier(made);
+    await refusedAsListed(bench, VOICE_REFUSALS.map(([tool, words, args, files, setting]) => [tool, words, args, files(earlier), setting]));
+  } finally {
+    await bench.close();
+    rmSync(made, { recursive: true, force: true });
+  }
+});
+
+// voiceoverfit 0.2.0 holds its hidden folder by a descriptor on Linux and, where the folder it makes is not there yet, stops with
+// exit code 2 when another folder took the hidden folder's place in the folder above while it worked, as another user could put
+// one: no call makes that happen, so the test swaps the folder for another as soon as it is made, watching with inotify.
+test('voiceoverfit stops a fit or a clean whose hidden folder another folder took the place of while it worked, as a refusal, and the folder above it is as it was', { skip: (process.platform !== 'linux' && 'the swap is watched with inotify, and voiceoverfit holds the folder by a descriptor on Linux') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-swap-'));
+  const made = path.join(baseDir, 'made');
+  mkdirSync(made);
+  const server = createMcpServer({ backend: new LocalBackend({ baseDir, kitPaths }) });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    const earlier = voiceEarlier(made);
+    writeFileSync(path.join(baseDir, 'take.wav'), earlier.take);
+    for (const [tool, args] of [['fit_voice', { cues: '0,2,4', script: 'One line here.\nTwo lines here.\nThree lines here.\n' }], ['clean_voice', {}]]) {
+      const folder = path.join(baseDir, `swap-${tool}`);
+      for (const [file, body] of Object.entries(earlier.fit)) {
+        mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+        writeFileSync(path.join(folder, file), body);
+      }
+      const before = filesIn(folder);
+      let swapped = 0;
+      const watcher = fs.watch(folder, (event, name) => {
+        if (swapped || !name || !/^\.voiceoverfit-/.test(name)) return;
+        try {
+          fs.renameSync(path.join(folder, name), path.join(baseDir, `moved-${tool}`));
+          mkdirSync(path.join(folder, name));
+          swapped++;
+        } catch {
+          // Not there yet, or gone: the next event tries again.
+        }
+      });
+      let result;
+      try {
+        result = await ended(client, { name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out` } });
+      } finally {
+        watcher.close();
+      }
+      assert.equal(swapped, 1, `${tool}: the hidden folder was swapped`);
+      assert.equal(result.structuredContent?.status, 'failed', text(result));
+      assert.match(text(result), /another folder came in the place of the run's hidden folder/, tool);
+      assert.equal(existsSync(path.join(folder, 'out')), false, `${tool} made no folder`);
+      assert.deepEqual(filesIn(folder), before, `${tool} left the folder above as it was`);
+      assert.doesNotMatch(result.structuredContent.next, /gone|deleted|emptied/, tool);
+      assert.match(result.structuredContent.next, /lists this tool's errors and their fixes\.$/, tool);
+    }
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+/** Every process's command line and environment this process may read in /proc, as [pid, argv, environment]. */
+function processWords() {
+  const found = [];
+  for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+    const read = name => {
+      try {
+        return readFileSync(`/proc/${pid}/${name}`, 'latin1').split('\0').filter(Boolean);
+      } catch {
+        return [];
+      }
+    };
+    const argv = read('cmdline');
+    if (argv.length) found.push([pid, argv, read('environ')]);
+  }
+  return found;
+}
+
+// The injection plan's I9: a canary in the script's text, the cue text and the file names never stands in any process's command
+// line or environment while a voiceoverfit job runs, read from /proc every 50 ms, through a launcher and confined as a service runs
+// a job; the absolute path of the person's take on the command lines of the ffmpeg and ffprobe the kit runs is the one exception,
+// as they take files by their paths (I3). The output folder's name holds the canary too, and stands on no command line.
+test('no value a call gives voiceoverfit stands on any command line or in any environment while its job runs, but its take\'s path on ffmpeg\'s and ffprobe\'s', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-canary-'));
+  const script = 'Quokka7Lantern opens the board.\nTwo lines here.\nThree lines here.\n';
+  const cues = '0,2.137931,4.271828';
+  const take = path.join(baseDir, 'take-Zebra3Kettle.wav');
+  voiceTake(take);
+  const kit = resolveKit(kits.find(entry => entry.kit === 'voiceoverfit'), kitPaths);
+  const backend = new LocalBackend({ baseDir, kitPaths, confine: true, launcher: launcherWith({}) });
+  const server = createMcpServer({ backend });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const wrong = new Set();
+  const seen = { ffmpeg: 0, supervisor: false, kit: false };
+  const look = () => {
+    for (const [pid, argv, environment] of processWords()) {
+      for (const value of environment) {
+        if (/Quokka7Lantern|2\.137931|Zebra3Kettle/.test(value)) wrong.add(`${pid} has ${value.slice(0, 80)} in its environment`);
+      }
+      const program = path.basename(argv[0] ?? '');
+      if (/^ff(?:mpeg|probe)$/.test(program)) seen.ffmpeg++;
+      if (argv.includes(SUPERVISE) && argv.slice(-3).join(' ') === `${kit.script} --params -`) seen.supervisor = true;
+      if (argv.length === 4 && argv[1] === kit.script && argv[2] === '--params' && argv[3] === '-') seen.kit = true;
+      for (const word of argv) {
+        if (/Quokka7Lantern|2\.137931/.test(word)) wrong.add(`${pid} (${program}) has ${word.slice(0, 80)} on its command line`);
+        if (!word.includes('Zebra3Kettle')) continue;
+        if (/^ff(?:mpeg|probe)$/.test(program) && (word === take || word === `file:${take}`)) continue;
+        wrong.add(`${pid} (${program}) has ${word.slice(0, 120)} on its command line`);
+      }
+    }
+  };
+  const sampler = setInterval(look, 50);
+  try {
+    const result = await ended(client, { name: 'fit_voice', arguments: { voice: path.basename(take), cues, script, out_dir: 'vo-Zebra3Kettle' } });
+    clearInterval(sampler);
+    look();
+    assert.equal(result.structuredContent?.status, 'done', text(result));
+    assert.deepEqual([...wrong], []);
+    assert.ok(seen.supervisor && seen.kit, `the supervisor and the kit were seen with --params - alone: ${JSON.stringify(seen)}`);
+    assert.ok(seen.ffmpeg > 0, 'an ffmpeg or ffprobe of the kit\'s was seen, so the look ran while the kit worked');
+  } finally {
+    clearInterval(sampler);
+    await client.close();
+    await server.close();
+    rmSync(baseDir, { recursive: true, force: true });
   }
 });
 
@@ -3104,4 +3399,19 @@ test('buildCommand makes a params kit\'s call one line of JSON after the checks 
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
+});
+
+// A kit whose input is params takes no flag on any command line, so a result writes each flag its messages name as the parameter
+// it stands for on a hosted server too, a local parameter's among them, like voiceoverfit's --music, which fit_voice takes only on
+// the user's own machine: the hosted topic answers it. A command line kit's local flags stay as the kit wrote them there.
+test('a params kit\'s local flags read as their parameters on a hosted server too, and a command line kit\'s stay as written', () => {
+  const voice = kits.find(kit => kit.kit === 'voiceoverfit');
+  const hosted = flagWords(voice, undefined, 'hosted');
+  assert.equal(hosted.get('--music'), 'music');
+  assert.equal(hosted.get('--hit'), 'hit');
+  assert.equal(hosted.get('--no-clean'), 'clean false');
+  assert.equal(hosted.has('--out'), false);
+  assert.equal(inParameterWords('fit the voice alone, and give the music with --music', hosted), 'fit the voice alone, and give the music with music');
+  assert.equal(flagWords(kits.find(kit => kit.kit === 'launch-film'), undefined, 'hosted').has('--jobs'), false);
+  assert.equal(flagWords(voice).get('--out'), 'out_dir');
 });

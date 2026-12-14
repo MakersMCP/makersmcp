@@ -5,7 +5,7 @@ index: analyze_music and fit_music: a track fitted to a film or a demo and laid 
 description: Fits a music track to a video's length, to a frame, with musicfit, lands its drop on a chosen moment, ducks it under a voice, sets its loudness and lays it under the video, keeping, voicing or dropping the video's own sound. Use it when a track from the user, a library or a music model has to fit a launch film, a demo or any cut.
 kit: musicfit
 requires: [musicfit, fit_music]
-optional: [easyscreenshotkit, reframekit, check_video, make_launch_film, plan_launch_film]
+optional: [easyscreenshotkit, reframekit, voiceoverfit, check_video, make_launch_film, plan_launch_film]
 order: 70
 ---
 # Music fitted to a film or a demo
@@ -144,7 +144,12 @@ For a film already made, say which cuts `check_video` found off the beat.
 ## Every parameter
 
 `fit_music` also takes:
+<!-- without voiceoverfit -->
 - `voice`, a recording on the video's timeline from its first frame, which the user brings. The music dips by `duck` dB (default {default:fit_music.duck}) wherever it speaks; `mix.wav` is the voice over the ducked music at `lufs`, and `fitted.wav` the ducked music alone. With `video_sound` keep, `duck` is also the most the music dips under one of the video's own sounds.
+<!-- end -->
+<!-- with voiceoverfit -->
+- `voice`, a recording on the video's timeline from its first frame, like the voice.wav of `fit_voice`. The music dips by `duck` dB (default {default:fit_music.duck}) wherever it speaks; `mix.wav` is the voice over the ducked music at `lufs`, and `fitted.wav` the ducked music alone. With `video_sound` keep, `duck` is also the most the music dips under one of the video's own sounds.
+<!-- end -->
 - `lufs` (default {default:fit_music.lufs}), set with one gain. A limiter keeps the true peak at {fact:musicfit.true_peak} dBTP or under, so a peaky track can come out quieter, as `FIT.md` says.
 - `end`: auto ends on the track's own last hit when it has one and there is room after the hit, else with a fade; natural or fade asks for one. `fade` is in seconds, rounded to whole beats, a bar by default.
 - `bpm` and `meter` ("3" or "4"), to correct a tempo or a bar that `FIT.md` warns about.

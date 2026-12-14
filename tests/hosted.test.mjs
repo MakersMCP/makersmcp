@@ -310,9 +310,50 @@ test('hosted, the instructions do not promise that any file can be a link', asyn
     const instructions = client.getInstructions();
     assert.doesNotMatch(instructions, /Give files as https links/);
     // A film.json from a link would come alone, and make_launch_stills reads a link as the website.
-    assert.match(instructions, /A file an earlier job saved goes in as job:<job_id>\/<path>, so the files it names come with it: give a film\.json or a brand kit that way\./);
+    assert.match(instructions, /A file an earlier job saved goes in as job:<job_id>\/<path>, so the files it names come with it: give a film\.json or a brand kit so\./);
     assert.match(instructions, /a parameter that takes an address or a file reads a link only as the address\./);
     assert.doesNotMatch(instructions, /this machine/);
+  });
+});
+
+// voiceoverfit's tools hosted: one take by link or as a job's file, no music, hit or out_dir, which only a run on the user's own
+// machine takes, cues as seconds or a JSON list kept as text, a script with a line break kept as text, and every file a link or a
+// job's file, never a path on the server.
+test('hosted, fit_voice, clean_voice and check_voice take files as links or a job\'s files, cues and a script as text, and no music', async () => {
+  await withRealKits(async (client, backend) => {
+    const { tools } = await client.listTools();
+    const byName = Object.fromEntries(tools.map(entry => [entry.name, entry]));
+    const fit = byName.fit_voice.inputSchema.properties;
+    for (const name of ['music', 'hit', 'out_dir']) assert.equal(Object.hasOwn(fit, name), false, `fit_voice takes ${name} here`);
+    assert.equal(Object.hasOwn(byName.clean_voice.inputSchema.properties, 'out_dir'), false);
+    assert.match(fit.voice.description, /job:<job_id>\/<path>/);
+    assert.match(fit.cues.description, /whose video does not come with it, so give video again/);
+    assert.match(byName.clean_voice.inputSchema.properties.voice.description, /up to 3600 seconds long here/);
+    assert.match(byName.fit_voice.description, /To lay music under the voice, give fit_music its voice\.wav as voice\./);
+    for (const [name, args] of [
+      ['fit_voice', { voice: 'job:job0/take.wav', cues: '0,4.5,9', music: 'job:job0/track.mp3' }],
+      ['fit_voice', { voice: '/home/someone/take.wav', cues: '0,4.5,9' }],
+      ['fit_voice', { voice: 'job:job0/take.wav', cues: '../cues.json' }],
+      ['fit_voice', { voice: 'job:job0/take.wav', cues: '0', script: '/home/someone/script.md' }],
+      ['clean_voice', { voice: 'take.wav' }],
+      ['check_voice', { voice: 'job:job0/voice.wav', out_dir: 'checks' }],
+    ]) {
+      const result = await client.callTool({ name, arguments: args });
+      assert.equal(result.isError, true, `${name} ${JSON.stringify(args)}`);
+    }
+    assert.equal(backend.started.length, 0, 'no job started');
+    const taken = [
+      ['fit_voice', { voice: 'https://example.com/take.mp3', cues: '0,4.5,9', script: 'Open the board.\nAdd a card.\n' }],
+      ['fit_voice', { voice: 'job:job0/take.wav', cues: '[0, 4.5, 9]', video: 'job:job0/demo.mp4' }],
+      ['fit_voice', { voice: 'job:job0/take.wav', cues: 'job:job0/steps.json', clean: false, skip: ['denoise'] }],
+      ['clean_voice', { voice: 'https://example.com/episode.wav', max_pause: 0.8 }],
+      ['check_voice', { voice: 'job:job0/voice.wav', lufs: -16 }],
+    ];
+    for (const [name, args] of taken) {
+      const result = await client.callTool({ name, arguments: { ...args, wait_seconds: 0 } });
+      assert.notEqual(result.isError, true, `${name} ${JSON.stringify(args)}: ${text(result)}`);
+    }
+    assert.deepEqual(backend.started.map(started => [started.tool, started.input]), taken);
   });
 });
 

@@ -244,6 +244,18 @@ const READERS = [
   ['reframekit', /^shots_a_sheet$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/sheet.js'), /const SHOTS_PER_PAGE = (\d+);/, 'sheet.js')],
   ['reframekit', /^limits_read$/, ({ read }) => phrase(read('skills/reframekit/scripts/lib/places.js'), /const READ = "([\d-]+)";/, 'places.js')],
   ['musicfit', /^analyze_fps$/, ({ read }) => stated(read('skills/musicfit/scripts/musicfit.js'), /raw\.fps !== undefined \? parseFps\(raw\.fps\) : (\d+)/, 'musicfit.js')],
+  // voiceoverfit holds --length to these, a fit to MAX_SECONDS and a clean to four hours, in voiceoverfit.js.
+  ['voiceoverfit', /^length_min$/, ({ read }) => stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /options\.length >= (\d+) && options\.length <= most/, 'voiceoverfit.js')],
+  ['voiceoverfit', /^fit_length_max$/, ({ read }) => 60 * stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /const MAX_SECONDS = (\d+) \* 60;/, 'voiceoverfit.js')],
+  ['voiceoverfit', /^clean_length_max$/, ({ read }) => 3600 * stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /command === "clean" \? (\d+) \* 3600 : MAX_SECONDS/, 'voiceoverfit.js')],
+  // The hour a service that runs clean for others gives VOICEOVERFIT_MAX_SECONDS, as the hosted MakersMCP's run-kit and its
+  // worker set it, in the sentence of the kit's README that says a service sets it, and as the kit's own refusal of a value
+  // that is no number of seconds gives it.
+  ['voiceoverfit', /^hosted_clean_max$/, ({ read }) => {
+    const said = stated(read('README.md'), /`VOICEOVERFIT_MAX_SECONDS` is set, as a service that runs clean for others can set it, [^.]*? in digits, like (\d+)/, 'README.md');
+    assert.equal(stated(read('skills/voiceoverfit/scripts/lib/voice-clean.js'), /not to a number of seconds over 0, like (\d+)\./, 'voice-clean.js'), said);
+    return said;
+  }],
 ];
 
 /** Facts no file of a kit states, since they are measured: by the slow part, or by hand with real sites. */
@@ -300,6 +312,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['easybrandkit', ['screen_size', 'card_size', 'logo_min_side', 'facts_timeout', 'slow_timeout', 'run_seconds', 'facts_run_minutes']],
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'limits_read']],
+    ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max']],
   ];
   const reached = new Set();
   const value = (owner, key) => {

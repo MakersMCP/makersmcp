@@ -5,7 +5,7 @@ index: setup, the errors the tools return and their fixes, the kits' flag names
 description: Explains how a MakersMCP result shows a problem, from an argument the schema refused to a job that failed or a check that did not pass, lists the errors makersmcp itself returns with their fixes, says what check_setup reports and how to fix the setup, and maps the command line flags kit messages may name to the parameters they mean. Use it when a tool returns an error, a job fails, a tool is missing, or a message names a flag.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, check_video, fit_music, analyze_music, make_launch_film, plan_launch_film, launch_film_guide]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, check_video, fit_music, analyze_music, make_launch_film, plan_launch_film, launch_film_guide]
 order: 90
 ---
 # When a tool fails
@@ -28,12 +28,12 @@ Read the result before anything else: its first line says what happened, and the
 
 <!-- local -->
 - "<param>: there is nothing at <path>": no file is there, and no running job saves in its folder. A relative path is read from {base_dir}, so give the path the earlier result listed, or an absolute one. An address needs its https://.
-- "<param>: the path holds <what> (<code>)": makersmcp's own lines write that character of a path as its escape, so the call started nothing. Give that parameter again without the character, in the form its description gives, which follows the refusal for a text like `cuts`, and when the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it. For `out_dir`, give another folder or leave it out, as the refusal says.
+- "<param>: the path holds <what> (<code>)": makersmcp's own lines write that character of a path as its escape, so the call started nothing. Give that parameter again without the character, in the form its description gives, and when the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it. For `out_dir`, give another folder or leave it out, as the refusal says.
 - "<job_id> (<tool>) is still writing to <folder>", then "Wait for it with wait_for_job (job_id <job_id>), or give another out_dir.": wait for that job, or give this one another folder. The same call made again while its job runs ends "That is the job an identical call started <n> s ago: wait for it with wait_for_job (job_id <job_id>), and do not call <tool> again for it." instead. A call that cannot save anywhere else, or that gives a file from that job's folder, even one not there now, which that job may still write, ends "Wait for it with wait_for_job (job_id <job_id>), then call <tool> again." instead. With ", which holds <path>" or ", inside <path>" after it, this job's folder, or a file or folder it was given, is inside that job's folder or holds it: run them one after the other.
 <!-- with launch-film -->
   `render_launch_film`, `make_launch_stills` given a film.json, and a check of a film that job is writing, whatever its `out_dir`, get that second ending.
 <!-- end -->
-- "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help. The --out it names is makersmcp's own option, set in the client's settings like MAKERSMCP_OUT.
+- "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help; its --out is makersmcp's own option, set in the client's settings.
 <!-- with launch-film -->
 - "<param>: the kit cannot read a link. Give the text itself, or a file.", for `cuts` of `check_video`: give the seconds as text, like 3.2,7.5, or a file on this machine.
 - "<param>: the kit takes <value> for a file, not for an address, and cannot download one." and "<param>: the kit takes <value> for an address, not for a file.", for `source` of `make_launch_stills`: it reads a value that ends in .json as a film.json on this machine, and any other value as a site's address.
@@ -121,7 +121,7 @@ Read the result before anything else: its first line says what happened, and the
   easycaptionkit says "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe", and without a Chrome "easycaptionkit needs Chrome to draw the captions, and none was found".
 <!-- end -->
 - A line "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": that setting leads to a folder, like a whole Google Chrome.app, to no file, or to a command name that is not on PATH. makersmcp then starts no tool that reads a program from it, even while the line above names a program found elsewhere: the call ends "<title>: not started" with that same line, and nothing changed. A tool that reads no program from that setting still runs.
-<!-- with launch-film, reframekit, easycaptionkit -->
+<!-- with launch-film, reframekit, easycaptionkit, voiceoverfit -->
 - ffprobe "not found beside ffmpeg or on PATH.": the kits that line names read videos with it, and makersmcp gives every kit the ffprobe that line names once there is one. Ask the user for an ffmpeg that comes with ffprobe, or to set FFPROBE_PATH to it, then run the tool again.
 <!-- end -->
 <!-- with launch-film -->
@@ -173,6 +173,9 @@ Kit messages can name the kit's command line flags, like --timeout or --page. A 
 <!-- end -->
 <!-- with easycaptionkit -->
 - `caption_video`, `make_subtitles` and `list_caption_styles`: the captions topic.
+<!-- end -->
+<!-- with voiceoverfit -->
+- `fit_voice`, `clean_voice` and `check_voice`: the voiceover topic.
 <!-- end -->
 <!-- with analyze_music -->
 <!-- without fit_music -->

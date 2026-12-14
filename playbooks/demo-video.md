@@ -5,7 +5,7 @@ index: record_demo_video: a tour or a steps file, the timing in steps.json, what
 description: Records a short demo video of a website with easyscreenshotkit, as a tour of its pages or from a steps file of visits, clicks, typing, keys and scrolls, and explains steps.json, the times that music, a voice and captions are laid on. Use it when the user wants a demo video, a walkthrough, a GIF of a site, or footage of the real product for a launch video.
 kit: easyscreenshotkit
 requires: [easyscreenshotkit]
-optional: [reframekit, easycaptionkit, check_video, fit_music]
+optional: [reframekit, easycaptionkit, voiceoverfit, check_video, fit_music]
 order: 55
 ---
 # Demo video of a website
@@ -132,7 +132,12 @@ End on a `wait` to hold the last screen.
 <!-- with check_video -->
 - `check_video` takes clicks as `cuts`, their `pressedAt` joined by commas like 1.246,2.645. It refuses `steps.json` itself as cuts.
 <!-- end -->
+<!-- without voiceoverfit -->
 - The steps' notes, in order, are the script for a voice.
+<!-- end -->
+<!-- with voiceoverfit -->
+- `fit_voice` lays a voice on the steps, with `steps.json` as `cues` and its notes as the script.
+<!-- end -->
 <!-- with easycaptionkit -->
 - `caption_video` takes `steps.json` as its `words`: each step's note, or its label when no step has one, shows as a caption while the step plays (the captions topic).
 <!-- end -->
@@ -156,7 +161,7 @@ Each error as the result shows it, then the fix.
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "The demo needs ffmpeg, and none was found": ask the user to install ffmpeg, or to set FFMPEG_PATH in this server's entry in the MCP client's settings and start the client again.
+- "The demo needs ffmpeg, and none was found": ask the user to install ffmpeg, or to set FFMPEG_PATH in this server's settings and start the client again.
 - "<ffmpeg> has no H.264 encoder": the user needs a full ffmpeg build.
 <!-- end -->
 - "step <n> (<action>): <reason>": that step of the file failed, and the recording with it. The reasons:

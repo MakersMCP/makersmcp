@@ -6,7 +6,7 @@ description: Plans, renders and hands over a short launch film made from a produ
 kit: launch-film
 requires: [launch-film]
 any: [make_launch_film, plan_launch_film]
-optional: [easybrandkit, check_video, fit_music, reframekit]
+optional: [easybrandkit, check_video, fit_music, reframekit, voiceoverfit]
 order: 65
 ---
 # Launch films and launch pictures
@@ -44,6 +44,11 @@ launch_film_guide {"topic": "looks"}
 <!-- end -->
 <!-- local -->
   `film.json` takes a track too, in its `music` field, as the film-json topic says.
+<!-- end -->
+<!-- with voiceoverfit -->
+<!-- hosted -->
+  A voiceover goes on the rendered film with `fit_voice`, its film.timeline.json as `cues` (the voiceover topic).
+<!-- end -->
 <!-- end -->
 <!-- with easybrandkit -->
 <!-- local -->

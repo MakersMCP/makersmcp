@@ -5,7 +5,7 @@ index: caption_video, make_subtitles, list_caption_styles: captions in the brand
 description: Burns captions into a video with easycaptionkit from words with times the user already has, word by word or line by line, in the product's own fonts and colors and clear of each app's buttons, writes the SRT, VTT and ASS files to go with it, and lists the styles and every place's margins. Says where the words come from, what to look at before the video goes out and what to hand over. Use it when a video needs captions or subtitles, or the user asks for a video to read with the sound off.
 kit: easycaptionkit
 requires: [easycaptionkit]
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, reframekit, check_video, make_launch_film, plan_launch_film]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, reframekit, voiceoverfit, check_video, make_launch_film, plan_launch_film]
 order: 74
 ---
 # Captions on a video
@@ -17,6 +17,9 @@ order: 74
 - The words with their times. Nothing here listens to a video or transcribes speech, so the user brings one of these:
   - a speech-to-text JSON with word or line times: OpenAI's verbose_json, whisper.cpp, WhisperX, faster-whisper, ElevenLabs, Deepgram, AssemblyAI, NeMo, Parakeet, transformers' chunks, AWS Transcribe or Google Speech-to-Text;
   - an SRT or WebVTT file, like the captions a voice-over tool writes from its script, whose lines are spread over their words by length;
+<!-- with voiceoverfit -->
+  - the captions.srt or captions.vtt of `fit_voice`, timed from its script where each line landed;
+<!-- end -->
 <!-- with easyscreenshotkit -->
   - the steps.json of a demo from `record_demo_video`, whose step notes become the captions, each shown while its step plays;
 <!-- end -->

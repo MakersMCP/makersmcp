@@ -74,11 +74,15 @@ const FFMPEG_READ: Record<string, string[]> = {
   'launch-film': ['LAUNCH_FILM_FFMPEG'],
   reframekit: ['FFMPEG_PATH', 'LAUNCH_FILM_FFMPEG'],
 };
-/** The kits that read videos with ffprobe, each with the settings it reads it from, in its order. */
+/**
+ * The kits that read videos with ffprobe, each with the settings it reads it from, in its order: voiceoverfit reads every voice
+ * with it too, a sound file's as a video's, from FFPROBE_PATH, else beside the ffmpeg FFMPEG_PATH names, else on PATH.
+ */
 const FFPROBE_READ: Record<string, string[]> = {
   'launch-film': ['LAUNCH_FILM_FFPROBE'],
   reframekit: ['FFPROBE_PATH', 'LAUNCH_FILM_FFPROBE'],
   easycaptionkit: ['FFPROBE_PATH'],
+  voiceoverfit: ['FFPROBE_PATH'],
 };
 
 /**
@@ -435,11 +439,12 @@ export function setupReport(options: {
   if (probing.length) {
     const ffprobe = findFfprobe(env);
     const ownFfprobe = own('LAUNCH_FILM_FFPROBE', ffprobe);
-    // launch-film reads its logos and screens with it too.
-    const others = probing.filter(kit => kit !== 'launch-film');
+    // launch-film reads its logos and screens with it too, and voiceoverfit every voice, a sound file's as a video's.
+    const others = probing.filter(kit => kit !== 'launch-film' && kit !== 'voiceoverfit');
     const readers = [
       ...(launchFilm ? ['launch-film reads videos and pictures with it'] : []),
       ...(others.length ? [`${inWords(others)} ${others.length > 1 ? 'read' : 'reads'} videos with it`] : []),
+      ...(probing.includes('voiceoverfit') ? ['voiceoverfit reads every voice and video with it'] : []),
     ].join(', and ');
     lines.push(
       `ffprobe: ${ffprobe ? shownPath(ffprobe) : `not found beside ffmpeg or on PATH. ${readers}: install it with ffmpeg, or set FFPROBE_PATH.`}`,

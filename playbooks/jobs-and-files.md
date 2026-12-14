@@ -5,7 +5,7 @@ index: long jobs, calls that end early, cancelling, folders, passing one job's f
 description: Explains how a MakersMCP job runs and ends, how to wait for a long one, what to do after a call that ended with no result, what cancel_job and list_jobs do, where each job's files go and, locally, what a new run replaces, and how one job's files go into the next. Use it before running several jobs, after a call ended early, before reusing a folder, or when a file from one job has to go into another.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, check_video, fit_music, make_launch_film, plan_launch_film]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, check_video, fit_music, make_launch_film, plan_launch_film]
 order: 80
 ---
 # Jobs, waits and files
@@ -109,6 +109,11 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - `caption_video` saves in easycaptionkit-<video's name> next to the video, and `make_subtitles` in easycaptionkit-subtitles-<words file's name> next to the words file. A run replaces the files an earlier run wrote there.
 <!-- end -->
 <!-- end -->
+<!-- with voiceoverfit -->
+<!-- local -->
+- `fit_voice` saves in voiceoverfit-fit-<take's name> and `clean_voice` in voiceoverfit-clean-<name>, in {base_dir}, and `check_voice` in check-<name> next to the track. A run replaces only what an earlier voiceoverfit run wrote in its folder, and is refused there when one of those files changed since, as the size and hash its report keeps tell; an earlier fit's cues.json given as `cues` may be replaced.
+<!-- end -->
+<!-- end -->
 <!-- local -->
 - Every kit puts a run's files in place only once the run has ended well, so one that fails or is canceled leaves its folder as it was. A kit stops before any work at a file of the user's under a name it writes, and the brand, font, screenshot and reframe kits at any folder that holds neither nothing nor an earlier run of theirs. A run that ends well replaces an earlier result there, so before a run into a folder that holds a result the user wants, give another `out_dir`.
 <!-- with launch-film -->
@@ -203,6 +208,21 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with reframekit -->
   A file of each shape of `reframe_video` goes to `caption_video` with its places in `for`, the 9:16 one with tiktok, reels and shorts together, and the captioned.mp4 with its captions.ass to `check_place_limits` as `target` and `captions`.
+<!-- end -->
+<!-- end -->
+<!-- with voiceoverfit -->
+- cues.json of `fit_voice` goes to `cues` of the next `fit_voice`, for a new take on the same cues, and its voice.wav to `voice` of `check_voice`.
+<!-- with easyscreenshotkit -->
+  So does steps.json of `record_demo_video`, whose step notes are the script.
+<!-- end -->
+<!-- with make_launch_film, plan_launch_film -->
+  So does film.timeline.json of a render, which brings its film.mp4.
+<!-- end -->
+<!-- with fit_music -->
+  Its voice.wav goes to `voice` of `fit_music`, which ducks the music under it.
+<!-- end -->
+<!-- with check_video -->
+- mix.mp4 of `fit_voice` goes to `film` of `check_video`.
 <!-- end -->
 <!-- end -->
 
