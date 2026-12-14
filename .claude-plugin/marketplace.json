@@ -1,13 +1,13 @@
 {
   "name": "makersmcp",
-  "description": "MakersMCP: free kits for makers in one MCP. Brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape and burned captions from a website or a file, made on your own machine.",
+  "description": "MakersMCP: free kits for makers in one MCP. Brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape, burned captions and fitted voiceovers from a website or a file, made on your own machine.",
   "owner": {
     "name": "Emin Budak"
   },
   "plugins": [
     {
       "name": "makersmcp",
-      "description": "One MCP server for the MakersMCP kits: easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit and easycaptionkit. Each tool that writes files saves them in a folder and tells your agent what is in it.",
+      "description": "One MCP server for the MakersMCP kits: easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit and voiceoverfit. Each tool that writes files saves them in a folder and tells your agent what is in it.",
       "version": "0.2.5",
       "source": "./",
       "author": {
@@ -16,7 +16,7 @@
       "homepage": "https://makersmcp.com",
       "repository": "https://github.com/MakersMCP/makersmcp",
       "license": "MIT",
-      "keywords": ["mcp", "brand", "fonts", "screenshots", "video", "music", "captions", "design"]
+      "keywords": ["mcp", "brand", "fonts", "screenshots", "video", "music", "captions", "voiceover", "design"]
     }
   ]
 }

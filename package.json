@@ -1,7 +1,7 @@
 {
   "name": "makersmcp",
   "version": "0.2.5",
-  "description": "Free kits for makers, one MCP: brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape and burned captions for your agent, all made on your own machine.",
+  "description": "Free kits for makers, one MCP: brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape, burned captions and fitted voiceovers for your agent, all made on your own machine.",
   "type": "module",
   "main": "dist/server.js",
   "types": "dist/server.d.ts",
@@ -45,6 +45,8 @@
     "captions",
     "subtitles",
     "reframe",
+    "voiceover",
+    "narration",
     "makers"
   ],
   "author": "Emin Budak (https://eminbudak.com)",

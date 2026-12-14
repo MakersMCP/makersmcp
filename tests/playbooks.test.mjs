@@ -5203,13 +5203,13 @@ test('getting-started, jobs-and-files and the README say where each tool that wr
     assert.deepEqual(['render_launch_film', 'make_launch_stills'].map(where), ['the file\'s folder', 'the file\'s folder']);
     // The tools that save in the base folder though given a file, which the README names, and those that save next to it.
     const inBase = [...folders].filter(([, entry]) => entry.gaveFile && entry.place === 'base').map(([name]) => name).sort();
-    assert.deepEqual(inBase, ['analyze_music', 'fit_music']);
+    assert.deepEqual(inBase, ['analyze_music', 'clean_voice', 'fit_music', 'fit_voice']);
     const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
-    const sentence = /A tool that changes or checks a video, like ((?:`\w+`(?:, | or )?)+), saves in a folder next to that video, but ((?:`\w+`(?: and )?)+) save where the folders go, in one named after the track, given a video or not\./.exec(readme);
+    const sentence = /A tool that changes or checks a video, like ((?:`\w+`(?:, | or )?)+), saves in a folder next to that video, but ((?:`\w+`(?: and )?)+) save where the folders go, in one named after the track, given a video or not, and ((?:`\w+`(?: and )?)+) there too, in one named after the take, while `(\w+)` saves next to the track it checks\./.exec(readme);
     assert.ok(sentence, 'README: the sentence of where a tool given a video saves');
     const named = words => [...words.matchAll(/`(\w+)`/g)].map(([, name]) => name).sort();
-    assert.deepEqual(named(sentence[2]), inBase);
-    for (const name of named(sentence[1])) assert.equal(where(name), 'next to it', `README names ${name}`);
+    assert.deepEqual([...named(sentence[2]), ...named(sentence[3])].sort(), inBase);
+    for (const name of [...named(sentence[1]), sentence[4]]) assert.equal(where(name), 'next to it', `README names ${name}`);
     // getting-started and jobs-and-files name check_video's check/ while check_video is listed.
     for (const kits of [undefined, ['musicfit']]) {
       const session = await connect({ definitions, kits });
