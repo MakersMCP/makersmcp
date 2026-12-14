@@ -4858,6 +4858,21 @@ test('the voiceover topic gives voice.wav\'s size as voiceoverfit writes it, and
   for (const text of [hosted, await readTopics({}, ['voiceover'])]) assert.doesNotMatch(text, /gigabyte|mono take/);
 });
 
+// The hosted MakersMCP runs every tool of the eight kits, voiceoverfit's since makersmcp 0.2.6 went live there on 2026-12-14: the
+// README says so, with what a hosted fit and clean take as the kit file has them, fit_voice one take, its voice's hosted words
+// joining line files into one, and no music, as music and hit are local, and clean_voice a take of up to hosted_clean_max, an
+// hour, where it said voiceoverfit's tools would join once the service ran this makersmcp.
+test('the README says the hosted MakersMCP runs every kit\'s tools, fit_voice there with one take and no music and clean_voice with a take of up to an hour', () => {
+  const kit = loadKitDefinitions().find(entry => entry.kit === 'voiceoverfit');
+  const fit = kit.tools.find(tool => tool.name === 'fit_voice').params;
+  assert.ok(fit.voice.hostedDescription.includes('Line files go here as one take, joined with a pause between lines.'), fit.voice.hostedDescription);
+  assert.deepEqual(['music', 'hit'].map(name => fit[name].where), ['local', 'local']);
+  assert.equal(kit.facts.hosted_clean_max, 3600);
+  const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
+  assert.ok(readme.includes('the hosted MakersMCP at `https://mcp.makersmcp.com/v1` runs every tool of the kits above for you, with nothing to install; there `fit_voice` takes one take and no music, and `clean_voice` cleans a take of up to an hour.'));
+  assert.doesNotMatch(readme, /join it once|once the service runs/);
+});
+
 // The largest cues file is the voiceover topic's on each side: on the user's own machine voiceoverfit's own, cues_mb, as
 // makersmcp's refusal of a larger one says it (readsMost), and hosted the largest JSON document a job reads
 // (tests/fixtures/hosted-errors.json, documentMB), as MakersMCP-Api's refusal says it, each quoted as it is said.
