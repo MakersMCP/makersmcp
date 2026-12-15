@@ -531,7 +531,7 @@ test('a params kit gets --params - alone on its command line and the call whole 
       const got = JSON.parse(readFileSync(path.join(folder, 'PARAMS.json'), 'utf8'));
       assert.deepEqual(got.args, ['--params', '-'], label);
       assert.deepEqual(got.object, {
-        command: 'make', source, words, deep: true, 'no-plain': true, sizes: 'a,b', page: ['x', 'y'], count: '3', out: folder,
+        command: 'make', source, words, deep: true, 'no-plain': true, sizes: 'a,b', page: ['x', 'y'], count: 3, out: folder,
       }, label);
       // One line, with the line feed the supervisor ends it with, and nothing after it.
       assert.equal(got.stdin, `${JSON.stringify(got.object)}\n`, label);

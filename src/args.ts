@@ -503,7 +503,8 @@ function leftOutValue(param: ParamDefinition, value: unknown): boolean {
 /**
  * The value buildCommand reads for a parameter it does not leave out (leftOutValue), from its copy of
  * the call (readCall): for a parameter of one value but a boolean, the text String writes for it,
- * which the kit gets as it is, or resolved from the base folder, or from the home folder for a ~,
+ * which the kit gets as it is, a kit whose input is params a finite number of a number parameter as
+ * that number from the copy (jsonNumber), or resolved from the base folder, or from the home folder for a ~,
  * where it is read as a path, so a list of one address that a backend called without the
  * handler gives names the folder that address names, as the address given as text does; a boolean, a
  * list and a repeat as given. A value String cannot write, like an object with no prototype, is kept
@@ -1567,9 +1568,13 @@ export function buildCommand(
   };
   const args = object ? [] : (tool.args ?? []).map(filled);
   if (object) {
-    // A member of stdin is its text filled as an argument of args is, or true for a switch the tool always gives, like
-    // "analyze": true, which the kit reads as that switch given.
-    for (const [member, text] of Object.entries(tool.stdin!)) object[member] = text === true ? true : filled(text);
+    // A member of stdin is its text filled as an argument of args is, a number or integer parameter's value as the number the
+    // call gave (jsonNumber), or true for a switch the tool always gives, like "analyze": true, which the kit reads as that switch
+    // given.
+    for (const [member, text] of Object.entries(tool.stdin!)) {
+      const match = typeof text === 'string' ? /^\{(\w+)\}$/.exec(text) : null;
+      object[member] = text === true ? true : (match ? jsonNumber(tool.params[match[1]!]!, call[match[1]!]) : undefined) ?? filled(text);
+    }
   }
 
   for (const [name, param] of Object.entries(tool.params)) {
@@ -1593,7 +1598,7 @@ export function buildCommand(
         for (const item of items) args.push(param.flag, item);
       }
     } else if (object) {
-      object[member] = String(value);
+      object[member] = jsonNumber(param, call[name]) ?? String(value);
     } else {
       args.push(param.flag, String(value));
     }
@@ -1715,6 +1720,18 @@ export function buildCommand(
   const bytes = Buffer.byteLength(line);
   if (bytes > MOST_PARAMS_LINE_BYTES) throw new ArgumentError(paramsTooLongWords(bytes));
   return { args: ['--params', '-'], stdin: line, folder, movable, inputs, reads };
+}
+
+/**
+ * The value a kit whose input is params gets for a number or integer parameter: the number the call gave, as a JSON number, where
+ * it is finite. Such a kit takes a finite JSON number for each of its numbers, as that number, and holds it to its flag's bounds and
+ * words (voiceoverfit 0.2.1's readObject), so a number under a millionth reaches it as that number and never as the text 1e-7,
+ * which a kit's reader of a flag's value may refuse, as musicfit 0.2.3 refuses a duck so written. Undefined for any other value,
+ * which goes in as the text its flag would get: a text a backend called without the handler gives, and a number that is not
+ * finite, which JSON would write as null.
+ */
+function jsonNumber(param: ParamDefinition, value: unknown): number | undefined {
+  return (param.type === 'integer' || param.type === 'number') && typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */

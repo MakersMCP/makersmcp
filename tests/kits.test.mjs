@@ -3864,13 +3864,87 @@ test('buildCommand makes a params kit\'s call one line of JSON after the checks 
     assert.deepEqual(command.args, ['--params', '-']);
     assert.doesNotMatch(command.stdin, /\n/);
     const folder = path.join(baseDir, 'paramskit-take');
-    assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), words: 'a\n"b"\u2028c', 'no-plain': true, count: '5', out: folder });
+    assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), words: 'a\n"b"\u2028c', 'no-plain': true, count: 5, out: folder });
     assert.equal(command.folder, folder);
     assert.deepEqual(command.inputs, { source: path.join(baseDir, 'take.wav') });
     // The checks of any call hold: a file that is not there, a required value left out, and a path outside under confine.
     assert.throws(() => buildCommand(tool, { source: 'none.wav' }, { baseDir, installed: new Map() }), /source: there is nothing at /);
     assert.throws(() => buildCommand(tool, { source: '' }, { baseDir, installed: new Map() }), /source/);
     assert.throws(() => buildCommand(tool, { source: '/etc/hostname' }, { baseDir, installed: new Map(), confine: true }), /source: .*outside/);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// A number or integer parameter of a params kit reaches the kit as a JSON number, the one the call gave, which such a kit takes as
+// that number and holds to its flag's bounds: a number under a millionth stays that number, where String writes it as the text 1e-7,
+// which musicfit 0.2.3's reader of --duck refuses. Any other value a backend called without the handler gives there goes in as the
+// text its flag would get, as it would on a command line: a text as it is, and a number that is not finite as String writes it, as
+// JSON would write it as null. A positional number of stdin goes in as its number too.
+test('buildCommand writes a params kit\'s number or integer as a JSON number, and any other value there as the text its flag would get', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const [tool] = fixture.tools;
+  tool.params.speed = { type: 'number', flag: '--speed', min: 0, max: 2, description: 'A number.' };
+  assert.doesNotThrow(() => validateKitDefinition(fixture));
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    const built = (input, which = tool) => buildCommand(which, { source: 'take.wav', ...input }, { baseDir, installed: new Map() }).stdin;
+    const line = built({ count: 5, speed: 1e-7 });
+    assert.equal(JSON.parse(line).count, 5);
+    assert.equal(JSON.parse(line).speed, 1e-7);
+    assert.ok(line.includes('"count":5') && line.includes('"speed":1e-7'), line);
+    assert.equal(JSON.parse(built({ speed: 0 })).speed, 0);
+    for (const [given, sent] of [['4', '4'], [' 4 ', ' 4 '], [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity']]) {
+      assert.equal(JSON.parse(built({ count: given })).count, sent, String(given));
+    }
+    const placedCount = structuredClone(fixture);
+    const [positional] = placedCount.tools;
+    positional.stdin.count = '{count}';
+    delete positional.params.count.flag;
+    positional.params.count.required = true;
+    assert.doesNotThrow(() => validateKitDefinition(placedCount));
+    assert.equal(JSON.parse(built({ count: 3 }, positional)).count, 3);
+    assert.equal(JSON.parse(built({ count: '3' }, positional)).count, '3');
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// voiceoverfit 0.2.1 takes a finite JSON number for each of its numbers and reads it as its flag's value is read: readObject takes
+// a text or a finite number and keeps the number as JavaScript writes it, which the reader of its flags' numbers takes in exponent
+// form too, and parseFps as a plain number, as every frame rate it takes is written; its own params tests hold the same ("A number as
+// JSON writes one", test/params.test.js). So fit_voice's numbers reach it as the numbers the call gave, a lead under a millionth
+// among them, and its dry run reads each as that number.
+test('fit_voice\'s numbers reach voiceoverfit as JSON numbers, which its dry run reads as the numbers the call gave', { skip: !hasFfmpeg && 'its dry run needs ffmpeg' }, () => {
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const installed = resolveKit(kit, kitPaths);
+  assert.ok(installed.script, `voiceoverfit cannot run here: ${installed.reason}`);
+  const code = readFileSync(installed.script, 'utf8');
+  for (const line of [
+    'if (!list && !(typeof value === "string" || (kind !== "skip" && typeof value === "number" && Number.isFinite(value)))) throw new Error(',
+    'r.raw.set(name, typeof value === "number" ? String(value) : list ? [...value] : value);',
+    'if (!/^-?(\\d+(\\.\\d*)?|\\.\\d+)(e[-+]?\\d+)?$/i.test(String(value).trim()) || !(n >= min && n <= max)) throw new Error(',
+    'const m = /^(\\d+(?:\\.\\d+)?)(?:\\/(\\d+(?:\\.\\d+)?))?$/.exec(String(value).trim());',
+  ]) assert.ok(code.includes(line), `voiceoverfit reads its numbers another way now: ${line}`);
+  const tool = kit.tools.find(entry => entry.name === 'fit_voice');
+  const numbers = { lufs: -14, lead: 1e-7, gap: 0.25, max_speed: 1.25, fps: 29.97 };
+  for (const name of Object.keys(numbers)) assert.equal(tool.params[name].type, 'number', name);
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  try {
+    const take = path.join(baseDir, 'take.wav');
+    writeFileSync(take, '');
+    const command = buildCommand(tool, { voice: 'take.wav', cues: '0,4', ...numbers }, { baseDir, installed: new Map([[kit.kit, installed]]) });
+    // The take is gone again before the kit starts, as a dry run takes a file that is not there yet.
+    rmSync(take);
+    const object = JSON.parse(command.stdin);
+    assert.deepEqual([object.lufs, object.lead, object.gap, object['max-speed'], object.fps], [-14, 1e-7, 0.25, 1.25, 29.97]);
+    assert.ok(command.stdin.includes('"lead":1e-7'), command.stdin);
+    const run = spawnSync(process.execPath, [installed.script, ...command.args], {
+      cwd: baseDir, encoding: 'utf8', timeout: 60_000, input: `${JSON.stringify({ ...object, 'dry-run': true, json: true })}\n`,
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout).settings, { cues: '0,4', fps: 29.97, lufs: -14, lead: 1e-7, gap: 0.25, maxSpeed: 1.25 });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
