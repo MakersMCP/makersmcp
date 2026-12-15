@@ -47,6 +47,16 @@ A kit is a command line tool with its own repository and npm package. makersmcp 
 - `makes`: what it makes, as short phrases without a final period, like "launch films". The server's instructions join the phrases of the kits that are on and of the tools it lists (a tool's own `makes`, below), so they never name a kit that is off or a tool a service holds back. Give a phrase to the tool that makes it, and keep here only what the whole kit makes.
 - `facts`: the kit's numbers and short texts that the texts show, like `{ "fps": 25, "look_bpm": { "pop": 124 } }`, one level deep at most. A playbook or a description writes `{fact:launch-film.fps}` instead of the number, so a number is stated in one place, and `tests/facts.test.mjs` reads each fact from the installed kit and fails when the kit says another.
 
+## The call a kit whose input is params reads
+
+What makersmcp writes on such a kit's stdin, in one place, so the kit's reader of the object takes all of it (`stdin` below has the rest):
+
+- Each member is named as a flag without its two dashes, like `max-speed` for `--max-speed`, and comes once.
+- The members of the tool's `stdin`: a text, like `"command": "clean"`, a parameter's value for `{param}`, or `true` for a switch the tool always gives, like `"analyze": true`.
+- Each parameter given, under the member its flag names: an `integer` or a `number` as a JSON number, like `"lufs": -14` or `"lead": 1e-7`; a `boolean` as `true` when its flag would be given, a negative switch by its own name, like `"no-clean": true`; a `list` as one text of its items joined with commas; a `repeat` as a list of texts; any other value as text, a path made absolute.
+- `out` with the folder, and for each flag of the tool's `uses` the member it names, like `"easybrandkit"`, with the script of that kit makersmcp has.
+- The kit takes it from the version its kit file's `paramsSince` gives; makersmcp runs no older one, and never hands it a call on a command line instead.
+
 ## A tool
 
 - `name`, `title`, `description`: what the agent sees. Write the description for an agent: what the tool makes and from what, which files, which one to read or show first, the constraint that most often leads to a wrong call, and where another tool fits better ("For X, use Y instead."). The server puts the description together: "Use it when the user wants <asks>." first, then `description`, then "The <playbook> playbook (makersmcp_playbook) has the whole job.", or, while the server does not offer that topic, as for analyze_music when fit_music is held back, "The getting-started playbook (makersmcp_playbook) says which requests it fits here.", then the kit, its version and where it runs. So `description` holds neither the first sentence nor the topic sentence.
