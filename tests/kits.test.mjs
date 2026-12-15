@@ -3782,18 +3782,29 @@ test('a kit tool named like a name every JavaScript object has is refused, as no
   for (const kit of kits) for (const tool of kit.tools) assert.equal(Object.hasOwn(Object.prototype, tool.name), false, tool.name);
 });
 
-// A kit whose input is params gets its call as one JSON object on its stdin: a tool of it with args or uses would put values on a
-// command line, a positional parameter needs a member of stdin, and each member comes once, so no value of the call is lost.
-test('a kit file whose input is params is held to it as it loads: stdin in place of args, no uses, each positional parameter in stdin and each member once', () => {
+// A kit whose input is params gets its call as one JSON object on its stdin: a tool of it with args would put values on a command
+// line, a positional parameter needs a member of stdin, and each member comes once, so no value of the call is lost, the member a
+// kit of uses gets its script by among them, which no parameter's flag, stdin or out may give too.
+test('a kit file whose input is params is held to it as it loads: stdin in place of args, each positional parameter in stdin and each member once, a used kit\'s too', () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
   assert.doesNotThrow(() => validateKitDefinition(fixture));
-  const broken = change => {
+  const broken = (change, at = 0) => {
     const copy = structuredClone(fixture);
-    change(copy, copy.tools[0]);
+    change(copy, copy.tools[at]);
     return () => validateKitDefinition(copy);
   };
   assert.throws(broken((kit, tool) => { tool.args = ['{source}']; }), /params_make: a kit whose input is params takes no args/);
-  assert.throws(broken((kit, tool) => { tool.uses = { '--with': 'otherkit' }; }), /params_make: a kit whose input is params takes no uses/);
+  assert.doesNotThrow(broken((kit, tool) => { tool.uses = { '--with': 'otherkit' }; }));
+  // A parameter's flag, out's, a member of stdin: each gives a member before the used kit's.
+  for (const flag of ['--deep', '--out', '--command', '--sizes']) {
+    assert.throws(broken((kit, tool) => { tool.uses = { [flag]: 'otherkit' }; }), new RegExp(`params_make: the member "${flag.slice(2)}" is given twice, by uses' flag ${flag} and before it`), flag);
+  }
+  assert.throws(broken((kit, tool) => { tool.params.brand.flag = '--fakekit'; }, 1), /params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it/);
+  for (const uses of [['otherkit'], {}, { with: 'otherkit' }, { '--with': 1 }, { '--with': '' }, null]) {
+    assert.throws(broken((kit, tool) => { tool.uses = uses; }), /params_make\.uses names, by each flag that takes another kit's script, that kit/, JSON.stringify(uses));
+  }
+  // usesUnless goes with uses, in a params kit as in any other.
+  assert.throws(broken((kit, tool) => { delete tool.uses; }, 1), /params_plan\.usesUnless names parameters of params_plan that take a file/);
   assert.throws(broken((kit, tool) => { delete tool.stdin; }), /params_make: stdin is an object of the members the kit reads/);
   assert.throws(broken((kit, tool) => { delete tool.stdin.source; }), /params_make\.source: needs a flag or a place in stdin/);
   assert.throws(broken((kit, tool) => { tool.stdin.source = '{sauce}'; }), /params_make: stdin\.source uses \{sauce\}, which is not a parameter/);
@@ -3860,6 +3871,32 @@ test('buildCommand makes a params kit\'s call one line of JSON after the checks 
     assert.throws(() => buildCommand(tool, { source: 'none.wav' }, { baseDir, installed: new Map() }), /source: there is nothing at /);
     assert.throws(() => buildCommand(tool, { source: '' }, { baseDir, installed: new Map() }), /source/);
     assert.throws(() => buildCommand(tool, { source: '/etc/hostname' }, { baseDir, installed: new Map(), confine: true }), /source: .*outside/);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// A params kit's tool that runs another kit, as launch-film's plan runs easybrandkit, gets that kit's script as the member its flag
+// names, "fakekit" for the fixture's --fakekit as "easybrandkit" for --easybrandkit, a path makersmcp chose, and --params - alone
+// on its command line; with no such kit here it gets none, as a command line kit then gets no flag and finds one itself. A file given
+// by usesUnless changes nothing in the line, as it changes nothing in a command line kit's: the kit then runs no other kit itself.
+test('buildCommand gives a params kit the script of a kit its tool uses as the member its flag names, and nothing on the command line', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const tool = fixture.tools.find(entry => entry.name === 'params_plan');
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    mkdirSync(path.join(baseDir, 'kit'));
+    const script = path.join(baseDir, 'fakekit', 'fake.js');
+    const installed = new Map([['fakekit', { definition: { kit: 'fakekit', tools: [] }, dir: path.dirname(script), script, version: '1.2.3' }]]);
+    const folder = path.join(baseDir, 'paramskit-plan-take');
+    const source = path.join(baseDir, 'take.wav');
+    for (const [input, extra] of [[{ source: 'take.wav' }, {}], [{ source: 'take.wav', brand: 'kit' }, { brand: path.join(baseDir, 'kit') }]]) {
+      const command = buildCommand(tool, input, { baseDir, installed });
+      assert.deepEqual(command.args, ['--params', '-'], JSON.stringify(input));
+      assert.deepEqual(JSON.parse(command.stdin), { command: 'plan', source, draft: true, ...extra, out: folder, fakekit: script }, JSON.stringify(input));
+    }
+    assert.deepEqual(JSON.parse(buildCommand(tool, { source: 'take.wav' }, { baseDir, installed: new Map() }).stdin), { command: 'plan', source, draft: true, out: folder });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }

@@ -1646,9 +1646,14 @@ export function buildCommand(
     }
   }
 
+  // Each kit the tool runs gets the copy makersmcp has, by its script's path: a command line kit by the flag, and a kit whose input
+  // is params by the member its flag names without its dashes, like "easybrandkit", which the validator holds apart from every
+  // other member, so the path never stands on a command line either.
   for (const [flag, kit] of Object.entries(tool.uses ?? {})) {
     const other = context.installed.get(kit);
-    if (other) args.push(flag, other.script);
+    if (!other) continue;
+    if (object) object[flagMember(flag)] = other.script;
+    else args.push(flag, other.script);
   }
 
   const reads = [...files];

@@ -305,7 +305,11 @@ export interface ToolDefinition {
   readOnly?: boolean;
   /** The tool may delete or replace files that are already in its folder, so a client may ask first. */
   destructive?: boolean;
-  /** Flags that take another kit's script, like { "--easybrandkit": "easybrandkit" }. */
+  /**
+   * Flags that take another kit's script, like { "--easybrandkit": "easybrandkit" }, so the kit runs the copy makersmcp has: a
+   * command line kit gets the flag and the script's path, and a kit whose input is params the member the flag names without its
+   * dashes, like "easybrandkit", with that path (buildCommand).
+   */
   uses?: Record<string, string>;
   /**
    * Parameters that take a file and, when the call gives one by any of them, have the kit run
@@ -683,14 +687,19 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     // A call of such a name is answered as one of a tool the server does not have (unknown-tool.ts).
     if (Object.hasOwn(Object.prototype, tool.name)) fail(`tool name "${tool.name}" is a name every JavaScript object has, which no tool may take`);
     if (!tool.params || typeof tool.params !== 'object' || Array.isArray(tool.params)) fail(`${tool.name}: params is an object of parameters`);
-    // A params kit gets its call as one JSON object on its stdin and nothing else on its command line: no args, and no other
-    // kit's script by a flag (uses), as that would stand on a command line too. A command line kit has no stdin.
+    // uses names, by each flag that takes another kit's script, that kit, as buildCommand hands it on.
+    const uses = tool.uses as unknown;
+    if (uses !== undefined && !(uses !== null && typeof uses === 'object' && !Array.isArray(uses) && Object.keys(uses).length
+      && Object.entries(uses).every(([flag, kit]) => /^--?[a-z]/.test(flag) && typeof kit === 'string' && kit !== ''))) {
+      fail(`${tool.name}.uses names, by each flag that takes another kit's script, that kit, like { "--easybrandkit": "easybrandkit" }`);
+    }
+    // A params kit gets its call as one JSON object on its stdin and nothing else on its command line: no args, and another
+    // kit's script that uses gives as the member its flag names, which no other member may take. A command line kit has no stdin.
     if (params) {
       if (tool.args !== undefined) fail(`${tool.name}: a kit whose input is params takes no args: give its fixed members and positional parameters in stdin`);
-      if (tool.uses !== undefined) fail(`${tool.name}: a kit whose input is params takes no uses, as another kit's script would stand on its command line`);
       const stdin = tool.stdin as unknown;
       if (!stdin || typeof stdin !== 'object' || Array.isArray(stdin)) fail(`${tool.name}: stdin is an object of the members the kit reads, like { "command": "clean", "voice": "{voice}" }`);
-      // Each member once: those of stdin, each parameter's flag without its dashes, and out.flag's.
+      // Each member once: those of stdin, each parameter's flag without its dashes, out.flag's and each flag's of uses.
       const members = new Set<string>();
       const member = (name: string, from: string) => {
         if (!MEMBER.test(name)) fail(`${tool.name}: ${from} gives the member "${name}", which is no name a flag gives without its dashes, like max-speed`);
@@ -710,6 +719,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         if (typeof param?.flag === 'string') member(flagMember(param.flag), `${name}'s flag ${param.flag}`);
       }
       if (typeof tool.out?.flag === 'string') member(flagMember(tool.out.flag), `out.flag ${tool.out.flag}`);
+      // The used kit's script goes in as the member its flag names, like easybrandkit, a path makersmcp chose, so no parameter's
+      // value may take that member's place, nor it a parameter's.
+      for (const flag of Object.keys(tool.uses ?? {})) member(flagMember(flag), `uses' flag ${flag}`);
     } else {
       if (tool.stdin !== undefined) fail(`${tool.name}: stdin is for a kit whose input is params`);
       if (!Array.isArray(tool.args) || !tool.args.every(arg => typeof arg === 'string')) fail(`${tool.name}: args is a list of the kit's positional arguments, like ["demo", "{url}"]`);

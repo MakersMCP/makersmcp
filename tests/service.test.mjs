@@ -542,6 +542,49 @@ test('a params kit gets --params - alone on its command line and the call whole 
   });
 });
 
+// A params kit's tool that runs another kit, like a launch film's plan with easybrandkit, gets the script makersmcp has of that kit
+// in its line, by the member its flag names, through the supervisor and through a launcher, and nothing but --params - on any
+// command line; the settings that kit reads its programs from count for the tool, so one that names no program file stops it
+// before it starts, unless the call gives a file by usesUnless, given which the kit runs no other kit, as for a command line kit.
+test('a params kit\'s tool that uses another kit gets that kit\'s script in its line and on no command line, and that kit\'s settings count unless the call gives a file by usesUnless', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    const source = path.join(baseDir, 'take.wav');
+    writeFileSync(source, 'RIFF');
+    mkdirSync(path.join(baseDir, 'kit'));
+    const fakekit = definitions.find(definition => definition.kit === 'fakekit');
+    const usedKit = (options, used = fakekit) => {
+      const backend = new LocalBackend({ kitPaths: { paramskit: paramskitDir, fakekit: fakekitDir }, baseDir, ...options });
+      const [kit] = backend.available([paramsDefinition, used]).filter(isAvailable);
+      const tool = kit.definition.tools.find(entry => entry.name === 'params_plan');
+      return { backend, start: input => backend.start({ kit, tool, input }) };
+    };
+    const folder = path.join(baseDir, 'paramskit-plan-take');
+    const { launcher, launched } = writeLauncher(root);
+    for (const options of [{}, { launcher, confine: true }]) {
+      const label = JSON.stringify(Object.keys(options));
+      const { backend, start } = usedKit(options);
+      const started = await start({ source: 'take.wav' });
+      const view = await endedJob(backend, started.id);
+      assert.equal(view.status, 'done', `${label}: ${view.failure}`);
+      const got = JSON.parse(readFileSync(path.join(folder, 'PARAMS.json'), 'utf8'));
+      assert.deepEqual(got.args, ['--params', '-'], label);
+      assert.deepEqual(got.object, { command: 'plan', source, draft: true, out: folder, fakekit: fakeScript }, label);
+      assert.equal(got.stdin, `${JSON.stringify(got.object)}\n`, label);
+      if (options.launcher) assert.deepEqual(launched().words, ['run', paramsScript, '--params', '-'], label);
+      rmSync(folder, { recursive: true, force: true });
+    }
+    // The used kit runs Chrome: a CHROME_PATH that names a folder stops the plan before it starts, and given a brand kit, which the
+    // kit copies in place of running the other kit, the plan starts.
+    const { backend, start } = usedKit({ env: { ...process.env, CHROME_PATH: path.join(baseDir, 'kit') } }, { ...fakekit, needs: ['chrome'] });
+    await assert.rejects(start({ source: 'take.wav' }), error => error.message === `CHROME_PATH: ${path.join(baseDir, 'kit')} is no program file, so the kits that read CHROME_PATH cannot run it. Point it at the program, or take it out.`);
+    assert.equal(existsSync(folder), false, 'the plan was not started');
+    const started = await start({ source: 'take.wav', brand: 'kit' });
+    const view = await endedJob(backend, started.id);
+    assert.equal(view.status, 'done', view.failure);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(folder, 'PARAMS.json'), 'utf8')).object, { command: 'plan', source, draft: true, brand: path.join(baseDir, 'kit'), out: folder, fakekit: fakeScript });
+  });
+});
+
 test('a params job\'s cancel stops the kit and what it started, through a launcher too, and a supervisor whose stdin ends before the line starts no kit', { skip: notPosix }, async () => {
   await withFolder(async ({ root, baseDir }) => {
     const source = path.join(baseDir, 'tree.wav');

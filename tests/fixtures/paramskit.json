@@ -24,6 +24,21 @@
         "count": { "type": "integer", "flag": "--count", "min": 1, "max": 5, "description": "An integer." }
       },
       "docs": ["PARAMS.json"]
+    },
+    {
+      "name": "params_plan",
+      "title": "Params plan",
+      "description": "Plans from a file with fakekit, which it runs unless a brand is given.",
+      "stdin": { "command": "plan", "source": "{source}", "draft": true },
+      "out": { "flag": "--out", "name": "paramskit-plan-{stem:source}" },
+      "uses": { "--fakekit": "fakekit" },
+      "usesUnless": ["brand"],
+      "destructive": true,
+      "params": {
+        "source": { "type": "path", "required": true, "description": "A file." },
+        "brand": { "type": "path", "flag": "--brand", "description": "A brand kit, given which the kit runs no fakekit." }
+      },
+      "docs": ["PARAMS.json"]
     }
   ]
 }
