@@ -176,16 +176,18 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
  * What a kit's marker holds at its "version" and at the places of a folder's `lists` (ReplacedFolder in kits.ts), read from its
  * bytes in one pass as JSON.parse would have them, as stringsAt reads a file a parameter's reads names, so what the read costs grows
  * with the marker's size alone, whatever it holds: `version`, the number at the marker's own key version, undefined where it is no
- * number, and `listed`, the strings at each place, as listedIn in args.ts takes them from the marker JSON.parse gives. A step marked
- * [] is read as a list item by item or as one value, as easybrandkit's [].concat reads it, and the marker and every other step as
- * one object, so a list there names nothing; at the place itself only a string counts. Undefined when the bytes are no JSON, a
- * byte order mark at their start among them, as launch-film parses a brand.json as it is.
+ * number, and `listed`, the strings at each place, as listedIn in args.ts takes them from the marker JSON.parse gives, at most
+ * `most` and one more at each place, so a count past `most` at a place, or in all, says the marker lists more than `most` names,
+ * while no more of them are built. A step marked [] is read as a list item by item or as one value, as easybrandkit's [].concat
+ * reads it, and the marker and every other step as one object, so a list there names nothing; at the place itself only a string
+ * counts. Undefined when the bytes are no JSON, a byte order mark at their start among them, as launch-film parses a brand.json
+ * as it is.
  */
-export function markerValues(bytes: Buffer, lists: string[]): { version: number | undefined; listed: string[][] } | undefined {
+export function markerValues(bytes: Buffer, lists: string[], most = Infinity): { version: number | undefined; listed: string[][] } | undefined {
   const readings: Reading[] = [{ keys: ['version'], lists: [false, false], numbers: true }];
   for (const place of lists) {
     const steps = place.split('.');
-    readings.push({ keys: steps.map(step => step.replace(/\[\]$/, '')), lists: [false, ...steps.map(step => step.endsWith('[]'))], numbers: false });
+    readings.push({ keys: steps.map(step => step.replace(/\[\]$/, '')), lists: [false, ...steps.map(step => step.endsWith('[]'))], numbers: false, most });
   }
   const values = valuesAt(bytes, readings, false);
   if (values === undefined) return undefined;
@@ -203,6 +205,12 @@ interface Reading {
   keys: string[];
   lists: boolean[];
   numbers: boolean;
+  /**
+   * The most values found at the place that are kept, and one more: past them the pass reads on and keeps no more, so a count of
+   * one more than `most` says there are more. A key given again in the same object lets go of what it found before, as JSON.parse
+   * does, so that count stays the one of the values JSON.parse would give, as far as it goes.
+   */
+  most?: number;
 }
 
 /**
@@ -217,6 +225,8 @@ function valuesAt(bytes: Buffer, readings: Reading[], bom: boolean): Array<Array
   // Where each string found starts and ends in the bytes, for each place: read once the whole is known to be JSON, and those
   // under a key given again in the same object let go before then.
   const found: number[][] = readings.map(() => []);
+  // Whether a value found at a place is kept: up to its reading's most and one more, two numbers each, where it ends and starts.
+  const kept = (place: number): boolean => found[place]!.length < 2 * ((readings[place]!.most ?? Infinity) + 1);
   const length = bytes.length;
   let at = bom && length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   // The kind of each object and list the pass is in, by its depth: one byte each, as lists nest as deep as the file is long.
@@ -292,7 +302,7 @@ function valuesAt(bytes: Buffer, readings: Reading[], bom: boolean): Array<Array
         if (end < 0) return undefined;
         if (end - at > 2) {
           for (const role of roles ?? []) {
-            if (role.kind === LAST_ITEM || (role.kind === FOUND && role.step === keys[role.place].length)) found[role.place].push(at, end);
+            if ((role.kind === LAST_ITEM || (role.kind === FOUND && role.step === keys[role.place].length)) && kept(role.place)) found[role.place].push(at, end);
           }
         }
         at = end;
@@ -302,7 +312,7 @@ function valuesAt(bytes: Buffer, readings: Reading[], bom: boolean): Array<Array
         if (end < 0) return undefined;
         if (number) {
           for (const role of roles ?? []) {
-            if (readings[role.place]!.numbers && (role.kind === LAST_ITEM || (role.kind === FOUND && role.step === keys[role.place].length))) found[role.place].push(at, end);
+            if (readings[role.place]!.numbers && (role.kind === LAST_ITEM || (role.kind === FOUND && role.step === keys[role.place].length)) && kept(role.place)) found[role.place].push(at, end);
           }
         }
         at = end;

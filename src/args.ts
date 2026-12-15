@@ -3384,17 +3384,22 @@ function kitMarker(dir: string, kind: ReplacedFolder, shown: (file: string) => s
   const unread: KitMarker = { problem: `${shown(markerFile)} cannot be read`, missing: false, unread: true };
   let listed: string[] = [];
   if (kind.version !== undefined || kind.lists?.length) {
-    // Read up to the most the kit reads of one (markerMost), in one pass that builds only the version and the names, so a marker
-    // of 16 MiB costs what its size does, where JSON.parse of 16 MiB of nested lists took 3 seconds and 436 MB.
+    // Read up to the most the kit reads of one (markerMost), in one pass that builds only the version and at most one name past
+    // MOST_MARKER_NAMES, so a marker of 16 MiB costs what its size does, where JSON.parse of 16 MiB of nested lists took 3 seconds
+    // and 436 MB.
     const most = kind.markerMost ?? MAX_NAMING_BYTES;
     const bytes = markerBytes(markerFile, most);
     if (bytes === undefined) return unread;
     if (bytes === LARGE) return { problem: `${shown(markerFile)} is larger than ${most / (1024 * 1024)} MB, too large for makersmcp to read`, missing: false, unread: true };
     // Bytes that are no JSON, or no file at all, like a folder.
-    const values = bytes === null ? undefined : markerValues(bytes, kind.lists ?? []);
+    const values = bytes === null ? undefined : markerValues(bytes, kind.lists ?? [], MOST_MARKER_NAMES);
     if (values === undefined) return { problem: `${shown(markerFile)} is not one a kit made`, missing: false };
     if (kind.version !== undefined && values.version !== kind.version) {
       return { problem: `${shown(markerFile)} is not one a kit made (no "version": ${kind.version} in it)`, missing: false };
+    }
+    // A marker that lists more names than a kit writes may list any name, as one past markerMost may: it is not looked through.
+    if (values.listed.reduce((count, names) => count + names.length, 0) > MOST_MARKER_NAMES) {
+      return { problem: `${shown(markerFile)} lists more than ${MOST_MARKER_NAMES.toLocaleString('en-US')} names, too many for makersmcp to read`, missing: false, unread: true };
     }
     // Each name as path.basename gives it, the way easybrandkit takes an earlier kit's files from its marker, as listedIn does.
     listed = values.listed.flat().map(value => path.basename(value)).filter(Boolean);
@@ -3429,6 +3434,14 @@ function listedMarker(dir: string, marker: string): string | undefined {
     return file;
   }
 }
+
+/**
+ * The most names a marker's lists may give in all, 10,000: a kit lists a few dozen, as easybrandkit 0.4.5 keeps 6 logos and bounds
+ * most of its lists in a kit of a few kilobytes (launch-film's src/brand.js says so of it). A marker of 16 MiB can list a million short
+ * names, which took a call 5 seconds and 475 MB to tell from the folder's files, so one that lists more counts as one makersmcp cannot
+ * read, which may list any name (kitMarker), and the one pass builds no more of them than one past the bound (markerValues).
+ */
+const MOST_MARKER_NAMES = 10000;
 
 /** markerBytes' answer for a marker larger than the most makersmcp reads of it. */
 const LARGE = Symbol('large');

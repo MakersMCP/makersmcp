@@ -1746,6 +1746,24 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     }
     assert.doesNotThrow(kitWith(brand => { brand.markerMost = 1048576; }));
     assert.throws(kitWith(brand => { delete brand.version; delete brand.lists; }), /make_launch_film: replaces\.brand: markerMost says how much of the marker makersmcp reads for its version and its lists, so it goes with version or lists/);
+    // A marker that lists more than 10,000 names, at one place or over several, is not looked through, as a kit lists a few dozen and
+    // telling a million names from the folder's files took seconds: it counts as one makersmcp cannot read, for a website and for an
+    // App Store page. 10,000 are read, and a key given again lets go of what it listed before, as JSON.parse does.
+    const names = count => Array.from({ length: count }, (_, i) => ({ file: i === 0 ? 'mark.png' : `n-${i}.png` }));
+    for (const [listing, read] of [
+      [{ version: 1, logos: names(10000) }, true],
+      [{ version: 1, logos: names(10001) }, false],
+      [{ version: 1, logos: names(5000), screenshots: names(5001) }, false],
+      [{ version: 1, card: { file: 'mark.png' }, stores: [{ assets: names(10001) }] }, false],
+    ]) {
+      writeFileSync(marker, JSON.stringify(listing));
+      for (const url of urls) {
+        if (read) assert.ok(call(url)().args.includes('--out'), url);
+        else assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(marker)} lists more than 10,000 names, too many for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, `${url} ${Object.keys(listing)}`);
+      }
+    }
+    writeFileSync(marker, `{"version":1,"logos":${JSON.stringify(names(10001))},"logos":[{"file":"mark.png"}]}`);
+    for (const url of urls) assert.ok(call(url)().args.includes('--out'), url);
     // The marker's own bound holds for any kit file: one that gives none is read up to 1 MB, as before.
     const bare = structuredClone(tool);
     delete bare.out.replaces.brand.markerMost;
@@ -1801,6 +1819,17 @@ test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listed
     const at = Math.floor(random() * (text.length + 1));
     return `${text.slice(0, at)}${pick([',', ']', '}', '"', ':', '\\', 'x', '\u0001', ' ', '\uFEFF', '0', '-', '.', 'e', 'é'])}${text.slice(at)}`;
   };
+  // The names at each place as JSON.parse gives them, before their base names, and the first two past a bound of one a place, which
+  // is what the pass keeps of them under that bound, a key given again in an object letting go of what it found, as JSON.parse does.
+  const raw = (json, where) => {
+    let found = [json];
+    for (const step of where.split('.')) {
+      const listed = step.endsWith('[]');
+      const key = listed ? step.slice(0, -2) : step;
+      found = found.flatMap(value => (value === null || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, key) ? [] : listed && Array.isArray(value[key]) ? value[key] : [value[key]]));
+    }
+    return found.filter(value => typeof value === 'string' && value !== '');
+  };
   let unread = 0;
   let versions = 0;
   for (let n = 0; n < 20000; n++) {
@@ -1809,6 +1838,7 @@ test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listed
     if (want === undefined) unread++;
     else if (want.version !== undefined) versions++;
     assert.deepEqual(read(text), want, text);
+    if (want !== undefined) assert.deepEqual(markerValues(Buffer.from(text), lists, 1).listed, lists.map(where => raw(JSON.parse(text), where).slice(0, 2)), text);
   }
   // Both kinds came up: documents JSON.parse reads and documents it refuses, and documents with a version.
   assert.ok(unread > 2000 && unread < 18000, `${unread} of 20000`);
