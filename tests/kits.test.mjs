@@ -1802,19 +1802,11 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   const marked = Buffer.from('\uFEFF{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}');
   assert.deepEqual(stringsAt(marked, ['video.file'], true, true), [['b.mp4']]);
   assert.equal(stringsAt(marked, ['video.file'], true), undefined);
-  // A string of more than 4096 bytes of UTF-8 names nothing, as no system opens a path that long, counted as the string is: an
-  // escape as the one character it stands for, and a byte that is no UTF-8 as the three bytes of U+FFFD it reads as.
-  const { MOST_NAME_BYTES } = await import('../dist/places.js');
-  assert.equal(MOST_NAME_BYTES, 4096);
-  const named = raw => stringsAt(Buffer.concat([Buffer.from('{"video":{"file":"'), raw, Buffer.from('"}}')]), ['video.file'], true)[0].map(name => Buffer.byteLength(name));
-  assert.deepEqual(named(Buffer.from('a'.repeat(4096))), [4096]);
-  assert.deepEqual(named(Buffer.from('a'.repeat(4097))), []);
-  assert.deepEqual(named(Buffer.from('\\u0041'.repeat(4096))), [4096]);
-  assert.deepEqual(named(Buffer.from('\\u0041'.repeat(4097))), []);
-  assert.deepEqual(named(Buffer.alloc(1365, 0xff)), [4095]);
-  assert.deepEqual(named(Buffer.alloc(1366, 0xff)), []);
-  assert.deepEqual(named(Buffer.from('\u00e9'.repeat(2048))), [4096]);
-  assert.deepEqual(named(Buffer.from('\u00e9'.repeat(2049))), []);
+  // A long string is found whole, read as JSON.parse reads it, with no escape or with them, and bytes that are no UTF-8 as U+FFFD.
+  const found = raw => stringsAt(Buffer.concat([Buffer.from('{"video":{"file":"'), raw, Buffer.from('"}}')]), ['video.file'], true)[0];
+  assert.deepEqual(found(Buffer.from('a'.repeat(100000))), ['a'.repeat(100000)]);
+  assert.deepEqual(found(Buffer.from('\\u0041'.repeat(5000))), ['A'.repeat(5000)]);
+  assert.deepEqual(found(Buffer.alloc(5000, 0xff)), ['\uFFFD'.repeat(5000)]);
 });
 
 // A cues file of 16 MB costs about what one of 1 MB did: read in one pass that builds none of it, with JSON.parse given no more
@@ -1947,6 +1939,38 @@ test('a file that starts with a byte order mark names files only where the kit t
     // Without the mark, the film.json names the link, which refuses the call.
     writeFileSync(at('film.json'), JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] }));
     assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map() }), { message: /^film: .*pic\.png is a device, a fifo or a socket/ });
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// A path a file names that takes more than 4096 bytes as the kit opens it names nothing, as no system opens a path that long (src/args.ts,
+// MOST_PATH_BYTES): counted from the file's folder, with its .. read and a byte that is no UTF-8 as the three of U+FFFD, so a long
+// name whose base name, or whose path once its .. are read, is short still names that file, as the kit reads it.
+test('a path a cues file names that takes more than 4096 bytes as the kit opens it names nothing, and a long name that leads to a shorter one names it', () => {
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const tool = kit.tools.find(entry => entry.name === 'fit_voice');
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
+  const at = (...names) => path.join(baseDir, ...names);
+  try {
+    writeFileSync(at('take.wav'), '');
+    const named = json => {
+      writeFileSync(at('cues.json'), typeof json === 'string' || Buffer.isBuffer(json) ? json : JSON.stringify(json));
+      return buildCommand(tool, { voice: 'take.wav', cues: 'cues.json' }, { baseDir, installed: new Map() }).reads.slice(2);
+    };
+    // Up to 4096 bytes from the folder's path on, a name names its file, and one byte more names none.
+    const room = 4096 - Buffer.byteLength(`${baseDir}${path.sep}`);
+    assert.ok(room > 100, `${baseDir} leaves no room for a name`);
+    assert.deepEqual(named({ video: { file: 'a'.repeat(room) } }), [at('a'.repeat(room))]);
+    assert.deepEqual(named({ video: { file: 'a'.repeat(room + 1) } }), []);
+    assert.deepEqual(named({ source: { videoFile: 'b'.repeat(room + 1), videoAt: 'c'.repeat(room + 1) } }), []);
+    // A byte that is no UTF-8 counts as the three bytes of U+FFFD the path holds in its place.
+    const bad = count => Buffer.concat([Buffer.from('{"video":{"file":"'), Buffer.alloc(count, 0xff), Buffer.from('"}}')]);
+    assert.deepEqual(named(bad(Math.floor(room / 3))), [at('\uFFFD'.repeat(Math.floor(room / 3)))]);
+    assert.deepEqual(named(bad(Math.floor(room / 3) + 1)), []);
+    // A long name that leads to a short path names it: by its base name, and with its .. read.
+    assert.deepEqual(named({ video: { file: `${'x'.repeat(10000)}/demo.mp4` } }), [at('demo.mp4')]);
+    assert.deepEqual(named({ source: { videoAt: `${'a/'.repeat(3000)}${'../'.repeat(3000)}v.mp4` } }), [at('v.mp4')]);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }

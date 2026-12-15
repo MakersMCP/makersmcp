@@ -1776,6 +1776,14 @@ function refuseNamedText(name: string, param: ParamDefinition, kit: string, text
 const MAX_NAMING_BYTES = 1024 * 1024;
 
 /**
+ * The most bytes of UTF-8 a path that a file a parameter's reads looks in names may take, 4096, the most a path takes on Linux
+ * (PATH_MAX): no kit opens a longer one, so namedIn leaves it out, counted as the kit opens it, from the file's folder and with
+ * its .. read, so a long name that leads to a short path still counts. A cues file of 16 MiB whose video.file was one long name
+ * took a call 0.83 seconds and 269 MB, as the name went on through the checks of a named file, where it now goes no further.
+ */
+const MOST_PATH_BYTES = 4096;
+
+/**
  * What a refusal says after the path of a JSON file a parameter's `reads` looks in, like a film.json,
  * that is larger than MAX_NAMING_BYTES: makersmcp does not read it, so it could not check the files it
  * names before the job starts, for one that reads on past its size (PAST_SIZE) or one a running job
@@ -1929,7 +1937,8 @@ function readBounded(file: string, most: number): Buffer | null | undefined {
  * where readsBom says the kit takes one off). Nothing when it is no regular file or is no JSON, which the
  * kit says itself (readBounded); TooLargeError when it is larger than the parameter's readsMost, or
  * MAX_NAMING_BYTES, as the files it names would go unchecked, and PastSizeError when it gives more
- * bytes than its size. Each comes with its place, for the files the kit reads next to it (besideFiles).
+ * bytes than its size. A path longer than MOST_PATH_BYTES is left out, as no kit opens it. Each comes
+ * with its place, for the files the kit reads next to it (besideFiles).
  */
 function namedIn(file: string, param: ParamDefinition): Array<[string, string]> {
   const places = param.reads ?? [];
@@ -1948,11 +1957,17 @@ function namedIn(file: string, param: ParamDefinition): Array<[string, string]> 
   const byName = new Set(param.readsName ?? []);
   const trimmed = new Set(param.readsNameTrimmed ?? []);
   return places.flatMap((place, i) => strings[i].flatMap((value): Array<[string, string]> => {
-    if (!byName.has(place)) return [[place, path.resolve(dir, plainPath(value))]];
-    // The kit takes such a value by its base name next to the file, trimmed first where it trims it, as voiceoverfit joins
-    // path.basename of a steps.json's video.file to the steps.json's folder: . or .. there is a folder, which it never takes.
-    const name = path.basename(trimmed.has(place) ? value.trim() : value);
-    return name === '' || name === '.' || name === '..' ? [] : [[place, path.join(dir, name)]];
+    let named: string;
+    if (byName.has(place)) {
+      // The kit takes such a value by its base name next to the file, trimmed first where it trims it, as voiceoverfit joins
+      // path.basename of a steps.json's video.file to the steps.json's folder: . or .. there is a folder, which it never takes.
+      const name = path.basename(trimmed.has(place) ? value.trim() : value);
+      if (name === '' || name === '.' || name === '..') return [];
+      named = path.join(dir, name);
+    } else {
+      named = path.resolve(dir, plainPath(value));
+    }
+    return Buffer.byteLength(named) > MOST_PATH_BYTES ? [] : [[place, named]];
   }));
 }
 
