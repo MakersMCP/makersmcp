@@ -92,9 +92,9 @@ export interface MakersMcpOptions {
    * others for the texts: they are not listed, and the texts leave out what names them. A
    * list is read once in a process: the texts, descriptions and schemas made from it are kept
    * for every server built from it again, so give a new list when a definition changes. Each
-   * definition is held to what a kit file is held to as it loads (validateKitDefinition), once
-   * for each object, and a server is not built from one it would refuse; a kit given with no
-   * tools passes, as a service turns a kit off so.
+   * definition is held, as it is when a server is built, to what a kit file is held to as it loads
+   * (validateKitDefinition), and a server is not built from one it would refuse; a kit given with
+   * no tools passes, as a service turns a kit off so.
    */
   definitions?: KitDefinition[];
   /** Where the jobs run. Default: a LocalBackend on outDir and kitPaths. */
@@ -167,11 +167,12 @@ function withHeldTools(given: KitDefinition[]): KitDefinition[] {
 }
 
 /**
- * The definitions a service handed in that passed the checks a kit file passes as it loads, each kept by the object: a hosted
- * service builds a server for each request from the same objects, and the checks, which run every pattern of a kit file, take
- * milliseconds. A definition changed after it passed is not checked again, as a kit file from kits/ is checked once as it loads.
+ * The definitions a service handed in that passed the checks a kit file passes as it loads, each with its JSON as it was then: a
+ * hosted service builds a server for each request from the same objects, and the checks, which run every pattern of a kit file,
+ * took 1.5 ms for the eight kit files here, where writing them as JSON took 0.4 ms. So a definition is checked again only when its
+ * JSON is no longer the one that passed, as when a service changed it after a server took it.
  */
-const checkedDefinitions = new WeakSet<object>();
+const checkedDefinitions = new WeakMap<object, string>();
 
 /**
  * Throws, before any tool registers, on a definition a service hands in that a kit file would be refused for (validateKitDefinition),
@@ -183,9 +184,16 @@ function checkGiven(definitions: KitDefinition[]): void {
   definitions.forEach((definition, i) => {
     const object = definition as unknown;
     if (object === null || typeof object !== 'object' || Array.isArray(object)) throw new TypeError(`definitions[${i}] is a kit definition, an object`);
-    if (checkedDefinitions.has(object)) return;
+    // One JSON cannot write, as one that holds itself, is checked each time.
+    let text: string | undefined;
+    try {
+      text = JSON.stringify(object);
+    } catch {
+      text = undefined;
+    }
+    if (text !== undefined && checkedDefinitions.get(object) === text) return;
     validateKitDefinition(definition, typeof definition.kit === 'string' && definition.kit ? definition.kit : `definitions[${i}]`, { given: true });
-    checkedDefinitions.add(object);
+    if (text !== undefined) checkedDefinitions.set(object, text);
   });
 }
 

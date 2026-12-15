@@ -4270,6 +4270,15 @@ test('createMcpServer holds the definitions a service hands in to what a kit fil
     assert.throws(built(changed(kit => { delete kit.paramsSince; })), /^Error: paramskit: paramsSince is the first version of the kit/);
     assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[8\]: needs kit and package$/);
     assert.throws(built(null), /^TypeError: definitions\[8\] is a kit definition, an object$/);
+    // A definition that passed and is changed before the next server takes it is checked again as it is then, as a service may hand
+    // the same object to each server it builds: here brand's flag set to the used kit's member, where the call's brand path would
+    // have gone; set back, it passes again.
+    const same = structuredClone(fixture);
+    assert.doesNotThrow(built(same));
+    same.tools[1].params.brand.flag = '--fakekit';
+    assert.throws(built(same), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
+    same.tools[1].params.brand.flag = '--brand';
+    assert.doesNotThrow(built(same));
     // launch-film with fewer tools, and with none: the server lists the rest, and none of launch-film's.
     const kits = loadKitDefinitions();
     const film = kits.find(kit => kit.kit === 'launch-film');
