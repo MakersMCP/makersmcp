@@ -37,7 +37,12 @@ Then ask your agent for what you need, like "make a launch film for linear.app" 
 claude mcp add makersmcp -- npx -y makersmcp@0.2.8
 ```
 
-Check it with `claude mcp get makersmcp`, or `/mcp` inside Claude Code.
+Check it with `claude mcp get makersmcp`, or `/mcp` inside Claude Code. Or add it as a plugin from this repository, which runs the same server:
+
+```bash
+claude plugin marketplace add MakersMCP/makersmcp
+claude plugin install makersmcp@makersmcp
+```
 
 ### Claude Desktop
 
@@ -82,6 +87,12 @@ code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.
 
 ```bash
 codex mcp add makersmcp -- npx -y makersmcp@0.2.8
+```
+
+Or add this repository as a plugin marketplace, whose makersmcp plugin runs the same server, and install makersmcp from it:
+
+```bash
+codex plugin marketplace add MakersMCP/makersmcp
 ```
 
 ### Windsurf

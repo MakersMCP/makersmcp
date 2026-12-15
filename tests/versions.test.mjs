@@ -9,6 +9,11 @@ test('every manifest carries the version in package.json', () => {
   assert.equal(read('plugin.json').version, version);
   assert.equal(read('.claude-plugin/marketplace.json').plugins[0].version, version);
   assert.equal(read('.codex-plugin/plugin.json').version, version);
+  // Gemini CLI's extension, which its extension gallery lists from the repository.
+  const gemini = read('gemini-extension.json');
+  assert.equal(gemini.name, 'makersmcp');
+  assert.equal(gemini.version, version);
+  assert.equal(gemini.description, read('plugin.json').description);
   const server = read('server.json');
   assert.equal(server.version, version);
   assert.equal(server.packages[0].version, version);
@@ -24,11 +29,20 @@ test('the lockfile\'s root carries the version in package.json', () => {
 });
 
 test('the MCP configs and the README run the release in package.json', () => {
-  for (const file of ['mcp.json', '.mcp.json']) {
+  for (const file of ['mcp.json', '.mcp.json', 'gemini-extension.json']) {
+    assert.deepEqual(read(file).mcpServers.makersmcp.command, 'npx', file);
     assert.deepEqual(read(file).mcpServers.makersmcp.args, ['-y', `makersmcp@${version}`], file);
   }
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const pinned = [...readme.matchAll(/makersmcp@([\w.-]*\w)/g)].map(match => match[1]);
+  // The plugin installs name the plugin of this repository's marketplace, makersmcp@makersmcp, which is no version.
+  for (const line of ['claude plugin marketplace add MakersMCP/makersmcp', 'claude plugin install makersmcp@makersmcp', 'codex plugin marketplace add MakersMCP/makersmcp']) {
+    assert.ok(readme.split('\n').includes(line), line);
+  }
+  // Each plugin runs the server .mcp.json gives: Claude Code's from the marketplace's root, and Codex's by its mcpServers.
+  assert.equal(read('.claude-plugin/marketplace.json').name, 'makersmcp');
+  assert.deepEqual(read('.claude-plugin/marketplace.json').plugins.map(plugin => [plugin.name, plugin.source]), [['makersmcp', './']]);
+  assert.equal(read('.codex-plugin/plugin.json').mcpServers, './.mcp.json');
+  const pinned = [...readme.replaceAll('makersmcp@makersmcp', '').matchAll(/makersmcp@([\w.-]*\w)/g)].map(match => match[1]);
   assert.ok(pinned.length > 0);
   assert.deepEqual([...new Set(pinned)], [version]);
   assert.doesNotMatch(readme, /npx -y makersmcp(?!@)/, 'every npx in the README pins the version');
