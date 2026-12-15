@@ -4353,15 +4353,16 @@ test('createMcpServer holds the definitions a service hands in to what a kit fil
     assert.throws(built(changed(kit => { delete kit.paramsSince; })), /^Error: paramskit: paramsSince is the first version of the kit/);
     assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[8\]: needs kit and package$/);
     assert.throws(built(null), /^TypeError: definitions\[8\] is a kit definition, an object$/);
-    // A definition that passed and is changed before the next server takes it is checked again as it is then, as a service may hand
-    // the same object to each server it builds: here brand's flag set to the used kit's member, where the call's brand path would
-    // have gone; set back, it passes again.
+    // makersmcp reads a list of definitions once, and a server built again from it reads none of them over (tests/playbooks.test.mjs),
+    // so each definition is checked once for each object, and a changed one comes as a new object, which is checked: here brand's flag
+    // set to the used kit's member, where the call's brand path would have gone. The README says so.
     const same = structuredClone(fixture);
     assert.doesNotThrow(built(same));
-    same.tools[1].params.brand.flag = '--fakekit';
-    assert.throws(built(same), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
-    same.tools[1].params.brand.flag = '--brand';
-    assert.doesNotThrow(built(same));
+    const renamed = structuredClone(same);
+    renamed.tools[1].params.brand.flag = '--fakekit';
+    assert.throws(built(renamed), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    assert.ok(readme.includes('makersmcp reads a list of definitions once and keeps the texts made from it for every server built from it again, so give a new list when a definition changes, with the changed definition as a new object: one changed in place after a server took it is neither checked nor read again.'), 'the README says a definition is checked once');
     // launch-film with fewer tools, and with none: the server lists the rest, and none of launch-film's.
     const kits = loadKitDefinitions();
     const film = kits.find(kit => kit.kit === 'launch-film');

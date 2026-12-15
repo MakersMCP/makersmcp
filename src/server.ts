@@ -91,10 +91,10 @@ export interface MakersMcpOptions {
    * tools, as a service passes one whose machines cannot run some of its tools, keeps the
    * others for the texts: they are not listed, and the texts leave out what names them. A
    * list is read once in a process: the texts, descriptions and schemas made from it are kept
-   * for every server built from it again, so give a new list when a definition changes. Each
-   * definition is held, as it is when a server is built, to what a kit file is held to as it loads
-   * (validateKitDefinition), and a server is not built from one it would refuse; a kit given with
-   * no tools passes, as a service turns a kit off so.
+   * for every server built from it again, so give a new list when a definition changes, and a
+   * changed definition as a new object. Each definition is held to what a kit file is held to as it
+   * loads (validateKitDefinition), once for each object, as it is read once, and a server is not
+   * built from one it would refuse; a kit given with no tools passes, as a service turns a kit off so.
    */
   definitions?: KitDefinition[];
   /** Where the jobs run. Default: a LocalBackend on outDir and kitPaths. */
@@ -167,12 +167,13 @@ function withHeldTools(given: KitDefinition[]): KitDefinition[] {
 }
 
 /**
- * The definitions a service handed in that passed the checks a kit file passes as it loads, each with its JSON as it was then: a
- * hosted service builds a server for each request from the same objects, and the checks, which run every pattern of a kit file,
- * took 1.5 ms for the eight kit files here, where writing them as JSON took 0.4 ms. So a definition is checked again only when its
- * JSON is no longer the one that passed, as when a service changed it after a server took it.
+ * The definitions a service handed in that passed the checks a kit file passes as it loads, each kept by the object: a hosted service
+ * builds a server for each request from the same objects, and a server built again from them reads none of them over, as the texts
+ * made from a list are kept for every server built from it again (tests/playbooks.test.mjs holds both), so a check that wrote each
+ * definition as JSON at each build, to find one changed in place, read every definition again. A definition is checked once for each
+ * object: one that changes comes as a new object, as the texts need it to (MakersMcpOptions.definitions, and the README says so).
  */
-const checkedDefinitions = new WeakMap<object, string>();
+const checkedDefinitions = new WeakSet<object>();
 
 /**
  * Throws, before any tool registers, on a definition a service hands in that a kit file would be refused for (validateKitDefinition),
@@ -184,16 +185,9 @@ function checkGiven(definitions: KitDefinition[]): void {
   definitions.forEach((definition, i) => {
     const object = definition as unknown;
     if (object === null || typeof object !== 'object' || Array.isArray(object)) throw new TypeError(`definitions[${i}] is a kit definition, an object`);
-    // One JSON cannot write, as one that holds itself, is checked each time.
-    let text: string | undefined;
-    try {
-      text = JSON.stringify(object);
-    } catch {
-      text = undefined;
-    }
-    if (text !== undefined && checkedDefinitions.get(object) === text) return;
+    if (checkedDefinitions.has(object)) return;
     validateKitDefinition(definition, typeof definition.kit === 'string' && definition.kit ? definition.kit : `definitions[${i}]`, { given: true });
-    if (text !== undefined) checkedDefinitions.set(object, text);
+    checkedDefinitions.add(object);
   });
 }
 
