@@ -1105,6 +1105,9 @@ test('a file a parameter\'s beside names next to a file given or named that read
       // endOnly goes with an end, and is true or false.
       [video => { video.beside = [{ name: '.timeline.json', endOnly: true }]; }, words],
       [video => { video.beside = [{ name: '.timeline.json', end: '\\.[^./\\\\]+', endOnly: 'yes' }]; }, words],
+      // regularOnly is true or false.
+      [video => { video.beside = [{ name: 'steps.json', regularOnly: 'yes' }]; }, words],
+      [video => { video.beside = [{ name: 'steps.json', regularOnly: 1 }]; }, words],
       [(video, params) => { params.pad.beside = [{ name: 'steps.json' }]; }, /only a parameter that takes a file reads files beside it/],
     ]) {
       const broken = structuredClone(reframekit);
@@ -1729,6 +1732,17 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
       assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than ${most / 1048576} MB, too large for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, url);
     }
     assert.throws(() => readDoc(marker, most), { message: `launch-film takes a file here only up to ${most / 1048576} MB, and ${marker} is larger` });
+    // markerMost is a whole number of MiB from 1 to 16, for a marker read for its version or its lists.
+    const kitWith = change => {
+      const copy = structuredClone(kit);
+      change(copy.tools.find(entry => entry.name === 'make_launch_film').out.replaces.brand);
+      return () => validateKitDefinition(copy);
+    };
+    for (const markerMost of [0, 1048575, 1.5 * 1048576, 17 * 1048576, '16777216', null]) {
+      assert.throws(kitWith(brand => { brand.markerMost = markerMost; }), /make_launch_film: replaces\.brand: markerMost is the largest marker the kit reads, in bytes, a whole number of MiB from 1 to 16, like 16777216/, String(markerMost));
+    }
+    assert.doesNotThrow(kitWith(brand => { brand.markerMost = 1048576; }));
+    assert.throws(kitWith(brand => { delete brand.version; delete brand.lists; }), /make_launch_film: replaces\.brand: markerMost says how much of the marker makersmcp reads for its version and its lists, so it goes with version or lists/);
     // The marker's own bound holds for any kit file: one that gives none is read up to 1 MB, as before.
     const bare = structuredClone(tool);
     delete bare.out.replaces.brand.markerMost;
