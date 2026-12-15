@@ -2951,8 +2951,9 @@ test('the files a parameter reads come from the places of its JSON file, read fr
 
 // A file under /proc, like /proc/self/status, says it holds 0 bytes and gives more, and a kit that reads such a file whole may
 // never end, as with /proc/self/pagemap. So a file a call gives that reads on past its size is refused before anything starts,
-// given by any tool's parameter, by its path or through a link, or named in a film.json, and so is a film.json larger than 1 MB,
-// whose files makersmcp does not read; an empty file and an ordinary one start.
+// given by any tool's parameter, by its path or through a link, or named in a film.json, and so is a film.json larger than 1 MB
+// given to a parameter that gives no readsMost, as fake_render's file gives none, whose files makersmcp does not read; an empty file
+// and an ordinary one start. launch-film's own film.json gives readsMost, and tests/kits.test.mjs holds its refusal.
 test('a file that reads on past the size the system gives for it, given or named in a film.json, is refused before anything starts, and an empty or an ordinary file starts', { skip: process.platform !== 'linux' && 'only Linux has /proc/self/status' }, async () => {
   const { PAST_SIZE, TOO_LARGE_TO_NAME } = await import('../dist/args.js');
   assert.equal(PAST_SIZE, 'reads on past the size the system gives for it, as files under /proc do: give a file saved on a disk instead.');
@@ -2976,7 +2977,8 @@ test('a file that reads on past the size the system gives for it, given or named
     symlinkSync('/proc/self/status', at('plan', 'shot.png'));
     writeFileSync(at('plan', 'film.json'), JSON.stringify({ clips: [{ image: 'shot.png' }] }));
     assert.equal(text(await call('fake_render', { file: 'plan/film.json' })), refused('Fake render', at('plan', 'shot.png')));
-    // A film.json larger than makersmcp reads, 1 MB, is refused, as the files it names could not be checked; one of 1 MB is read.
+    // A film.json larger than makersmcp reads where the kit file gives no readsMost, 1 MB, is refused, as the files it names could
+    // not be checked; one of 1 MB is read.
     const padded = (clips, size) => {
       const json = JSON.stringify({ clips });
       return `${json}${' '.repeat(size - json.length)}`;

@@ -1770,8 +1770,8 @@ function refuseNamedText(name: string, param: ParamDefinition, kit: string, text
 }
 
 /**
- * The most makersmcp reads of a file to find the names in it, where the kit file gives no readsMost: a film.json or a kit's
- * marker is a few kilobytes.
+ * The most makersmcp reads of a file to find the names in it where the kit file gives no readsMost, and of a kit's marker,
+ * which is a few kilobytes. launch-film's film.json gives readsMost, the 1 MiB launch-film itself reads of one.
  */
 const MAX_NAMING_BYTES = 1024 * 1024;
 
@@ -1784,11 +1784,11 @@ const MAX_NAMING_BYTES = 1024 * 1024;
 const MOST_PATH_BYTES = 4096;
 
 /**
- * What a refusal says after the path of a JSON file a parameter's `reads` looks in, like a film.json,
- * that is larger than MAX_NAMING_BYTES: makersmcp does not read it, so it could not check the files it
- * names before the job starts, for one that reads on past its size (PAST_SIZE) or one a running job
- * writes. One larger than a kit file's readsMost is refused in words that say the kit takes none so
- * large either (buildCommand).
+ * What a refusal says after the path of a JSON file a parameter's `reads` looks in, where the kit file
+ * gives no readsMost, that is larger than MAX_NAMING_BYTES: makersmcp does not read it, so it could not
+ * check the files it names before the job starts, for one that reads on past its size (PAST_SIZE) or
+ * one a running job writes. One larger than a kit file's readsMost, like a film.json past launch-film's
+ * own 1 MiB, is refused in words that say the kit takes none so large either (buildCommand).
  */
 export const TOO_LARGE_TO_NAME = 'is larger than 1 MB, too large for makersmcp to read for the files it names.';
 

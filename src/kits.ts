@@ -105,10 +105,10 @@ export interface ParamDefinition {
   reads?: string[];
   /**
    * With reads, the largest file the kit reads there, in bytes, a whole number of MiB from 1 to 16 (MOST_READS_BYTES), like
-   * 16 MiB for voiceoverfit's cues, which it refuses past that: makersmcp reads a file up to that size for the places of
-   * reads, and refuses a larger one before anything starts, as the kit would refuse it. Without it, makersmcp reads 1 MiB,
-   * as a film.json is a few kilobytes. One above 1 MiB goes with readsOne, so a larger file names at most one file at each
-   * place of reads.
+   * 16 MiB for voiceoverfit's cues and 1 MiB for launch-film's film.json, which each kit refuses past that: makersmcp reads a
+   * file up to that size for the places of reads, and refuses a larger one before anything starts, as the kit would refuse it.
+   * Without it, makersmcp reads 1 MiB and refuses a larger file in words of its own (args.ts, TOO_LARGE_TO_NAME). One above
+   * 1 MiB goes with readsOne, so a larger file names at most one file at each place of reads.
    */
   readsMost?: number;
   /**

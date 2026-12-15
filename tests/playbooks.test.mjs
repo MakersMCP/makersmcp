@@ -4792,8 +4792,10 @@ test('docs/kits.md says a hosted server can read a numbered escape otherwise, an
 });
 
 // A file a call gives that reads on past the size the system gives for it is refused before anything starts (src/args.ts,
-// PAST_SIZE), and so is a JSON file a parameter's reads looks in that is larger than makersmcp reads, 1 MB (TOO_LARGE_TO_NAME):
-// docs/kits.md says both, with the refusals' words, and that a larger marker counts as one makersmcp cannot read.
+// PAST_SIZE), and so is a JSON file a parameter's reads looks in that is larger than makersmcp reads where the parameter gives no
+// readsMost, 1 MB (TOO_LARGE_TO_NAME): docs/kits.md says both, with the refusals' words, that a larger marker counts as one
+// makersmcp cannot read, and that a parameter whose kit holds the file to a bound of its own, as launch-film's film.json and
+// voiceoverfit's cues, says it in readsMost.
 test('docs/kits.md says a file that reads on past its size is refused in PAST_SIZE\'s words, and how much makersmcp reads of a JSON file or a marker', async () => {
   // Read here, so a build without the constants fails this test and not every test of the file.
   const { PAST_SIZE, TOO_LARGE_TO_NAME } = await import('../dist/args.js');
@@ -4801,7 +4803,7 @@ test('docs/kits.md says a file that reads on past its size is refused in PAST_SI
   assert.equal(TOO_LARGE_TO_NAME, 'is larger than 1 MB, too large for makersmcp to read for the files it names.');
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n').find(line => line.startsWith('makersmcp adds `out_dir`'));
   assert.ok(doc.includes(`is refused before anything starts, as a kit that reads such a file whole may never end: "<parameter>: <path> ${PAST_SIZE}"`), 'the refusal');
-  assert.ok(doc.includes(`makersmcp reads no more than 1 MB of a JSON file a parameter's \`reads\` looks in, or of the marker of a folder a kit makes again. A call that gives a larger JSON file is refused before anything starts, as makersmcp could not check the files it names: "<parameter>: <path> ${TOO_LARGE_TO_NAME}" A larger marker counts as one makersmcp cannot read, which may list any name. A parameter whose kit reads a larger file there says how large in \`readsMost\`, as voiceoverfit's \`cues\` says 16 MB, and makersmcp reads that much of it, and refuses a file past it in words that say the kit would refuse it too.`), 'the 1 MB');
+  assert.ok(doc.includes(`makersmcp reads no more than 1 MB of a JSON file a parameter's \`reads\` looks in where the parameter gives no \`readsMost\`, or of the marker of a folder a kit makes again. A call that gives a larger such JSON file is refused before anything starts, as makersmcp could not check the files it names: "<parameter>: <path> ${TOO_LARGE_TO_NAME}" A larger marker counts as one makersmcp cannot read, which may list any name. A parameter whose kit holds the file there to a bound of its own says it in \`readsMost\`, as launch-film's film.json says 1 MB and voiceoverfit's \`cues\` 16 MB, and makersmcp reads that much of it, and refuses a file past it in words that say the kit would refuse it too.`), 'the 1 MB');
 });
 
 // A parameter's readsMost and readsOne (src/kits.ts) say how its kit reads a file that names others: docs/kits.md says each beside
@@ -4834,6 +4836,14 @@ test('docs/kits.md says what readsMost and readsOne do, the refusal past readsMo
   assert.ok(most.includes('the largest file the kit reads there, in bytes, a whole number of MiB from 1 to 16 (1048576 to 16777216), like 16777216 for voiceoverfit\'s `cues`, which it refuses past 16 MB.'), most);
   const quoted = said.replace(path.join(root, 'cues.json'), '<path>').replace(cues.description, '').trim().replace(/^cues: voiceoverfit/, '<parameter>: <kit>').replace('16 MB', '<n> MB');
   assert.ok(most.includes(`makersmcp reads such a file up to that size, and refuses a larger one before anything starts, as the kit would: "${quoted}" then the parameter's description.`), most);
+  // launch-film's film.json gives readsMost too, the 1 MB launch-film reads of one (tests/kits.test.mjs reads it from its code),
+  // so 1 MB read without readsMost is no longer said of a film.json.
+  const launchFilm = kits.find(kit => kit.kit === 'launch-film');
+  for (const [tool, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
+    assert.equal(launchFilm.tools.find(entry => entry.name === tool).params[param].readsMost, 1048576, `${tool}.${param}`);
+  }
+  assert.ok(most.includes(' launch-film\'s film.json, render_launch_film\'s `film` and make_launch_stills\' `source`, gives 1048576, as launch-film refuses one past 1 MB. '), most);
+  assert.ok(most.includes(' Without it, makersmcp reads 1 MB of the file and refuses a larger one in words of its own (below). '), most);
   assert.ok(most.includes('One above 1 MiB goes with `readsOne`, as a larger file read through its lists could name a million files, each looked at on the disk before the kit starts.'), most);
   const one = lines.find(line => line.startsWith('  - `readsOne`:'));
   assert.ok(one.includes('true for a kit that reads each place as one value through objects alone, as voiceoverfit reads the video a cues file names at `video.file`: a list on the way to a place, or at the place, then names no file,'), one);
@@ -5001,7 +5011,7 @@ test('docs/kits.md says the limits of the checks of a folder a call replaces or 
   assert.match(source, /^const MOST_COMPARED_BYTES = 256 \* 1024 \* 1024;/m, 'docs/kits.md says 256 MB');
   const lines = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n');
   const replaces = lines.find(line => line.trimStart().startsWith('- `replaces`:'));
-  assert.ok(replaces.includes(' It also refuses the call when such a folder holds 10,000 folders or more, or a folder more than 64 levels below it, through a link the copy follows too, as too many or too deep to look through, and it reads no more than 1 MB of a marker or of a JSON file a parameter\'s `reads` looks in, like a film.json, where the parameter gives no `readsMost`: a larger film.json refuses the call too, and a larger marker counts as one makersmcp cannot read, which may list any name.'), replaces);
+  assert.ok(replaces.includes(' It also refuses the call when such a folder holds 10,000 folders or more, or a folder more than 64 levels below it, through a link the copy follows too, as too many or too deep to look through, and it reads no more than 1 MB of a marker, and no more of a JSON file a parameter\'s `reads` looks in, like a film.json, than the parameter\'s `readsMost`, or 1 MB where it gives none: a larger JSON file refuses the call too, and a larger marker counts as one makersmcp cannot read, which may list any name.'), replaces);
   assert.ok(replaces.includes(' When the call gives a folder to copy in (`from`), makersmcp compares no more than 256 MB of such a folder\'s files with that folder\'s, byte for byte, in one call, and refuses the call when it would compare more, as too much to compare.'), replaces);
   const doc = lines.find(line => line.startsWith('makersmcp adds `out_dir`'));
   assert.ok(doc.includes('A file the call gives, one a file it gives names by a parameter\'s `reads`, one a parameter\'s `inFolder` names in a folder the call gives, one a parameter\'s `beside` names next to a file the call gives or names, or the `marker` of a folder it gives by a `from` parameter, like the brand.json of the brand folder given, that gives more bytes than the size the system gives for it,'), 'the marker');

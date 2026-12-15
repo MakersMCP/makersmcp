@@ -1268,9 +1268,9 @@ test('the files the kit files name beside a file and in a folder given are read 
     [hints, 'const json = file && /\\.json$/i.test(file) ? file : path.join(dir, "brand.json");'],
     [hints, 'const yml = file && /\\.ya?ml$/i.test(file) ? file : path.join(dir, "_brand.yml");'],
     [check, 'const formats = folder ? path.join(target, "formats.json") : /formats\\.json$/i.test(target) ? target : null;'],
-    [frames, 'const t = JSON.parse(fs.readFileSync(film.replace(/\\.mp4$/i, "") + ".timeline.json", "utf8"));'],
+    [frames, 'const t = JSON.parse(readDoc(film.replace(/\\.mp4$/i, "") + ".timeline.json", TIMELINE_MOST));'],
     [film, 'const beside = path.dirname(track);'],
-    [film, 'const read = JSON.parse(fs.readFileSync(path.join(beside, "cues.json"), "utf8"));'],
+    [film, 'const read = JSON.parse(readDoc(path.join(beside, "cues.json"), CUES_MOST));'],
     [film, 'const fit = earlierFit(music.track, folder, dir);'],
   ]) assert.ok(text.includes(line), line);
   const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name === name);
@@ -1639,20 +1639,37 @@ test('a brand.json larger than 1 MB is not read, and refuses the call as one mak
   }
 });
 
-// A film.json larger than makersmcp reads of a JSON file, 1 MB, is not read, so the files it names could not be checked: the call is
-// refused before anything starts. One of 1 MB is read for the files it names.
-test('a film.json larger than 1 MB refuses the call, and one of 1 MB is read for the files it names', async () => {
-  // Read here, so a build without it fails this test and not every test of the file.
-  const { TOO_LARGE_TO_NAME } = await import('../dist/args.js');
-  const tool = kits.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'render_launch_film');
+// launch-film reads a film.json only up to a bound of its own and refuses a larger one before any work (src/film.js FILM_MOST, read
+// by src/doc.js readDoc), so render_launch_film's film and make_launch_stills' source give that bound as readsMost, read here from
+// the installed launch-film's code: a film.json of that size is read for the files it names, and one a byte larger is refused
+// before anything starts, in words that say launch-film takes no larger one and would refuse it, as launch-film's own reader
+// refuses that file in the same words.
+test('a film.json larger than launch-film reads refuses the call in words that say launch-film would refuse it, and one of its bound is read for the files it names', () => {
+  const kit = kits.find(entry => entry.kit === 'launch-film');
+  const installed = resolveKit(kit, kitPaths);
+  assert.ok(installed.dir, `launch-film is not installed: ${installed.reason}`);
+  const code = readFileSync(path.join(installed.dir, 'src', 'film.js'), 'utf8');
+  const [, times, unit] = /^const FILM_MOST = (\d+) \* (\d+);$/m.exec(code) ?? [];
+  assert.ok(times && unit, 'launch-film bounds its film.json another way now');
+  assert.ok(code.includes('film = JSON.parse(readDoc(file, FILM_MOST));'), 'launch-film reads its film.json another way now');
+  const most = Number(times) * Number(unit);
+  const { readDoc } = createRequire(path.join(installed.dir, 'package.json'))('./src/doc.js');
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
+  const file = path.join(baseDir, 'film.json');
   try {
     const json = JSON.stringify({ clips: [{ image: 'pic.png' }] });
-    const call = () => buildCommand(tool, { film: 'film.json' }, { baseDir, installed: new Map() });
-    writeFileSync(path.join(baseDir, 'film.json'), `${json}${' '.repeat(1024 * 1024 + 1 - json.length)}`);
-    assert.throws(call, { message: `film: ${path.join(baseDir, 'film.json')} ${TOO_LARGE_TO_NAME}` });
-    writeFileSync(path.join(baseDir, 'film.json'), `${json}${' '.repeat(1024 * 1024 - json.length)}`);
-    assert.deepEqual(call().reads, [path.join(baseDir, 'film.json'), path.join(baseDir, 'pic.png')]);
+    const sized = bytes => writeFileSync(file, `${json}${' '.repeat(bytes - json.length)}`);
+    for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
+      const tool = kit.tools.find(entry => entry.name === name);
+      assert.equal(tool.params[param].readsMost, most, `${name}.${param}`);
+      const call = () => buildCommand(tool, { [param]: 'film.json' }, { baseDir, installed: new Map([[kit.kit, installed]]) });
+      sized(most + 1);
+      assert.throws(call, { message: `${param}: launch-film takes a file here only up to ${most / 1048576} MB, and would refuse ${file}, which is larger. ${tool.params[param].description}` }, name);
+      assert.throws(() => readDoc(file, most), { message: `launch-film takes a file here only up to ${most / 1048576} MB, and ${file} is larger` });
+      sized(most);
+      assert.deepEqual(call().reads, [file, path.join(baseDir, 'pic.png')], name);
+      assert.equal(readDoc(file, most).length, most);
+    }
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -1660,10 +1677,10 @@ test('a film.json larger than 1 MB refuses the call, and one of 1 MB is read for
 
 // voiceoverfit reads a cues file of up to 16 MB, by its size, and the video it names at each place as one value, never through a
 // list (lib/cues.js readJson and readCues), so fit_voice's cues say both (readsMost and readsOne, tests/facts.test.mjs reading
-// cues_mb from the same code), while every other parameter that reads a file for the files it names is read as before, through
-// its lists and up to 1 MB. A cues file of 2 MB and those just under and at the bound start the kit, whose dry run reads and parses
-// the file as a fit does and ends with 0; one a byte past it is refused before the kit starts, in words that say the bound and
-// that the kit would refuse it, as the kit does, given it alone, with exit code 2.
+// cues_mb from the same code), while every other parameter that reads a file for the files it names, launch-film's film.json, is
+// read through its lists and up to launch-film's own 1 MB (the test above). A cues file of 2 MB and those just under and at the
+// bound start the kit, whose dry run reads and parses the file as a fit does and ends with 0; one a byte past it is refused before
+// the kit starts, in words that say the bound and that the kit would refuse it, as the kit does, given it alone, with exit code 2.
 test('fit_voice\'s cues are read up to voiceoverfit\'s 16 MB, each place as one value, and a cues file of 2 MB, of 16 MB and just under is taken in its dry run, while one past is refused in words that say the bound', { skip: !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
   const kit = kits.find(entry => entry.kit === 'voiceoverfit');
   const tool = kit.tools.find(entry => entry.name === 'fit_voice');
@@ -1680,12 +1697,14 @@ test('fit_voice\'s cues are read up to voiceoverfit\'s 16 MB, each place as one 
   const others = kits.flatMap(entry => entry.tools.flatMap(each => Object.entries(each.params)
     .filter(([name, param]) => param.reads && !(each.name === 'fit_voice' && name === 'cues'))
     .map(([name, param]) => `${each.name}.${name} ${param.readsMost ?? 'as before'} ${param.readsOne ?? 'as before'} ${param.readsBom ?? 'as before'}`)));
-  assert.deepEqual(others, ['render_launch_film.film as before as before as before', 'make_launch_stills.source as before as before as before']);
-  // voiceoverfit takes a byte order mark off a cues file, and launch-film parses a film.json as it is, refusing one with a mark.
+  assert.deepEqual(others, ['render_launch_film.film 1048576 as before as before', 'make_launch_stills.source 1048576 as before as before']);
+  // voiceoverfit takes a byte order mark off a cues file, and launch-film parses a film.json as it is, refusing one with a mark: its
+  // reader of documents takes nothing off the text it reads (src/doc.js readDoc).
   assert.equal(cues.readsBom, true);
   assert.ok(code.includes('text = readRegular(file, { most: 16 * 1048576 }).replace(/^\uFEFF/, "");'));
-  const filmCode = readFileSync(path.join(path.dirname(createRequire(import.meta.url).resolve('launch-film/package.json')), 'src', 'film.js'), 'utf8');
-  assert.ok(filmCode.includes('film = JSON.parse(fs.readFileSync(file, "utf8"));'));
+  const filmDir = path.dirname(createRequire(import.meta.url).resolve('launch-film/package.json'));
+  assert.ok(readFileSync(path.join(filmDir, 'src', 'film.js'), 'utf8').includes('film = JSON.parse(readDoc(file, FILM_MOST));'));
+  assert.ok(readFileSync(path.join(filmDir, 'src', 'doc.js'), 'utf8').includes('return bytes.toString("utf8", 0, got);'));
 
   const installed = resolveKit(kit, kitPaths);
   assert.ok(installed.script, `voiceoverfit cannot run here: ${installed.reason}`);

@@ -64,12 +64,12 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "easybrandkit": "^0.4.5",
-    "easycaptionkit": "^0.1.6",
+    "easycaptionkit": "^0.1.7",
     "easyfontkit": "^0.1.7",
     "easyscreenshotkit": "^0.1.5",
-    "launch-film": "^0.3.4",
+    "launch-film": "^0.3.5",
     "musicfit": "^0.2.3",
-    "reframekit": "^0.1.3",
+    "reframekit": "^0.1.5",
     "voiceoverfit": "^0.2.1",
     "zod": "^4.6.7"
   },
