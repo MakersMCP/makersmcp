@@ -1781,7 +1781,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
 // documents made from a fixed seed, with keys given twice and written with escapes, numbers for the version in every form JSON
 // takes, a byte order mark and documents broken by one character, which name nothing as JSON.parse refuses them, and on the markers
 // the test of easybrandkit's kitFiles reads. JSON.parse of 16 MB of nested lists took 3 seconds and 436 MB here.
-test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listedIn read it, its version a number and its lists through lists only where a step is marked []', async () => {
+test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listedIn read it, its version a number and its lists through lists only where a step is marked []', async t => {
   const { markerValues } = await import('../dist/places.js');
   const { listedIn } = await import('../dist/args.js');
   const lists = kits.find(entry => entry.kit === 'launch-film').tools.find(entry => entry.name === 'plan_launch_film').out.replaces.brand.lists;
@@ -1819,6 +1819,35 @@ test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listed
     const at = Math.floor(random() * (text.length + 1));
     return `${text.slice(0, at)}${pick([',', ']', '}', '"', ':', '\\', 'x', '\u0001', ' ', '\uFEFF', '0', '-', '.', 'e', 'é'])}${text.slice(at)}`;
   };
+  // A document in a marker's shape, as a kit writes one and as one may go wrong: an object whose logos, screenshots, card and stores,
+  // and each store's assets, are a list, one value or something else, their items objects with file and svg of any kind, keys given
+  // twice or written with escapes, other keys and noise among them, so names come up at every place the lists give.
+  const NAMES = ['"a.png"', '"logo-01.png"', '"x/y.png"', '"\\u0061.png"', '"é.png"', '"/"', '""', '"\\ud800"', '"dir/.hidden.png"', '"a\\\\b.png"'];
+  const named = depth => {
+    const roll = random();
+    if (roll < 0.6) return pick(NAMES);
+    if (roll < 0.8) return pick(SCALARS);
+    return value(depth + 1);
+  };
+  const shaped = (depth, keys, make) => `{${Array.from({ length: 1 + Math.floor(random() * 3) }, () => {
+    const key = random() < 0.85 ? pick(keys) : pick(KEYS);
+    return `${pick(['', ' '])}"${key}":${make(key, depth + 1)}`;
+  }).join(',')}}`;
+  const item = depth => (random() < 0.85 ? shaped(depth, ['file', 'svg', 'fil\\u0065', 'file', 'svg', 'type'], () => named(depth)) : value(depth + 1));
+  const listOrOne = (depth, make) => {
+    const roll = random();
+    if (roll < 0.6) return `[${Array.from({ length: Math.floor(random() * 7) }, () => (random() < 0.9 ? make(depth + 1) : `[${make(depth + 2)}]`)).join(',')}]`;
+    if (roll < 0.9) return make(depth + 1);
+    return pick(SCALARS);
+  };
+  const store = depth => (random() < 0.9 ? shaped(depth, ['assets', 'type', 'asset\\u0073'], key => (/^asset/.test(key) ? listOrOne(depth + 1, item) : named(depth))) : value(depth + 1));
+  const marker = () => shaped(0, ['version', 'logos', 'screenshots', 'card', 'stores', 'logos', 'x'], (key, depth) => {
+    if (key === 'version') return pick(SCALARS);
+    if (key === 'card') return random() < 0.8 ? item(depth) : listOrOne(depth, item);
+    if (key === 'stores') return listOrOne(depth, store);
+    if (key === 'x') return value(depth);
+    return listOrOne(depth, item);
+  });
   // The names at each place as JSON.parse gives them, before their base names, and the first two past a bound of one a place, which
   // is what the pass keeps of them under that bound, a key given again in an object letting go of what it found, as JSON.parse does.
   const raw = (json, where) => {
@@ -1832,17 +1861,31 @@ test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listed
   };
   let unread = 0;
   let versions = 0;
+  // For each place, the documents JSON.parse reads that name a file there, and those that name more than two, past the bound the pass
+  // is held to below.
+  const naming = lists.map(() => 0);
+  const many = lists.map(() => 0);
   for (let n = 0; n < 20000; n++) {
-    const text = `${random() < 0.05 ? '\uFEFF' : ''}${broken(value(0))}`;
+    const text = `${random() < 0.05 ? '\uFEFF' : ''}${broken(n % 2 ? marker() : value(0))}`;
     const want = expected(text);
     if (want === undefined) unread++;
     else if (want.version !== undefined) versions++;
     assert.deepEqual(read(text), want, text);
-    if (want !== undefined) assert.deepEqual(markerValues(Buffer.from(text), lists, 1).listed, lists.map(where => raw(JSON.parse(text), where).slice(0, 2)), text);
+    if (want === undefined) continue;
+    const found = lists.map(where => raw(JSON.parse(text), where));
+    found.forEach((names, i) => {
+      if (names.length) naming[i] += 1;
+      if (names.length > 2) many[i] += 1;
+    });
+    assert.deepEqual(markerValues(Buffer.from(text), lists, 1).listed, found.map(names => names.slice(0, 2)), text);
   }
-  // Both kinds came up: documents JSON.parse reads and documents it refuses, and documents with a version.
+  // Both kinds came up: documents JSON.parse reads and documents it refuses, documents with a version, and at every place documents
+  // that name a file, and documents that name more than two at every place that can.
   assert.ok(unread > 2000 && unread < 18000, `${unread} of 20000`);
   assert.ok(versions > 200, `${versions} with a version`);
+  // card.file names one file at most, as card is one object and the last of a key given twice counts.
+  lists.forEach((where, i) => assert.ok(naming[i] > 500 && (many[i] > 20 || !where.includes('[]')), `${where}: ${naming[i]} documents name a file there, ${many[i]} more than two`));
+  t.diagnostic(`${unread} of 20000 no JSON, ${versions} with a version; ${lists.map((where, i) => `${where} named in ${naming[i]}, more than two in ${many[i]}`).join('; ')}`);
   for (const marker of [
     { version: 1, logos: [{ file: 'logo-01.png', svg: 'logo-01.svg' }, { file: 'logo-02.png' }], screenshots: [{ file: 'screen-01.png' }], card: { file: 'card.png' }, stores: [{ type: 'appstore', assets: [{ file: 'appstore-icon.png' }] }] },
     { logos: { file: 'logo-01.png', svg: 'logo-01.svg' }, screenshots: { file: 'screen-01.png' }, stores: { assets: { file: 'icon.png' } } },
