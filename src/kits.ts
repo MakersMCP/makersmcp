@@ -643,8 +643,12 @@ export function loadKitDefinitions(dir: string = KITS_DIR): KitDefinition[] {
     });
 }
 
-/** Throws on a definition that would register broken tools. */
-export function validateKitDefinition(definition: KitDefinition, where = definition.kit): void {
+/**
+ * Throws on a definition that would register broken tools. With `given`, for a definition a service hands createMcpServer, a kit
+ * with no tools passes too: a service hands one so to turn the kit off, as MakersMCP-Server does while its workers hold back a set
+ * of a kit's tools the texts are not written for (TEXTS_LEAVE_OUT), and such a kit registers none.
+ */
+export function validateKitDefinition(definition: KitDefinition, where = definition.kit, { given = false }: { given?: boolean } = {}): void {
   const fail = (message: string): never => {
     throw new Error(`${where}: ${message}`);
   };
@@ -663,7 +667,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     fail(`${at}: the ${place} may have no backslash and then a digit from 1 to 9 outside a class, like \\1, as the regular expression a hosted server reads the value with holds ${place === 'filePattern' ? 'the filePattern twice' : 'a group of its own after the pattern'}, and such an escape names a group by its number in the whole of it, or a character where it has fewer groups`);
   };
   if (!definition.kit || !definition.package) fail('needs kit and package');
-  if (!Array.isArray(definition.tools) || definition.tools.length === 0) fail('needs at least one tool');
+  if (!Array.isArray(definition.tools) || (definition.tools.length === 0 && !given)) fail('needs at least one tool');
   if (definition.input !== undefined && definition.input !== 'params') {
     fail('input is "params", for a kit that takes its call as one JSON object on its stdin, or left out for one that takes a command line');
   }

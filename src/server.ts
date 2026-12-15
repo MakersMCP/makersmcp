@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { isAvailable, type AvailableKit, type KitBackend } from './backend.js';
-import { loadKitDefinitions, type KitDefinition } from './kits.js';
+import { loadKitDefinitions, validateKitDefinition, type KitDefinition } from './kits.js';
 import { LocalBackend } from './local-backend.js';
 import {
   instructionsText,
@@ -91,7 +91,10 @@ export interface MakersMcpOptions {
    * tools, as a service passes one whose machines cannot run some of its tools, keeps the
    * others for the texts: they are not listed, and the texts leave out what names them. A
    * list is read once in a process: the texts, descriptions and schemas made from it are kept
-   * for every server built from it again, so give a new list when a definition changes.
+   * for every server built from it again, so give a new list when a definition changes. Each
+   * definition is held to what a kit file is held to as it loads (validateKitDefinition), once
+   * for each object, and a server is not built from one it would refuse; a kit given with no
+   * tools passes, as a service turns a kit off so.
    */
   definitions?: KitDefinition[];
   /** Where the jobs run. Default: a LocalBackend on outDir and kitPaths. */
@@ -163,7 +166,31 @@ function withHeldTools(given: KitDefinition[]): KitDefinition[] {
   return changed ? result : given;
 }
 
+/**
+ * The definitions a service handed in that passed the checks a kit file passes as it loads, each kept by the object: a hosted
+ * service builds a server for each request from the same objects, and the checks, which run every pattern of a kit file, take
+ * milliseconds. A definition changed after it passed is not checked again, as a kit file from kits/ is checked once as it loads.
+ */
+const checkedDefinitions = new WeakSet<object>();
+
+/**
+ * Throws, before any tool registers, on a definition a service hands in that a kit file would be refused for (validateKitDefinition),
+ * like a tool of a params kit whose args would stand on its command line or whose used kit's member another member takes, so no
+ * tool loses or misplaces a value of a call unseen. A kit with no tools passes, as a service turns a kit off so.
+ */
+function checkGiven(definitions: KitDefinition[]): void {
+  if (!Array.isArray(definitions)) throw new TypeError('definitions is a list of kit definitions');
+  definitions.forEach((definition, i) => {
+    const object = definition as unknown;
+    if (object === null || typeof object !== 'object' || Array.isArray(object)) throw new TypeError(`definitions[${i}] is a kit definition, an object`);
+    if (checkedDefinitions.has(object)) return;
+    validateKitDefinition(definition, typeof definition.kit === 'string' && definition.kit ? definition.kit : `definitions[${i}]`, { given: true });
+    checkedDefinitions.add(object);
+  });
+}
+
 function prepare(options: MakersMcpOptions): Prepared {
+  if (options.definitions !== undefined) checkGiven(options.definitions);
   const given = options.definitions ?? loadKitDefinitions();
   const definitions = withHeldTools(given);
   const names = new Set<string>();

@@ -4023,6 +4023,53 @@ test('an installed params kit older than its paramsSince is not run, and check_s
   }
 });
 
+// A service hands createMcpServer its definitions, as MakersMCP-Server hands each request's server the kits its workers run: each is
+// held to what a kit file is held to as it loads, so a tool that would lose or misplace a value of a call never registers, like a
+// params tool whose used kit's member a parameter's flag takes too, where the script and the value would go to one member, or one
+// with args, which would stand on a command line the kit never reads. A kit given with fewer tools passes, and so does one with
+// none, which turns it off, as MakersMCP-Server gives a kit whose workers hold back a set of tools the texts are not written for.
+test('createMcpServer holds the definitions a service hands in to what a kit file is held to, and a kit given with no tools is one turned off', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const paramsDir = fileURLToPath(new URL('./fixtures/paramskit', import.meta.url));
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-given-'));
+  const servers = [];
+  try {
+    const built = (...given) => () => {
+      servers.push(createMcpServer({ definitions: [...loadKitDefinitions(), ...given], outDir, kitPaths: { ...kitPaths, paramskit: paramsDir } }));
+      return servers.at(-1);
+    };
+    assert.doesNotThrow(built(fixture));
+    const changed = change => {
+      const copy = structuredClone(fixture);
+      change(copy);
+      return copy;
+    };
+    assert.throws(built(changed(kit => { kit.tools[1].params.brand.flag = '--fakekit'; })), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
+    assert.throws(built(changed(kit => { kit.tools[0].args = ['{source}']; })), /^Error: paramskit: params_make: a kit whose input is params takes no args/);
+    assert.throws(built(changed(kit => { delete kit.paramsSince; })), /^Error: paramskit: paramsSince is the first version of the kit/);
+    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[8\]: needs kit and package$/);
+    assert.throws(built(null), /^TypeError: definitions\[8\] is a kit definition, an object$/);
+    // launch-film with fewer tools, and with none: the server lists the rest, and none of launch-film's.
+    const kits = loadKitDefinitions();
+    const film = kits.find(kit => kit.kit === 'launch-film');
+    for (const tools of [film.tools.filter(tool => tool.name !== 'check_video'), []]) {
+      const server = createMcpServer({ definitions: kits.map(kit => (kit === film ? { ...film, tools } : kit)), outDir, kitPaths });
+      servers.push(server);
+      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const listed = (await client.listTools()).tools.map(tool => tool.name);
+      await client.close();
+      assert.deepEqual(film.tools.map(tool => tool.name).filter(name => listed.includes(name)), tools.map(tool => tool.name));
+      assert.ok(listed.includes('fit_music'), listed.join(', '));
+    }
+  } finally {
+    for (const server of servers) await server.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
 // A params kit's tool that runs another kit, as launch-film's plan runs easybrandkit, gets that kit's script as the member its flag
 // names, "fakekit" for the fixture's --fakekit as "easybrandkit" for --easybrandkit, a path makersmcp chose, and --params - alone
 // on its command line; with no such kit here it gets none, as a command line kit then gets no flag and finds one itself. A file given

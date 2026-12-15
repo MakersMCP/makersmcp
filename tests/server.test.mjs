@@ -21,7 +21,7 @@ import { DRAFT_2020_12 } from '../dist/schema-dialect.js';
 import { codeSpan } from '../dist/quoted.js';
 import { TOOL_NAME, UNKNOWN_TOOL, UNKNOWN_TOOL_END, unknownToolAnswer, withToolNamesChecked } from '../dist/unknown-tool.js';
 import {
-  FolderBusyError, LocalBackend, NotStartedError, createMcpServer, docEntry, docNames, expandHome, failureText, listFiles, loadKitDefinitions, readDocs, resolveKit, validateKitDefinition,
+  FolderBusyError, LocalBackend, NotStartedError, createMcpServer, docEntry, docNames, expandHome, failureText, isAvailable, listFiles, loadKitDefinitions, readDocs, resolveKit, validateKitDefinition,
 } from '../dist/server.js';
 import { MAX_ENTRIES, MAX_FILES, folderStamps } from '../dist/local-backend.js';
 import { rightArgument, unknownArgumentsText } from '../dist/input.js';
@@ -258,9 +258,10 @@ test('a siteLines that is not a list of the starts of the summary\'s lines is re
 
 test('a docs entry that is neither a name nor { file, site } with a name in file names no doc, and the job still gives its result', async () => {
   // A kit file names a doc as "REPORT.md" or { "file": "REPORT.md", "site": true }, and kits/ is checked for that as it
-  // loads; definitions a service passes are not, and neither is what readDocs is given. An entry of another kind used to
-  // reach path.join: { file: { ... } } stopped the result of a job that had ended done with "The "path" argument must
-  // be of type string. Received an instance of Object", the error of the eval's dry run on a dist built from 0.1.1.
+  // loads, and so are the definitions a service hands createMcpServer; a definition a service hands LocalBackend itself is
+  // not, and neither is what readDocs is given. An entry of another kind used to reach path.join: { file: { ... } } stopped
+  // the result of a job that had ended done with "The "path" argument must be of type string. Received an instance of
+  // Object", the error of the eval's dry run on a dist built from 0.1.1.
   const odd = [7, null, ['REPORT.md'], { site: true }, { file: 9 }, { file: { name: 'REPORT.md' } }, { file: ['REPORT.md'] }];
   const make = { ...definitions[0].tools[0], docs: [...odd, { file: 'REPORT.md', site: true }, 'MISSING.md'] };
   assert.deepEqual(docNames(make), ['REPORT.md', 'MISSING.md']);
@@ -270,19 +271,26 @@ test('a docs entry that is neither a name nor { file, site } with a name in file
   assert.deepEqual(docNames({ ...make, docs: { file: 'REPORT.md' } }), []);
   for (const entry of odd) {
     const kit = { ...definitions[0], tools: [{ ...make, docs: [entry] }] };
-    assert.throws(() => validateKitDefinition(kit), /fake_make\.docs: each entry is a file in the tool's folder, or \{ "file", "site" \}/, JSON.stringify(entry));
+    const refused = /fake_make\.docs: each entry is a file in the tool's folder, or \{ "file", "site" \}/;
+    assert.throws(() => validateKitDefinition(kit), refused, JSON.stringify(entry));
+    assert.throws(() => createMcpServer({ definitions: [kit, definitions[1]], kitPaths: { fakekit: fakekitDir, otherkit: fakekitDir }, outDir: os.tmpdir() }), refused, JSON.stringify(entry));
   }
   const kits = [{ ...definitions[0], tools: [make, ...definitions[0].tools.slice(1)] }, definitions[1]];
-  await withClient({ definitions: kits }, async (client, outDir) => {
-    const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://www.example.com/' } });
-    assert.notEqual(result.isError, true, text(result));
-    assert.equal(result.structuredContent.status, 'done');
-    assert.deepEqual(result.structuredContent.docs.map(doc => doc.name), ['REPORT.md']);
-    assert.match(text(result), new RegExp(`### REPORT\\.md\\n\\n${escaped(SITE_NOTE)}\\n\`\`\`markdown\\n# Report\\n`));
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
+  try {
+    const backend = new LocalBackend({ baseDir: outDir, kitPaths: { fakekit: fakekitDir, otherkit: fakekitDir } });
+    const [kit] = backend.available(kits).filter(isAvailable);
+    const started = await backend.start({ kit, tool: make, input: { url: 'https://www.example.com/' } });
+    let view = await backend.wait(started.id, 20);
+    for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(started.id, 20);
+    assert.equal(view.status, 'done', view.failure);
+    assert.deepEqual(view.docs.map(doc => doc.name), ['REPORT.md']);
     const folder = path.join(outDir, 'fakekit-example.com');
     assert.deepEqual(readDocs(folder, [...odd, { file: 'REPORT.md', site: true }, 'parts/data.json']).map(doc => doc.name), ['REPORT.md', 'parts/data.json']);
     assert.deepEqual(readDocs(folder, { file: 'REPORT.md' }), []);
-  });
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
 });
 
 test('a job\'s result leaves out a path or a text of its view that is of another type, and shows the rest', () => {
