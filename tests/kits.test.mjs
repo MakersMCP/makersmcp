@@ -4254,6 +4254,10 @@ test('an installed params kit older than its paramsSince is not run, and check_s
     const old = kit('old', '1.9.9');
     const setup = await describeSetup({ definitions: [fixture], kitPaths: { paramskit: old }, outDir: root });
     assert.ok(setup.includes(`\n- paramskit (test): not available: paramskit 1.9.9 in ${old} is older than 2.0.0, the first paramskit that ${how}: ${fix}.\n`), setup);
+    // LocalBackend started on such a kit, as a service may start one, says the same, where it said the kit was not installed.
+    const backend = new LocalBackend({ baseDir: root, kitPaths: { paramskit: old } });
+    const [held] = backend.available([fixture]);
+    await assert.rejects(backend.start({ kit: held, tool: fixture.tools[0], input: { source: 'take.wav' } }), { message: `paramskit cannot run here: paramskit 1.9.9 in ${old} is older than 2.0.0, the first paramskit that ${how}: ${fix}.` });
     // voiceoverfit from an older checkout: none of its tools is listed, and check_setup says why; as installed, it runs.
     const voice = checkout('voiceoverfit-0.1.1', { name: 'voiceoverfit', version: '0.1.1', bin: { voiceoverfit: 'kit.js' } });
     server = createMcpServer({ kitPaths: { voiceoverfit: voice }, outDir: root });

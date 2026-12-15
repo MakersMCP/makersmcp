@@ -455,7 +455,11 @@ export class LocalBackend implements KitBackend {
 
   async start({ kit, tool, input }: StartRequest): Promise<JobView> {
     const installed = this.installed.get(kit.definition.kit);
-    if (!installed) throw new NotStartedError(`${kit.definition.kit} is not installed here.`);
+    if (!installed) {
+      // A kit that is there but cannot run, as one older than its kit file's paramsSince, says why in check_setup's words.
+      const held = this.kits.find(entry => entry.definition.kit === kit.definition.kit);
+      throw new NotStartedError(held && !isInstalled(held) ? `${kit.definition.kit} cannot run here: ${held.reason}.` : `${kit.definition.kit} is not installed here.`);
+    }
 
     let command;
     try {
