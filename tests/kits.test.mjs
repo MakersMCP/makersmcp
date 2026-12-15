@@ -1741,18 +1741,21 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
     }
     return places.map(place => (one ? asOne : through)(json, place).filter(value => typeof value === 'string' && value !== ''));
   };
+  // The generator steps in 32 bits, where a step in doubles past 2 ** 53 fell into a cycle that made 411 distinct documents of
+  // the 20,000.
   let seed = 20261215;
   const random = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed / 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return seed / 4294967296;
   };
   const pick = list => list[Math.floor(random() * list.length)];
   const KEYS = ['video', 'file', 'source', 'videoFile', 'videoAt', 'clips', 'image', 'x', '__proto__', 'length', 'vid\\u0065o', 'fil\\u0065', 'vide\\u006F', 'video\\n'];
   const STRINGS = ['a', '', 'demo.mp4', 'x\\ny', '\\u00e9', 'é', '\\ud800', 'p q', '../c', '\\"', '\\\\'];
+  // A document is an object or a list of at least one member, so few come up twice; one that is a lone value is held below.
   const value = depth => {
-    const roll = random();
+    const roll = depth === 0 ? 0.3 + random() * 0.7 : random();
     if (depth > 4 || roll < 0.3) return pick(['0', '-1.5e3', '2E+2', 'true', 'false', 'null', ...STRINGS.map(each => `"${each}"`)]);
-    const count = Math.floor(random() * 4);
+    const count = (depth === 0 ? 1 : 0) + Math.floor(random() * 4);
     if (roll < 0.65) return `{${Array.from({ length: count }, () => `${pick(['', ' '])}"${pick(KEYS)}"${pick(['', '\n'])}:${value(depth + 1)}`).join(',')}}`;
     return `[${Array.from({ length: count }, () => value(depth + 1)).join(pick([',', ', ']))}]`;
   };
@@ -1763,8 +1766,10 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   };
   const sets = [['video.file', 'source.videoFile', 'source.videoAt'], ['brand', 'clips.image', 'clips.images', 'music'], ['x.x.x', 'file', 'video'], ['__proto__.file', 'length', 'video.length']];
   let unread = 0;
+  const made = new Set();
   for (let n = 0; n < 20000; n++) {
     const text = `${random() < 0.1 ? '\uFEFF' : ''}${broken(value(0))}`;
+    made.add(text);
     const places = pick(sets);
     for (const one of [false, true]) {
       const want = expected(text, places, one);
@@ -1772,8 +1777,15 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
       assert.deepEqual(stringsAt(Buffer.from(text), places, one), want, JSON.stringify({ text, places, one }));
     }
   }
-  // Both kinds came up: documents JSON.parse reads and documents it refuses.
+  // Both kinds came up: documents JSON.parse reads and documents it refuses, and nearly every document is made once.
   assert.ok(unread > 2000 && unread < 30000, `${unread}`);
+  assert.ok(made.size > 18000, `${made.size} distinct documents`);
+  // A document that is a lone value names nothing, and one that is broken is no JSON.
+  for (const text of ['0', '"a"', 'null', ' true ', '[]', '{}']) assert.deepEqual(stringsAt(Buffer.from(text), ['video', 'file'], false), [[], []], text);
+  for (const text of ['tru', '"a', '01', '{"a" 1}', '[1,]', '']) assert.equal(stringsAt(Buffer.from(text), ['video'], false), undefined, text);
+  // An empty string at a place names nothing, read as one value and through lists.
+  assert.deepEqual(stringsAt(Buffer.from('{"video":{"file":""},"source":{"videoAt":""}}'), ['video.file', 'source.videoFile', 'source.videoAt'], true), [[], [], []]);
+  assert.deepEqual(stringsAt(Buffer.from('{"clips":[{"image":""}]}'), ['clips.image'], false), [[]]);
   // Through lists, a list found at a step is taken item by item and a list in it is not; as one value, a list names nothing.
   const clips = Buffer.from('{"clips": [{"image": "a.png"}, [{"image": "b.png"}], {"image": ["c.png", ["d.png"]]}], "clips": [{"image": "e.png"}]}');
   assert.deepEqual(stringsAt(clips, ['clips.image'], false), [['e.png']]);
