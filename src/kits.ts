@@ -496,8 +496,9 @@ export function flagMember(flag: string): string {
 const RESERVED_PARAMS = new Set(['out_dir', 'wait_seconds']);
 // A release's version as a kit file gives it, like 0.2.0: three whole numbers with no leading zero, as semver writes them.
 const RELEASE = /^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/;
-// A version as a kit's package.json may give it, like 0.2.1 or 0.3.0-rc.1, with its build after a + left out of the comparison.
-const PACKAGE_VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+// A version as a kit's package.json may give it, like 0.2.1 or 0.3.0-rc.1, as semver writes one, with no leading zero in a number
+// (semver.org's regular expression): 00.2.0 is no version, as npm would not take it. A build after a + is left out of the comparison.
+const PACKAGE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
 // A member of the object a params kit reads, as a flag without its dashes is written, like max-speed or command.
 const MEMBER = /^[a-z][a-z0-9-]*$/;
 // A place in a JSON file, like clips.image.
@@ -1062,7 +1063,8 @@ export function resolveKit(
   if (!existsSync(script)) return { definition, reason: `${shownPath(script)} is missing` };
   const version = pkg.version;
   if (definition.input === 'params') {
-    const older = olderThanParams(definition, version, dir, given !== undefined);
+    // An empty kit path names no folder, so the kit that comes with makersmcp is the one run, and the words say so.
+    const older = olderThanParams(definition, version, dir, Boolean(given));
     if (older !== undefined) return { definition, reason: older };
   }
   return { definition, dir, script, version: shownPath(String(version ?? '?')) };

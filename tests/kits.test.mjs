@@ -4289,10 +4289,17 @@ test('an installed params kit older than its paramsSince is not run, and check_s
       const dir = kit(`old-${version}`, version);
       assert.deepEqual(resolveKit(fixture, { paramskit: dir }), { definition: fixture, reason: `paramskit ${version} in ${dir} is older than 2.0.0, the first paramskit that ${how}: ${fix}` }, version);
     }
-    for (const [name, version, said] of [['none', undefined, 'no version'], ['word', 'two', 'its version as "two"'], ['v', 'v2.0.0', 'its version as "v2.0.0"'], ['number', 2, 'a version that is no text']]) {
+    // A number with a leading zero, in the release or in a prerelease's, is no version, as semver and npm read one.
+    for (const [name, version, said] of [['none', undefined, 'no version'], ['word', 'two', 'its version as "two"'], ['v', 'v2.0.0', 'its version as "v2.0.0"'], ['number', 2, 'a version that is no text'],
+      ['zero-major', '02.0.0', 'its version as "02.0.0"'], ['zero-minor', '2.00.0', 'its version as "2.00.0"'], ['zero-patch', '2.0.00', 'its version as "2.0.00"'], ['zero-pre', '10.0.0-01', 'its version as "10.0.0-01"']]) {
       const dir = kit(name, version);
       assert.deepEqual(resolveKit(fixture, { paramskit: dir }), { definition: fixture, reason: `paramskit in ${dir} gives ${said}, so makersmcp cannot tell whether it ${how}, as paramskit does since 2.0.0: ${fix}` }, name);
     }
+    // An empty kit path names no folder, so the kit that comes with makersmcp is the one run, and the words say what to do then.
+    const voiceKit = kits.find(entry => entry.kit === 'voiceoverfit');
+    const own = resolveKit(voiceKit, {});
+    const later = { ...voiceKit, paramsSince: '9.0.0' };
+    assert.deepEqual(resolveKit(later, { voiceoverfit: '' }), { definition: later, reason: `voiceoverfit ${own.version} in ${own.dir} is older than 9.0.0, the first voiceoverfit that ${how}: install makersmcp again, which comes with a newer voiceoverfit` });
     // check_setup's report, as makersmcp --check prints it.
     const old = kit('old', '1.9.9');
     const setup = await describeSetup({ definitions: [fixture], kitPaths: { paramskit: old }, outDir: root });
