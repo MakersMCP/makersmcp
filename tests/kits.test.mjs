@@ -1716,10 +1716,12 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
       for (const url of urls) assert.ok(call(url)().args.includes('--out'), `${bytes} ${url}`);
       assert.equal(readDoc(marker, most).length, bytes);
     }
-    // The marker is read in one pass, never whole with JSON.parse, which takes seconds and hundreds of MB for some of 16 MB.
+    // The marker is read in one pass, never whole with JSON.parse, which takes seconds and hundreds of MB for some of 16 MB. The
+    // calls are counted, not refused, as a reader that catches what JSON.parse throws would take a refusal for a marker no kit made.
     const { parse } = JSON;
+    let whole = 0;
     JSON.parse = (text, ...rest) => {
-      assert.ok(String(text).length < 1048576, 'a marker was given to JSON.parse whole');
+      if (String(text).length >= 1048576) whole += 1;
       return parse(text, ...rest);
     };
     try {
@@ -1727,6 +1729,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     } finally {
       JSON.parse = parse;
     }
+    assert.equal(whole, 0, 'a marker was given to JSON.parse whole');
     sized(most + 1);
     for (const url of urls) {
       assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than ${most / 1048576} MB, too large for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, url);
