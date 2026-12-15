@@ -166,10 +166,57 @@ function keyIs(bytes: Buffer, from: number, to: number, key: Buffer): boolean {
  * list on the way or at the place names nothing.
  */
 export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = false): string[][] | undefined {
-  const keys = places.map(place => place.split('.').map(key => Buffer.from(key, 'latin1')));
+  return valuesAt(bytes, places.map(place => {
+    const keys = place.split('.');
+    return { keys, lists: Array.from({ length: keys.length + 1 }, () => !one), numbers: false };
+  }), bom) as string[][] | undefined;
+}
+
+/**
+ * What a kit's marker holds at its "version" and at the places of a folder's `lists` (ReplacedFolder in kits.ts), read from its
+ * bytes in one pass as JSON.parse would have them, as stringsAt reads a file a parameter's reads names, so what the read costs grows
+ * with the marker's size alone, whatever it holds: `version`, the number at the marker's own key version, undefined where it is no
+ * number, and `listed`, the strings at each place, as listedIn in args.ts takes them from the marker JSON.parse gives. A step marked
+ * [] is read as a list item by item or as one value, as easybrandkit's [].concat reads it, and the marker and every other step as
+ * one object, so a list there names nothing; at the place itself only a string counts. Undefined when the bytes are no JSON, a
+ * byte order mark at their start among them, as launch-film parses a brand.json as it is.
+ */
+export function markerValues(bytes: Buffer, lists: string[]): { version: number | undefined; listed: string[][] } | undefined {
+  const readings: Reading[] = [{ keys: ['version'], lists: [false, false], numbers: true }];
+  for (const place of lists) {
+    const steps = place.split('.');
+    readings.push({ keys: steps.map(step => step.replace(/\[\]$/, '')), lists: [false, ...steps.map(step => step.endsWith('[]'))], numbers: false });
+  }
+  const values = valuesAt(bytes, readings, false);
+  if (values === undefined) return undefined;
+  const [versions, ...listed] = values;
+  const version = versions!.at(-1);
+  return { version: typeof version === 'number' ? version : undefined, listed: listed as string[][] };
+}
+
+/**
+ * How valuesAt reads a place: its keys, in objects; for each step, 0 for the whole document up to keys.length for the place itself,
+ * whether a list found there is taken item by item, each item looked in as the list was; and whether a number at the place counts
+ * as found, beside a string.
+ */
+interface Reading {
+  keys: string[];
+  lists: boolean[];
+  numbers: boolean;
+}
+
+/**
+ * The strings, and for a reading that counts them the numbers, at each place of `readings` of the JSON that `bytes` hold, each
+ * place's in the order they come, or undefined when the bytes are no JSON, as JSON.parse would have them: with `bom`, after a
+ * UTF-8 byte order mark at their start. Of a key given twice in an object the last counts, and an empty string names nothing. A
+ * list found at a step that takes lists is taken item by item, and a list in such a list is not; at any other step a list names
+ * nothing.
+ */
+function valuesAt(bytes: Buffer, readings: Reading[], bom: boolean): Array<Array<string | number>> | undefined {
+  const keys = readings.map(reading => reading.keys.map(key => Buffer.from(key, 'latin1')));
   // Where each string found starts and ends in the bytes, for each place: read once the whole is known to be JSON, and those
   // under a key given again in the same object let go before then.
-  const found: number[][] = places.map(() => []);
+  const found: number[][] = readings.map(() => []);
   const length = bytes.length;
   let at = bom && length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   // The kind of each object and list the pass is in, by its depth: one byte each, as lists nest as deep as the file is long.
@@ -180,7 +227,7 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
   let open = 0;
   const top = (): Frame | undefined => (open > 0 && frames[open - 1].depth === depth ? frames[open - 1] : undefined);
   // What the value the pass reads next is to the places, none when it is on no way to one.
-  let roles: Role[] | undefined = places.map((_, place) => ({ place, step: 0, kind: FOUND }));
+  let roles: Role[] | undefined = readings.map((_, place) => ({ place, step: 0, kind: FOUND }));
   let next = VALUE;
   const enter = (kind: number): void => {
     depth++;
@@ -228,8 +275,10 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
         at++;
         enter(LIST);
         const items: Role[] = [];
-        for (const role of one ? [] : roles ?? []) {
-          if (role.kind === FOUND) items.push({ place: role.place, step: role.step, kind: role.step < keys[role.place].length ? ITEM : LAST_ITEM });
+        for (const role of roles ?? []) {
+          if (role.kind === FOUND && readings[role.place]!.lists[role.step]) {
+            items.push({ place: role.place, step: role.step, kind: role.step < keys[role.place].length ? ITEM : LAST_ITEM });
+          }
         }
         if (items.length) frame([], items);
         roles = items.length ? items : undefined;
@@ -248,8 +297,14 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
         }
         at = end;
       } else {
+        const number = byte !== 0x74 && byte !== 0x66 && byte !== 0x6e;
         const end = byte === 0x74 ? wordEnd(bytes, at, 'true') : byte === 0x66 ? wordEnd(bytes, at, 'false') : byte === 0x6e ? wordEnd(bytes, at, 'null') : numberEnd(bytes, at);
         if (end < 0) return undefined;
+        if (number) {
+          for (const role of roles ?? []) {
+            if (readings[role.place]!.numbers && (role.kind === LAST_ITEM || (role.kind === FOUND && role.step === keys[role.place].length))) found[role.place].push(at, end);
+          }
+        }
         at = end;
       }
       if (ended) next = depth === 0 ? DONE : COMMA_OR_CLOSE;
@@ -305,12 +360,17 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
   }
   if (at < length) return undefined;
   return found.map(ends => {
-    const strings: string[] = [];
+    const values: Array<string | number> = [];
     for (let i = 0; i < ends.length; i += 2) {
+      // A number is read as JSON.parse reads it, which Number does for every number JSON takes.
+      if (bytes[ends[i]] !== 0x22) {
+        values.push(Number(bytes.toString('latin1', ends[i], ends[i + 1])));
+        continue;
+      }
       // A string with no escape is its bytes as UTF-8, read without JSON.parse, so a long one is built once.
       const inner = bytes.subarray(ends[i] + 1, ends[i + 1] - 1);
-      strings.push(inner.includes(0x5c) ? (JSON.parse(bytes.toString('utf8', ends[i], ends[i + 1])) as string) : inner.toString('utf8'));
+      values.push(inner.includes(0x5c) ? (JSON.parse(bytes.toString('utf8', ends[i], ends[i + 1])) as string) : inner.toString('utf8'));
     }
-    return strings;
+    return values;
   });
 }

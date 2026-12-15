@@ -6685,17 +6685,19 @@ test('a confined backend refuses a file a film.json names, or one a kit reads be
     // Under confine a fifo inside is still refused for its kind.
     writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ brand: ['inner.fifo'] }));
     assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, confined), { message: `film: ${path.join(baseDir, 'inner.fifo')} ${NOT_ON_DISK}` });
-    // Without confine the same files are refused for their kind, as before.
+    // Without confine the same files are refused for their kind, as before, but the cues.json beside the music, which launch-film
+    // reads only as a regular file and passes over otherwise (regularOnly), so the call starts.
     const open = { baseDir, installed: new Map() };
     for (const [film, why] of [
       [{ brand: ['/dev/null'] }, `film: /dev/null ${NOT_ON_DISK}`],
       [{ music: ['/proc/self/environ'] }, `film: /proc/self/environ ${PAST_SIZE}`],
       [{ clips: [{ kind: 'logo', icon: 'shot.png', logo: [path.join(outside, 'fifo')] }] }, `film: ${path.join(outside, 'fifo')} ${NOT_ON_DISK}`],
-      [{ music: [path.join(outside, 'm.mp3')] }, `film: ${path.join(outside, 'cues.json')} ${NOT_ON_DISK}`],
     ]) {
       writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify(film));
       assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, open), { message: why }, JSON.stringify(film));
     }
+    writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ music: [path.join(outside, 'm.mp3')] }));
+    assert.ok(buildCommand(tool('render_launch_film'), { film: 'film.json' }, open).reads.includes(path.join(outside, 'cues.json')));
     assert.throws(() => buildCommand(tool('reframe_video'), { video: 'in/film.mp4', brand: 'kit' }, open), { message: `brand: ${path.join(baseDir, 'kit', 'brand.json')} ${NOT_ON_DISK}` });
   } finally {
     spies?.restore();
@@ -7879,8 +7881,8 @@ test('a confined backend refuses a path through a link whose target is not UTF-8
 
 // Under confine a file a film.json names through a link whose target is not UTF-8, here to a folder outside that holds a fifo, gets
 // the words of a path the call gives through such a link, and the cues.json beside a music it names inside, here a link to a fifo
-// outside, the words of a path outside: neither is stat'ed nor opened, so no answer says a fifo is there. Without confine each
-// is refused for its kind.
+// outside, the words of a path outside: neither is stat'ed nor opened, so no answer says a fifo is there. Without confine the file
+// named is refused for its kind, and the cues.json is passed over, as launch-film reads one only as a regular file (regularOnly).
 test('a confined backend refuses a file a film.json names through a link it cannot follow, and a cues.json beside a music inside that leads outside, and stats neither', { skip: process.platform !== 'linux' && 'a name that is not UTF-8 is made here as Linux keeps one' }, async () => {
   const { NOT_ON_DISK } = await import('../dist/args.js');
   const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
@@ -7926,7 +7928,8 @@ test('a confined backend refuses a file a film.json names through a link it cann
         syncBuiltinESMExports();
       }
       assert.deepEqual(touched, [], `${name} ${JSON.stringify(film)}`);
-      assert.throws(call(false), { message: `${param}: ${file} ${NOT_ON_DISK}` }, `${name} ${JSON.stringify(film)} without confine`);
+      if (unfollowable) assert.throws(call(false), { message: `${param}: ${file} ${NOT_ON_DISK}` }, `${name} ${JSON.stringify(film)} without confine`);
+      else assert.ok(call(false)().reads.includes(file), `${name} ${JSON.stringify(film)} without confine`);
     }
   } finally {
     fs.statSync = statSync;

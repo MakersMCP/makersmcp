@@ -1003,15 +1003,18 @@ test('a file a parameter\'s inFolder names in the folder given that reads on pas
 // reframekit reads the steps.json in a video's folder and the video's name with its extension taken off then .timeline.json,
 // check_video the film's name with .mp4 in any letter case taken off then .timeline.json, and render_launch_film the cues.json beside
 // the film's music. One there that reads on past its size, or is a device or a socket, its links followed, refuses the call before
-// anything starts and is never opened; a plain one, none, one of a name the kit does not read and one beside a file of another place
-// start. The tools are the kits', as their kit files give them. A fifo there is held in tests/service.test.mjs.
-test('a file a parameter\'s beside names next to a file given or named that reads on past its size, or is a device or a socket, refuses the call before anything starts', { skip: process.platform !== 'linux' && 'only Linux has /proc/self/pagemap' }, async t => {
+// anything starts and is never opened, where the kit would read it; a plain one, none, one of a name the kit does not read and one
+// beside a file of another place start. launch-film 0.3.5 reads a film's timeline and a track's cues.json only as a regular file
+// and passes over anything else there (regularOnly, the test after this one), so check_video and render_launch_film start with
+// such a file there, which is never opened either. The tools are the kits', as their kit files give them. A fifo there is held in
+// tests/service.test.mjs.
+test('a file a parameter\'s beside names next to a file given or named that reads on past its size, or is a device or a socket, refuses the call before anything starts, where the kit would read it', { skip: process.platform !== 'linux' && 'only Linux has /proc/self/pagemap' }, async t => {
   const { NOT_ON_DISK, PAST_SIZE } = await import('../dist/args.js');
   const reframekit = structuredClone(kits.find(kit => kit.kit === 'reframekit'));
   const launchFilm = structuredClone(kits.find(kit => kit.kit === 'launch-film'));
   const tools = Object.fromEntries([...reframekit.tools, ...launchFilm.tools].map(entry => [entry.name, entry]));
   const video = [{ name: 'steps.json' }, { end: '\\.[^./\\\\]+', name: '.timeline.json' }];
-  const given = { reframe_video: ['video', video], plan_reframe: ['video', video], check_video: ['film', [{ end: '\\.[mM][pP]4', name: '.timeline.json' }]], render_launch_film: ['film', [{ of: 'music', name: 'cues.json' }]] };
+  const given = { reframe_video: ['video', video], plan_reframe: ['video', video], check_video: ['film', [{ end: '\\.[mM][pP]4', name: '.timeline.json', regularOnly: true }]], render_launch_film: ['film', [{ of: 'music', name: 'cues.json', regularOnly: true }]] };
   for (const [name, [param, beside]] of Object.entries(given)) assert.deepEqual(tools[name].params[param].beside, beside, name);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   const socket = net.createServer();
@@ -1062,13 +1065,21 @@ test('a file a parameter\'s beside names next to a file given or named that read
       folder(`${tool}-none`, { 'v.mp4': 'not a video' }, ['steps.json', 'none']);
       assert.ok(call(tool, `${tool}-none/v.mp4`)().args.length);
     }
+    // launch-film passes over a timeline beside a film that is no regular file, so check_video starts, and the timeline is still
+    // one of the files the job reads, held against the running jobs.
     for (const [film, next] of [['f.MP4', 'f.timeline.json'], ['g.mov', 'g.mov.timeline.json'], ['h.mp4', 'h.timeline.json']]) {
-      assert.throws(call('check_video', `check-${film}/${film}`), { message: `film: ${folder(`check-${film}`, { [film]: 'not a video' }, [next, 'zero'])} ${NOT_ON_DISK}` }, film);
+      for (const kind of ['zero', 'pagemap']) {
+        const timeline = folder(`check-${kind}-${film}`, { [film]: 'not a video' }, [next, kind]);
+        assert.ok(call('check_video', `check-${kind}-${film}/${film}`)().reads.includes(timeline), `${kind} ${film}`);
+      }
     }
+    if (isSocket) assert.ok(call('check_video', 'socket/v.mp4')().reads.includes(sockets));
     folder('check-other', { 'h.mov': 'not a video' }, ['h.timeline.json', 'zero']);
     assert.ok(call('check_video', 'check-other/h.mov')().args.length);
-    // The cues.json beside the film's music, and none beside a file of another place or a music that is not there.
-    assert.throws(call('render_launch_film', 'music/film.json'), { message: `film: ${folder('music', { 'film.json': film('track/song.wav'), 'track/song.wav': 'not a track' }, ['track/cues.json', 'zero'])} ${NOT_ON_DISK}` });
+    // The cues.json beside the film's music, which launch-film passes over too when it is no regular file, and none beside a file of
+    // another place or a music that is not there.
+    const cues = folder('music', { 'film.json': film('track/song.wav'), 'track/song.wav': 'not a track' }, ['track/cues.json', 'zero']);
+    assert.ok(call('render_launch_film', 'music/film.json')().reads.includes(cues));
     folder('picture', { 'film.json': film(false), 'pics/a.png': 'not a picture' }, ['pics/cues.json', 'zero']);
     assert.ok(call('render_launch_film', 'picture/film.json')().args.length);
     folder('gone', { 'film.json': film('track/song.wav') }, ['track/cues.json', 'zero']);
@@ -1105,6 +1116,46 @@ test('a file a parameter\'s beside names next to a file given or named that read
     fs.openSync = openSync;
     syncBuiltinESMExports();
     if (listening) socket.close();
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// launch-film 0.3.5 reads the timeline beside a film (src/frames.js readTimeline) and the cues.json beside a track a film.json names
+// (src/film.js earlierFit) through src/doc.js readDoc, which looks at a file before it opens it and refuses one that is no regular
+// file, and both pass over such a refusal as over a file that is not there: so check_video's film and render_launch_film's film
+// mark those files regularOnly, held here to launch-film's code as installed, and launch-film's own readTimeline gives no clips for
+// a film whose timeline is a fifo, at once, where makersmcp refused the call. A kit file's other beside files stay refused.
+test('launch-film passes over a timeline beside a film and a cues.json beside a track that are no regular file, so makersmcp does not refuse them', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, () => {
+  const kit = kits.find(entry => entry.kit === 'launch-film');
+  const installed = resolveKit(kit, kitPaths);
+  assert.ok(installed.dir, `launch-film is not installed: ${installed.reason}`);
+  const source = file => readFileSync(path.join(installed.dir, 'src', file), 'utf8');
+  for (const [file, lines] of [
+    ['frames.js', ['function readTimeline(film) {\n  try {\n    const t = JSON.parse(readDoc(film.replace(/\\.mp4$/i, "") + ".timeline.json", TIMELINE_MOST));\n    return Array.isArray(t.clips) && t.clips.length ? t.clips : null;\n  } catch {\n    return null;\n  }\n}']],
+    ['film.js', ['  try {\n    const read = JSON.parse(readDoc(path.join(beside, "cues.json"), CUES_MOST));\n    if (read && typeof read === "object" && read.musicfit !== undefined) cues = read;\n  } catch {\n    // No cues.json of musicfit\'s there.\n  }']],
+    ['doc.js', ['function readDoc(file, most, name = file) {\n  lookAt(file, most, name);\n  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));', 'const kindOf = (stat) => (stat.isFile() ? null : stat.isDirectory() ? "a folder" : stat.isFIFO() ? "a pipe" : stat.isSocket() ? "a socket" : "a device");']],
+  ]) {
+    for (const line of lines) assert.ok(source(file).includes(line), `launch-film reads it another way now: ${file}: ${line.split('\n')[0]}`);
+  }
+  const besides = Object.fromEntries(kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => param.beside).map(([name, param]) => [`${tool.name}.${name}`, param.beside])));
+  assert.deepEqual(besides, {
+    'render_launch_film.film': [{ of: 'music', name: 'cues.json', regularOnly: true }],
+    'check_video.film': [{ end: '\\.[mM][pP]4', name: '.timeline.json', regularOnly: true }],
+  });
+  const others = kits.filter(entry => entry !== kit).flatMap(entry => entry.tools.flatMap(tool => Object.values(tool.params).flatMap(param => param.beside ?? [])));
+  assert.ok(others.length > 0 && others.every(entry => entry.regularOnly === undefined), JSON.stringify(others));
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
+  try {
+    const film = path.join(baseDir, 'film.mp4');
+    writeFileSync(film, 'not a video');
+    assert.equal(spawnSync('mkfifo', [path.join(baseDir, 'film.timeline.json')]).status, 0, 'mkfifo');
+    const frames = path.join(installed.dir, 'src', 'frames.js');
+    const run = spawnSync(process.execPath, ['-e', `process.stdout.write(JSON.stringify(require(${JSON.stringify(frames)}).readTimeline(${JSON.stringify(film)})))`], { encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+    assert.equal(run.status, 0, run.error ? `readTimeline did not return: ${run.error.message}` : run.stderr);
+    assert.equal(run.stdout, 'null');
+    const check = kit.tools.find(entry => entry.name === 'check_video');
+    assert.ok(buildCommand(check, { film: 'film.mp4' }, { baseDir, installed: new Map() }).reads.includes(path.join(baseDir, 'film.timeline.json')));
+  } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
 });
@@ -1150,9 +1201,13 @@ test('the socket tests\' comments give the most bytes of a path at which Node bi
 // The files a kit reads beside a file a film.json names are looked at once in a call, however often the film.json names that file:
 // one that names a music file 1,000 times, in four spellings of its path, makes the stat and open calls of one that names it once,
 // a few of each, and one that names 200 music files of one folder looks at the cues.json they share as often as one that names one.
+// launch-film reads that cues.json only as a regular file and passes over anything else (regularOnly), so makersmcp does not look at
+// it for what it is at all; the looks are counted for a kit that reads any file there, render_launch_film without regularOnly.
 test('the files beside a file a film.json names are looked at once in a call, however often it names the file', () => {
-  const tool = kits.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'render_launch_film');
-  assert.deepEqual(tool.params.film.beside, [{ of: 'music', name: 'cues.json' }]);
+  const own = kits.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'render_launch_film');
+  assert.deepEqual(own.params.film.beside, [{ of: 'music', name: 'cues.json', regularOnly: true }]);
+  const tool = structuredClone(own);
+  delete tool.params.film.beside[0].regularOnly;
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   const { openSync, statSync } = fs;
   try {
@@ -1162,7 +1217,7 @@ test('the files beside a file a film.json names are looked at once in a call, ho
     const songs = Array.from({ length: 200 }, (_, i) => `track/song-${i}.wav`);
     for (const song of songs) writeFileSync(path.join(baseDir, song), 'not a track');
     // The paths buildCommand gives statSync and openSync for a film.json of this music.
-    const looked = music => {
+    const looked = (music, which = tool) => {
       writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ look: 'launch', music, clips: [{ kind: 'page', image: songs[0] }] }));
       const seen = { stat: [], open: [] };
       fs.statSync = (file, ...rest) => {
@@ -1175,7 +1230,7 @@ test('the files beside a file a film.json names are looked at once in a call, ho
       };
       syncBuiltinESMExports();
       try {
-        assert.ok(buildCommand(tool, { film: 'film.json' }, { baseDir, installed: new Map() }).args.length);
+        assert.ok(buildCommand(which, { film: 'film.json' }, { baseDir, installed: new Map() }).args.length);
       } finally {
         fs.statSync = statSync;
         fs.openSync = openSync;
@@ -1183,6 +1238,10 @@ test('the files beside a file a film.json names are looked at once in a call, ho
       }
       return seen;
     };
+    for (const music of [songs[0], songs]) {
+      const passed = looked(music, own);
+      assert.ok(!passed.stat.includes(cues) && !passed.open.includes(cues), 'launch-film\'s cues.json beside the music is not looked at');
+    }
     const once = looked(songs[0]);
     assert.ok(once.stat.includes(cues), 'the cues.json beside the music is looked at');
     const spellings = [songs[0], `./${songs[0]}`, songs[0].replace('/', '//'), `track/../${songs[0]}`];
@@ -1207,7 +1266,7 @@ test('the files beside a file a film.json names are looked at once in a call, ho
 // make a stat each and none that throws, and 200 music files that are there a stat each.
 test('each file a film.json names is looked at with one stat, and one that is not there makes no error', () => {
   const tool = kits.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'render_launch_film');
-  assert.deepEqual(tool.params.film.beside, [{ of: 'music', name: 'cues.json' }]);
+  assert.deepEqual(tool.params.film.beside, [{ of: 'music', name: 'cues.json', regularOnly: true }]);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   const { statSync } = fs;
   try {
@@ -1285,7 +1344,7 @@ test('the files the kit files name beside a file and in a folder given are read 
   assert.deepEqual(tool('check_place_limits').params.target.inFolder, ['formats.json']);
   const [timeline] = tool('check_video').params.film.beside;
   for (const each of names) assert.equal(made(timeline, each), `${each.replace(/\.mp4$/i, '')}.timeline.json`, `check_video ${each}`);
-  assert.deepEqual(tool('render_launch_film').params.film.beside, [{ of: 'music', name: 'cues.json' }]);
+  assert.deepEqual(tool('render_launch_film').params.film.beside, [{ of: 'music', name: 'cues.json', regularOnly: true }]);
   assert.ok(tool('render_launch_film').params.film.reads.includes('music'));
   // voiceoverfit takes a launch-film timeline's film beside it by its name, a steps.json's video and an earlier fit's by the name
   // the file gives, in the document's folder.
@@ -1619,24 +1678,139 @@ test('a file below a brand folder given inside out_dir is written as a path the 
   }
 });
 
-// A brand.json larger than makersmcp reads of a marker, 1 MB, may list any name, so the call is refused as for one makersmcp cannot
-// read, for a website and for an App Store page, where an ordinary one would have the kit make the folder again.
-test('a brand.json larger than 1 MB is not read, and refuses the call as one makersmcp cannot read', () => {
-  const tool = kits.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'make_launch_film');
+// launch-film 0.3.5 reads a kit's brand.json up to 16 MB (src/brand.js BRAND_MOST, read by src/doc.js readDoc through brandText),
+// the one an easybrandkit run of a plan writes among them, so its tools that replace brand/ give that bound as the marker's
+// markerMost, read here from the installed launch-film's code: makersmcp reads a brand/ folder's brand.json up to that size for its
+// version and the files it lists, which a kit's own file of the folder is told by, and a larger one may list any name, so the call
+// is refused as for one makersmcp cannot read, for a website and for an App Store page, where an ordinary one would have the kit make
+// the folder again. launch-film's own reader reads a brand.json of that size and refuses one a byte larger. makersmcp read 1 MB of it.
+test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of one, and a larger one refuses the call as one makersmcp cannot read', () => {
+  const kit = kits.find(entry => entry.kit === 'launch-film');
+  const installed = resolveKit(kit, kitPaths);
+  assert.ok(installed.dir, `launch-film is not installed: ${installed.reason}`);
+  const code = readFileSync(path.join(installed.dir, 'src', 'brand.js'), 'utf8');
+  const [, ...factors] = /^const BRAND_MOST = (\d+) \* (\d+) \* (\d+);$/m.exec(code) ?? [];
+  assert.equal(factors.length, 3, 'launch-film bounds a brand.json another way now');
+  assert.ok(code.includes('const brandText = (file) => readDoc(file, BRAND_MOST, path.basename(file));'), 'launch-film reads a brand.json another way now');
+  const most = factors.reduce((product, factor) => product * Number(factor), 1);
+  const replacing = kit.tools.filter(entry => entry.out?.replaces?.brand);
+  assert.deepEqual(replacing.map(entry => [entry.name, entry.out.replaces.brand.markerMost]), ['make_launch_film', 'plan_launch_film', 'make_launch_stills'].map(name => [name, most]));
+  const { readDoc } = createRequire(path.join(installed.dir, 'package.json'))('./src/doc.js');
+  const tool = kit.tools.find(entry => entry.name === 'make_launch_film');
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   try {
     const brand = path.join(baseDir, 'film', 'brand');
     mkdirSync(brand, { recursive: true });
+    // A file only the marker's list makes a kit's own, which a marker read for no names would leave as one the run would lose.
+    writeFileSync(path.join(brand, 'mark.png'), '');
+    const marker = path.join(brand, 'brand.json');
+    const json = JSON.stringify({ version: 1, logos: [{ file: 'mark.png' }] });
+    const sized = bytes => writeFileSync(marker, `${json}${' '.repeat(bytes - json.length)}`);
     const call = url => () => buildCommand(tool, { url, out_dir: 'film' }, { baseDir, installed: new Map() });
-    writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ version: 1, notes: 'x'.repeat(1024 * 1024) }));
-    for (const url of ['https://acme.com', 'https://apps.apple.com/us/app/acme/id1234567890']) {
-      assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(path.join(brand, 'brand.json'))} is larger than 1 MB, too large for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, url);
+    const urls = ['https://acme.com', 'https://apps.apple.com/us/app/acme/id1234567890'];
+    for (const bytes of [json.length, 1048576 + 1, 2 * 1048576, most]) {
+      sized(bytes);
+      for (const url of urls) assert.ok(call(url)().args.includes('--out'), `${bytes} ${url}`);
+      assert.equal(readDoc(marker, most).length, bytes);
     }
-    writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ version: 1, notes: 'x'.repeat(1000) }));
-    for (const url of ['https://acme.com', 'https://apps.apple.com/us/app/acme/id1234567890']) assert.ok(call(url)().args.includes('--out'), url);
+    // The marker is read in one pass, never whole with JSON.parse, which takes seconds and hundreds of MB for some of 16 MB.
+    const { parse } = JSON;
+    JSON.parse = (text, ...rest) => {
+      assert.ok(String(text).length < 1048576, 'a marker was given to JSON.parse whole');
+      return parse(text, ...rest);
+    };
+    try {
+      assert.ok(call(urls[0])().args.includes('--out'));
+    } finally {
+      JSON.parse = parse;
+    }
+    sized(most + 1);
+    for (const url of urls) {
+      assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than ${most / 1048576} MB, too large for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, url);
+    }
+    assert.throws(() => readDoc(marker, most), { message: `launch-film takes a file here only up to ${most / 1048576} MB, and ${marker} is larger` });
+    // The marker's own bound holds for any kit file: one that gives none is read up to 1 MB, as before.
+    const bare = structuredClone(tool);
+    delete bare.out.replaces.brand.markerMost;
+    sized(1048576 + 1);
+    assert.throws(() => buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than 1 MB, too large for makersmcp to read\\.`) });
+    sized(1048576);
+    assert.ok(buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }).args.includes('--out'));
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
+});
+
+// A brand.json of 16 MB is read in one pass that builds only its version and the names its lists give (src/places.ts markerValues),
+// as JSON.parse and listedIn read them, so what the read costs grows with its size alone: here against JSON.parse and listedIn on
+// documents made from a fixed seed, with keys given twice and written with escapes, numbers for the version in every form JSON
+// takes, a byte order mark and documents broken by one character, which name nothing as JSON.parse refuses them, and on the markers
+// the test of easybrandkit's kitFiles reads. JSON.parse of 16 MB of nested lists took 3 seconds and 436 MB here.
+test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listedIn read it, its version a number and its lists through lists only where a step is marked []', async () => {
+  const { markerValues } = await import('../dist/places.js');
+  const { listedIn } = await import('../dist/args.js');
+  const lists = kits.find(entry => entry.kit === 'launch-film').tools.find(entry => entry.name === 'plan_launch_film').out.replaces.brand.lists;
+  const expected = text => {
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+    const version = json !== null && typeof json === 'object' && !Array.isArray(json) && Object.hasOwn(json, 'version') && typeof json.version === 'number' ? json.version : undefined;
+    return { version, listed: lists.map(where => listedIn(json, where)) };
+  };
+  const read = text => {
+    const values = markerValues(Buffer.from(text), lists);
+    return values && { version: values.version, listed: values.listed.map(names => names.map(name => path.basename(name)).filter(Boolean)) };
+  };
+  let seed = 20261215;
+  const random = () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return seed / 4294967296;
+  };
+  const pick = list => list[Math.floor(random() * list.length)];
+  const KEYS = ['version', 'logos', 'file', 'svg', 'card', 'stores', 'assets', 'screenshots', 'x', '__proto__', 'versio\\u006e', 'fil\\u0065', 'logo\\u0073', 'file\\n'];
+  const SCALARS = ['1', '1.0', '1e0', '10E-1', '-1', '0', '-0', '2', '1e400', 'true', 'false', 'null', '"1"', '"a.png"', '""', '"x/y.png"', '"\\u0061.png"', '"é.png"', '"/"', '"\\ud800"'];
+  const value = depth => {
+    const roll = depth === 0 ? 0.3 + random() * 0.7 : random();
+    if (depth > 4 || roll < 0.3) return pick(SCALARS);
+    const count = (depth === 0 ? 1 : 0) + Math.floor(random() * 4);
+    if (roll < 0.65) return `{${Array.from({ length: count }, () => `${pick(['', ' '])}"${pick(KEYS)}"${pick(['', '\n'])}:${value(depth + 1)}`).join(',')}}`;
+    return `[${Array.from({ length: count }, () => value(depth + 1)).join(pick([',', ', ']))}]`;
+  };
+  const broken = text => {
+    if (random() < 0.7) return text;
+    const at = Math.floor(random() * (text.length + 1));
+    return `${text.slice(0, at)}${pick([',', ']', '}', '"', ':', '\\', 'x', '\u0001', ' ', '\uFEFF', '0', '-', '.', 'e', 'é'])}${text.slice(at)}`;
+  };
+  let unread = 0;
+  let versions = 0;
+  for (let n = 0; n < 20000; n++) {
+    const text = `${random() < 0.05 ? '\uFEFF' : ''}${broken(value(0))}`;
+    const want = expected(text);
+    if (want === undefined) unread++;
+    else if (want.version !== undefined) versions++;
+    assert.deepEqual(read(text), want, text);
+  }
+  // Both kinds came up: documents JSON.parse reads and documents it refuses, and documents with a version.
+  assert.ok(unread > 2000 && unread < 18000, `${unread} of 20000`);
+  assert.ok(versions > 200, `${versions} with a version`);
+  for (const marker of [
+    { version: 1, logos: [{ file: 'logo-01.png', svg: 'logo-01.svg' }, { file: 'logo-02.png' }], screenshots: [{ file: 'screen-01.png' }], card: { file: 'card.png' }, stores: [{ type: 'appstore', assets: [{ file: 'appstore-icon.png' }] }] },
+    { logos: { file: 'logo-01.png', svg: 'logo-01.svg' }, screenshots: { file: 'screen-01.png' }, stores: { assets: { file: 'icon.png' } } },
+    [{ version: 1, logos: [{ file: 'logo-01.png' }], card: { file: 'card.png' } }],
+    { logos: [[{ file: 'a.png' }], [[{ file: 'b.png' }]]], screenshots: [{ file: ['c.png'] }], stores: [[{ assets: [{ file: 'd.png' }] }], { assets: [[{ file: 'e.png' }]] }] },
+    { logos: [{ file: 'logo.png/' }, { file: 'a/b/c.png' }, { file: 'a\\b.png' }, { file: '/' }, { file: '' }], card: { file: [] } },
+    'brand.json', 7, null,
+  ]) {
+    assert.deepEqual(read(JSON.stringify(marker)), expected(JSON.stringify(marker)), JSON.stringify(marker));
+  }
+  // A marker of 16 MB of nested lists, or of one long name, is read whole.
+  const deep = `${'['.repeat(8388608)}${']'.repeat(8388608)}`;
+  assert.deepEqual(read(deep), { version: undefined, listed: lists.map(() => []) });
+  const long = JSON.stringify({ version: 1, card: { file: 'c'.repeat(16 * 1048576 - 40) } });
+  assert.deepEqual(read(long).listed[lists.indexOf('card.file')], ['c'.repeat(16 * 1048576 - 40)]);
 });
 
 // launch-film reads a film.json only up to a bound of its own and refuses a larger one before any work (src/film.js FILM_MOST, read

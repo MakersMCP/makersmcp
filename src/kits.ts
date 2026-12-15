@@ -40,6 +40,14 @@ export interface BesideFile {
   endOnly?: boolean;
   /** A place of the parameter's `reads`, like music: the file is next to each file named there, not next to the file given. */
   of?: string;
+  /**
+   * True where the kit reads the file only as a regular file and passes over anything else there, a device, a fifo, a socket or
+   * a file that reads on past its size, as it passes over a file that is not there, as launch-film 0.3.5 reads the timeline beside
+   * a film and the cues.json beside a track (src/doc.js readDoc, which looks at a file before it opens it, src/frames.js
+   * readTimeline and src/film.js earlierFit): makersmcp then does not refuse such a file there, which the kit would pass over. It
+   * still holds it to baseDir under confine and against the running jobs.
+   */
+  regularOnly?: boolean;
 }
 
 export interface ParamDefinition {
@@ -212,6 +220,13 @@ export interface ReplacedFolder {
   marker: string;
   /** The marker is JSON, and its "version" is this, like 1. */
   version?: number;
+  /**
+   * With version or lists, the largest marker the kit reads, in bytes, a whole number of MiB from 1 to 16, like 16 MiB for
+   * launch-film's brand.json (src/brand.js BRAND_MOST): makersmcp reads a marker up to that size for its version and its lists,
+   * in one pass that builds only what it finds there (places.ts markerValues), and counts a larger one as one it cannot read,
+   * which may list any name. Without it, makersmcp reads 1 MiB of a marker.
+   */
+  markerMost?: number;
   /** The other files a kit writes there, like BRAND.md or pages/home.md. */
   files?: string[];
   /**
@@ -504,15 +519,16 @@ function staysInside(relative: string): boolean {
 /**
  * Whether `entry` names a file next to another as `beside` takes one (BesideFile): a name with no slash
  * or backslash, so it stays in that file's folder, and that is no . or .. when it stands alone, at most
- * an `end` that is a regular expression, with an `endOnly` that is true or false, and an `of` that is a
- * place of the parameter's `reads`.
+ * an `end` that is a regular expression, with an `endOnly` that is true or false, an `of` that is a
+ * place of the parameter's `reads`, and a `regularOnly` that is true or false.
  */
 function besideEntry(entry: unknown, reads: string[] | undefined): boolean {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return false;
-  const { name, end, endOnly, of, ...rest } = entry as Record<string, unknown>;
+  const { name, end, endOnly, of, regularOnly, ...rest } = entry as Record<string, unknown>;
   if (Object.keys(rest).length || typeof name !== 'string' || !name || /[\\/]/.test(name)) return false;
   if (end === undefined ? name === '.' || name === '..' || endOnly !== undefined : !isPattern(end)) return false;
   if (endOnly !== undefined && typeof endOnly !== 'boolean') return false;
+  if (regularOnly !== undefined && typeof regularOnly !== 'boolean') return false;
   return of === undefined || (typeof of === 'string' && Boolean(reads?.includes(of)));
 }
 
@@ -939,7 +955,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       if (param.beside !== undefined) {
         if (!FILE_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a parameter that takes a file reads files beside it`);
         if (!(Array.isArray(param.beside) && param.beside.length && param.beside.every(entry => besideEntry(entry, param.reads)))) {
-          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads, like { "name": "steps.json" }`);
+          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads, and regularOnly true or false, like { "name": "steps.json" }`);
         }
         for (const { end } of param.beside) {
           if (end !== undefined) runsEach(`${tool.name}.${name}`, 'end', end);
@@ -975,6 +991,12 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         fail(`${where}: it names folders and files inside the tool's folder`);
       }
       if (kind.version !== undefined && typeof kind.version !== 'number') fail(`${where}: version is a number`);
+      if (kind.markerMost !== undefined) {
+        if (!(Number.isInteger(kind.markerMost) && kind.markerMost % MIB === 0 && kind.markerMost >= MIB && kind.markerMost <= MOST_READS_BYTES)) {
+          fail(`${where}: markerMost is the largest marker the kit reads, in bytes, a whole number of MiB from 1 to ${MOST_READS_BYTES / MIB}, like ${MOST_READS_BYTES}`);
+        }
+        if (kind.version === undefined && !kind.lists?.length) fail(`${where}: markerMost says how much of the marker makersmcp reads for its version and its lists, so it goes with version or lists`);
+      }
       if (kind.lists !== undefined && !(Array.isArray(kind.lists) && kind.lists.every(entry => typeof entry === 'string' && MARKED.test(entry)))) {
         fail(`${where}: lists are places in the marker, like logos[].file`);
       }

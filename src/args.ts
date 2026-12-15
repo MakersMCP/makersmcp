@@ -7,7 +7,7 @@ import path from 'node:path';
 import { flagMember, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
-import { stringsAt } from './places.js';
+import { markerValues, stringsAt } from './places.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
@@ -1544,11 +1544,13 @@ export function buildCommand(
         }
         // The files the kit reads next to a file given, each as a file: like a demo's steps.json beside its video, or a film's
         // .timeline.json beside the film. A name on which an end runs V8's stack out is refused in makersmcp's words.
+        // One the kit reads only as a regular file, passing over anything else, as launch-film reads the timeline beside a film
+        // (BesideFile.regularOnly), is not refused for what it is, as the kit would pass over it.
         const besides = besideFiles(value as string, stats, param.beside);
         if (besides === undefined) throw new ArgumentError(unreadHowWords(name));
-        for (const file of besides) {
+        for (const { file, onDisk } of besides) {
           held(name, file);
-          refuseNotOnDisk(name, file, baseDir);
+          if (onDisk) refuseNotOnDisk(name, file, baseDir);
           nextTo.push(file);
         }
         files.push(value as string);
@@ -1666,6 +1668,7 @@ export function buildCommand(
   // list, and so is each file the kit reads beside one.
   const listed = new Set(reads);
   const looked = new Set<string>();
+  const onDiskLooked = new Set<string>();
   for (const [name, file] of Object.entries(inputs)) {
     const param = tool.params[name];
     if (!param?.reads) continue;
@@ -1698,12 +1701,18 @@ export function buildCommand(
       // each looked at once, though the film.json names that music many times or names other music of its folder.
       const besides = besideFiles(each, stated.get(each), param.beside, place);
       if (besides === undefined) throw new ArgumentError(unreadNamedWords(name, shownGivenPath(each, baseDir)));
-      for (const beside of besides) {
-        if (looked.has(beside)) continue;
-        looked.add(beside);
-        held(name, beside);
-        refuseNotOnDisk(name, beside, baseDir);
-        nextTo.push(beside);
+      for (const { file: beside, onDisk } of besides) {
+        if (!looked.has(beside)) {
+          looked.add(beside);
+          held(name, beside);
+          nextTo.push(beside);
+        }
+        // Looked at as a file on a disk once, where a kit reads it so; one the kit reads only as a regular file, as launch-film
+        // reads the cues.json beside a film's music, is passed over as the kit passes over it (BesideFile.regularOnly).
+        if (onDisk && !onDiskLooked.has(beside)) {
+          onDiskLooked.add(beside);
+          refuseNotOnDisk(name, beside, baseDir);
+        }
       }
     }
   }
@@ -1791,8 +1800,9 @@ function refuseNamedText(name: string, param: ParamDefinition, kit: string, text
 }
 
 /**
- * The most makersmcp reads of a file to find the names in it where the kit file gives no readsMost, and of a kit's marker,
- * which is a few kilobytes. launch-film's film.json gives readsMost, the 1 MiB launch-film itself reads of one.
+ * The most makersmcp reads of a file to find the names in it where the kit file gives no readsMost, and of a kit's marker where
+ * its kind gives no markerMost. launch-film's film.json gives readsMost, the 1 MiB launch-film itself reads of one, and its brand
+ * marker markerMost, the 16 MiB launch-film reads of a brand.json.
  */
 const MAX_NAMING_BYTES = 1024 * 1024;
 
@@ -1995,23 +2005,25 @@ function namedIn(file: string, param: ParamDefinition): Array<[string, string]> 
 /**
  * The files the kit reads next to `file` by a parameter's `beside` (BesideFile), each a path in the
  * folder `file` is in: those for `place` of the parameter's `reads`, or with no place, those for the
- * file given. Only a regular file has them, so a folder given, or a file named that is not there, has
+ * file given, each with whether it is to be looked at as a file on a disk (refuseNotOnDisk), which one
+ * the kit reads only as a regular file, passing over anything else, is not (BesideFile.regularOnly).
+ * Only a regular file has them, so a folder given, or a file named that is not there, has
  * none: `stats` is what stat gave for `file` (refuseNotOnDisk), undefined when it is not there.
  * Undefined when an `end` runs V8's stack out on the file's name, as makersmcp then cannot tell which
  * file the kit reads next to it, which the caller refuses.
  */
-function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[] | undefined, place?: string): string[] | undefined {
+function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[] | undefined, place?: string): Array<{ file: string; onDisk: boolean }> | undefined {
   const entries = (beside ?? []).filter(entry => entry.of === place);
   if (!entries.length || !stats?.isFile()) return [];
   const folder = path.dirname(file);
   const own = path.basename(file);
-  const files: string[] = [];
+  const files: Array<{ file: string; onDisk: boolean }> = [];
   for (const entry of entries) {
     const start = entry.end === undefined ? '' : endTakenOff(entry.end, own, entry.endOnly === true);
     if (start === undefined) return undefined;
     // A file the kit reads only next to one whose name the end matches (endOnly), and this one's does not.
     if (start === null) continue;
-    files.push(childOf(folder, `${start}${entry.name}`));
+    files.push({ file: childOf(folder, `${start}${entry.name}`), onDisk: entry.regularOnly !== true });
   }
   return files;
 }
@@ -3370,24 +3382,25 @@ function kitMarker(dir: string, kind: ReplacedFolder, shown: (file: string) => s
   if (markerFile === undefined) return { problem: `${shown(dir)} already holds other files (no ${kind.marker} in it)`, missing: true };
   hold(markerFile);
   const unread: KitMarker = { problem: `${shown(markerFile)} cannot be read`, missing: false, unread: true };
-  let marker: unknown;
+  let listed: string[] = [];
   if (kind.version !== undefined || kind.lists?.length) {
-    const text = markerText(markerFile);
-    if (text === undefined) return unread;
-    if (text === LARGE) return { problem: `${shown(markerFile)} is larger than 1 MB, too large for makersmcp to read`, missing: false, unread: true };
-    try {
-      marker = JSON.parse(text ?? '');
-    } catch {
-      // Text that is no JSON, or no file at all, like a folder.
-      return { problem: `${shown(markerFile)} is not one a kit made`, missing: false };
-    }
-    if (kind.version !== undefined && (marker as { version?: unknown } | null)?.version !== kind.version) {
+    // Read up to the most the kit reads of one (markerMost), in one pass that builds only the version and the names, so a marker
+    // of 16 MiB costs what its size does, where JSON.parse of 16 MiB of nested lists took 3 seconds and 436 MB.
+    const most = kind.markerMost ?? MAX_NAMING_BYTES;
+    const bytes = markerBytes(markerFile, most);
+    if (bytes === undefined) return unread;
+    if (bytes === LARGE) return { problem: `${shown(markerFile)} is larger than ${most / (1024 * 1024)} MB, too large for makersmcp to read`, missing: false, unread: true };
+    // Bytes that are no JSON, or no file at all, like a folder.
+    const values = bytes === null ? undefined : markerValues(bytes, kind.lists ?? []);
+    if (values === undefined) return { problem: `${shown(markerFile)} is not one a kit made`, missing: false };
+    if (kind.version !== undefined && values.version !== kind.version) {
       return { problem: `${shown(markerFile)} is not one a kit made (no "version": ${kind.version} in it)`, missing: false };
     }
+    // Each name as path.basename gives it, the way easybrandkit takes an earlier kit's files from its marker, as listedIn does.
+    listed = values.listed.flat().map(value => path.basename(value)).filter(Boolean);
   } else if (!existsSync(markerFile)) {
     return unread;
   }
-  const listed = (kind.lists ?? []).flatMap(where => listedIn(marker, where));
   return { own: new Set([kind.marker, ...(kind.files ?? []), ...listed.filter(name => !name.startsWith('.'))]), listed: new Set(listed) };
 }
 
@@ -3417,25 +3430,26 @@ function listedMarker(dir: string, marker: string): string | undefined {
   }
 }
 
-/** markerText's answer for a marker larger than MAX_NAMING_BYTES. */
+/** markerBytes' answer for a marker larger than the most makersmcp reads of it. */
 const LARGE = Symbol('large');
 
 /**
- * The text of a marker, null when it is no regular file, like a folder or a fifo, which no kit
- * makes, undefined when it cannot be read, and LARGE when it is larger than MAX_NAMING_BYTES. Only
- * a regular file is opened (openRegular), so a fifo cannot hold the server, and a marker that gives
- * more bytes than its size throws PastSizeError (readBounded).
+ * The bytes of a marker, null when it is no regular file, like a folder or a fifo, which no kit
+ * makes, undefined when it cannot be read, and LARGE when it is larger than `most`, the most the kit
+ * reads of one (ReplacedFolder.markerMost) or MAX_NAMING_BYTES. Only a regular file is opened
+ * (openRegular), so a fifo cannot hold the server, and a marker that gives more bytes than its size
+ * throws PastSizeError (readBounded).
  */
-function markerText(file: string): string | null | undefined | typeof LARGE {
+function markerBytes(file: string, most: number): Buffer | null | undefined | typeof LARGE {
   let bytes: Buffer | null | undefined;
   try {
-    bytes = readBounded(file, MAX_NAMING_BYTES);
+    bytes = readBounded(file, most);
   } catch (error) {
     if (error instanceof PastSizeError) throw error;
     // Windows opens no folder.
     return (error as NodeJS.ErrnoException).code === 'EISDIR' ? null : undefined;
   }
-  return bytes === undefined ? LARGE : bytes && bytes.toString('utf8');
+  return bytes === undefined ? LARGE : bytes;
 }
 
 
