@@ -8,7 +8,7 @@
     {
       "name": "makersmcp",
       "description": "One MCP server for the MakersMCP kits: easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit and voiceoverfit. Each tool that writes files saves them in a folder and tells your agent what is in it.",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "source": "./",
       "author": {
         "name": "Emin Budak"

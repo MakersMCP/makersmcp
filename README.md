@@ -27,14 +27,14 @@ If you want the easy way, the hosted MakersMCP at `https://mcp.makersmcp.com/v1`
 
 ## Set it up
 
-On your own machine, you need Node 22 or newer, and Chrome, Chromium, Edge or Brave for every kit but musicfit, reframekit and voiceoverfit: makersmcp hands each kit the one it finds, or the one `CHROME_PATH` names. Demo videos, launch films and launch pictures, video checks, music, reframed videos, captions and voiceovers also need ffmpeg 4.4 or newer, which comes with ffprobe. Launch films need an ffmpeg built with libx264, and reframekit's tools one built with `--enable-gpl`, as Homebrew's and Ubuntu's are. Every setup runs `npx -y makersmcp@0.2.6`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
+On your own machine, you need Node 22 or newer, and Chrome, Chromium, Edge or Brave for every kit but musicfit, reframekit and voiceoverfit: makersmcp hands each kit the one it finds, or the one `CHROME_PATH` names. Demo videos, launch films and launch pictures, video checks, music, reframed videos, captions and voiceovers also need ffmpeg 4.4 or newer, which comes with ffprobe. Launch films need an ffmpeg built with libx264, and reframekit's tools one built with `--enable-gpl`, as Homebrew's and Ubuntu's are. Every setup runs `npx -y makersmcp@0.2.7`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
 
 Then ask your agent for what you need, like "make a launch film for linear.app" or "get the brand kit and the fonts of stripe.com".
 
 ### Claude Code
 
 ```bash
-claude mcp add makersmcp -- npx -y makersmcp@0.2.6
+claude mcp add makersmcp -- npx -y makersmcp@0.2.7
 ```
 
 Check it with `claude mcp get makersmcp`, or `/mcp` inside Claude Code.
@@ -49,7 +49,7 @@ Add this to `claude_desktop_config.json`, then quit Claude Desktop fully and ope
     "makersmcp": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.6"]
+      "args": ["-y", "makersmcp@0.2.7"]
     }
   }
 }
@@ -66,7 +66,7 @@ Open the command palette (Cmd+Shift+P, or Ctrl+Shift+P on Windows and Linux), ru
   "mcpServers": {
     "makersmcp": {
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.6"]
+      "args": ["-y", "makersmcp@0.2.7"]
     }
   }
 }
@@ -75,13 +75,13 @@ Open the command palette (Cmd+Shift+P, or Ctrl+Shift+P on Windows and Linux), ru
 ### VS Code
 
 ```bash
-code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.6"]}'
+code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.7"]}'
 ```
 
 ### Codex
 
 ```bash
-codex mcp add makersmcp -- npx -y makersmcp@0.2.6
+codex mcp add makersmcp -- npx -y makersmcp@0.2.7
 ```
 
 ### Windsurf
@@ -98,7 +98,7 @@ Add it under `mcp.servers` in your OpenClaw config:
     "servers": {
       "makersmcp": {
         "command": "npx",
-        "args": ["-y", "makersmcp@0.2.6"]
+        "args": ["-y", "makersmcp@0.2.7"]
       }
     }
   }
@@ -115,13 +115,13 @@ Add it under `mcp_servers` in `~/.hermes/config.yaml`, then run `/reload-mcp`:
 mcp_servers:
   makersmcp:
     command: "npx"
-    args: ["-y", "makersmcp@0.2.6"]
+    args: ["-y", "makersmcp@0.2.7"]
     timeout: 60
 ```
 
 ### Other clients
 
-Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.6`.
+Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.7`.
 
 ### Run it from source
 
@@ -139,12 +139,12 @@ In any setup above, use `node` as the command and the full path of `dist/index.j
 On your own machine, every kit is on unless you say otherwise. To give your agent fewer tools, name the kits you use:
 
 ```bash
-npx -y makersmcp@0.2.6                                   # every kit
-npx -y makersmcp@0.2.6 --kits all                        # every kit, the same
-npx -y makersmcp@0.2.6 --kits easybrandkit,launch-film   # only these two
+npx -y makersmcp@0.2.7                                   # every kit
+npx -y makersmcp@0.2.7 --kits all                        # every kit, the same
+npx -y makersmcp@0.2.7 --kits easybrandkit,launch-film   # only these two
 ```
 
-In a client's settings, the same goes at the end of `args`, like `["-y", "makersmcp@0.2.6", "--kits", "easybrandkit,launch-film"]`.
+In a client's settings, the same goes at the end of `args`, like `["-y", "makersmcp@0.2.7", "--kits", "easybrandkit,launch-film"]`.
 
 ## Where the files go
 
@@ -158,7 +158,7 @@ A long job, like rendering a film, keeps going after the tool returns. The tool 
 
 These are for makersmcp on your own machine.
 
-- The tools don't appear: check that `node --version` says 22 or newer, then restart the client. `npx -y makersmcp@0.2.6 --check` lists what makersmcp found.
+- The tools don't appear: check that `node --version` says 22 or newer, then restart the client. `npx -y makersmcp@0.2.7 --check` lists what makersmcp found.
 - A kit's tools are missing: `--check` says why. Every kit comes with makersmcp, so look at `--kits` and `--kit-path`, and from source run `npm install` again after a pull.
 - A kit can't find Chrome, ffmpeg or ffprobe: set `CHROME_PATH` and `FFMPEG_PATH` in the server's `env`, and `FFPROBE_PATH` for an ffprobe that is not beside that ffmpeg. makersmcp gives them to every kit, to launch-film as `LAUNCH_FILM_CHROME`, `LAUNCH_FILM_FFMPEG` and `LAUNCH_FILM_FFPROBE` too, with the ffprobe beside that ffmpeg when no `FFPROBE_PATH` is set. Without them, it gives each kit the Chrome, the ffmpeg and the ffprobe `--check` shows. A setting names a program by its path, or by a command name on PATH like `ffmpeg`. `--check` also names a setting that leads to no program, and until it is fixed makersmcp starts no tool that reads a program from it.
 - A long job meets the client's time limit: no call waits longer than `wait_seconds`, 45 by default, counted from the start of the call. A job still running then comes back with a `job_id` and `next_action: wait_for_job`, and the agent should call that, never the first tool again, which would start a second job. A call the client gave up on is still covered: the same call again within 10 minutes continues its job, and says so, instead of starting another. Where a client lets you set a tool timeout, keep it above 45 seconds.
