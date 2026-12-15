@@ -100,7 +100,7 @@ clean_voice {"voice": "audio/episode.wav", "max_pause": 0.8, "out_dir": "audio/c
 ```call
 clean_voice {"voice": "https://example.com/episode.wav", "max_pause": 0.8}
 ```
-A take of up to {fact:voiceoverfit.hosted_clean_max} seconds is cleaned here. `clean_voice` and `fit_voice` write `voice.wav` {fact:voiceoverfit.bits}-bit at {fact:voiceoverfit.sample_rate} Hz in {fact:voiceoverfit.channels} whatever the take, so an hour of it is about 1 GB, which counts toward the files the account keeps: a clean of about half an hour fills the 500 MB a Free account keeps, and a new job can start only once those files go.
+A take of up to {fact:voiceoverfit.hosted_clean_max} seconds is cleaned here. `clean_voice` and `fit_voice` write `voice.wav` {fact:voiceoverfit.bits}-bit at {fact:voiceoverfit.sample_rate} Hz in {fact:voiceoverfit.channels} whatever the take, about 1 GB an hour, which counts toward the files the account keeps: a clean of about half an hour fills the 500 MB a Free account keeps, and a new job then waits until those files go.
 <!-- end -->
 Given a video, its sound is cleaned with no cut, into `clean.mp4`. Show `wave.png`.
 
@@ -118,12 +118,12 @@ check_voice {"voice": "job:<job_id>/voice.wav", "lufs": -16}
 ```
 <!-- end -->
 - No pause of a fit's `voice.wav` as the fit wrote it, nor of a video's own sound, is held against them. A fit's `mix.wav` or `mix.mp4` with the video's sound under the voice is checked only for loudness, true peak and clipping: check `voice.wav` for the voice alone.
-- Each run `CHECK.md` suggests is voiceoverfit's parameters as a JSON object: `command` clean is `clean_voice` and check is `check_voice`, none or fit is `fit_voice`, and each other member is the parameter of the same name, with _ for each -, as `max-pause` for `max_pause`, `no-clean` true for `clean` false and `skip` for `skip`.
+- Each run `CHECK.md` or `VOICE.md` suggests is voiceoverfit's parameters as a JSON object, its paths given from the folder the run started in: `command` clean is `clean_voice` and check is `check_voice`, none or fit is `fit_voice`, and each other member is the parameter of the same name, with _ for each -, as `max-pause` for `max_pause`, `no-clean` true for `clean` false and `skip` for `skip`.
 <!-- local -->
-  `out` is `out_dir`. Give the paths it holds as they are.
+  `out` is `out_dir`. Kits run in {base_dir}, so give its paths as they are.
 <!-- end -->
 <!-- hosted -->
-  Its paths are where the files were on the server, and its `out` is no parameter here: give the link or job:<job_id>/<path> you gave `check_voice` for the file it checked, and that take's own link for the take a clean was made from.
+  In a job's folder a file given by link is ./in/<name> and one given as job:<job_id>/<path> is ./in/<job_id>/<path>; `out` is no parameter here: give the link or job:<job_id>/<path> you gave `check_voice` for the file it checked, and that take's own link for the take a clean was made from.
 <!-- end -->
 <!-- with check_video -->
 - A finished video's sound and picture are measured by `check_video`; the launch-film check `CHECK.md` or `VOICE.md` gives is `check_video` here.
@@ -164,7 +164,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or one file per line.
 - "Give one file per": the line files and the cues differ in count; ask which belong.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for a JSON list given as `cues`: a file there has the list's name, and the kit would read that file in place of the list, so give ./ before the name to use it, or rename it to use the text.
-- "<kit> takes a file here only up to <n> MB", for `cues`: voiceoverfit reads a cues file of up to {fact:voiceoverfit.cues_mb} MB, so the file given is likely not the cues meant: ask the user which file holds them.
+- "<kit> takes a file here only up to <n> MB", for `cues`: no cues file is larger than {fact:voiceoverfit.cues_mb} MB, so ask the user which file holds the cues.
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": the folder holds more line files than this machine lets a run keep open. Ask the user to join them into one take, or to raise the limit of open files for the client.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
 - "another folder came in the place of the run's hidden folder": something else wrote in that folder while the run worked, and nothing of the run's went in. Tell the user, and run again with another `out_dir`.
@@ -176,7 +176,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or check that the words file is this take's.
 - "as its whitelist of formats leaves it out" or "as its whitelist of codecs leaves": this service does not read that file: ask the user for it as WAV, MP3, M4A, FLAC or MP4.
 - "VOICEOVERFIT_MAX_SECONDS allows": `clean_voice` here takes a take of up to {fact:voiceoverfit.hosted_clean_max} seconds; the user cuts a longer one into parts first.
-- "is a JSON document over <n> MB, too large to use here", for `cues`: a job here reads a JSON document of up to 5 MB, where voiceoverfit on the user's own machine reads a cues file of up to {fact:voiceoverfit.cues_mb} MB. A larger one is likely not the cues meant: ask the user which file holds them.
+- "is a JSON document over <n> MB, too large to use here", for `cues`: a job here reads a cues file of up to 5 MB, and the user's own machine one of up to {fact:voiceoverfit.cues_mb} MB: ask the user which file holds the cues.
 <!-- with fit_music -->
 - A note or warning to give the music with `music`: no fit lays music here; give the fit's `voice.wav` to `fit_music` as `voice`, as The mix and music says.
 <!-- end -->

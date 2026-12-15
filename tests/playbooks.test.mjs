@@ -4869,7 +4869,7 @@ test('the voiceover topic gives voice.wav\'s size as voiceoverfit writes it, and
   const minutes = (keptMB * 1048576) / perSecond / 60;
   assert.ok(Math.abs(minutes - 30) < 3, `${minutes} minutes`);
   const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover']);
-  assert.ok(hosted.includes(`\`clean_voice\` and \`fit_voice\` write \`voice.wav\` ${bits}-bit at ${rate} Hz in ${channels} whatever the take, so an hour of it is about 1 GB, which counts toward the files the account keeps: a clean of about half an hour fills the ${keptMB} MB a Free account keeps, and a new job can start only once those files go.`), hosted);
+  assert.ok(hosted.includes(`\`clean_voice\` and \`fit_voice\` write \`voice.wav\` ${bits}-bit at ${rate} Hz in ${channels} whatever the take, about 1 GB an hour, which counts toward the files the account keeps: a clean of about half an hour fills the ${keptMB} MB a Free account keeps, and a new job then waits until those files go.`), hosted);
   for (const text of [hosted, await readTopics({}, ['voiceover'])]) assert.doesNotMatch(text, /gigabyte|mono take/);
 });
 
@@ -4886,6 +4886,39 @@ test('the README says the hosted MakersMCP runs every kit\'s tools, fit_voice th
   const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
   assert.ok(readme.includes('the hosted MakersMCP at `https://mcp.makersmcp.com/v1` runs every tool of the kits above for you, with nothing to install; there `fit_voice` takes one take and no music, and `clean_voice` cleans a take of up to an hour.'));
   assert.doesNotMatch(readme, /join it once|once the service runs/);
+});
+
+// voiceoverfit 0.2.1 gives the files of each run CHECK.md suggests, and of the fit again VOICE.md gives, by their paths from the
+// folder the run was started in, after ./ or ../ (lib/report.js fromStart and RUNS), where 0.2.0 gave each path whole: kits run in
+// the base folder on the user's own machine (src/local-backend.ts), which a path a call gives is read from too, and hosted in the
+// job's own folder, where a file given by link is in/<name> and one given as job:<job_id>/<path> in/<job_id>/<path>
+// (MakersMCP-Api helpers/kits/run-job.js). The voiceover topic says so on each side, and with 0.2.1 or later installed, or named in
+// MAKERSMCP_KIT_PATHS, the test holds it to the kit's code.
+test('the voiceover topic says the runs a report suggests give their paths from the folder the run was started in, the base folder here and the job\'s hosted', async t => {
+  const local = await readTopics({}, ['voiceover']);
+  const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover']);
+  const runs = '- Each run `CHECK.md` or `VOICE.md` suggests is voiceoverfit\'s parameters as a JSON object, its paths given from the folder the run started in:';
+  for (const text of [local, hosted]) assert.ok(text.split('\n').some(line => line.startsWith(runs)), text);
+  assert.ok(local.includes('`out` is `out_dir`. Kits run in '), local);
+  assert.ok(local.includes(', so give its paths as they are.'), local);
+  assert.match(readFileSync(path.join(here, '..', 'src', 'local-backend.ts'), 'utf8'), /^ {8}cwd: this\.baseDir,$/m);
+  assert.ok(hosted.includes('In a job\'s folder a file given by link is ./in/<name> and one given as job:<job_id>/<path> is ./in/<job_id>/<path>; `out` is no parameter here:'), hosted);
+  for (const text of [local, hosted]) assert.doesNotMatch(text, /where the files were on the server|Give the paths it holds as they are\./);
+  const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
+    .filter(entry => entry.includes('=')).map(entry => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)]));
+  const installed = resolveKit(loadKitDefinitions().find(entry => entry.kit === 'voiceoverfit'), kitPaths);
+  const [major, minor, patch] = installed.version.split('.').map(Number);
+  if (major === 0 && (minor < 2 || (minor === 2 && patch < 1))) {
+    t.diagnostic(`voiceoverfit ${installed.version} gives each path whole: the topic is held to its code once 0.2.1 or later is installed`);
+    return;
+  }
+  const report = readFileSync(path.join(installed.dir, 'skills', 'voiceoverfit', 'scripts', 'lib', 'report.js'), 'utf8');
+  for (const line of [
+    '  const rel = path.relative(process.cwd(), full);',
+    '  return rel === ".." || rel.startsWith(`..${path.sep}`) ? rel : `.${path.sep}${rel}`;',
+    'The paths in it are given from the folder this run was started in, so start it from that folder.',
+    '  const voice = (options.inputs || []).map(fromStart);',
+  ]) assert.ok(report.includes(line), line);
 });
 
 // The largest cues file is the voiceover topic's on each side: on the user's own machine voiceoverfit's own, cues_mb, as
@@ -4909,14 +4942,14 @@ test('the voiceover topic gives the largest cues file on each side, with the ref
   }
   const local = await readTopics({}, ['voiceover']);
   const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover']);
-  const localLine = `- "<kit> takes a file here only up to <n> MB", for \`cues\`: voiceoverfit reads a cues file of up to ${cuesMb} MB, so the file given is likely not the cues meant: ask the user which file holds them.`;
+  const localLine = `- "<kit> takes a file here only up to <n> MB", for \`cues\`: no cues file is larger than ${cuesMb} MB, so ask the user which file holds the cues.`;
   assert.ok(local.split('\n').includes(localLine), local);
   assert.match(said, quotedPattern('<kit> takes a file here only up to <n> MB'));
   assert.ok(said.includes(` up to ${cuesMb} MB, `), said);
   const { documentMB } = hostedBounds();
   const errors = readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors;
   assert.ok(errors.some(entry => entry.text === '<file> is a JSON document over <n> MB, too large to use here.'));
-  const hostedLine = `- "is a JSON document over <n> MB, too large to use here", for \`cues\`: a job here reads a JSON document of up to ${documentMB} MB, where voiceoverfit on the user's own machine reads a cues file of up to ${cuesMb} MB. A larger one is likely not the cues meant: ask the user which file holds them.`;
+  const hostedLine = `- "is a JSON document over <n> MB, too large to use here", for \`cues\`: a job here reads a cues file of up to ${documentMB} MB, and the user's own machine one of up to ${cuesMb} MB: ask the user which file holds the cues.`;
   assert.ok(hosted.split('\n').includes(hostedLine), hosted);
   assert.ok(!local.includes('is a JSON document over') && !hosted.includes('takes a file here only up to'));
 });
