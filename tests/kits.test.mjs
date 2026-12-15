@@ -4171,6 +4171,35 @@ test('fit_voice\'s numbers reach voiceoverfit as JSON numbers, which its dry run
   }
 });
 
+// A definition no load checked, as one a service hands LocalBackend itself, may give stdin any value: buildCommand writes a member
+// only as true or as a text, as a kit file gives one, and any other value, an object among them, starts nothing, so no object reaches
+// the kit nested in its line.
+test('buildCommand writes a member of stdin only as true or a text, and a definition that gives any other value starts nothing', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const paramsDir = fileURLToPath(new URL('./fixtures/paramskit', import.meta.url));
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  const words = 'params_make: stdin.injected is neither a text nor true, as a kit file gives each member of stdin, so nothing was started.';
+  const injected = value => {
+    const copy = structuredClone(fixture);
+    copy.tools[0].stdin.injected = value;
+    return copy;
+  };
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    for (const value of [{ nested: true }, ['x'], 5, null, false]) {
+      assert.throws(() => buildCommand(injected(value).tools[0], { source: 'take.wav' }, { baseDir, installed: new Map() }), { message: words }, JSON.stringify(value));
+    }
+    const definition = injected({ nested: true });
+    const backend = new LocalBackend({ baseDir, kitPaths: { paramskit: paramsDir } });
+    const [kit] = backend.available([definition]);
+    assert.ok(kit.script, kit.reason);
+    await assert.rejects(backend.start({ kit, tool: definition.tools[0], input: { source: 'take.wav' } }), { message: words });
+    assert.equal(existsSync(path.join(baseDir, 'paramskit-take')), false, 'the kit was started');
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
 // A params kit's file says since which version the kit takes its call as one JSON object on its stdin (paramsSince), as three whole
 // numbers with dots between them, which resolveKit holds an installed kit to; only such a kit's file says it.
 test('a params kit\'s file says since which version the kit takes its call on its stdin, as three whole numbers, and no other kit\'s file says it', () => {

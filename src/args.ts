@@ -1573,7 +1573,12 @@ export function buildCommand(
     // A member of stdin is its text filled as an argument of args is, a number or integer parameter's value as the number the
     // call gave (jsonNumber), or true for a switch the tool always gives, like "analyze": true, which the kit reads as that switch
     // given.
-    for (const [member, text] of Object.entries(tool.stdin!)) {
+    for (const [member, text] of Object.entries(tool.stdin!) as Array<[string, unknown]>) {
+      // A definition no load checked, as one a service hands LocalBackend itself, may hold any value here: only true and a text go
+      // in, as a kit file holds no other (validateKitDefinition), and any other starts nothing, so no object reaches the kit nested.
+      if (text !== true && typeof text !== 'string') {
+        throw new ArgumentError(`${tool.name}: stdin.${shownPath(member)} is neither a text nor true, as a kit file gives each member of stdin, so nothing was started.`);
+      }
       const match = typeof text === 'string' ? /^\{(\w+)\}$/.exec(text) : null;
       object[member] = text === true ? true : (match ? jsonNumber(tool.params[match[1]!]!, call[match[1]!]) : undefined) ?? filled(text);
     }
