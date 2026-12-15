@@ -2,6 +2,7 @@
   "kit": "paramskit",
   "package": "paramskit",
   "input": "params",
+  "paramsSince": "2.0.0",
   "field": "test",
   "about": "A kit for the tests that takes its call as one JSON object on its stdin.",
   "repository": "https://example.com/paramskit",

@@ -13,7 +13,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildCommand, createMcpServer, LocalBackend, loadKitDefinitions, resolveKit, validateKitDefinition } from '../dist/server.js';
+import { buildCommand, createMcpServer, describeSetup, LocalBackend, loadKitDefinitions, resolveKit, validateKitDefinition } from '../dist/server.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
 
@@ -3947,6 +3947,79 @@ test('fit_voice\'s numbers reach voiceoverfit as JSON numbers, which its dry run
     assert.deepEqual(JSON.parse(run.stdout).settings, { cues: '0,4', fps: 29.97, lufs: -14, lead: 1e-7, gap: 0.25, maxSpeed: 1.25 });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+// A params kit's file says since which version the kit takes its call as one JSON object on its stdin (paramsSince), as three whole
+// numbers with dots between them, which resolveKit holds an installed kit to; only such a kit's file says it.
+test('a params kit\'s file says since which version the kit takes its call on its stdin, as three whole numbers, and no other kit\'s file says it', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  assert.doesNotThrow(() => validateKitDefinition(fixture));
+  assert.equal(kits.find(kit => kit.kit === 'voiceoverfit').paramsSince, '0.2.0');
+  for (const since of [undefined, '', '2', '2.0', '2.0.0.0', 'v2.0.0', '02.0.0', '2.00.0', '2.0.0-rc.1', ' 2.0.0', '2.0.0\n', '1234567890.0.0', 2, null, ['2.0.0']]) {
+    const copy = structuredClone(fixture);
+    if (since === undefined) delete copy.paramsSince;
+    else copy.paramsSince = since;
+    assert.throws(() => validateKitDefinition(copy), /^Error: paramskit: paramsSince is the first version of the kit that takes its call as one JSON object on its stdin, like "0\.2\.0": three whole numbers with dots between them, for a kit whose input is params$/, JSON.stringify(since));
+  }
+  const musicfit = structuredClone(kits.find(kit => kit.kit === 'musicfit'));
+  musicfit.paramsSince = '0.3.0';
+  assert.throws(() => validateKitDefinition(musicfit), /musicfit: paramsSince is for a kit whose input is params/);
+});
+
+// An installed params kit older than its kit file's paramsSince would refuse --params - in its usage, and makersmcp never hands it its
+// call on a command line instead, so it is not run: resolveKit gives the reason, in words that name the kit, its folder, its version
+// and the version it needs, check_setup shows them, and the kit's tools are not listed. A prerelease of that version is older, as
+// semver orders them, and a version makersmcp cannot read is not taken either. Versions are compared as numbers, so 2.10.0 is newer
+// than 2.9.0. A checkout a kit path names is the one to change, as the words say; voiceoverfit as installed runs.
+test('an installed params kit older than its paramsSince is not run, and check_setup says why, with its folder, its version and the one it needs', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-since-'));
+  let client;
+  let server;
+  try {
+    const checkout = (name, pkg) => {
+      const dir = path.join(root, name);
+      mkdirSync(dir);
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, ...pkg }));
+      writeFileSync(path.join(dir, 'kit.js'), '');
+      return dir;
+    };
+    const kit = (name, version) => checkout(name, { name: 'paramskit', bin: { paramskit: 'kit.js' }, ...(version === undefined ? {} : { version }) });
+    for (const version of ['2.0.0', '2.0.1', '2.10.0', '10.0.0', '3.0.0-rc.1', '2.0.0+build.5']) {
+      const dir = kit(`new-${version}`, version);
+      assert.deepEqual(resolveKit(fixture, { paramskit: dir }), { definition: fixture, dir, script: path.join(dir, 'kit.js'), version }, version);
+    }
+    const how = 'takes its call as one JSON object on its stdin (--params -), the only way makersmcp hands it one';
+    const fix = 'use paramskit 2.0.0 or later in that folder, or leave paramskit out of the kit paths to run the one that comes with makersmcp';
+    for (const version of ['1.9.9', '0.10.0', '1.99.99', '2.0.0-rc.1']) {
+      const dir = kit(`old-${version}`, version);
+      assert.deepEqual(resolveKit(fixture, { paramskit: dir }), { definition: fixture, reason: `paramskit ${version} in ${dir} is older than 2.0.0, the first paramskit that ${how}: ${fix}` }, version);
+    }
+    for (const [name, version, said] of [['none', undefined, 'no version'], ['word', 'two', 'its version as "two"'], ['v', 'v2.0.0', 'its version as "v2.0.0"'], ['number', 2, 'a version that is no text']]) {
+      const dir = kit(name, version);
+      assert.deepEqual(resolveKit(fixture, { paramskit: dir }), { definition: fixture, reason: `paramskit in ${dir} gives ${said}, so makersmcp cannot tell whether it ${how}, as paramskit does since 2.0.0: ${fix}` }, name);
+    }
+    // check_setup's report, as makersmcp --check prints it.
+    const old = kit('old', '1.9.9');
+    const setup = await describeSetup({ definitions: [fixture], kitPaths: { paramskit: old }, outDir: root });
+    assert.ok(setup.includes(`\n- paramskit (test): not available: paramskit 1.9.9 in ${old} is older than 2.0.0, the first paramskit that ${how}: ${fix}.\n`), setup);
+    // voiceoverfit from an older checkout: none of its tools is listed, and check_setup says why; as installed, it runs.
+    const voice = checkout('voiceoverfit-0.1.1', { name: 'voiceoverfit', version: '0.1.1', bin: { voiceoverfit: 'kit.js' } });
+    server = createMcpServer({ kitPaths: { voiceoverfit: voice }, outDir: root });
+    client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const listed = (await client.listTools()).tools.map(tool => tool.name);
+    assert.ok(listed.includes('fit_music') && !listed.some(name => /_voice$/.test(name)), listed.join(', '));
+    const report = text(await client.callTool({ name: 'check_setup', arguments: {} }));
+    assert.ok(report.includes(`\n- voiceoverfit (sound): not available: voiceoverfit 0.1.1 in ${voice} is older than 0.2.0, the first voiceoverfit that takes its call as one JSON object on its stdin (--params -), the only way makersmcp hands it one: use voiceoverfit 0.2.0 or later in that folder, or leave voiceoverfit out of the kit paths to run the one that comes with makersmcp.\n`), report);
+    assert.ok(resolveKit(kits.find(entry => entry.kit === 'voiceoverfit'), kitPaths).script, 'voiceoverfit as installed runs');
+  } finally {
+    await client?.close();
+    await server?.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

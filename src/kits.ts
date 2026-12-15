@@ -395,6 +395,12 @@ export interface KitDefinition {
    * stdin), so no value from outside stands on a command line.
    */
   input?: 'params';
+  /**
+   * For a kit whose input is "params": the first version of the kit that takes its call so, with --params -, like "0.2.0" for
+   * voiceoverfit. An installed kit older than that, as a checkout a kit path names may be, is not run (resolveKit), as it would
+   * refuse --params in its usage: makersmcp never hands such a kit its call on a command line instead.
+   */
+  paramsSince?: string;
   tools: ToolDefinition[];
   /** What the kit makes, as short phrases like "launch films", for the server's instructions; a tool's own go on its `makes`. */
   makes?: string[];
@@ -473,6 +479,10 @@ export function flagMember(flag: string): string {
 }
 
 const RESERVED_PARAMS = new Set(['out_dir', 'wait_seconds']);
+// A release's version as a kit file gives it, like 0.2.0: three whole numbers with no leading zero, as semver writes them.
+const RELEASE = /^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/;
+// A version as a kit's package.json may give it, like 0.2.1 or 0.3.0-rc.1, with its build after a + left out of the comparison.
+const PACKAGE_VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 // A member of the object a params kit reads, as a flag without its dashes is written, like max-speed or command.
 const MEMBER = /^[a-z][a-z0-9-]*$/;
 // A place in a JSON file, like clips.image.
@@ -658,6 +668,11 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     fail('input is "params", for a kit that takes its call as one JSON object on its stdin, or left out for one that takes a command line');
   }
   const params = definition.input === 'params';
+  // A params kit says since which version it takes its call so, which resolveKit holds an installed kit to.
+  if (params && !(typeof definition.paramsSince === 'string' && RELEASE.test(definition.paramsSince))) {
+    fail('paramsSince is the first version of the kit that takes its call as one JSON object on its stdin, like "0.2.0": three whole numbers with dots between them, for a kit whose input is params');
+  }
+  if (!params && definition.paramsSince !== undefined) fail('paramsSince is for a kit whose input is params');
   // The placeholders a text holds, for the side it is shown on: a hosted text alone may name a limit.
   const texts = (text: unknown, label: string, kind: TextKind, where?: 'local' | 'hosted') => {
     if (typeof text !== 'string') return;
@@ -1019,7 +1034,42 @@ export function resolveKit(
   if (!bin) return { definition, reason: `${definition.package} has no bin to run` };
   const script = path.join(dir, bin);
   if (!existsSync(script)) return { definition, reason: `${shownPath(script)} is missing` };
-  return { definition, dir, script, version: shownPath(String(pkg.version ?? '?')) };
+  const version = pkg.version;
+  if (definition.input === 'params') {
+    const older = olderThanParams(definition, version, dir, given !== undefined);
+    if (older !== undefined) return { definition, reason: older };
+  }
+  return { definition, dir, script, version: shownPath(String(version ?? '?')) };
+}
+
+/**
+ * Why a kit whose input is params, installed in `dir` at `version` as its package.json gives it, cannot take its call, or nothing
+ * when it can: a version older than the kit file's paramsSince, as semver orders them, a release's prerelease before the release,
+ * or one makersmcp cannot read. Such a kit would refuse --params - in its usage, and makersmcp never hands it the call on a command
+ * line instead, so it does not run it, and check_setup says why: the kit, its folder and its version, and the version it needs.
+ * `given` is whether a kit path names that folder, as a checkout of the kit, which is then the one to change.
+ */
+function olderThanParams(definition: KitDefinition, version: unknown, dir: string, given: boolean): string | undefined {
+  const since = definition.paramsSince!;
+  const found = typeof version === 'string' ? PACKAGE_VERSION.exec(version) : null;
+  if (found) {
+    const [, ...parts] = found;
+    const needed = since.split('.').map(Number);
+    const order = [0, 1, 2].map(i => Math.sign(Number(parts[i]) - needed[i]!)).find(sign => sign !== 0) ?? (parts[3] === undefined ? 0 : -1);
+    if (order >= 0) return undefined;
+  }
+  const kit = definition.kit;
+  const how = 'its call as one JSON object on its stdin (--params -), the only way makersmcp hands it one';
+  const fix = given
+    ? `use ${kit} ${since} or later in that folder, or leave ${kit} out of the kit paths to run the one that comes with makersmcp`
+    : `install makersmcp again, which comes with a newer ${kit}`;
+  if (found) return `${kit} ${shownPath(version as string)} in ${shownPath(dir)} is older than ${since}, the first ${kit} that takes ${how}: ${fix}`;
+  const said = version === undefined
+    ? 'no version'
+    : typeof version === 'string'
+      ? `its version as ${shownPath(JSON.stringify(version.length > 60 ? `${version.slice(0, 60)}...` : version))}`
+      : 'a version that is no text';
+  return `${kit} in ${shownPath(dir)} gives ${said}, so makersmcp cannot tell whether it takes ${how}, as ${kit} does since ${since}: ${fix}`;
 }
 
 export function isInstalled(kit: InstalledKit | MissingKit): kit is InstalledKit {

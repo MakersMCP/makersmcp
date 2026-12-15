@@ -194,6 +194,6 @@ npm install
 npm test
 ```
 
-To try changes to a kit that are not on npm yet, start makersmcp with `--kit-path <kit>=<folder>`, like `--kit-path musicfit=../musicfit`, and it runs that checkout instead of the package. `npm test` tries the bounds of every number in kits/ with each kit's package; `MAKERSMCP_KIT_PATHS=musicfit=../musicfit npm test` tries the checkout's instead.
+To try changes to a kit that are not on npm yet, start makersmcp with `--kit-path <kit>=<folder>`, like `--kit-path musicfit=../musicfit`, and it runs that checkout instead of the package. A kit that takes its call as one JSON object, as voiceoverfit does, runs from a checkout only at the version its kit file's `paramsSince` gives or later, as an older one would refuse its call: `--check` says so. `npm test` tries the bounds of every number in kits/ with each kit's package; `MAKERSMCP_KIT_PATHS=musicfit=../musicfit npm test` tries the checkout's instead.
 
 [MIT](LICENSE)

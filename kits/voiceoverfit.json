@@ -2,6 +2,7 @@
   "kit": "voiceoverfit",
   "package": "voiceoverfit",
   "input": "params",
+  "paramsSince": "0.2.0",
   "field": "sound",
   "about": "A voice fitted to a video: cleaned and leveled, each line on its step or scene, with captions from the script.",
   "repository": "https://github.com/MakersMCP/voiceoverfit",
