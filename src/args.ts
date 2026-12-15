@@ -1561,16 +1561,15 @@ export function buildCommand(
   // line: the object holds what the command line would, each value as its flag would get it, under the member its flag names
   // without its dashes, a switch as true and a repeat's items as a list, so no value from outside stands on any command line.
   const object: Record<string, unknown> | undefined = tool.stdin ? Object.create(null) as Record<string, unknown> : undefined;
-  const filled = (texts: string[]) => texts.map(text => {
+  const filled = (text: string) => {
     const match = /^\{(\w+)\}$/.exec(text);
     return match ? String(values[match[1]!]) : text;
-  });
-  const args = object ? [] : filled(tool.args ?? []);
+  };
+  const args = object ? [] : (tool.args ?? []).map(filled);
   if (object) {
-    const members = Object.entries(tool.stdin!);
-    filled(members.map(([, text]) => text)).forEach((value, i) => {
-      object[members[i]![0]] = value;
-    });
+    // A member of stdin is its text filled as an argument of args is, or true for a switch the tool always gives, like
+    // "analyze": true, which the kit reads as that switch given.
+    for (const [member, text] of Object.entries(tool.stdin!)) object[member] = text === true ? true : filled(text);
   }
 
   for (const [name, param] of Object.entries(tool.params)) {

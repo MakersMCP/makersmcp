@@ -3813,6 +3813,36 @@ test('a kit file whose input is params is held to it as it loads: stdin in place
   assert.throws(() => validateKitDefinition(musicfit), /fit_music: args is a list of the kit's positional arguments/);
 });
 
+// A switch a tool always gives, as analyze_music gives musicfit's --analyze and plan_reframe reframekit's --plan, is a member of
+// its stdin set to true, which the kit reads as that switch given: buildCommand writes it as true, never as the text "true". Only
+// true: a fixed false would give the kit nothing a switch left out does not, and a number, null, a list or an object is no
+// member a template gives. The member counts once, as any other does.
+test('a params kit\'s stdin takes true for a switch its tool always gives, which the kit gets as true, and no other value but a text', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const switched = change => {
+    const copy = structuredClone(fixture);
+    change(copy.tools[0]);
+    return copy;
+  };
+  const planned = switched(tool => { tool.stdin.plan = true; });
+  assert.doesNotThrow(() => validateKitDefinition(planned));
+  for (const value of [false, 0, 1, null, [], ['true'], {}]) {
+    assert.throws(() => validateKitDefinition(switched(tool => { tool.stdin.plan = value; })), /params_make: stdin\.plan is a text, \{<param>\} for a parameter's value, or true for a switch the tool always gives/, JSON.stringify(value));
+  }
+  assert.throws(() => validateKitDefinition(switched(tool => { tool.stdin.deep = true; })), /params_make: the member "deep" is given twice, by deep's flag --deep and before it/);
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    const [tool] = planned.tools;
+    const command = buildCommand(tool, { source: 'take.wav' }, { baseDir, installed: new Map() });
+    assert.deepEqual(command.args, ['--params', '-']);
+    assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), plan: true, out: path.join(baseDir, 'paramskit-take') });
+    assert.ok(command.stdin.includes('"plan":true'), command.stdin);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
 test('buildCommand makes a params kit\'s call one line of JSON after the checks it makes of any call, and --params - its arguments', () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
   const [tool] = fixture.tools;

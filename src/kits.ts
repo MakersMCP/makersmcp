@@ -274,10 +274,11 @@ export interface ToolDefinition {
   /**
    * For a kit whose input is "params" (KitDefinition.input), in place of args: the fixed members of the
    * JSON object the kit reads on its stdin, like { "command": "clean", "voice": "{voice}" }, each a text
-   * or {<param>}, that parameter's value, filled as args are. Each parameter with a flag adds the member
-   * named by its flag without its dashes (buildCommand).
+   * or {<param>}, that parameter's value, filled as args are, or true for a switch the tool always gives,
+   * like { "analyze": true }. Each parameter with a flag adds the member named by its flag without its
+   * dashes (buildCommand).
    */
-  stdin?: Record<string, string>;
+  stdin?: Record<string, string | true>;
   params: Record<string, ParamDefinition>;
   out?: OutDefinition;
   /**
@@ -448,10 +449,12 @@ export function docEntry(tool: ToolDefinition, name: string): DocEntry | undefin
 }
 /**
  * The texts that give a tool's parameters a place of their own, as {<param>}: its args, or for a kit
- * whose input is "params", the values of its stdin's members.
+ * whose input is "params", the values of its stdin's members that are texts, a fixed switch's true giving none.
  */
 export function placedTexts(tool: ToolDefinition): string[] {
-  if (tool.stdin !== undefined && tool.stdin !== null && typeof tool.stdin === 'object') return Object.values(tool.stdin);
+  if (tool.stdin !== undefined && tool.stdin !== null && typeof tool.stdin === 'object') {
+    return Object.values(tool.stdin).filter((value): value is string => typeof value === 'string');
+  }
   return Array.isArray(tool.args) ? tool.args : [];
 }
 
@@ -696,7 +699,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       };
       for (const [name, value] of Object.entries(stdin as Record<string, unknown>)) {
         member(name, `stdin.${name}`);
-        if (typeof value !== 'string') fail(`${tool.name}: stdin.${name} is a text, or {<param>} for a parameter's value`);
+        // A switch the tool always gives, like reframekit's plan for plan_reframe, is true: the kit reads no text there.
+        if (value === true) continue;
+        if (typeof value !== 'string') fail(`${tool.name}: stdin.${name} is a text, {<param>} for a parameter's value, or true for a switch the tool always gives`);
         const whole = /^\{(\w+)\}$/.exec(value as string);
         if (whole && !Object.hasOwn(tool.params, whole[1]!)) fail(`${tool.name}: stdin.${name} uses {${whole[1]}}, which is not a parameter`);
         if (!whole && /[{}]/.test(value as string)) fail(`${tool.name}: stdin.${name} is a text without braces, or {<param>} alone, as an argument of args is`);
