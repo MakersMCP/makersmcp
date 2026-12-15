@@ -35,8 +35,11 @@ test('the MCP configs and the README run the release in package.json', () => {
   }
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   // The plugin installs name the plugin of this repository's marketplace, makersmcp@makersmcp, which is no version.
-  for (const line of ['claude plugin marketplace add MakersMCP/makersmcp', 'claude plugin install makersmcp@makersmcp', 'codex plugin marketplace add MakersMCP/makersmcp']) {
-    assert.ok(readme.split('\n').includes(line), line);
+  // Each marketplace line has the install line right after it, Codex's as openai/codex rust-v0.177.4 takes it, codex plugin add
+  // PLUGIN@MARKETPLACE (codex-rs/cli/src/plugin_cmd.rs).
+  const lines = readme.split('\n');
+  for (const [add, install] of [['claude plugin marketplace add MakersMCP/makersmcp', 'claude plugin install makersmcp@makersmcp'], ['codex plugin marketplace add MakersMCP/makersmcp', 'codex plugin add makersmcp@makersmcp']]) {
+    assert.equal(lines[lines.indexOf(add) + 1], install, add);
   }
   // Each plugin runs the server .mcp.json gives: Claude Code's from the marketplace's root, and Codex's by its mcpServers.
   assert.equal(read('.claude-plugin/marketplace.json').name, 'makersmcp');

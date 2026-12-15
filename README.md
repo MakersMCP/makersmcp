@@ -89,10 +89,11 @@ code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.
 codex mcp add makersmcp -- npx -y makersmcp@0.2.8
 ```
 
-Or add this repository as a plugin marketplace, whose makersmcp plugin runs the same server, and install makersmcp from it:
+Or add it as a plugin from this repository, which runs the same server:
 
 ```bash
 codex plugin marketplace add MakersMCP/makersmcp
+codex plugin add makersmcp@makersmcp
 ```
 
 ### Windsurf
