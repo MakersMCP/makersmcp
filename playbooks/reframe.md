@@ -180,6 +180,7 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 - "<file> was edited by hand, and this run would plan over it.": render it with `crop`, or move it away to plan again.
 - "crop already says each window's mode; leave out mode, or give mode fit to keep the picture's shape" and "crop already holds the shots; leave out cuts and steps": drop those arguments.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cuts`: the kit would read the entry of that name there, so give the seconds as text written another way, as the string 3.0 for 3, or rename the entry; a file of cuts goes by a name that ends in .json.
+- "<what>, <path>, holds <kind> (<code>), which reframekit prints as it is": a name on that path holds a line break, a control, bidi or tag character or a lone half of a surrogate pair, written as its escape. makersmcp gives reframekit whole paths, so when that name is in the path of the base folder, {base_dir}, ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one; else ask the user to rename the file or folder that holds it, or to copy the file to a path without it.
 <!-- end -->
 - "pad brand needs brand, an easybrandkit folder": give `brand`, or another `pad`.
 - "gives no cut inside the video": the `cuts` are another video's, or frames given as seconds.

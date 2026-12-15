@@ -8,6 +8,7 @@
 // a time, and on the package's own playbooks/ and kits/. The mechanism (loader, renderer,
 // tool, results) has tests of its own below.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -5242,6 +5243,37 @@ test('reframe\'s answer to the refusal of a cuts text writes the seconds as a st
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// reframekit refuses, before any work and in a dry run too, a path it would print that holds a character makersmcp's own lines write
+// as an escape (scripts/reframekit.js printable), as makersmcp refuses such a path a call gives (src/args.ts unprintablePath). makersmcp
+// hands the kit every path whole, so a base folder whose name holds one reaches the kit, which refuses the run: the reframe topic
+// quotes that refusal on this machine and says what to do when the name is the base folder's, and its hosted side, where a job's
+// folder holds no such name, does not.
+test('the reframe topic answers reframekit\'s refusal of a path that holds a control character, which a base folder\'s name reaches', { skip: process.platform === 'win32' && 'Windows takes no line feed in a folder name' }, async () => {
+  const kit = loadKitDefinitions().find(entry => entry.kit === 'reframekit');
+  const installed = resolveKit(kit);
+  assert.ok(installed.script, `reframekit cannot run here: ${installed.reason}`);
+  const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
+  const baseDir = path.join(root, 'base\nfolder');
+  let said;
+  try {
+    mkdirSync(baseDir);
+    writeFileSync(path.join(baseDir, 'film.mp4'), 'x');
+    const { args } = buildCommand(kit.tools.find(each => each.name === 'plan_reframe'), { video: 'film.mp4', for: ['square'] }, { baseDir, installed: new Map([[kit.kit, installed]]) });
+    assert.equal(args[0], path.join(baseDir, 'film.mp4'));
+    const run = spawnSync(process.execPath, [installed.script, ...args, '--dry-run'], { cwd: baseDir, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(run.status, 2, run.stderr);
+    said = run.stderr.split('\n')[0];
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.ok(said.startsWith(`reframekit: The video, ${path.join(root, 'base\\x0afolder', 'film.mp4')}, holds a line break or a control character (U+000A), `), said);
+  const line = (await readTopics({}, ['reframe'])).split('\n').find(each => each.includes('which reframekit prints as it is'));
+  assert.ok(line, 'the reframe topic does not answer the refusal');
+  assert.match(said, quotedPattern(doubleQuoted(line)[0]));
+  assert.ok(line.includes(`makersmcp gives reframekit whole paths, so when that name is in the path of the base folder, ${LOCAL_DIR}, ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one;`), line);
+  assert.doesNotMatch(await readTopics({ where: 'hosted', limits: LIMITS }, ['reframe']), /which reframekit prints as it is/);
 });
 
 // makersmcp lists out_dir only for a kit tool whose out has a flag, and never on a hosted server, where every job writes a folder
