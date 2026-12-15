@@ -4828,7 +4828,7 @@ test('docs/kits.md says what readsMost and readsOne do, the refusal past readsMo
   assert.equal(said, `cues: voiceoverfit takes a file here only up to 16 MB, and would refuse ${path.join(root, 'cues.json')}, which is larger. ${cues.description}`);
   const lines = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n');
   const reads = lines.find(line => line.startsWith('  - `reads`:'));
-  assert.ok(reads.includes(' makersmcp reads such a file in one pass, after a UTF-8 byte order mark at its start, if any, which voiceoverfit takes off its cues, and builds none of it but the strings at those places, so the read takes time that grows with the file\'s size alone and little memory, whatever the file holds, where JSON.parse of 16 MB of nested lists took 3 seconds and 464 MB in Node 22. It reads the file as JSON.parse does all the same: of a key given twice in an object the last counts, and a file that is no JSON names nothing, as the kit refuses it.'), reads);
+  assert.ok(reads.includes(' makersmcp reads such a file in one pass and builds none of it but the strings at those places, so the read takes time that grows with the file\'s size alone and little memory, whatever the file holds, where JSON.parse of 16 MB of nested lists took 3 seconds and 464 MB in Node 22. It reads the file as JSON.parse does all the same: of a key given twice in an object the last counts, and a file that is no JSON names nothing, as the kit refuses it, one that starts with a UTF-8 byte order mark among them unless `readsBom` says the kit takes the mark off.'), reads);
   const most = lines.find(line => line.startsWith('  - `readsMost`:'));
   assert.ok(most.includes('the largest file the kit reads there, in bytes, a whole number of MiB from 1 to 16 (1048576 to 16777216), like 16777216 for voiceoverfit\'s `cues`, which it refuses past 16 MB.'), most);
   const quoted = said.replace(path.join(root, 'cues.json'), '<path>').replace(cues.description, '').trim().replace(/^cues: voiceoverfit/, '<parameter>: <kit>').replace('16 MB', '<n> MB');
@@ -4838,14 +4838,16 @@ test('docs/kits.md says what readsMost and readsOne do, the refusal past readsMo
   assert.ok(one.includes('true for a kit that reads each place as one value through objects alone, as voiceoverfit reads the video a cues file names at `video.file`: a list on the way to a place, or at the place, then names no file,'), one);
 });
 
-// A parameter's readsName and readsNameTrimmed and a beside entry's endOnly (src/kits.ts) say which files a kit reads by a file
-// that names others, as voiceoverfit reads a cues file: docs/kits.md says each, with what makersmcp then looks at.
-test('docs/kits.md says what readsName, readsNameTrimmed and a beside entry\'s endOnly do', () => {
+// A parameter's readsName, readsNameTrimmed and readsBom and a beside entry's endOnly (src/kits.ts) say which files a kit reads by
+// a file that names others, as voiceoverfit reads a cues file: docs/kits.md says each, with what makersmcp then looks at.
+test('docs/kits.md says what readsName, readsNameTrimmed, readsBom and a beside entry\'s endOnly do', () => {
   const lines = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n');
   const name = lines.find(line => line.startsWith('  - `readsName`:'));
   assert.ok(name.includes('the places of it whose value the kit takes only by its base name, the last part of the path, as a file of that name next to the file, like voiceoverfit\'s `video.file` and `source.videoFile`: a steps.json whose `video.file` is ../demo.mp4 names the demo.mp4 next to the steps.json, which is the one the kit reads, and a base name that is . or .. names none, as the kit takes no folder there.'), name);
   const trimmed = lines.find(line => line.startsWith('  - `readsNameTrimmed`:'));
   assert.ok(trimmed.includes('places of `readsName` whose value the kit takes the white space off first, as voiceoverfit does with `video.file` and not with `source.videoFile`.'), trimmed);
+  const bom = lines.find(line => line.startsWith('  - `readsBom`:'));
+  assert.ok(bom.includes('true for a kit that takes a UTF-8 byte order mark off the start of the file before it reads it as JSON, as voiceoverfit does with its cues, so makersmcp reads the file after the mark. Without it, a file that starts with one is no JSON and names nothing, as launch-film refuses a film.json that does.'), bom);
   const beside = lines.find(line => line.startsWith('  - `beside`:'));
   assert.ok(beside.includes('a name `end` does not match kept whole, as reframekit reads v.timeline.json next to a video named v. With `endOnly` true, only a file whose own name `end` matches has one, as voiceoverfit reads a film\'s .mp4 only next to its .timeline.json and none next to a cues.json.'), beside);
 });

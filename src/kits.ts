@@ -126,6 +126,12 @@ export interface ParamDefinition {
   /** Places of readsName whose value the kit takes the white space off first, with String's trim, as voiceoverfit does with video.file. */
   readsNameTrimmed?: string[];
   /**
+   * With reads, true where the kit takes a UTF-8 byte order mark off the start of the file before it reads it as JSON, as
+   * voiceoverfit does with its cues; without it, a file that starts with one is no JSON and names nothing, as launch-film
+   * refuses a film.json that does.
+   */
+  readsBom?: boolean;
+  /**
    * For a path the kit also takes as a folder, like a brand kit's folder: the files it reads in such
    * a folder, each a path from it, like brand.json and _brand.yml. A folder given where one of them
    * is a device, a fifo or a socket, or a file that reads on past its size, is refused before
@@ -867,9 +873,10 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
           fail(`${tool.name}.${name}: reads lists places in the file, like brand or clips.image`);
         }
       }
-      if ((param.readsMost !== undefined || param.readsOne !== undefined || param.readsName !== undefined || param.readsNameTrimmed !== undefined) && param.reads === undefined) {
-        fail(`${tool.name}.${name}: readsMost, readsOne, readsName and readsNameTrimmed say how the kit reads a file that names others, so they go with reads`);
+      if ([param.readsMost, param.readsOne, param.readsName, param.readsNameTrimmed, param.readsBom].some(field => field !== undefined) && param.reads === undefined) {
+        fail(`${tool.name}.${name}: readsMost, readsOne, readsName, readsNameTrimmed and readsBom say how the kit reads a file that names others, so they go with reads`);
       }
+      if (param.readsBom !== undefined && typeof param.readsBom !== 'boolean') fail(`${tool.name}.${name}: readsBom is true or false`);
       const placesOf = (list: unknown, of: string[] | undefined) => Array.isArray(list) && list.length > 0 && new Set(list).size === list.length
         && list.every(place => typeof place === 'string' && Boolean(of?.includes(place)));
       if (param.readsName !== undefined && !placesOf(param.readsName, param.reads)) {

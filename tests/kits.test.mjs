@@ -1679,8 +1679,13 @@ test('fit_voice\'s cues are read up to voiceoverfit\'s 16 MB, each place as one 
   ]) assert.ok(code.includes(line), line);
   const others = kits.flatMap(entry => entry.tools.flatMap(each => Object.entries(each.params)
     .filter(([name, param]) => param.reads && !(each.name === 'fit_voice' && name === 'cues'))
-    .map(([name, param]) => `${each.name}.${name} ${param.readsMost ?? 'as before'} ${param.readsOne ?? 'as before'}`)));
-  assert.deepEqual(others, ['render_launch_film.film as before as before', 'make_launch_stills.source as before as before']);
+    .map(([name, param]) => `${each.name}.${name} ${param.readsMost ?? 'as before'} ${param.readsOne ?? 'as before'} ${param.readsBom ?? 'as before'}`)));
+  assert.deepEqual(others, ['render_launch_film.film as before as before as before', 'make_launch_stills.source as before as before as before']);
+  // voiceoverfit takes a byte order mark off a cues file, and launch-film parses a film.json as it is, refusing one with a mark.
+  assert.equal(cues.readsBom, true);
+  assert.ok(code.includes('text = readRegular(file, { most: 16 * 1048576 }).replace(/^\uFEFF/, "");'));
+  const filmCode = readFileSync(path.join(path.dirname(createRequire(import.meta.url).resolve('launch-film/package.json')), 'src', 'film.js'), 'utf8');
+  assert.ok(filmCode.includes('film = JSON.parse(fs.readFileSync(file, "utf8"));'));
 
   const installed = resolveKit(kit, kitPaths);
   assert.ok(installed.script, `voiceoverfit cannot run here: ${installed.reason}`);
@@ -1732,10 +1737,10 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
     }
     return [found];
   };
-  const expected = (text, places, one) => {
+  const expected = (text, places, one, bom) => {
     let json;
     try {
-      json = JSON.parse(text.replace(/^\uFEFF/, ''));
+      json = JSON.parse(bom ? text.replace(/^\uFEFF/, '') : text);
     } catch {
       return undefined;
     }
@@ -1772,13 +1777,15 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
     made.add(text);
     const places = pick(sets);
     for (const one of [false, true]) {
-      const want = expected(text, places, one);
-      if (want === undefined) unread++;
-      assert.deepEqual(stringsAt(Buffer.from(text), places, one), want, JSON.stringify({ text, places, one }));
+      for (const bom of [false, true]) {
+        const want = expected(text, places, one, bom);
+        if (want === undefined) unread++;
+        assert.deepEqual(stringsAt(Buffer.from(text), places, one, bom), want, JSON.stringify({ text, places, one, bom }));
+      }
     }
   }
   // Both kinds came up: documents JSON.parse reads and documents it refuses, and nearly every document is made once.
-  assert.ok(unread > 2000 && unread < 30000, `${unread}`);
+  assert.ok(unread > 8000 && unread < 72000, `${unread} of 80000`);
   assert.ok(made.size > 18000, `${made.size} distinct documents`);
   // A document that is a lone value names nothing, and one that is broken is no JSON.
   for (const text of ['0', '"a"', 'null', ' true ', '[]', '{}']) assert.deepEqual(stringsAt(Buffer.from(text), ['video', 'file'], false), [[], []], text);
@@ -1791,7 +1798,10 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   assert.deepEqual(stringsAt(clips, ['clips.image'], false), [['e.png']]);
   assert.deepEqual(stringsAt(Buffer.from('{"clips": [{"image": "a.png"}, [{"image": "b.png"}], {"image": ["c.png", ["d.png"]]}]}'), ['clips.image'], false), [['a.png', 'c.png']]);
   assert.deepEqual(stringsAt(Buffer.from('{"video": [{"file": "a.mp4"}], "source": {"videoAt": ["b.mp4"]}}'), ['video.file', 'source.videoAt'], true), [[], []]);
-  assert.deepEqual(stringsAt(Buffer.from('\uFEFF{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}'), ['video.file'], true), [['b.mp4']]);
+  // A byte order mark is taken off only where the kit takes it off, as voiceoverfit does with its cues; elsewhere it is no JSON.
+  const marked = Buffer.from('\uFEFF{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}');
+  assert.deepEqual(stringsAt(marked, ['video.file'], true, true), [['b.mp4']]);
+  assert.equal(stringsAt(marked, ['video.file'], true), undefined);
 });
 
 // A cues file of 16 MB costs about what one of 1 MB did: read in one pass that builds none of it, with JSON.parse given no more
@@ -1833,7 +1843,7 @@ test('a kit file\'s readsMost and readsOne go with reads, readsMost a whole numb
     change(definition.tools.find(entry => entry.name === tool).params[param]);
     return () => validateKitDefinition(definition);
   };
-  const withReads = /readsMost, readsOne, readsName and readsNameTrimmed say how the kit reads a file that names others, so they go with reads/;
+  const withReads = /readsMost, readsOne, readsName, readsNameTrimmed and readsBom say how the kit reads a file that names others, so they go with reads/;
   assert.throws(broken('fit_voice', 'video', param => { param.readsMost = 1048576; }), withReads);
   assert.throws(broken('fit_voice', 'video', param => { param.readsOne = true; }), withReads);
   for (const most of [0, 1048575, 1048577, 1.5 * 1048576, 17 * 1048576, '16777216', -1048576]) {
@@ -1904,6 +1914,29 @@ test('fit_voice looks only at the files voiceoverfit reads by a cues file: a nam
   }
 });
 
+// A file that starts with a UTF-8 byte order mark names files only for a kit that takes the mark off (readsBom): a steps.json with one
+// names its demo.mp4 to fit_voice, as voiceoverfit reads it after the mark, while a film.json with one names nothing to
+// render_launch_film, as launch-film parses it as it is and refuses it, so a link to /dev/zero it names as a picture is not looked
+// at, where makersmcp took the mark off every such file and refused the call for that link.
+test('a file that starts with a byte order mark names files only where the kit takes the mark off: voiceoverfit\'s cues and not launch-film\'s film.json', { skip: process.platform === 'win32' && 'its link leads to /dev/zero' }, () => {
+  const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name === name);
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
+  const at = (...names) => path.join(baseDir, ...names);
+  try {
+    writeFileSync(at('take.wav'), '');
+    writeFileSync(at('steps.json'), `\uFEFF${JSON.stringify({ kind: 'demo', steps: [{ start: 0 }], video: { file: 'demo.mp4' } })}`);
+    assert.deepEqual(buildCommand(tool('fit_voice'), { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: new Map() }).reads, [at('take.wav'), at('steps.json'), at('demo.mp4')]);
+    symlinkSync('/dev/zero', at('pic.png'));
+    writeFileSync(at('film.json'), `\uFEFF${JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] })}`);
+    assert.deepEqual(buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map() }).reads, [at('film.json')]);
+    // Without the mark, the film.json names the link, which refuses the call.
+    writeFileSync(at('film.json'), JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] }));
+    assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map() }), { message: /^film: .*pic\.png is a device, a fifo or a socket/ });
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
 // readsName and readsNameTrimmed go with reads: readsName lists places of reads, each once, and readsNameTrimmed places of readsName.
 test('a kit file\'s readsName lists places of reads and readsNameTrimmed places of readsName, each once', () => {
   const broken = change => {
@@ -1911,8 +1944,11 @@ test('a kit file\'s readsName lists places of reads and readsNameTrimmed places 
     change(definition.tools.find(entry => entry.name === 'fit_voice').params);
     return () => validateKitDefinition(definition);
   };
-  const withReads = /readsMost, readsOne, readsName and readsNameTrimmed say how the kit reads a file that names others, so they go with reads/;
+  const withReads = /readsMost, readsOne, readsName, readsNameTrimmed and readsBom say how the kit reads a file that names others, so they go with reads/;
   assert.throws(broken(params => { params.video.readsName = ['file']; }), withReads);
+  assert.throws(broken(params => { params.video.readsBom = true; }), withReads);
+  for (const bom of ['true', 1, null]) assert.throws(broken(params => { params.cues.readsBom = bom; }), /readsBom is true or false/, String(bom));
+  broken(params => { params.cues.readsBom = false; })();
   assert.throws(broken(params => { params.video.readsNameTrimmed = ['file']; }), withReads);
   for (const list of [[], 'video.file', ['video.file', 'video.file'], ['video'], ['clips.image'], [3]]) {
     assert.throws(broken(params => { params.cues.readsName = list; }), /readsName lists places of reads, each once, whose value the kit takes only by its base name next to the file/, JSON.stringify(list));

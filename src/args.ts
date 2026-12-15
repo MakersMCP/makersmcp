@@ -1925,8 +1925,8 @@ function readBounded(file: string, most: number): Buffer | null | undefined {
  * The files a JSON file names at the places of a parameter's `reads`, like the image of each of a
  * film.json's clips at clips.image, each read from the file's folder the way launch-film reads them,
  * as plainPath folds it, and through lists or as one value as the parameter's readsOne says
- * (stringsAt, which reads the file in one pass without building it, after a UTF-8 byte order mark,
- * which voiceoverfit takes off its cues). Nothing when it is no regular file or is no JSON, which the
+ * (stringsAt, which reads the file in one pass without building it, after a UTF-8 byte order mark
+ * where readsBom says the kit takes one off). Nothing when it is no regular file or is no JSON, which the
  * kit says itself (readBounded); TooLargeError when it is larger than the parameter's readsMost, or
  * MAX_NAMING_BYTES, as the files it names would go unchecked, and PastSizeError when it gives more
  * bytes than its size. Each comes with its place, for the files the kit reads next to it (besideFiles).
@@ -1942,7 +1942,7 @@ function namedIn(file: string, param: ParamDefinition): Array<[string, string]> 
   }
   if (bytes === undefined) throw new TooLargeError(file);
   if (bytes === null) return [];
-  const strings = stringsAt(bytes, places, param.readsOne === true);
+  const strings = stringsAt(bytes, places, param.readsOne === true, param.readsBom === true);
   if (strings === undefined) return [];
   const dir = path.dirname(file);
   const byName = new Set(param.readsName ?? []);

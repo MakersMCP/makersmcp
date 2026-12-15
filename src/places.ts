@@ -156,20 +156,22 @@ function keyIs(bytes: Buffer, from: number, to: number, key: Buffer): boolean {
 }
 
 /**
- * The strings at `places` of the JSON that `bytes` hold after a UTF-8 byte order mark, if any, each place's in the order they
- * come, or undefined when the bytes are no JSON. A place is keys in objects, like clips.image, read as JSON.parse would have
- * them: of a key given twice in an object, the last; and a string that is empty names nothing. Read through lists (`one`
- * false), a list found at a step, the place itself too, is taken item by item, as a film.json's clips are, each item looked
- * in as the list was, and a list in such a list is not. Read as one value (`one` true), as voiceoverfit reads the video a cues
- * file names, each step is an object and the place a string, and a list on the way or at the place names nothing.
+ * The strings at `places` of the JSON that `bytes` hold, each place's in the order they come, or undefined when the bytes are
+ * no JSON, as JSON.parse would have them: with `bom`, after a UTF-8 byte order mark at their start, as voiceoverfit takes one
+ * off its cues, and without it, bytes that start with one are no JSON, as launch-film refuses such a film.json. A place is
+ * keys in objects, like clips.image, read as JSON.parse would have them: of a key given twice in an object, the last; and a
+ * string that is empty names nothing. Read through lists (`one` false), a list found at a step, the place itself too, is taken
+ * item by item, as a film.json's clips are, each item looked in as the list was, and a list in such a list is not. Read as one
+ * value (`one` true), as voiceoverfit reads the video a cues file names, each step is an object and the place a string, and a
+ * list on the way or at the place names nothing.
  */
-export function stringsAt(bytes: Buffer, places: string[], one: boolean): string[][] | undefined {
+export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = false): string[][] | undefined {
   const keys = places.map(place => place.split('.').map(key => Buffer.from(key, 'latin1')));
   // Where each string found starts and ends in the bytes, for each place: read once the whole is known to be JSON, and those
   // under a key given again in the same object let go before then.
   const found: number[][] = places.map(() => []);
   const length = bytes.length;
-  let at = length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  let at = bom && length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   // The kind of each object and list the pass is in, by its depth: one byte each, as lists nest as deep as the file is long.
   let kinds = new Uint8Array(64);
   let depth = 0;
