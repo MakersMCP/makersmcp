@@ -4914,8 +4914,9 @@ test('the voiceover topic says the runs a report suggests give their paths from 
   }
   const report = readFileSync(path.join(installed.dir, 'skills', 'voiceoverfit', 'scripts', 'lib', 'report.js'), 'utf8');
   for (const line of [
-    '  const rel = path.relative(process.cwd(), full);',
-    '  return rel === ".." || rel.startsWith(`..${path.sep}`) ? rel : `.${path.sep}${rel}`;',
+    '  const start = process.cwd();',
+    '  const shown = (rel) => (!rel ? "." : up(rel) ? rel : `.${path.sep}${rel}`);',
+    '  if (realOf(full) === start) return ".";',
     'The paths in it are given from the folder this run was started in, so start it from that folder.',
     '  const voice = (options.inputs || []).map(fromStart);',
   ]) assert.ok(report.includes(line), line);
