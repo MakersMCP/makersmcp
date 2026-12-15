@@ -3,7 +3,8 @@
  * clips.image, as buildCommand looks for the files such a file names (namedIn in args.ts). The file is read from its bytes in
  * one pass, and none of it is built but the strings found, so what the read costs grows with the file's size alone, whatever
  * it holds: JSON.parse of 16 MiB of nested lists took 3 seconds and 464 MB of memory in Node 22, where this pass takes about
- * 0.2 seconds and holds the file's bytes and a byte for each level of its nesting.
+ * 0.2 seconds and holds the file's bytes, a byte for each level of its nesting and the strings it finds, none of more than
+ * MOST_NAME_BYTES.
  */
 
 /** What a value is to a place (Role.kind). */
@@ -41,6 +42,14 @@ interface Frame {
 
 const OBJECT = 1;
 const LIST = 2;
+
+/**
+ * The most bytes of UTF-8 a string found may take to name a file, 4096, the most a path may take on Linux (PATH_MAX): no kit
+ * opens a longer one, so it names none. One of more than six times as many bytes in the file is let go unread, as an escape
+ * like \u0041 is the most bytes the file gives for one byte of the string, so the pass never builds a string of megabytes, as
+ * it did for a cues file of 16 MiB whose video.file was one long name, which took a call 0.83 seconds and 269 MB.
+ */
+export const MOST_NAME_BYTES = 4096;
 
 /** What the pass looks for next. */
 const VALUE = 0;
@@ -163,7 +172,7 @@ function keyIs(bytes: Buffer, from: number, to: number, key: Buffer): boolean {
  * string that is empty names nothing. Read through lists (`one` false), a list found at a step, the place itself too, is taken
  * item by item, as a film.json's clips are, each item looked in as the list was, and a list in such a list is not. Read as one
  * value (`one` true), as voiceoverfit reads the video a cues file names, each step is an object and the place a string, and a
- * list on the way or at the place names nothing.
+ * list on the way or at the place names nothing. A string of more than MOST_NAME_BYTES names nothing either.
  */
 export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = false): string[][] | undefined {
   const keys = places.map(place => place.split('.').map(key => Buffer.from(key, 'latin1')));
@@ -241,7 +250,7 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
       } else if (byte === 0x22) {
         const end = stringEnd(bytes, at);
         if (end < 0) return undefined;
-        if (end - at > 2) {
+        if (end - at > 2 && end - at - 2 <= 6 * MOST_NAME_BYTES) {
           for (const role of roles ?? []) {
             if (role.kind === LAST_ITEM || (role.kind === FOUND && role.step === keys[role.place].length)) found[role.place].push(at, end);
           }
@@ -306,7 +315,10 @@ export function stringsAt(bytes: Buffer, places: string[], one: boolean, bom = f
   if (at < length) return undefined;
   return found.map(ends => {
     const strings: string[] = [];
-    for (let i = 0; i < ends.length; i += 2) strings.push(JSON.parse(bytes.toString('utf8', ends[i], ends[i + 1])) as string);
+    for (let i = 0; i < ends.length; i += 2) {
+      const string = JSON.parse(bytes.toString('utf8', ends[i], ends[i + 1])) as string;
+      if (Buffer.byteLength(string) <= MOST_NAME_BYTES) strings.push(string);
+    }
     return strings;
   });
 }

@@ -1802,6 +1802,19 @@ test('a file a parameter\'s reads looks in is read as JSON.parse reads it, throu
   const marked = Buffer.from('\uFEFF{"video": {"file": "a.mp4"}, "video": {"fil\\u0065": "b.mp4"}}');
   assert.deepEqual(stringsAt(marked, ['video.file'], true, true), [['b.mp4']]);
   assert.equal(stringsAt(marked, ['video.file'], true), undefined);
+  // A string of more than 4096 bytes of UTF-8 names nothing, as no system opens a path that long, counted as the string is: an
+  // escape as the one character it stands for, and a byte that is no UTF-8 as the three bytes of U+FFFD it reads as.
+  const { MOST_NAME_BYTES } = await import('../dist/places.js');
+  assert.equal(MOST_NAME_BYTES, 4096);
+  const named = raw => stringsAt(Buffer.concat([Buffer.from('{"video":{"file":"'), raw, Buffer.from('"}}')]), ['video.file'], true)[0].map(name => Buffer.byteLength(name));
+  assert.deepEqual(named(Buffer.from('a'.repeat(4096))), [4096]);
+  assert.deepEqual(named(Buffer.from('a'.repeat(4097))), []);
+  assert.deepEqual(named(Buffer.from('\\u0041'.repeat(4096))), [4096]);
+  assert.deepEqual(named(Buffer.from('\\u0041'.repeat(4097))), []);
+  assert.deepEqual(named(Buffer.alloc(1365, 0xff)), [4095]);
+  assert.deepEqual(named(Buffer.alloc(1366, 0xff)), []);
+  assert.deepEqual(named(Buffer.from('\u00e9'.repeat(2048))), [4096]);
+  assert.deepEqual(named(Buffer.from('\u00e9'.repeat(2049))), []);
 });
 
 // A cues file of 16 MB costs about what one of 1 MB did: read in one pass that builds none of it, with JSON.parse given no more
@@ -1822,8 +1835,10 @@ test('a cues file of 16 MB of nested lists or of a list of many thousand videos 
     const most = tool.params.cues.readsMost;
     const half = Math.floor(most / 2);
     const videos = Array.from({ length: 100000 }, (_, i) => `{"file":"v${i}.mp4"}`).join(',');
-    for (const body of ['['.repeat(half) + ']'.repeat(half), `{"kind":"demo","steps":[{"start":0}],"video":[${videos}]}`]) {
-      writeFileSync(path.join(baseDir, 'steps.json'), `${body}${' '.repeat(most - body.length)}`);
+    const head = Buffer.from('{"kind":"demo","steps":[{"start":0}],"video":{"file":"');
+    const long = Buffer.concat([head, Buffer.alloc(most - head.length - 3, 0xff), Buffer.from('"}}')]);
+    for (const body of ['['.repeat(half) + ']'.repeat(half), `{"kind":"demo","steps":[{"start":0}],"video":[${videos}]}`, long]) {
+      writeFileSync(path.join(baseDir, 'steps.json'), Buffer.isBuffer(body) ? body : `${body}${' '.repeat(most - body.length)}`);
       longest = 0;
       const built = buildCommand(tool, { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: new Map() });
       assert.ok(longest < 1000, `JSON.parse was given ${longest} characters`);
