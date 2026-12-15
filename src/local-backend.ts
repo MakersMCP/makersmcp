@@ -17,6 +17,7 @@ import {
 import { FolderBusyError, JobManager, launcherProblem, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from './setup.js';
+import { inWords } from './texts.js';
 import { shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
@@ -277,6 +278,25 @@ function toolSettings(kit: KitDefinition, tool: ToolDefinition, installed: Map<s
 }
 
 /**
+ * Why a tool that runs other kits (`uses`) cannot start here, or nothing. makersmcp hands the kit each of them by the script it has,
+ * so one that cannot run here, not installed or held back by its kit file's paramsSince (resolveKit), or one that no kit file given
+ * names, would drop out of the call, its settings would not count, and the kit would look for one of its own, as launch-film looks on
+ * PATH or runs npx for an easybrandkit: the words name that kit and why, the gate's with its version and the version it needs. A call
+ * that gives a file by one of the tool's usesUnless runs none of them, so it starts. `inputs` are the files the call gives.
+ */
+function usedKitProblem(kit: string, tool: ToolDefinition, kits: Array<InstalledKit | MissingKit>, inputs: Record<string, string>): string | undefined {
+  if ((tool.usesUnless ?? []).some(param => Object.hasOwn(inputs, param))) return undefined;
+  for (const used of new Set(Object.values(tool.uses ?? {}))) {
+    const found = kits.find(entry => entry.definition.kit === used);
+    if (found && isInstalled(found)) continue;
+    const why = found ? `, which cannot run here: ${found.reason}` : ', which is not one of the kits here';
+    const unless = tool.usesUnless?.length ? ` Given ${inWords(tool.usesUnless, 'or')}, ${kit} runs no ${used}.` : '';
+    return `${tool.name} runs ${used}${why}.${unless}`;
+  }
+  return undefined;
+}
+
+/**
  * Whether a running job was started by a call identical to this one: the same tool, run with the same arguments and, for a
  * kit whose input is params, the same line on its stdin, as every call of such a kit has the same arguments, --params -.
  */
@@ -449,6 +469,10 @@ export class LocalBackend implements KitBackend {
       if (error instanceof ArgumentError) throw new NotStartedError(error.message);
       throw error;
     }
+
+    // A kit the tool runs that cannot run here would drop out of the call, and the kit would look for one of its own.
+    const unusable = usedKitProblem(installed.definition.kit, tool, this.kits, command.inputs);
+    if (unusable) throw new NotStartedError(unusable);
 
     // The Chrome and ffmpeg a setting names, under each name a kit reads them by. A setting this
     // run reads a program from that names no program file, like a folder, would stop the kit, some

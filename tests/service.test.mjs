@@ -590,6 +590,39 @@ test('a params kit\'s tool that uses another kit gets that kit\'s script in its 
   });
 });
 
+// A tool that runs another kit does not start while that kit cannot run here, as its script would drop out of the call, its settings
+// would not count and the kit would look for one of its own: one no kit file given names, one that is not installed and one the
+// paramsSince gate holds back, in words that name the used kit and why, the gate's with its version and the version it needs. Given
+// brand, by usesUnless, the plan runs no other kit and starts.
+test('a tool whose used kit cannot run here does not start unless the call gives a file by usesUnless, in words that name the used kit and why', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    mkdirSync(path.join(baseDir, 'kit'));
+    const empty = path.join(root, 'empty');
+    mkdirSync(empty);
+    const fakekit = definitions.find(definition => definition.kit === 'fakekit');
+    // fakekit as a kit that takes its call as one JSON object since 9.0.0, which its checkout at 1.2.3 is older than.
+    const gated = { ...structuredClone(paramsDefinition), kit: 'fakekit', package: 'fakekit', paramsSince: '9.0.0' };
+    const unless = ' Given brand, paramskit runs no fakekit.';
+    const folder = path.join(baseDir, 'paramskit-plan-take');
+    for (const [given, kitPaths, words] of [
+      [[paramsDefinition], { paramskit: paramskitDir }, `params_plan runs fakekit, which is not one of the kits here.${unless}`],
+      [[paramsDefinition, fakekit], { paramskit: paramskitDir, fakekit: empty }, `params_plan runs fakekit, which cannot run here: no package.json in ${empty}.${unless}`],
+      [[paramsDefinition, gated], { paramskit: paramskitDir, fakekit: fakekitDir }, `params_plan runs fakekit, which cannot run here: fakekit 1.2.3 in ${fakekitDir} is older than 9.0.0, the first fakekit that takes its call as one JSON object on its stdin (--params -), the only way makersmcp hands it one: use fakekit 9.0.0 or later in that folder, or leave fakekit out of the kit paths to run the one that comes with makersmcp.${unless}`],
+    ]) {
+      const backend = new LocalBackend({ baseDir, kitPaths });
+      const [kit] = backend.available(given).filter(isAvailable);
+      const tool = kit.definition.tools.find(entry => entry.name === 'params_plan');
+      await assert.rejects(backend.start({ kit, tool, input: { source: 'take.wav' } }), { message: words });
+      assert.equal(existsSync(folder), false, 'the plan was not started');
+      const started = await backend.start({ kit, tool, input: { source: 'take.wav', brand: 'kit' } });
+      const view = await endedJob(backend, started.id);
+      assert.equal(view.status, 'done', view.failure);
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 test('a params job\'s cancel stops the kit and what it started, through a launcher too, and a supervisor whose stdin ends before the line starts no kit', { skip: notPosix }, async () => {
   await withFolder(async ({ root, baseDir }) => {
     const source = path.join(baseDir, 'tree.wav');
