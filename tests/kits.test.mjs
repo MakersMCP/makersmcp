@@ -385,6 +385,65 @@ for (const kit of kits) {
   });
 }
 
+// Values written by hand at and past each bound a kit counts its own way, apart from the kit files' fields, which the parity test
+// above builds its cases from: what the kit takes, makersmcp takes, and what it refuses, both refuse. So a change of a field's kind,
+// mostUnits for most, mostUnitsUnquoted or mostInFull left out, fails here alone. ❤ is one UTF-16 code unit, an emoji past U+FFFF
+// two, and a flag four.
+const BOUND_CASES = {
+  easycaptionkit: [
+    ['caption_video', 'font', '\u00e9'.repeat(100), true],
+    ['caption_video', 'font', ` "${'\u00e9'.repeat(100)}"\t`, true],
+    ['caption_video', 'font', `${'\u2764'.repeat(98)}\u{1F600}`, true],
+    ['caption_video', 'font', `${'\u2764'.repeat(99)}\u{1F600}`, false],
+    ['caption_video', 'font', `${'a'.repeat(96)}\u{1F1F9}\u{1F1F7}`, true],
+    ['caption_video', 'font', `${'a'.repeat(97)}\u{1F1F9}\u{1F1F7}`, false],
+    ['make_subtitles', 'font', '\u00e9'.repeat(101), false],
+  ],
+  musicfit: [
+    ['fit_music', 'length', `30${'\u00a0'.repeat(98)}`, true],
+    ['fit_music', 'length', `30${'\u00a0'.repeat(99)}`, false],
+  ],
+  'launch-film': [
+    ['plan_launch_film', 'url', `https://example.com/${'\u00fc'.repeat(1000)}${'a'.repeat(2172)}`, true],
+    ['plan_launch_film', 'url', `https://example.com/${'\u00fc'.repeat(1000)}${'a'.repeat(2173)}`, false],
+    ['make_launch_stills', 'source', `https://example.com/${'\u00fc'.repeat(3000)}`, false],
+  ],
+  voiceoverfit: [
+    ['fit_voice', 'cues', `${'1,'.repeat(524287)}1 `, true],
+    ['fit_voice', 'cues', `${'1,'.repeat(524288)}1`, false],
+  ],
+};
+
+for (const [name, cases] of Object.entries(BOUND_CASES)) {
+  const kit = kits.find(entry => entry.kit === name);
+  const installed = resolveKit(kit, kitPaths);
+  const dry = Object.hasOwn(DRY_RUNS, kit.kit);
+  test(`${name}: values written by hand at and past the bounds it counts its own way are taken and refused by makersmcp as by the kit`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
+    assert.ok(installed.script, `${name} cannot run here: ${installed.reason}`);
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+    const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: '', script: '', version: '' }]]);
+    try {
+      for (const [toolName, param, value, takes] of cases) {
+        const tool = kit.tools.find(entry => entry.name === toolName);
+        const label = `${toolName}.${param} ${JSON.stringify(value.slice(0, 12))}, ${Buffer.byteLength(value)} bytes, ${value.length} units`;
+        let object;
+        try {
+          object = checkedCall(tool, { [param]: value }, folder, withKit);
+        } catch (error) {
+          assert.equal(takes, false, `${label}: makersmcp refused it: ${error.message}`);
+          assert.match(error.message, new RegExp(`^${param}: ${name} takes at most`), label);
+        }
+        assert.equal(object !== undefined, takes, `${label}: makersmcp ${takes ? 'refused' : 'took'} it`);
+        const member = tool.params[param].flag ? tool.params[param].flag.slice(2) : param;
+        const run = await (dry ? dryRunObject(installed, object ?? { ...checkedCall(tool, {}, folder, withKit), [member]: value }, folder) : builtObject(installed, object ?? { ...checkedCall(tool, {}, folder, withKit), [member]: value }));
+        assert.equal(run.ran, takes, `${label}: the kit ${takes ? 'refused' : 'took'} it:\n${run.result.stderr}`);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+}
+
 /**
  * A folder's path of exactly `bytes` bytes below `base`, in names of at most 251 bytes, as no disk takes a longer name, which
  * need not be there.
