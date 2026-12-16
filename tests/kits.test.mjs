@@ -3916,6 +3916,9 @@ function canarySpawns() {
  * needs: ffmpeg alone, or Chrome too (run with MAKERSMCP_SLOW=1 and a local site, as the facts tests run theirs), a job may also
  * fail where the kit refuses]. `dir` is the base folder, where the files are laid out; `site` the local site's address.
  */
+// The tools the canary runs only with MAKERSMCP_SLOW, as each starts Chrome on a page: every other tool runs without it.
+const CANARY_CHROME_TOOLS = new Set(['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'make_launch_stills', 'render_launch_film']);
+
 function canaryCalls(c, dir, site, named) {
   const put = (file, body) => {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
@@ -3966,8 +3969,9 @@ function canaryCalls(c, dir, site, named) {
       ['take_screenshots', { url: `${site}${c}/`, pages: 1, sizes: ['desktop'], page: [`/${c}/more`], out_dir: `shots-${c}` }, 'chrome'],
       ['record_demo_video', { url: `${site}${c}/`, steps: `demo-${c}.yaml`, gif: false, out_dir: `demo-${c}` }, 'chrome'],
       ['make_launch_stills', { source: `film-${c}/film.json`, for: ['og'] }, 'chrome'],
-      // launch-film runs easybrandkit on the site, handing it the address on its stdin.
+      // launch-film runs easybrandkit on the site, handing it the address on its stdin, for a plan, and for the film in one go.
       ['plan_launch_film', { url: `${site}${c}/`, out_dir: `site-film-${c}` }, 'chrome'],
+      ['make_launch_film', { url: `${site}${c}/`, seconds: 20, out_dir: `whole-film-${c}` }, 'chrome'],
       ['render_launch_film', { film: `render-${c}/film.json` }, 'chrome'],
       // A demo given no out_dir saves in a folder named from the host, here a name under localhost that holds the canary, which
       // reaches ffmpeg as part of the whole path of each file it writes there: the exception easyscreenshotkit's demo has.
@@ -4097,7 +4101,10 @@ test('no value from outside a call stands on any command line or in any environm
     // values that hold it went to the kits.
     assert.ok(seen.tolerated > 0, 'no whole path with the canary was seen on ffmpeg\'s or ffprobe\'s command line');
     if (site) assert.ok(noted.some(entry => /chrom/i.test(entry.program)), 'a Chrome was started');
-    assert.deepEqual([...tools].sort(), [...new Set(calls.map(([name]) => name))].sort());
+    // Every tool of every kit runs here, each tool by its own call: with MAKERSMCP_SLOW every one, else every one that needs no
+    // browser, so a tool left out of the calls fails the test.
+    const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).sort();
+    assert.deepEqual([...tools].sort(), site ? everyTool : everyTool.filter(name => !CANARY_CHROME_TOOLS.has(name)));
   } finally {
     clearInterval(sampler);
     await client?.close();
