@@ -6190,8 +6190,10 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   const read = (kit, file) => readFileSync(path.join(resolveKit(definitions.find(entry => entry.kit === kit)).dir, file), 'utf8');
   const reframe = read('reframekit', 'skills/reframekit/scripts/lib/report.js');
   assert.ok(reframe.includes('const next = { video, crop, for: places.join(","), out: dir };') && reframe.includes('if (trim === false) next["no-trim"] = true;'), 'reframekit writes its run again another way now');
-  // FORMATS.md writes fps as text, which reframe_video takes only as a number, so the topic says to give it as one.
+  // FORMATS.md writes fps as text, which reframe_video takes only as a number, so the topic says to give it as one: the rate the run
+  // rendered at, as rateText writes outputRate's, a ratio like 30000/1001 for a rate that is none to the thousandth.
   assert.ok(reframe.includes('if (fps) next.fps = String(fps);'), 'reframekit writes fps another way now');
+  assert.ok(read('reframekit', 'skills/reframekit/scripts/lib/reframe.js').includes('fps: options.fps ? rateText(outputRate(v, options.fps)) : null'), 'reframekit writes the rate of its next run another way now');
   assert.equal(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'reframe_video').params.fps.type, 'number');
   const captions = read('easycaptionkit', 'skills/easycaptionkit/scripts/lib/report.js');
   assert.ok(captions.includes('p["max-chars"] = o.maxChars') && captions.includes('out: fromStart(out)') && captions.includes('if (o.places && o.places.length) p.for = o.places.join(",");'), 'easycaptionkit writes its runs another way now');
@@ -6201,7 +6203,17 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   assert.deepEqual(['--max-chars', '--out'].map(flag => words('easycaptionkit', 'make_subtitles').get(flag)), ['max_chars', 'out_dir']);
   // plan_reframe's description names the parameters FORMATS.md gives, where it named a command.
   assert.ok(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'plan_reframe').description.includes('and FORMATS.md, which the result shows with the parameters that render the plan.'));
+  // Each ratio the topic names, given as the number it says, renders at that ratio again, by reframekit's own outputRate and
+  // rateText: the number is the ratio's to the thousandth, and the three NTSC rates, 23.976, 29.97 and 59.94, are among them.
+  const { outputRate, rateText } = createRequire(path.join(resolveKit(definitions.find(entry => entry.kit === 'reframekit')).dir, 'package.json'))('./skills/reframekit/scripts/lib/render.js');
+  const reframeTopic = await readTopics({}, ['reframe']);
+  const ratios = [...reframeTopic.matchAll(/(\d+(?:\.\d+)?) for (\d+)\/(\d+)/g)].map(([, number, num, den]) => [Number(number), Number(num), Number(den)]);
+  assert.deepEqual(ratios.map(([, num, den]) => `${num}/${den}`), ['30000/1001', '24000/1001', '60000/1001', '25/2']);
+  for (const [number, num, den] of ratios) {
+    assert.equal(number, Math.round((num / den) * 1000) / 1000, `${number} for ${num}/${den}`);
+    assert.equal(rateText(outputRate(null, number)), `${num}/${den}`, `${number} for ${num}/${den}`);
+  }
   const local = await readTopics({}, ['reframe', 'captions']);
-  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number.'));
+  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number, a ratio as the number it makes to the thousandth, like 29.97 for 30000/1001, 23.976 for 24000/1001, 59.94 for 60000/1001 or 12.5 for 25/2, which renders at that same rate.'));
   assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
 });
