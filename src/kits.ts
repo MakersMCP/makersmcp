@@ -181,6 +181,13 @@ export interface ParamDefinition {
    */
   mostUnitsUnquoted?: boolean;
   /**
+   * With most, for a url or a url_or_path whose kit holds the address it reads to that bound written in full too, as launch-film
+   * does (its bin/launch-film.js normaliseUrl): with https:// before one that starts with no http:// or https://, as the URL
+   * parser writes it, its href, each character a web address does not hold as it is percent-encoded, so an address within the
+   * bound as given may pass it so, like one of 3,000 ü after its host.
+   */
+  mostInFull?: boolean;
+  /**
    * The kit's own default, in words or as a value, for the texts only: {default:<tool>.<param>}
    * in a playbook or a description shows it. makersmcp never passes it to the kit.
    */
@@ -1025,6 +1032,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       }
       if (param.mostUnitsUnquoted !== undefined && (typeof param.mostUnitsUnquoted !== 'boolean' || param.mostUnits === undefined)) {
         fail(`${tool.name}.${name}: mostUnitsUnquoted is true or false, with mostUnits`);
+      }
+      if (param.mostInFull !== undefined && (typeof param.mostInFull !== 'boolean' || param.most === undefined || (param.type !== 'url' && param.type !== 'url_or_path'))) {
+        fail(`${tool.name}.${name}: mostInFull is true or false, with most, for a url or a url_or_path`);
       }
       if (param.mostItems !== undefined) {
         if (param.type !== 'list' && param.type !== 'repeat') fail(`${tool.name}.${name}: only a list or a repeat takes mostItems`);

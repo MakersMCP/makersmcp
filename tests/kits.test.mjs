@@ -338,6 +338,16 @@ for (const kit of kits) {
           assert.equal(Buffer.byteLength(size(past)), param.most + 1, `${tool.name}.${name} past its bound`);
           cases.push([`${param.most} bytes`, at, past, new RegExp(`^${name}: ${kit.kit} takes at most ${param.most.toLocaleString('en-US')} bytes`)]);
         }
+        if (param.mostInFull) {
+          // The address written in full, as the kit writes it before it holds it to its bound: 1,000 ü after the host, each
+          // %C3%BC there, 6 bytes for its 2, so the address is 4,192 bytes as given at the bound and 8,192 so.
+          const inFull = bytes => `https://example.com/${'\u00fc'.repeat(1000)}${'a'.repeat(bytes - 6020)}`;
+          const at = inFull(param.most);
+          const past = inFull(param.most + 1);
+          assert.deepEqual([Buffer.byteLength(new URL(at).href), Buffer.byteLength(at)], [param.most, param.most - 4000], `${tool.name}.${name} at its bound written in full`);
+          const many = count => count.toLocaleString('en-US');
+          cases.push([`${param.most} bytes written in full`, at, past, new RegExp(`^${name}: ${kit.kit} takes at most ${many(param.most)} bytes here, and was given ${many(param.most - 3999)}, and ${many(param.most + 1)} written in full as a web address, with its scheme and percent-encoding\\.$`)]);
+        }
         if (param.mostUnits !== undefined) {
           // Counted as the kit counts it, in UTF-16 code units, and as it reads a name where it does (mostUnitsUnquoted): white space
           // and a quote mark at each end are not counted there. A value outside ASCII at the bound is taken by both.
@@ -443,9 +453,44 @@ for (const kit of kits) {
   });
 }
 
+// launch-film holds the address it reads to 8192 bytes written in full too, as it hands it to easybrandkit (its normaliseUrl):
+// https:// before one with no http:// or https://, and each character a web address does not hold as it is percent-encoded.
+// makersmcp counts it so for its url and for make_launch_stills' source given as an address (mostInFull). Of the three addresses
+// launch-film's own fix was tried on, makersmcp takes one only with its scheme, so it refuses the two without it as no address
+// before it counts them, where launch-film refuses them written in full, and the one of 8192 bytes so starts with both.
+test('launch-film: makersmcp counts the address written in full as the kit does, and refuses what it refuses', () => {
+  const launchFilm = resolveKit(kits.find(kit => kit.kit === 'launch-film'), kitPaths);
+  assert.ok(launchFilm.script, `launch-film cannot run here: ${launchFilm.reason}`);
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+  const many = count => count.toLocaleString('en-US');
+  try {
+    const wide = `example.com/${'\u00fc'.repeat(3000)}`;
+    const plain = `example.com/${'a'.repeat(8173)}`;
+    const exact = `https://example.com/${'\u00fc'.repeat(1000)}${'a'.repeat(2172)}`;
+    assert.deepEqual([wide, plain, exact].map(address => Buffer.byteLength(address)), [6012, 8185, 4192]);
+    for (const [name, member] of [['make_launch_film', 'url'], ['plan_launch_film', 'url'], ['make_launch_stills', 'source']]) {
+      const entry = kits.find(kit => kit.kit === 'launch-film').tools.find(each => each.name === name);
+      const command = { make_launch_film: 'make', plan_launch_film: 'plan', make_launch_stills: 'stills' }[name];
+      const kitSaid = address => builtObject(launchFilm, { command, [member]: address, out: path.join(folder, 'film') }).result.stderr;
+      assert.match(kitSaid(wide), /^The address given is 6012 bytes, and 18020 written in full as a web address, with its scheme and percent-encoding, longer than the 8192 launch-film reads/, name);
+      assert.match(kitSaid(plain), /^The address given is 8185 bytes, and 8193 written in full as a web address/, name);
+      assert.equal(builtObject(launchFilm, { command, [member]: exact, out: path.join(folder, 'film') }).ran, true, name);
+      // makersmcp takes no address without its scheme, and refuses each with it in the kit's count.
+      for (const address of [wide, plain]) assert.throws(() => checkedCall(entry, { [member]: address }, folder), Error, `${name} ${address.slice(0, 20)}`);
+      assert.throws(() => checkedCall(entry, { [member]: `https://${wide}` }, folder), { message: `${member}: the kit takes at most 8,192 bytes here, and was given 6,020, and ${many(18020)} written in full as a web address, with its scheme and percent-encoding.` }, name);
+      assert.throws(() => checkedCall(entry, { [member]: `https://${plain}` }, folder), { message: `${member}: the kit takes at most 8,192 bytes here, and was given 8,193.` }, name);
+      assert.equal(checkedCall(entry, { [member]: exact }, folder)[member], exact, name);
+      assert.match(kitSaid(`https://${wide}`), /^The address given is 6020 bytes, and 18020 written in full/, name);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 // most bounds a text, a list or a repeat, a whole number of bytes from 1 to 64 MiB, and mostItems a list or a repeat, a whole number
-// of items from 1 to 10,000, mostUnits a string and out.most a folder handed with out.flag, as a kit file loads.
-test('a kit file\'s most, mostItems, mostUnits and out.most are held to their kinds as it loads', () => {
+// of items from 1 to 10,000, mostUnits a string, mostInFull an address with most and out.most a folder handed with out.flag, as a
+// kit file loads.
+test('a kit file\'s most, mostItems, mostUnits, mostInFull and out.most are held to their kinds as it loads', () => {
   const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
   const loads = (definition, param, fields) => () => {
     const copy = structuredClone(definition);
@@ -477,6 +522,11 @@ test('a kit file\'s most, mostItems, mostUnits and out.most are held to their ki
   assert.throws(loads(named, 'name', { mostUnits: 10, most: 10 }), /fake_make\.name: mostUnits goes in place of most, for a kit that counts the value in UTF-16 code units/);
   for (const fields of [{ mostUnitsUnquoted: true }, { mostUnits: 10, mostUnitsUnquoted: 'yes' }, { mostUnits: 10, mostUnitsUnquoted: null }]) {
     assert.throws(loads(named, 'name', fields), /fake_make\.name: mostUnitsUnquoted is true or false, with mostUnits/, JSON.stringify(fields));
+  }
+  // mostInFull holds a url or a url_or_path with most to that bound written in full too.
+  for (const [param, fields] of [['url', { most: 8192, mostInFull: true }], ['url', { most: 8192, mostInFull: false }]]) assert.doesNotThrow(loads(fakekit, param, fields), JSON.stringify(fields));
+  for (const [param, fields] of [['url', { mostInFull: true }], ['url', { most: 8192, mostInFull: 'yes' }], ['sizes', { most: 10, mostInFull: true }], ['page', { most: 10, mostInFull: true }]]) {
+    assert.throws(loads(fakekit, param, fields), new RegExp(`fake_make\\.${param}: mostInFull is true or false, with most, for a url or a url_or_path`), JSON.stringify(fields));
   }
   // out.most bounds the folder a tool hands its kit with out.flag, a whole number of bytes from 1 to 64 MiB.
   const outLoads = fields => () => {

@@ -1801,6 +1801,10 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
     } else if (param.most !== undefined && typeof value !== 'boolean') {
       const size = bytes(value);
       if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes here, and was given ${many(size)}.`;
+      const full = param.mostInFull ? pastInFull(value, param.most) : undefined;
+      if (full !== undefined) {
+        return `${name}: ${kit} takes at most ${many(param.most)} bytes here, and was given ${many(size)}, and ${many(full)} written in full as a web address, with its scheme and percent-encoding.`;
+      }
     } else if (param.mostUnits !== undefined && typeof value !== 'boolean') {
       const units = unitsOf(param, value);
       if (units > param.mostUnits) {
@@ -1820,6 +1824,30 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
 export function unitsOf(param: ParamDefinition, value: unknown): number {
   const text = String(value);
   return (param.mostUnitsUnquoted ? text.trim().replace(/^["']|["']$/g, '') : text).length;
+}
+
+/**
+ * The bytes of an address written in full where they pass `most`, else undefined: the address as launch-film writes it before it
+ * holds it to its bound (its bin/launch-film.js normaliseUrl), its white space taken off both ends, https:// put before one that
+ * starts with no http:// or https://, and the URL parser's href, each character a web address does not hold as it is
+ * percent-encoded, three bytes for each of its bytes. Only an address the call gives as one is counted, a url the schema takes and
+ * a url_or_path read as an address (isUrl), and never one whose host makersmcp does not parse (unreadHost), which buildCommand
+ * refuses after, nor one launch-film reads as no address, as one whose host is not letters, digits, dots and hyphens with a dot
+ * once the parser has written it in ASCII, which it refuses in other words.
+ */
+export function pastInFull(value: unknown, most: number): number | undefined {
+  if (typeof value !== 'string' || !isUrl(value) || unreadHost(value) !== undefined) return undefined;
+  let text = value.trim();
+  if (!/^https?:\/\//i.test(text)) text = `https://${text}`;
+  let full: URL;
+  try {
+    full = new URL(text);
+  } catch {
+    return undefined;
+  }
+  if (!/^[a-z0-9.-]+$/i.test(full.hostname) || !full.hostname.includes('.')) return undefined;
+  const size = Buffer.byteLength(full.href, 'utf8');
+  return size > most ? size : undefined;
 }
 
 /**

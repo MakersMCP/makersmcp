@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, textPattern, tooLongValue, unitsOf, unprintablePath, unreadAddress } from './args.js';
+import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, pastInFull, textPattern, tooLongValue, unitsOf, unprintablePath, unreadAddress } from './args.js';
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
 import { BOUND_ISSUE, strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
@@ -107,12 +107,16 @@ function inBound(text: z.ZodString, most: number | undefined): z.ZodString {
 }
 
 /**
- * A text held to the bounds of its parameter: its bytes (inBound), and its UTF-16 code units where the kit counts those
- * (mostUnits): as the call gives it, a max the listed schema gives, and as the kit reads a name (mostUnitsUnquoted), a refine
- * alone, as no schema says that count.
+ * A text held to the bounds of its parameter: its bytes (inBound), the address written in full where the kit holds that too
+ * (mostInFull, pastInFull), and its UTF-16 code units where the kit counts those (mostUnits): as the call gives it, a max the
+ * listed schema gives, and as the kit reads a name (mostUnitsUnquoted), a refine alone, as no schema says that count.
  */
 function heldText(text: z.ZodString, param: ParamDefinition): z.ZodString {
   let schema = inBound(text, param.most);
+  if (param.mostInFull && param.most !== undefined) {
+    const most = param.most;
+    schema = schema.refine(value => pastInFull(value, most) === undefined, { message: BOUND_ISSUE, abort: true });
+  }
   if (param.mostUnits !== undefined) {
     const most = param.mostUnits;
     schema = param.mostUnitsUnquoted

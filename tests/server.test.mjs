@@ -3289,15 +3289,16 @@ const lineOf = built => JSON.parse(built.stdin);
 const member = (built, name) => Object.hasOwn(lineOf(built), name);
 /**
  * A kit tool as a kit file gives a kit that takes its call as a command line, as makersmcp still runs one: its stdin's texts as
- * args, so each value reaches the kit after its flag, and none of the bounds a params kit's own reader holds a value to (most and
- * mostItems). The caps of a value, which makersmcp holds every kit's call to and words for a command line, are tested on such a copy,
- * where no bound of a kit's meets a value first. Written so its source goes into a script a test runs in a process of its own.
+ * args, so each value reaches the kit after its flag, and none of the bounds a params kit's own reader holds a value to (most,
+ * mostItems, mostUnits and mostInFull). The caps of a value, which makersmcp holds every kit's call to and words for a command line,
+ * are tested on such a copy, where no bound of a kit's meets a value first. Written so its source goes into a script a test runs in
+ * a process of its own.
  */
 const commandLineForm = definition => ({
   ...definition,
   stdin: undefined,
   args: Object.values(definition.stdin ?? {}).filter(value => value !== true),
-  params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, ...param }]) => [name, param])),
+  params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, mostUnits, mostUnitsUnquoted, mostInFull, ...param }]) => [name, param])),
 });
 /** makersmcp's kits with every tool in the command line form (commandLineForm), for the tests of the caps through a server. */
 const commandLineKits = () => loadKitDefinitions().map(kit => ({ ...kit, input: undefined, paramsSince: undefined, tools: kit.tools.map(commandLineForm) }));
@@ -14916,10 +14917,11 @@ test('a folder a tool replaces is described well enough to tell a kit\'s from th
   assert.throws(broken(out => { delete out.replaces.brand.addresses; }), /names need addresses/);
   broken(() => {})();
 
-  // Addresses need a parameter to give one.
+  // Addresses need a parameter to give one. A string holds no address written in full.
   const definition = structuredClone(launchFilm);
   const plan = definition.tools.find(entry => entry.name === 'plan_launch_film');
   plan.params.url.type = 'string';
+  delete plan.params.url.mostInFull;
   assert.throws(() => validateKitDefinition(definition), /addresses need a parameter that takes an address/);
 });
 
@@ -15611,6 +15613,52 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     assert.equal(text(result), `## ${tool('take_screenshots').title}: not started\n\n${outPastSaid('easyscreenshotkit', 4097)}`);
     assert.deepEqual(fs.readdirSync(outDir), []);
   });
+});
+
+// launch-film holds the address it reads to 8,192 bytes written in full too (mostInFull), as it hands it to easybrandkit: one
+// within the bound as given and past it so, like 3,000 ü after the host, starts nothing, in the kit's words, from buildCommand and
+// from the schema on this machine and hosted, as from a service's own check (pastBoundWords), while one of 8,192 bytes so starts.
+// easybrandkit holds the address it is given to its bytes as given alone.
+test('an address launch-film takes within 8,192 bytes as given and past them written in full starts nothing, on this machine and hosted', async () => {
+  const wide = `https://example.com/${'\u00fc'.repeat(3000)}`;
+  const exact = `https://example.com/${'\u00fc'.repeat(1000)}${'a'.repeat(2172)}`;
+  const said = name => `${name}: launch-film takes at most 8,192 bytes here, and was given 6,020, and 18,020 written in full as a web address, with its scheme and percent-encoding.`;
+  const kits = loadKitDefinitions();
+  const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: '', version: '' }]));
+  const tools = [['make_launch_film', 'url'], ['plan_launch_film', 'url'], ['make_launch_stills', 'source']];
+  const exported = await import('../dist/server.js');
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  try {
+    assert.equal(Buffer.byteLength(new URL(exact).href), 8192);
+    for (const [name, member] of tools) {
+      assert.throws(() => buildCommand(tool(name), { [member]: wide }, { baseDir: root, installed }), { message: said(member) }, name);
+      assert.equal(lineOf(buildCommand(tool(name), { [member]: exact }, { baseDir: root, installed }))[member], exact, name);
+      assert.equal(exported.pastBoundWords(tool(name), { [member]: wide }, 'launch-film'), said(member), name);
+    }
+    assert.equal(lineOf(buildCommand(tool('make_brand_kit'), { url: wide }, { baseDir: root, installed })).url, wide);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  for (const where of ['local', 'hosted']) {
+    let starts = 0;
+    const backend = backendOf({ where, view: { id: 'job_1', kit: 'launch-film', tool: 'plan_launch_film', title: tool('plan_launch_film').title, status: 'running', exitCode: null, elapsedSeconds: 0 } });
+    const { start } = backend;
+    backend.start = async (...args) => {
+      starts += 1;
+      return start(...args);
+    };
+    await withClient({ backend, definitions: kits, maxToolInputElements: Infinity }, async client => {
+      for (const [name, member] of tools) {
+        const result = await client.callTool({ name, arguments: { [member]: wide } });
+        assert.equal(result.isError, true, `${where} ${name}`);
+        assert.equal(text(result), `MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${said(member)}`, `${where} ${name}`);
+      }
+      assert.equal(starts, 0, where);
+      const taken = await client.callTool({ name: 'plan_launch_film', arguments: { url: exact, wait_seconds: 0 } });
+      assert.notEqual(taken.isError, true, text(taken));
+      assert.equal(starts, 1, where);
+    });
+  }
 });
 
 // A kit's reports write the runs they suggest as the kit's parameters, each member a flag without its two dashes, like max-chars,
