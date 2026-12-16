@@ -6135,6 +6135,9 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   const read = (kit, file) => readFileSync(path.join(resolveKit(definitions.find(entry => entry.kit === kit)).dir, file), 'utf8');
   const reframe = read('reframekit', 'skills/reframekit/scripts/lib/report.js');
   assert.ok(reframe.includes('const next = { video, crop, for: places.join(","), out: dir };') && reframe.includes('if (trim === false) next["no-trim"] = true;'), 'reframekit writes its run again another way now');
+  // FORMATS.md writes fps as text, which reframe_video takes only as a number, so the topic says to give it as one.
+  assert.ok(reframe.includes('if (fps) next.fps = String(fps);'), 'reframekit writes fps another way now');
+  assert.equal(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'reframe_video').params.fps.type, 'number');
   const captions = read('easycaptionkit', 'skills/easycaptionkit/scripts/lib/report.js');
   assert.ok(captions.includes('p["max-chars"] = o.maxChars') && captions.includes('out: fromStart(out)') && captions.includes('if (o.places && o.places.length) p.for = o.places.join(",");'), 'easycaptionkit writes its runs another way now');
   // The names apart are those whose flag stands for a parameter of another name, as a result writes those flags.
@@ -6144,6 +6147,6 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   // plan_reframe's description names the parameters FORMATS.md gives, where it named a command.
   assert.ok(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'plan_reframe').description.includes('and FORMATS.md, which the result shows with the parameters that render the plan.'));
   const local = await readTopics({}, ['reframe', 'captions']);
-  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list.'));
+  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number.'));
   assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
 });

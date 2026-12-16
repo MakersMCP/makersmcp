@@ -83,7 +83,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
 <!-- end -->
 4. Read FORMATS.md in the result: every file with its size, length, loudness and its place's checks, what was cut to length and why, the shots and what each window did, and each limit with its source. A file that fails a limit is named there.
 <!-- local -->
-   It gives the run that renders again as reframekit's parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list.
+   It gives the run that renders again as reframekit's parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number.
 <!-- end -->
 <!-- with easycaptionkit -->
 5. For captions, give `caption_video` one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts together, since `check_place_limits` holds every 9:16 place to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
