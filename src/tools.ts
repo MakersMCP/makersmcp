@@ -7,7 +7,7 @@ import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
 import { strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
-import type { ParamDefinition, ToolDefinition } from './kits.js';
+import { MOST_ITEMS, type ParamDefinition, type ToolDefinition } from './kits.js';
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
@@ -96,6 +96,21 @@ function kitText(text: string, context: ToolContext, where: string): string {
   }
 }
 
+/**
+ * A text held to the most bytes of UTF-8 the kit takes of it (ParamDefinition.most), so the schema says the kit's bound and a call
+ * past it starts no job the kit would refuse: the max, which zod counts in code units, gives the bound in the listed schema, and
+ * the refine counts bytes, as the kit does. Each ends the check, so no pattern after it reads a longer text.
+ */
+function inBound(text: z.ZodString, most: number | undefined): z.ZodString {
+  if (most === undefined) return text;
+  return text.max(most, { abort: true }).refine(value => Buffer.byteLength(value, 'utf8') <= most, { message: `at most ${most} bytes, as the kit takes`, abort: true });
+}
+
+/** The most items a list or a repeat takes: its kit file's mostItems, or MOST_ITEMS for a kit whose input is params. */
+function mostItemsOf(tool: ToolDefinition, param: ParamDefinition): number | undefined {
+  return param.mostItems ?? (tool.stdin !== undefined ? MOST_ITEMS : undefined);
+}
+
 function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition, context: ToolContext): z.ZodType {
   const hosted = context.backend.where === 'hosted';
   let schema: z.ZodType;
@@ -107,21 +122,21 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
   const number = takesNumber(param);
   switch (param.type) {
     case 'url':
-      schema = z.string().regex(ADDRESS, ADDRESS_WANTED);
+      schema = inBound(z.string(), param.most).regex(ADDRESS, ADDRESS_WANTED);
       break;
     case 'path':
     case 'url_or_path':
       if (hosted && param.type === 'url_or_path' && param.filePattern !== undefined) {
-        schema = cappedString().regex(
+        schema = inBound(cappedString(), param.most).regex(
           hostedAddressOrFile(param.filePattern),
           'an https address, or job:<job_id>/<path> for a file an earlier job saved',
         );
         linkHelp(HOSTED_ADDRESS_OR_FILE_HELP);
       } else if (hosted) {
-        schema = z.string().regex(HOSTED_FILE, 'an https link, or job:<job_id>/<path>');
+        schema = inBound(z.string(), param.most).regex(HOSTED_FILE, 'an https link, or job:<job_id>/<path>');
         linkHelp(HOSTED_FILE_HELP);
       } else {
-        schema = z.string().min(1);
+        schema = inBound(z.string().min(1), param.most);
       }
       break;
     case 'text_or_path': {
@@ -130,8 +145,8 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
       // MOST_VALUE_BYTES bytes of UTF-8 ends the check before the pattern reads it (cappedString), and strictInput tells one
       // on which the pattern runs V8's stack out in unreadWords' words.
       const text = hosted
-        ? cappedString().regex(hostedText(param.pattern!), message)
-        : z.string().min(1);
+        ? inBound(cappedString(), param.most).regex(hostedText(param.pattern!), message)
+        : inBound(z.string().min(1), param.most);
       if (hosted) linkHelp(HOSTED_TEXT_OR_FILE_HELP);
       schema = number
         ? z.union([text, z.number().refine(value => textPattern(param).test(String(value)), message)], { error: message })
@@ -156,14 +171,23 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
         : z.enum(values);
       break;
     }
-    case 'list':
-      schema = z.array(param.values ? z.enum(param.values as [string, ...string[]]) : z.string().min(1)).min(1);
+    case 'list': {
+      const items = mostItemsOf(tool, param);
+      const list = z.array(param.values ? z.enum(param.values as [string, ...string[]]) : z.string().min(1)).min(1);
+      const counted = items === undefined ? list : list.max(items);
+      const most = param.most;
+      // As the kit counts a list: its items joined with commas.
+      schema = most === undefined ? counted : counted.refine(value => value.reduce((sum, item) => sum + Buffer.byteLength(item, 'utf8') + 1, -1) <= most, `at most ${most} bytes, its items joined with commas, as the kit takes`);
       break;
-    case 'repeat':
-      schema = z.array(z.string().min(1)).min(1);
+    }
+    case 'repeat': {
+      const items = mostItemsOf(tool, param);
+      const list = z.array(inBound(z.string().min(1), param.most)).min(1);
+      schema = items === undefined ? list : list.max(items);
       break;
+    }
     default:
-      schema = number ? z.union([z.string().min(1), z.number()], { error: 'text, or a number' }) : z.string().min(1);
+      schema = number ? z.union([inBound(z.string().min(1), param.most), z.number()], { error: 'text, or a number' }) : inBound(z.string().min(1), param.most);
   }
   if (param.required) return schema.describe(description);
   // A hosted server gives the parameter its hosted default when a call leaves it out, and its

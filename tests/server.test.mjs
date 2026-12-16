@@ -3289,6 +3289,10 @@ const commandLineForm = definition => ({
   args: Object.values(definition.stdin ?? {}).filter(value => value !== true),
   params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, ...param }]) => [name, param])),
 });
+/** makersmcp's kits with every tool in the command line form (commandLineForm), for the tests of the caps through a server. */
+const commandLineKits = () => loadKitDefinitions().map(kit => ({ ...kit, input: undefined, paramsSince: undefined, tools: kit.tools.map(commandLineForm) }));
+/** A tool of makersmcp's kits in the command line form, for the tests of the caps, which no bound of the kit's meets first. */
+const capTool = name => commandLineForm(tool(name));
 const alive = pid => {
   try {
     process.kill(pid, 0);
@@ -5545,7 +5549,7 @@ test('a backend called without the handler refuses a value longer than 2 MiB bef
       for (const confine of [false, true]) {
         const [said, longest] = await longestPatternRead(() => {
           try {
-            buildCommand(tool(name), cutsCall(name, 'film.mp4', OVERFLOWING_CUTS), { baseDir: root, installed: new Map(), confine });
+            buildCommand(capTool(name), cutsCall(name, 'film.mp4', OVERFLOWING_CUTS), { baseDir: root, installed: new Map(), confine });
           } catch (error) {
             return error instanceof ArgumentError ? error.message : `${error.constructor.name}: ${error.message}`;
           }
@@ -5555,19 +5559,19 @@ test('a backend called without the handler refuses a value longer than 2 MiB bef
         assert.ok(longest <= MOST_VALUE_BYTES, `${name} confine ${confine}: a pattern read ${longest} characters`);
       }
       // Under the cap the pattern reads the text, and the kit gets it as it is.
-      const built = buildCommand(tool(name), cutsCall(name, 'film.mp4', UNDER_THE_CAP_CUTS), { baseDir: root, installed: new Map() });
-      assert.equal(lineOf(built).cuts, UNDER_THE_CAP_CUTS, name);
+      const built = buildCommand(capTool(name), cutsCall(name, 'film.mp4', UNDER_THE_CAP_CUTS), { baseDir: root, installed: new Map() });
+      assert.equal(built.args[built.args.indexOf('--cuts') + 1], UNDER_THE_CAP_CUTS, name);
     }
     for (const [input, said] of [
       [{ url: 'https://acme.com', out_dir: 'x'.repeat(MOST_VALUE_BYTES + 1) }, tooLongSaid('out_dir', false)],
       [{ url: `https://acme.com/${'a'.repeat(MOST_VALUE_BYTES)}` }, tooLongSaid('url', false)],
       [{ url: 'https://acme.com', page: [`/${'b'.repeat(MOST_VALUE_BYTES)}`] }, tooLongSaid('page', false)],
     ]) {
-      assert.throws(() => buildCommand(tool('take_screenshots'), input, { baseDir: root, installed: new Map() }), { message: said });
+      assert.throws(() => buildCommand(capTool('take_screenshots'), input, { baseDir: root, installed: new Map() }), { message: said });
     }
     // A caller that reads a value's pattern without the check first is refused in makersmcp's words, which name no length, not V8's.
-    assert.throws(() => textPattern(tool('reframe_video').params.cuts).test(OVERFLOWING_CUTS), RangeError, 'V8 reads OVERFLOWING_CUTS whole, so it needs more numbers');
-    assert.throws(() => unprintablePath(tool('reframe_video'), cutsCall('reframe_video', 'film.mp4', OVERFLOWING_CUTS)), error => error instanceof ArgumentError && error.message === unreadSaid('cuts'));
+    assert.throws(() => textPattern(capTool('reframe_video').params.cuts).test(OVERFLOWING_CUTS), RangeError, 'V8 reads OVERFLOWING_CUTS whole, so it needs more numbers');
+    assert.throws(() => unprintablePath(capTool('reframe_video'), cutsCall('reframe_video', 'film.mp4', OVERFLOWING_CUTS)), error => error instanceof ArgumentError && error.message === unreadSaid('cuts'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -5588,7 +5592,7 @@ test('a backend called without the handler refuses a list given for cuts whose i
           const label = `${name}, two items of ${item.length} characters, confine ${confine}`;
           const [said, longest] = await longestPatternRead(() => {
             try {
-              buildCommand(tool(name), cutsCall(name, 'film.mp4', [item, item]), { baseDir: root, installed: new Map(), confine });
+              buildCommand(capTool(name), cutsCall(name, 'film.mp4', [item, item]), { baseDir: root, installed: new Map(), confine });
             } catch (error) {
               return error instanceof ArgumentError ? error.message : `${error.constructor.name}: ${error.message}`;
             }
@@ -5599,8 +5603,8 @@ test('a backend called without the handler refuses a list given for cuts whose i
         }
       }
     }
-    const built = buildCommand(tool('check_video'), { film: 'film.mp4', cuts: ['1', '2.5'] }, { baseDir: root, installed: new Map() });
-    assert.equal(lineOf(built).cuts, '1,2.5');
+    const built = buildCommand(capTool('check_video'), { film: 'film.mp4', cuts: ['1', '2.5'] }, { baseDir: root, installed: new Map() });
+    assert.equal(built.args[built.args.indexOf('--cuts') + 1], '1,2.5');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -5611,7 +5615,7 @@ test('a text of at most 2 MiB on which a kit\'s pattern runs V8\'s stack out is 
   // (about 270,000 letters with V8's regexp optimizations and about 136,000 without, as in some runs, in Node 22.22.1 and
   // 24.22.1). A million letters are more than twice the first, and three are far fewer than half the second.
   const pattern = `${'('.repeat(30)}a${')'.repeat(30)}*`;
-  const kits = structuredClone(loadKitDefinitions());
+  const kits = structuredClone(commandLineKits());
   const video = kits.flatMap(kit => kit.tools).find(entry => entry.name === 'check_video');
   video.params.cuts = { ...video.params.cuts, pattern };
   const view = { id: 'job_1', kit: 'launch-film', tool: 'check_video', title: video.title, status: 'running', exitCode: null, elapsedSeconds: 0 };
@@ -5642,7 +5646,7 @@ test('a text of at most 2 MiB on which a kit\'s pattern runs V8\'s stack out is 
       assert.equal(starts, 0);
       // A text the pattern reads goes to the kit as it is.
       const built = buildCommand(video, { film: 'film.mp4', cuts: 'aaa' }, { baseDir: root, installed: new Map() });
-      assert.equal(lineOf(built).cuts, 'aaa');
+      assert.equal(built.args[built.args.indexOf('--cuts') + 1], 'aaa');
       const read = await client.callTool({ name: 'check_video', arguments: { film: 'film.mp4', cuts: 'aaa' } });
       assert.ok(!text(read).includes('too long'), text(read));
       assert.equal(starts, 1);
@@ -5656,7 +5660,7 @@ test('a text of at most 2 MiB on which a kit\'s pattern runs V8\'s stack out is 
 // with its regexp optimizations and about 136,000 without, as makersmcp reads the pattern and as the hosted schema does, in Node
 // 22.22.1 and 24.22.1.
 function groupsCuts() {
-  const kits = structuredClone(loadKitDefinitions());
+  const kits = structuredClone(commandLineKits());
   const video = kits.flatMap(kit => kit.tools).find(entry => entry.name === 'check_video');
   video.params.cuts = { ...video.params.cuts, pattern: `${'('.repeat(30)}a${')'.repeat(30)}*` };
   return { kits, video };
@@ -5845,7 +5849,7 @@ test('a list whose every item fails is read once for a value longer than 2 MiB, 
       starts += 1;
       return start(...args);
     };
-    await withClient({ backend, definitions: loadKitDefinitions() }, async (client, _outDir, server) => {
+    await withClient({ backend, definitions: commandLineKits() }, async (client, _outDir, server) => {
       const video = where === 'local' ? 'video.mp4' : 'https://example.com/video.mp4';
       for (const [kind, items] of lists) {
         const label = `${where}, ${kind}`;
@@ -6214,7 +6218,7 @@ test('a call that gives a value longer than 2 MiB starts nothing, on this machin
       return start(...args);
     };
     const film = where === 'local' ? 'film.mp4' : 'https://example.com/film.mp4';
-    await withClient({ backend, definitions: loadKitDefinitions() }, async client => {
+    await withClient({ backend, definitions: commandLineKits() }, async client => {
       // 1,000,000 euro signs hold 3,000,000 bytes in fewer code points than 2 MiB, which zod's own max lets through.
       for (const cuts of [OVERFLOWING_CUTS, '\u20ac'.repeat(1_000_000)]) {
         for (const name of cutsTools) {
@@ -6288,7 +6292,8 @@ test('the cuts the tests start under the cap are read where V8 compiles the cuts
 import { buildCommand, loadKitDefinitions } from ${dist('server.js')};
 import { textPattern, unprintablePath } from ${dist('args.js')};
 import { hostedText } from ${dist('patterns.js')};
-const tools = loadKitDefinitions().flatMap(kit => kit.tools);
+const commandLineForm = ${commandLineForm};
+const tools = loadKitDefinitions().flatMap(kit => kit.tools).map(commandLineForm);
 const said = run => {
   try {
     return run();
@@ -6300,9 +6305,9 @@ const cuts = readFileSync(${JSON.stringify(given)}, 'utf8');
 const read = name => {
   const tool = tools.find(entry => entry.name === name);
   const input = name === 'check_video' ? { film: 'film.mp4', cuts } : { video: 'film.mp4', cuts };
-  const line = said(() => JSON.parse(buildCommand(tool, input, { baseDir: ${JSON.stringify(root)}, installed: new Map() }).stdin));
+  const args = said(() => buildCommand(tool, input, { baseDir: ${JSON.stringify(root)}, installed: new Map() }).args);
   return [
-    typeof line === 'object' ? line.cuts === cuts : line,
+    Array.isArray(args) ? args[args.indexOf('--cuts') + 1] === cuts : args,
     said(() => unprintablePath(tool, input) ?? 'read'),
     said(() => hostedText(tool.params.cuts.pattern).test(cuts)),
   ];
@@ -6337,7 +6342,7 @@ test('a list whose items joined by commas pass 2 MiB starts nothing, on this mac
       return start(...args);
     };
     const video = where === 'local' ? 'video.mp4' : 'https://example.com/video.mp4';
-    await withClient({ backend, definitions: loadKitDefinitions() }, async client => {
+    await withClient({ backend, definitions: commandLineKits() }, async client => {
       for (const [name, args, param] of [
         ['take_screenshots', { url: 'https://example.com', sizes: [item, item] }, 'sizes'],
         ['reframe_video', { video, for: [item, item] }, 'for'],
@@ -6369,9 +6374,9 @@ test('a server that lifts the element bound refuses a repeat of more items than 
       starts += 1;
       return start(...args);
     };
-    await withClient({ backend, definitions: loadKitDefinitions(), maxToolInputElements: Infinity }, async client => {
+    await withClient({ backend, definitions: commandLineKits(), maxToolInputElements: Infinity }, async client => {
       const result = await client.callTool({ name: 'take_screenshots', arguments: { url: 'https://acme.com', page: Array(fits + 1).fill('/a') } });
-      assert.equal(text(result), `## ${tool('take_screenshots').title}: not started\n\n${tooLongSaid('page', false)}`, where);
+      assert.equal(text(result), `## ${capTool('take_screenshots').title}: not started\n\n${tooLongSaid('page', false)}`, where);
     });
     assert.equal(starts, 0, where);
   }
@@ -6432,10 +6437,12 @@ test('over stdio a cuts text the pattern cannot read is refused in makersmcp\'s 
   try {
     await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'longtext', version: '1.0.0' } });
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    // The schema holds cuts to the 1 MiB each kit takes of them (most), so the text is refused there, in the cap's words, as it is
+    // longer than 2 MiB.
     for (const name of cutsTools) {
       const answer = await ask('tools/call', { name, arguments: { ...cutsCall(name, 'film.mp4', OVERFLOWING_CUTS), wait_seconds: 5 } });
       assert.equal(answer.result.isError, true, name);
-      assert.equal(answer.result.content[0].text, `## ${tool(name).title}: not started\n\n${tooLongSaid('cuts', true)}`, name);
+      assert.equal(answer.result.content[0].text, `MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${tooLongSaid('cuts', true)}`, name);
     }
     const listed = await ask('tools/call', { name: 'list_jobs', arguments: {} });
     assert.doesNotMatch(listed.result.content[0].text, /job_[0-9a-f]{8}/);
@@ -15408,4 +15415,69 @@ test('a value of the wrong type is told its type alone, never a length that argu
     assert.equal(await said('makersmcp_playbook', { topics: [] }), refusal('makersmcp_playbook', 'Too small: expected array to have >=1 items at topics'));
     assert.equal(await said('makersmcp_playbook', { topics: ['brand', 'fonts', 'music', 'captions'] }), refusal('makersmcp_playbook', 'Too big: expected array to have <=3 items at topics'));
   });
+});
+
+// A kit file's most and mostItems hold a value to the bound the kit's own reader holds it to before any work, and a list or a
+// repeat of a params kit to 10,000 items, as its readObject called in a program's own process reads a list item by item: buildCommand
+// refuses a value past it before anything starts, in words that give the bound, and the schema says each bound, on this machine
+// and hosted, so a call past it starts no job. A command line kit's list keeps only the caps' bounds.
+test('a value past the bound its kit takes, or a list of a params kit of more than 10,000 items, starts nothing, and the schema says each bound', async () => {
+  const shots = tool('take_screenshots');
+  const kit = loadKitDefinitions().find(entry => entry.kit === 'easyscreenshotkit');
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const context = { baseDir: root, installed: new Map([['easyscreenshotkit', { definition: kit, dir: '', script: '', version: '' }]]) };
+  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, context);
+  const address = bytes => `https://acme.com/${'a'.repeat(bytes - 17)}`;
+  try {
+    assert.equal(lineOf(build({ url: address(8192) })).url, address(8192));
+    assert.deepEqual(lineOf(build({ page: Array(1000).fill('/a'), hide: [`.${'b'.repeat(4095)}`], lang: 'en-abcdefgh-abcdefgh-abcdefgh-abcde', sizes: ['x'.repeat(4096)] })).page.length, 1000);
+    for (const [input, said] of [
+      [{ url: address(8193) }, 'url: easyscreenshotkit takes at most 8,192 bytes here, and was given 8,193.'],
+      [{ url: address(8192), lang: 'en-abcdefgh-abcdefgh-abcdefgh-abcdef' }, 'lang: easyscreenshotkit takes at most 35 bytes here, and was given 36.'],
+      [{ page: Array(1001).fill('/a') }, 'page: easyscreenshotkit takes at most 1,000 items here, and was given 1,001.'],
+      [{ page: ['/a', `/${'c'.repeat(8192)}`] }, 'page: easyscreenshotkit takes at most 8,192 bytes of each item here, and item 2 has 8,193.'],
+      [{ hide: [`.${'b'.repeat(4096)}`] }, 'hide: easyscreenshotkit takes at most 4,096 bytes of each item here, and item 1 has 4,097.'],
+      [{ sizes: ['x'.repeat(2048), 'y'.repeat(2048)] }, 'sizes: easyscreenshotkit takes at most 4,096 bytes here, its items joined with commas, and was given more.'],
+      // A list of a params kit with no mostItems of its own takes 10,000 items at most.
+      [{ sizes: Array(10_001).fill('x') }, 'sizes: easyscreenshotkit takes at most 10,000 items here, and was given 10,001.'],
+    ]) {
+      assert.throws(() => build(input), error => error instanceof ArgumentError && error.message === said, said);
+    }
+    assert.equal(lineOf(build({ sizes: Array(2048).fill('x') })).sizes.length, 4095);
+    // A command line kit's list takes more items, as the caps count it.
+    const fake = definitions[0].tools.find(entry => entry.name === 'fake_make');
+    assert.ok(buildCommand(fake, { url: 'https://acme.com', sizes: Array(10_001).fill('x') }, { baseDir: root, installed: new Map() }).args.includes('--sizes'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  // The listed schema gives each bound, on each side, and a call past one is refused before the backend hears of it.
+  for (const where of ['local', 'hosted']) {
+    let starts = 0;
+    const backend = backendOf({ where, view: { id: 'job_1', kit: 'easyscreenshotkit', tool: 'take_screenshots', title: shots.title, status: 'running', exitCode: null, elapsedSeconds: 0 } });
+    const { start } = backend;
+    backend.start = async (...args) => {
+      starts += 1;
+      return start(...args);
+    };
+    await withClient({ backend, definitions: loadKitDefinitions(), maxToolInputElements: Infinity }, async client => {
+      const { tools } = await client.listTools();
+      const schema = tools.find(entry => entry.name === 'take_screenshots').inputSchema.properties;
+      assert.equal(schema.url.maxLength, 8192, where);
+      // lang takes a number too, as a string does, so its text is the first of its two forms.
+      assert.equal(schema.lang.anyOf[0].maxLength, 35, where);
+      assert.deepEqual([schema.page.maxItems, schema.page.items.maxLength, schema.hide.maxItems, schema.hide.items.maxLength], [1000, 8192, 1000, 4096], where);
+      assert.equal(schema.sizes.maxItems, 10_000, where);
+      const fonts = tools.find(entry => entry.name === 'make_font_kit').inputSchema.properties;
+      assert.equal(fonts.url.maxLength, 8192, where);
+      for (const extra of [{ url: address(8193) }, { url: 'https://acme.com', page: Array(1001).fill('/a') }, { url: 'https://acme.com', sizes: Array(10_001).fill('x') }, { url: 'https://acme.com', lang: `en${'-abcdefgh'.repeat(4)}` }]) {
+        const result = await client.callTool({ name: 'take_screenshots', arguments: extra });
+        assert.equal(result.isError, true, `${where} ${Object.keys(extra).join(' ')}`);
+        assert.match(text(result), /^MCP error -32602: Input validation error/, where);
+      }
+      assert.equal(starts, 0, where);
+      const taken = await client.callTool({ name: 'take_screenshots', arguments: { url: address(8192), wait_seconds: 0 } });
+      assert.notEqual(taken.isError, true, text(taken));
+      assert.equal(starts, 1, where);
+    });
+  }
 });

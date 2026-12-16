@@ -226,6 +226,142 @@ for (const kit of kits) {
   });
 }
 
+/**
+ * Items of the two given texts joined with commas into exactly `bytes` bytes, the longer first and as many of it as can be, as a
+ * kit counts a list: each item and the comma after it, but the last's.
+ */
+function listOfBytes(bytes, short, long) {
+  for (let many = Math.floor((bytes + 1) / (long.length + 1)); many >= 0; many--) {
+    const rest = bytes + 1 - many * (long.length + 1);
+    if (rest % (short.length + 1) === 0) return [...Array(many).fill(long), ...Array(rest / (short.length + 1)).fill(short)];
+  }
+  throw new Error(`no list of ${short} and ${long} makes ${bytes} bytes`);
+}
+
+/** Seconds joined with commas, then spaces, which a pattern of seconds and the kit take at an end, to exactly `bytes` bytes. */
+const secondsOfBytes = (bytes, one) => {
+  const many = Math.floor((bytes - one.length) / (one.length + 1));
+  const text = `${one}${`,${one}`.repeat(many)}`;
+  return text + ' '.repeat(bytes - text.length);
+};
+
+// For each parameter a kit file bounds with most, a value of exactly the bytes given that the kit takes but for its length: an
+// address, a page's path, a selector, a language code, sizes, seconds, stretches, a time, places, each from the kit's own words for
+// it. A list's bytes are its items joined with commas.
+const AT_BOUND = {
+  url: bytes => `https://example.com/${'a'.repeat(bytes - 20)}`,
+  manifest: bytes => `https://example.com/${'a'.repeat(bytes - 20)}`,
+  source: bytes => `https://example.com/${'a'.repeat(bytes - 20)}`,
+  page: bytes => [`/${'a'.repeat(bytes - 1)}`],
+  hide: bytes => [`.${'a'.repeat(bytes - 1)}`],
+  sizes: bytes => ['x'.repeat(bytes)],
+  background: bytes => `rgb(${'1'.repeat(bytes - 5)})`,
+  lang: bytes => {
+    let code = 'en';
+    while (code.length + 9 <= bytes) code += '-abcdefgh';
+    return bytes - code.length >= 3 ? `${code}-${'a'.repeat(bytes - code.length - 1)}` : `${code.slice(0, code.length - 9 + bytes - code.length)}${'-abcdefgh'.slice(0, 9)}`.slice(0, bytes);
+  },
+  cuts: bytes => secondsOfBytes(bytes, '1'),
+  allow: bytes => secondsOfBytes(bytes, '1-2'),
+  length: bytes => `${'0'.repeat(bytes - 2)}30`,
+  hit: bytes => `${'0'.repeat(bytes - 2)}10`,
+  drop: bytes => `${'0'.repeat(bytes - 2)}10`,
+  for: (bytes, kit) => ({ reframekit: listOfBytes(bytes, 'reels', 'square'), easycaptionkit: listOfBytes(bytes, 'x', 'tiktok'), 'launch-film': listOfBytes(bytes, 'x', 'chrome') })[kit],
+};
+
+// The parameters each kit file bounds, as each kit's reader bounds them before any work: a kit file that leaves one out fails here.
+const BOUNDED = {
+  easybrandkit: ['make_brand_kit.url'],
+  easyfontkit: ['make_font_kit.url'],
+  easyscreenshotkit: ['take_screenshots.url', 'take_screenshots.page', 'take_screenshots.sizes', 'take_screenshots.lang', 'take_screenshots.hide', 'record_demo_video.url', 'record_demo_video.page', 'record_demo_video.background', 'record_demo_video.lang', 'record_demo_video.hide', 'check_pwa_screenshots.manifest'],
+  'launch-film': ['make_launch_film.url', 'plan_launch_film.url', 'make_launch_stills.source', 'make_launch_stills.for', 'check_video.cuts', 'check_video.allow'],
+  musicfit: ['fit_music.length', 'fit_music.hit', 'fit_music.drop'],
+  reframekit: ['reframe_video.for', 'reframe_video.cuts', 'plan_reframe.for', 'plan_reframe.cuts', 'check_place_limits.for'],
+  easycaptionkit: ['caption_video.for', 'make_subtitles.for'],
+  voiceoverfit: [],
+};
+
+test('each kit file bounds the parameters its kit\'s reader bounds before any work', () => {
+  assert.deepEqual(Object.keys(BOUNDED).sort(), kits.map(kit => kit.kit).sort());
+  for (const kit of kits) {
+    const bounded = kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => param.most !== undefined || param.mostItems !== undefined).map(([name]) => `${tool.name}.${name}`));
+    assert.deepEqual(bounded, BOUNDED[kit.kit], kit.kit);
+  }
+});
+
+for (const kit of kits) {
+  const installed = resolveKit(kit, kitPaths);
+  const dry = Object.hasOwn(DRY_RUNS, kit.kit);
+  const bounded = kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => param.most !== undefined || param.mostItems !== undefined).map(([name, param]) => [tool, name, param]));
+  if (!bounded.length) continue;
+  // makersmcp refuses before anything starts a value past the bound the kit's own reader holds it to, and the schema says that
+  // bound (kit lessons 5.12 and 7.6): at the bound the kit takes the value, one past it makersmcp and the kit refuse it.
+  test(`${kit.kit}: the kit takes every text and list at the bounds its tools offer, and refuses one past them as makersmcp does`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
+    assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+    const kitRun = object => (dry ? dryRunObject(installed, object, folder) : builtObject(installed, object));
+    try {
+      for (const [tool, name, param] of bounded) {
+        const member = param.flag ? param.flag.slice(2) : Object.keys(tool.stdin).find(key => tool.stdin[key] === `{${name}}`);
+        const cases = [];
+        if (param.most !== undefined) {
+          const make = AT_BOUND[name];
+          assert.ok(make, `${tool.name}.${name}: give a value at its bound in AT_BOUND`);
+          const at = make(param.most, kit.kit);
+          const past = make(param.most + 1, kit.kit);
+          const size = value => (Array.isArray(value) && param.type === 'list' ? value.join(',') : Array.isArray(value) ? value[0] : value);
+          assert.equal(Buffer.byteLength(size(at)), param.most, `${tool.name}.${name} at its bound`);
+          assert.equal(Buffer.byteLength(size(past)), param.most + 1, `${tool.name}.${name} past its bound`);
+          cases.push([`${param.most} bytes`, at, past, new RegExp(`^${name}: ${kit.kit} takes at most ${param.most.toLocaleString('en-US')} bytes`)]);
+        }
+        if (param.mostItems !== undefined) {
+          const one = name === 'page' ? '/a' : '.a';
+          cases.push([`${param.mostItems} items`, Array(param.mostItems).fill(one), Array(param.mostItems + 1).fill(one), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
+        }
+        for (const [label, at, past, said] of cases) {
+          const object = checkedCall(tool, { [name]: at }, folder);
+          const taken = await kitRun(object);
+          assert.ok(taken.ran, `${tool.name}.${name} at ${label}: the kit refused it:\n${taken.result.stderr}`);
+          const installedKits = new Map([[kit.kit, { definition: kit, dir: '', script: '', version: '' }]]);
+          assert.throws(() => buildCommand(tool, { ...requiredOf(tool), [name]: past }, { baseDir: folder, installed: installedKits }), error => said.test(error.message), `${tool.name}.${name} past ${label}`);
+          const refused = await kitRun({ ...object, [member]: param.type === 'list' ? past.join(',') : past });
+          assert.equal(refused.ran, false, `${tool.name}.${name} past ${label}: the kit took it, so makersmcp's bound is below the kit's`);
+        }
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+}
+
+// most bounds a text, a list or a repeat, a whole number of bytes from 1 to 64 MiB, and mostItems a list or a repeat, a whole number
+// of items from 1 to 10,000, as a kit file loads.
+test('a kit file\'s most and mostItems are held to their kinds as it loads', () => {
+  const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
+  const loads = (definition, param, fields) => () => {
+    const copy = structuredClone(definition);
+    Object.assign(copy.tools[0].params[param], fields);
+    validateKitDefinition(copy);
+  };
+  for (const [param, fields] of [['url', { most: 8192 }], ['sizes', { most: 1 }], ['page', { most: 64 * 1024 * 1024, mostItems: 10_000 }], ['sizes', { mostItems: 1 }]]) {
+    assert.doesNotThrow(loads(fakekit, param, fields), `${param} ${JSON.stringify(fields)}`);
+  }
+  for (const most of [0, -1, 1.5, '8192', 64 * 1024 * 1024 + 1, null]) {
+    assert.throws(loads(fakekit, 'url', { most }), /fake_make\.url: most is the most bytes of UTF-8 the kit takes of the value, a whole number from 1 to 67108864, like 8192/, String(most));
+  }
+  for (const param of ['deep', 'count']) assert.throws(loads(fakekit, param, { most: 10 }), new RegExp(`fake_make\\.${param}: only a text, a list or a repeat takes most`));
+  for (const mostItems of [0, 10_001, 2.5, '10']) {
+    assert.throws(loads(fakekit, 'page', { mostItems }), /fake_make\.page: mostItems is the most items the kit takes, a whole number from 1 to 10000/, String(mostItems));
+  }
+  assert.throws(loads(fakekit, 'url', { mostItems: 10 }), /fake_make\.url: only a list or a repeat takes mostItems/);
+});
+
+/** The required arguments of a tool, each a value of its kind that buildCommand takes without a file: an address or an enum's first value. */
+function requiredOf(tool) {
+  return Object.fromEntries(Object.entries(tool.params).filter(([, param]) => param.required)
+    .map(([name, param]) => [name, param.type === 'enum' ? param.values[0] : param.type === 'string' ? '30' : 'https://example.com']));
+}
+
 async function withLaunchFilm(callback, { backendEnv, ...options } = {}) {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
   const backend = backendEnv ? new LocalBackend({ baseDir: outDir, kitPaths, env: backendEnv }) : undefined;

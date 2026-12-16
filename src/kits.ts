@@ -156,6 +156,19 @@ export interface ParamDefinition {
   min?: number;
   max?: number;
   /**
+   * The most the kit's own reader takes of a text, in bytes of UTF-8, where it refuses more before any work, like 8192 for the
+   * address of easybrandkit, easyfontkit, easyscreenshotkit and launch-film: of a url, a url_or_path, a string or a text_or_path
+   * as the call gives it, of each item of a repeat, and of a list's items joined with commas, as the kit counts them. makersmcp
+   * refuses a longer value before anything starts, and its schema says so, so a call the kit would refuse starts no job (kit
+   * lessons 5.12 and 7.6). A path the kit gets resolved may be longer than the value given.
+   */
+  most?: number;
+  /**
+   * For a list or a repeat, the most items the kit's own reader takes, like 1000 for easyscreenshotkit's --page, at most
+   * MOST_ITEMS. A kit whose input is params takes MOST_ITEMS at most where this gives no fewer (buildCommand, paramSchema).
+   */
+  mostItems?: number;
+  /**
    * The kit's own default, in words or as a value, for the texts only: {default:<tool>.<param>}
    * in a playbook or a description shows it. makersmcp never passes it to the kit.
    */
@@ -440,6 +453,8 @@ const PARAM_TYPES = new Set<ParamType>([
 ]);
 /** The parameters that can give the kit a file, which a refuses entry and a Next line's {input:...} may name. */
 const FILE_TYPES = new Set<ParamType>(['path', 'url_or_path', 'text_or_path']);
+/** The types whose value is a text or texts, which a kit file's most bounds (ParamDefinition.most). */
+const TEXT_TYPES = new Set<ParamType>(['url', 'url_or_path', 'string', 'text_or_path', 'list', 'repeat']);
 const NAME = /^[a-z][a-z0-9_]*$/;
 /** A playbook topic's name, like launch-film. */
 export const TOPIC_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -506,6 +521,17 @@ const LISTED = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
 // A place in a marker file, like logos[].file, each step but the last marked [] where it may be a list.
 const MARKED = /^(?:[A-Za-z_]\w*(?:\[\])?\.)*[A-Za-z_]\w*$/;
 const MIB = 1024 * 1024;
+/**
+ * The most items a list or a repeat of a kit whose input is params takes in a call, 10,000, as many as the server takes of all
+ * of a call's values (MAX_TOOL_INPUT_ELEMENTS): the kit's readObject reads a list item by item, and where a program calls it in
+ * its own process, as makersmcp's tests and MakersMCP-Api's checks do, no bound of the kit's on the parameters' text has held
+ * the list first. A kit file's mostItems may say fewer, never more.
+ */
+export const MOST_ITEMS = 10_000;
+
+/** The most a kit file's most may say of a text, 64 MiB, what makersmcp hands a kit on its stdin in all (MOST_PARAMS_LINE_BYTES). */
+const MOST_TEXT_BYTES = 64 * MIB;
+
 /**
  * The most a kit file's readsMost may say, 16 MiB, the most any kit reads of a file that names others, voiceoverfit of its
  * cues: makersmcp reads such a file in the call, before the kit starts, in one pass whose time grows with its size (places.ts).
@@ -966,6 +992,18 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         fail(`${tool.name}.${name}: only numbers take min and max`);
       }
       if (param.min !== undefined && param.max !== undefined && param.min > param.max) fail(`${tool.name}.${name}: min is above max`);
+      if (param.most !== undefined) {
+        if (!TEXT_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a text, a list or a repeat takes most`);
+        if (!(Number.isInteger(param.most) && param.most >= 1 && param.most <= MOST_TEXT_BYTES)) {
+          fail(`${tool.name}.${name}: most is the most bytes of UTF-8 the kit takes of the value, a whole number from 1 to ${MOST_TEXT_BYTES}, like 8192`);
+        }
+      }
+      if (param.mostItems !== undefined) {
+        if (param.type !== 'list' && param.type !== 'repeat') fail(`${tool.name}.${name}: only a list or a repeat takes mostItems`);
+        if (!(Number.isInteger(param.mostItems) && param.mostItems >= 1 && param.mostItems <= MOST_ITEMS)) {
+          fail(`${tool.name}.${name}: mostItems is the most items the kit takes, a whole number from 1 to ${MOST_ITEMS}`);
+        }
+      }
       const used = placed(tool, name);
       if ((param.type === 'list' || param.type === 'repeat') && !param.flag) {
         fail(`${tool.name}.${name}: a ${param.type} needs a flag, as the kit gets ${param.type === 'list' ? 'its items joined by commas after it' : 'it once for each item'}`);

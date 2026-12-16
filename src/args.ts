@@ -4,7 +4,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flagMember, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
+import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
@@ -1478,6 +1478,11 @@ export function buildCommand(
     const value = readValue(param, call[name]);
     if (typeof value !== 'string' || !isUrl(value)) throw new ArgumentError(notAddressWords(name, value));
   }
+  // A value past the bound the kit's own reader holds it to before any work (most and mostItems), and of a kit whose input is
+  // params a list or a repeat of more than MOST_ITEMS items, is refused before anything starts, in words that give that bound: the
+  // kit would refuse it after the job had started, and its readObject called in a program's own process reads a list item by item.
+  const past = pastBoundWords(tool, call, kitOf(tool, context.installed));
+  if (past !== undefined) throw new ArgumentError(past);
   // An address of a url or a url_or_path whose host makersmcp does not parse (unreadHost) is refused here, read from the copy as
   // the text the kit gets, before any check below parses it, as a backend called without the handler may give one.
   for (const [name, param] of Object.entries(tool.params)) {
@@ -1746,6 +1751,44 @@ export function buildCommand(
  */
 function jsonNumber(param: ParamDefinition, value: unknown): number | undefined {
   return (param.type === 'integer' || param.type === 'number') && typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Why a value of a call passes the bound the kit's own reader holds it to, in words that give that bound, or undefined: a text
+ * of more bytes of UTF-8 than the kit file's most, as the call gives it, a list whose items joined with commas pass it, a repeat
+ * with an item past it, and a list or a repeat of more items than its mostItems, or for a kit whose input is params than
+ * MOST_ITEMS. The call is buildCommand's copy, whose lists the caps have held already (tooLongValue), or the arguments a handler
+ * took, so counting their bytes reads at most a few MiB.
+ */
+export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknown>, kit: string): string | undefined {
+  const bytes = (value: unknown) => Buffer.byteLength(typeof value === 'string' ? value : String(value), 'utf8');
+  const many = (count: number) => count.toLocaleString('en-US');
+  for (const [name, param] of Object.entries(tool.params)) {
+    const value = Object.hasOwn(call, name) ? call[name] : undefined;
+    if (value === undefined || value === null) continue;
+    if (param.type === 'list' || param.type === 'repeat') {
+      if (!Array.isArray(value)) continue;
+      const most = param.mostItems ?? (tool.stdin !== undefined ? MOST_ITEMS : undefined);
+      if (most !== undefined && value.length > most) return `${name}: ${kit} takes at most ${many(most)} items here, and was given ${many(value.length)}.`;
+      if (param.most === undefined) continue;
+      if (param.type === 'repeat') {
+        for (const [at, item] of value.entries()) {
+          const size = bytes(item);
+          if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes of each item here, and item ${many(at + 1)} has ${many(size)}.`;
+        }
+        continue;
+      }
+      let size = -1;
+      for (const item of value) {
+        size += bytes(item) + 1;
+        if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes here, its items joined with commas, and was given more.`;
+      }
+    } else if (param.most !== undefined && typeof value !== 'boolean') {
+      const size = bytes(value);
+      if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes here, and was given ${many(size)}.`;
+    }
+  }
+  return undefined;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */
