@@ -109,6 +109,12 @@ export interface StrictInputOptions {
    */
   kitNames?: Record<string, string>;
   /**
+   * For a kit tool, the names its kit gives options whose argument this tool does not take here, a local server's alone or out_dir
+   * where every job saves in a folder of its own: each is told the hint of that argument alone, never another argument by a usual
+   * other name, as timeout, the kit's for timeout_seconds, is no wait_seconds.
+   */
+  kitHinted?: string[];
+  /**
    * For a kit tool, the arguments whose value its kit holds to a bound of its own (ParamDefinition.most and mostItems, and a list
    * or a repeat of a kit whose input is params), and the words of a call past one (pastBoundWords): zod's issues there, of a text
    * or a list too long or of an item too long, are told in those words, as one of the whole call, so a call past a bound gets
@@ -124,7 +130,7 @@ export interface StrictInputOptions {
  */
 export function unknownArgumentsText(names: string[], known: string[], options: StrictInputOptions = {}, tagged = false): string {
   const named = names.slice(0, MOST_NAMED).map(name => {
-    const right = rightArgument(name, known);
+    const right = options.kitHinted?.includes(name) ? undefined : rightArgument(name, known);
     if (right) return `${codeSpan(name)} (use \`${right}\`)`;
     return Object.hasOwn(options.kitNames ?? {}, name) ? `${codeSpan(name)} (use ${options.kitNames![name]})` : codeSpan(name);
   });

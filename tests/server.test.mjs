@@ -15529,8 +15529,18 @@ test('a call that gives an argument by the name a kit gives it, as max-chars, no
       const out = await said('caption_video', { video: 'v.mp4', words: 'w.srt', out: 'x' });
       if (where === 'local') assert.match(out, /Unknown argument `out` \(use `out_dir`\)\./);
       else assert.match(out, /Unknown argument `out`\. [^\n]*Each job here saves in a folder of its own, so no tool here takes `out_dir`\./);
-      // Hosted, check_pwa_screenshots takes no timeout_seconds, which only a local server takes, and its kit's timeout gets its hint.
-      if (where === 'hosted') assert.match(await said('check_pwa_screenshots', { manifest: 'https://acme.com/manifest.json', timeout: 60 }), /Only makersmcp on the user's own machine takes `timeout_seconds`\./);
+      // Hosted, check_pwa_screenshots takes no timeout_seconds, which only a local server takes: its kit's timeout gets that hint
+      // alone, never wait_seconds, which ALIASES gives timeout too.
+      if (where === 'hosted') {
+        assert.equal(
+          await said('check_pwa_screenshots', { manifest: 'https://acme.com/manifest.json', timeout: 60 }),
+          'MCP error -32602: Input validation error: Invalid arguments for tool check_pwa_screenshots: Unknown argument `timeout`. This tool takes `manifest`, `wait_seconds`. Nothing was started. Only makersmcp on the user\'s own machine takes `timeout_seconds`.',
+        );
+        assert.equal(
+          await said('caption_video', { video: 'https://acme.com/v.mp4', words: 'https://acme.com/w.srt', out: 'x' }),
+          'MCP error -32602: Input validation error: Invalid arguments for tool caption_video: Unknown argument `out`. This tool takes `video`, `words`, `style`, `for`, `position`, `brand`, `fonts`, `font`, `highlight`, `lines`, `max_chars`, `size`, `box`, `wait_seconds`. Nothing was started. Each job here saves in a folder of its own, so no tool here takes `out_dir`.',
+        );
+      }
       // Every flag of every kit tool whose name is not its argument's, as the tool lists it here: the refusal names that argument.
       let tried = 0;
       for (const kit of kits) {

@@ -389,13 +389,16 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   // dashes, like max-chars or no-trim: such a name is told the argument it stands for here, as a result writes the flag, and one
   // whose argument only a local server takes, or out where every job saves in a folder of its own, that argument's hint.
   const kitNames: Record<string, string> = {};
+  const kitHinted: string[] = [];
   const words = flagWords(kit.definition, tool, context.backend.where);
   for (const [name, param] of [...Object.entries(tool.params), ['out_dir', { flag: tool.out?.flag } as Partial<ParamDefinition>] as const]) {
     if (!param.flag) continue;
     const member = param.flag.replace(/^-+/, '');
     if (member === name || Object.hasOwn(shape, member)) continue;
-    if (Object.hasOwn(hints, name)) hints[member] = hints[name]!;
-    else if (Object.hasOwn(shape, name) && words.has(param.flag)) kitNames[member] = words.get(param.flag)!.replace(/^(\w+)/, '`$1`');
+    if (Object.hasOwn(hints, name)) {
+      hints[member] = hints[name]!;
+      kitHinted.push(member);
+    } else if (Object.hasOwn(shape, name) && words.has(param.flag)) kitNames[member] = words.get(param.flag)!.replace(/^(\w+)/, '`$1`');
   }
   // The members of the tool's stdin: one a parameter fills is that parameter, like pwa-check for manifest, and one the tool always
   // gives, like "command": "subtitles", is the tool itself.
@@ -415,7 +418,7 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   const bound = (data: Record<string, unknown>) => pastBoundWords(tool, data, kit.definition.kit);
   const parts: ListedParts = {
     description: kitToolDescription(context, kit, tool),
-    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, bounded, bound }),
+    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, kitHinted, bounded, bound }),
     outDir: Object.hasOwn(shape, 'out_dir'),
   };
   if (listedParts.size >= MAX_LISTED_PARTS) listedParts.clear();
