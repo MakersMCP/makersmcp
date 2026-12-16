@@ -3579,6 +3579,10 @@ const REFUSALS = [
   ['record_demo_video', 'takes IP addresses and CIDR ranges', { url: SITE }, EARLIER.demo, 'a refusal setting that does not parse'],
   ['record_demo_video', 'easyscreenshotkit demo: {steps:name}: ', { url: SITE, steps: '@/bad.yaml' }, { ...EARLIER.demo, 'bad.yaml': BAD_STEPS }],
   ['record_demo_video', 'could not read {steps}: ', { url: SITE, steps: '@/sub' }, { ...EARLIER.demo, 'sub/notes.txt': 'mine' }],
+  // easyscreenshotkit 0.2.0 cuts a value an argument's refusal quotes after 100 characters, but writes these two with the steps
+  // file's whole path and whole name, which makersmcp's words for them match whole: a path and a name past 100 characters.
+  ['record_demo_video', 'easyscreenshotkit demo: {steps:name}: ', { url: SITE, steps: `@/${'steps-with-a-long-name-'.repeat(6)}.yaml` }, { ...EARLIER.demo, [`${'steps-with-a-long-name-'.repeat(6)}.yaml`]: BAD_STEPS }],
+  ['record_demo_video', 'could not read {steps}: ', { url: SITE, steps: `@/${'a-folder-with-a-long-name-'.repeat(5)}/sub` }, { ...EARLIER.demo, [`${'a-folder-with-a-long-name-'.repeat(5)}/sub/notes.txt`]: 'mine' }],
   // A file that is no picture, or a folder, which makersmcp passes on as a file and the kit refuses as no colour either.
   ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/backdrop.bmp' }, { ...EARLIER.demo, 'backdrop.bmp': 'BM' }],
   ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/pictures' }, { ...EARLIER.demo, 'pictures/backdrop.png': 'png' }],
