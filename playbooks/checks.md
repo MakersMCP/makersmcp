@@ -63,7 +63,7 @@ check_video {"film": "job:<job_id>/film.mp4", "expect": "{fact:launch-film.size_
 | loudness | it is within {fact:launch-film.check_lufs_tolerance} LU of `lufs` |
 | true peak | it is {fact:launch-film.check_true_peak} dBTP or lower; up to 0 is a warning |
 | clipping | the sound never reaches full scale or sits flat on its peak |
-| cuts on beats | each hard cut is within {fact:launch-film.check_beat_frames} frame of a beat in `cues`; within {fact:launch-film.check_near_beat_frames} is a warning |
+| cuts on beats | each hard cut is within {fact:launch-film.check_beat_frames} frame of a beat in `cues`, and within {fact:launch-film.check_near_beat_frames} is a warning; for a track with no steady beat, whose cues hold no beat, of a hit or a seam in them, and a cut farther than {fact:launch-film.check_near_beat_frames} frames from all of them is not judged; no cut judged is a warning |
 
 A longer stretch is a warning to look at, not a failure. Black or silent stretches that add up to {fact:launch-film.check_most} of the film or more fail it, except a sound that is silent throughout, which only warns, with "the sound is silent throughout", unless `lufs` is given; a film mostly still only warns. The stretches given in `allow` count as meant. A steady frame rate and square pixels are checked too, as warnings.
 
@@ -109,7 +109,7 @@ check_video {"film": "https://example.com/with-music.mp4", "cues": "https://exam
 ```
 <!-- end -->
 <!-- end -->
-- A track with no steady beat has no beats, and the check refuses its cues.
+- A track with no steady beat has no beats: its cues hold an empty list of beats, with the track's hits and the seams where a fit joined its parts, and the check judges the cuts by those, as the row of cuts on beats says.
 - A launch film cuts on the bars of its own look's music, so a track at another tempo lands some cuts off its beat. That is how it was made, and nothing here retimes the film: tell the user.
 <!-- with fit_music -->
 - A cues length warning means the cues are for another length: fit the track to the video's length, to a frame.
@@ -132,7 +132,7 @@ The job fails with the kit's reason, then `The check could not run: the kit wrot
 <!-- local -->
   It also comes when no ffprobe was found, as the ffprobe line of `check_setup` says, and the troubleshooting topic has the fix. A LAUNCH_FILM_FFPROBE or LAUNCH_FILM_FFMPEG that `check_setup` lists as no program file stops the call before it starts, with that same line.
 <!-- end -->
-- `<cues>: "fps" must be the frames a second the numbers count in`, `"<key>" is missing`, `"<key>" must be a list of frame numbers`, for beats, bars or hits, or `"beats" is empty`: the cues file is not a track's cues, or the track has no steady beat.
+- `<cues>: "fps" must be the frames a second the numbers count in`, `"<key>" is missing`, for beats, or `"<key>" must be a list of frame numbers`, for beats, bars, hits or seams, with `, or of seams each with its frame` after it for seams: the cues file is not a track's cues.
 - `<cuts> holds no cuts: give seconds, { "fps", "cuts" } in frames, or a launch-film timeline`: give one of those.
 - `reading the sound: <why>`: the sound track cannot be read.
 <!-- local -->

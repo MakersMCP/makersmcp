@@ -126,7 +126,7 @@ check_video {"film": "launch/film-16x9/music/video.mp4", "expect": "{fact:launch
 check_video {"film": "job:<fit_job_id>/video.mp4", "expect": "{fact:launch-film.size_16_9}@{fact:launch-film.fps}", "cues": "job:<fit_job_id>/cues.json", "cuts": "job:<film_job_id>/film.timeline.json"}
 ```
 <!-- end -->
-- A track with no steady beat has empty `beats`, which `check_video` refuses.
+- With no steady beat, `beats` is empty: `check_video` judges cuts by hits and seams.
 <!-- with easyscreenshotkit -->
 - For a demo, give `cuts` the clicks' `pressedAt` in seconds, like "2.25,4.632,7.017": `steps.json` is no cuts file.
 <!-- end -->

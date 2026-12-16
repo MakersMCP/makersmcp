@@ -4536,6 +4536,61 @@ test('music gives each reason musicfit gives for a video that is not length long
   assert.doesNotMatch(next, /exact/);
 });
 
+// launch-film 0.4.0 reads cues whose beats are an empty list, as musicfit 0.3.0 writes them for a track with no steady beat, where
+// 0.3.5 refused '"beats" is empty', and judges such a track's cuts by its hits and its seams (src/cues.js and src/check.js): a hard
+// cut within RULES.nearBeat frames of one is on it or near it, one farther from all of them is not judged, and no cut judged is a
+// warning. The checks topic's row of cuts on beats, its line of a track with no steady beat and its line of the cues' refusals say
+// so on both sides, read here against launch-film's own code: its reader takes such cues and words each refusal as the line quotes
+// it, and its check keeps that rule. The music topic says so too, and no topic says check_video refuses such cues.
+test('checks and music say how check_video judges the cuts of a track with no steady beat, and quote the refusals of cues as launch-film words them', async () => {
+  const { dir } = resolveKit(loadKitDefinitions().find(kit => kit.kit === 'launch-film'));
+  const kitRequire = createRequire(path.join(dir, 'package.json'));
+  const { readCues } = kitRequire('./src/cues.js');
+  const { RULES } = kitRequire('./src/check.js');
+  const check = readFileSync(path.join(dir, 'src', 'check.js'), 'utf8');
+  // The rule, as check.js keeps it: the marks of a track with no beat, the cuts left unjudged past them, and none judged a warning.
+  assert.match(check, /const marks = \[\.\.\.cues\.hits\.map\(\(at\) => \(\{ at, cue: "hit" \}\)\), \.\.\.cues\.seams\.map\(\(at\) => \(\{ at, cue: "seam" \}\)\)\];/);
+  assert.match(check, /if \(!n \|\| Math\.abs\(n\.off\) > RULES\.nearBeat \+ 0\.01\) continue;/);
+  assert.match(check, /add\("cuts on beats", !judged\.length \? "warn" : off \? "fail" : near \? "warn" : "pass"/);
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const file = path.join(root, 'cues.json');
+  const said = cues => {
+    writeFileSync(file, JSON.stringify(cues));
+    try {
+      readCues(file);
+      return null;
+    } catch (error) {
+      return error.message.slice(file.length + 2);
+    }
+  };
+  try {
+    // Empty beats and bars with hits and seams, as musicfit writes them for such a track, a seam as an object with its frame.
+    assert.equal(said({ fps: 30, beats: [], bars: [], hits: [90], seams: [{ time: 5, frame: 150 }] }), null);
+    // Each refusal, as the line quotes it with <key> for the list it names: beats alone is needed, and a seam's list says more.
+    assert.deepEqual(
+      [said({ fps: 0, beats: [0] }), said({ fps: 30 }), said({ fps: 30, beats: 'x' }), said({ fps: 30, beats: [0], bars: 'x' }), said({ fps: 30, beats: [0], hits: 'x' }), said({ fps: 30, beats: [0], seams: 'x' })],
+      ['"fps" must be the frames a second the numbers count in', '"beats" is missing', '"beats" must be a list of frame numbers', '"bars" must be a list of frame numbers', '"hits" must be a list of frame numbers', '"seams" must be a list of frame numbers, or of seams each with its frame'],
+    );
+    assert.equal(said({ fps: 30, beats: [0], bars: undefined, hits: null }), null);
+    for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+      const side = JSON.stringify(options);
+      const checks = await readTopics(options, ['checks']);
+      assert.equal(
+        checks.split('\n').find(line => line.startsWith('- `<cues>: ')),
+        '- `<cues>: "fps" must be the frames a second the numbers count in`, `"<key>" is missing`, for beats, or `"<key>" must be a list of frame numbers`, for beats, bars, hits or seams, with `, or of seams each with its frame` after it for seams: the cues file is not a track\'s cues.',
+        side,
+      );
+      assert.ok(checks.includes(`\n| cuts on beats | each hard cut is within ${RULES.onBeat} frame of a beat in \`cues\`, and within ${RULES.nearBeat} is a warning; for a track with no steady beat, whose cues hold no beat, of a hit or a seam in them, and a cut farther than ${RULES.nearBeat} frames from all of them is not judged; no cut judged is a warning |\n`), side);
+      assert.ok(checks.includes('\n- A track with no steady beat has no beats: its cues hold an empty list of beats, with the track\'s hits and the seams where a fit joined its parts, and the check judges the cuts by those, as the row of cuts on beats says.\n'), side);
+      const music = await readTopics(options, ['music']);
+      assert.ok(music.includes('\n- With no steady beat, `beats` is empty: `check_video` judges cuts by hits and seams.\n'), side);
+      for (const topic of [checks, music]) assert.doesNotMatch(topic, /is empty`|refuses its cues|which `check_video` refuses/, side);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // musicfit 0.2.3 refuses a track, a voice or a video it cannot read with a reason that says why (unread.js, video.js unread and
 // probe, audio.js decode and unreadSound): cut short or damaged, empty, no kind of file ffmpeg reads, an ID3v2 tag at its start,
 // no size for its picture, no sound read, no sound stream or no picture found, a video that reads as a still picture, or ffmpeg's
