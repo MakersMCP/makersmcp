@@ -1,5 +1,7 @@
 # <img src="assets/logo.png" alt="MakersMCP" width="360">
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-makersmcp-makersmcp-26ab1158/badge.svg)](https://www.tensorblock.co/mcp/servers/github-makersmcp-makersmcp-26ab1158)
+
 Free kits for makers, one MCP. https://makersmcp.com
 
 Open source kits for people who make things, from creators to product teams: image, video, sound, design and more. MakersMCP serves every kit to your agent through one MCP server: on your own machine, where they all run with no account or key, or hosted at `https://mcp.makersmcp.com/v1`, with nothing to install.
