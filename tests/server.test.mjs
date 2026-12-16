@@ -767,7 +767,7 @@ test('a file a kit reads in a folder given or beside a file, linked into a runni
     // A link into run/ whose target is not there.
     mkdirSync(at('aside'));
     symlinkSync(at('run', 'gone.json'), at('aside', 'brand.json'));
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     const start = (name, input) => {
       const built = buildCommand(tool(name), input, context);
       return jobs.start({ kit: 'kit', tool: name, title: name, script: at('wait.js'), args: [], cwd: root, folder: built.folder, inputs: built.inputs, reads: built.reads });
@@ -838,7 +838,7 @@ test('a kit file the copy brings back in place of a file brand/ loses, linked in
       }
       for (const [entry, target] of links) symlinkSync(target, at(name, 'brand', entry));
     };
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     const start = (manager, name, input) => {
       const built = buildCommand(tool(name), input, context);
       return manager.start({ kit: 'launch-film', tool: name, title: name, script: at('wait.js'), args: [], cwd: root, folder: built.folder, inputs: built.inputs, reads: built.reads });
@@ -901,7 +901,7 @@ test('under confine the look at the running jobs reads a link outside the confin
     writeFileSync(path.join(job, 'realpics', 'pic.png'), 'png');
     symlinkSync(['..', '..', '..', 'gate', '..', 'real', 'job', 'realpics'].join(path.sep), path.join(job, 'b', 'via'));
     writeFileSync(path.join(job, 'b', 'film.json'), JSON.stringify({ clips: [{ image: 'via/pic.png' }] }));
-    const built = buildCommand(tool('render_launch_film'), { film: path.join('b', 'film.json') }, { baseDir: job, installed: new Map(), confine: true });
+    const built = buildCommand(tool('render_launch_film'), { film: path.join('b', 'film.json') }, { baseDir: job, installed: USED_KITS, confine: true });
     assert.ok(built.reads.includes(path.join(job, 'b', 'via', 'pic.png')), built.reads.join(', '));
     const spec = { kit: 'launch-film', tool: 'render_launch_film', title: 'Render', script: path.join(root, 'wait.js'), args: [], cwd: job };
     const running = jobs.start({ ...spec, folder: path.join(job, 'a'), within: job });
@@ -2882,7 +2882,7 @@ test('a refusal of a file a film.json names writes each format character of its 
       assert.equal(spawnSync('mkfifo', [at(`d${char}ir`, 'fifo')]).status, 0, 'mkfifo');
       writeFileSync(at('film.json'), JSON.stringify({ music: `d${char}ir/fifo` }));
       assert.throws(
-        () => buildCommand(file, { file: at('film.json') }, { baseDir, installed: new Map() }),
+        () => buildCommand(file, { file: at('film.json') }, { baseDir, installed: USED_KITS }),
         { message: `file: ${at(`d${escape}ir`, 'fifo')} is a device, a fifo or a socket, not a file saved on a disk: give a file saved on a disk instead.` },
         escape,
       );
@@ -2892,7 +2892,7 @@ test('a refusal of a file a film.json names writes each format character of its 
       mkdirSync(at('kit'));
       writeFileSync(at('kit', 'brand.json'), JSON.stringify({ version: 1 }));
       assert.throws(
-        () => buildCommand(film, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() }),
+        () => buildCommand(film, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS }),
         { message: `make_launch_film replaces the brand folder in ${at('film')} with a copy of ${at('kit')}, deleting what is there, and ${at('film', 'brand')} holds n${char}otes.md, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.` },
         escape,
       );
@@ -2913,7 +2913,7 @@ test('the files a parameter reads come from the places of its JSON file, read fr
     const film = path.join(baseDir, 'plan', 'film.json');
     const reads = json => {
       writeFileSync(film, typeof json === 'string' ? json : JSON.stringify(json));
-      return buildCommand(render, { file: 'plan/film.json' }, { baseDir, installed: new Map() }).reads;
+      return buildCommand(render, { file: 'plan/film.json' }, { baseDir, installed: USED_KITS }).reads;
     };
     assert.deepEqual(reads({
       brand: 'brand/brand.json',
@@ -2933,10 +2933,10 @@ test('the files a parameter reads come from the places of its JSON file, read fr
     const plain = structuredClone(render);
     delete plain.params.file.reads;
     writeFileSync(film, JSON.stringify({ brand: 'brand/brand.json' }));
-    assert.deepEqual(buildCommand(plain, { file: 'plan/film.json' }, { baseDir, installed: new Map() }).reads, [film]);
+    assert.deepEqual(buildCommand(plain, { file: 'plan/film.json' }, { baseDir, installed: USED_KITS }).reads, [film]);
     // An address is no file, and reads nothing.
     const stills = tool('make_launch_stills');
-    assert.deepEqual(buildCommand(stills, { source: 'https://example.com', out_dir: 'x' }, { baseDir, installed: new Map() }).reads, []);
+    assert.deepEqual(buildCommand(stills, { source: 'https://example.com', out_dir: 'x' }, { baseDir, installed: USED_KITS }).reads, []);
     // Only a parameter that takes a file reads the files it names, as places in it.
     const kit = { kit: 'k', package: 'k', field: 'f', about: 'a', repository: 'r', needs: [], tools: [structuredClone(render)] };
     validateKitDefinition(kit);
@@ -3032,7 +3032,7 @@ test('a file that grows while makersmcp reads it starts as one that does not, an
     writeFileSync(path.join(baseDir, 'film.mp4'), Buffer.alloc(1000, 1));
     writeFileSync(path.join(baseDir, 'm.mp3'), 'x');
     writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ music: 'm.mp3' }));
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     growAt(path.join(baseDir, 'film.mp4'), 1000);
     assert.equal(lineOf(buildCommand(tool('check_video'), { film: 'film.mp4' }, context)).film, path.join(baseDir, 'film.mp4'));
     assert.ok(grown, 'the film grew at its read past its size');
@@ -3231,7 +3231,7 @@ test('{stem:...} and {dir:...} fill folder names from files', () => {
     params: { track: { type: 'path', required: true, description: 'A file.' } },
   };
   const baseDir = path.join(fixtures, 'fakekit');
-  const command = buildCommand(tool, { track: 'fake.js' }, { baseDir, installed: new Map() });
+  const command = buildCommand(tool, { track: 'fake.js' }, { baseDir, installed: USED_KITS });
   assert.deepEqual(command.args, [path.join(baseDir, 'fake.js'), '--out', path.join(baseDir, 'musicfit-fake')]);
 });
 
@@ -3247,7 +3247,7 @@ test('{stem:...} takes _ for each control character, line or paragraph separator
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   try {
     const folderFor = track => {
-      const { args } = buildCommand(tool, { track }, { baseDir, installed: new Map() });
+      const { args } = buildCommand(tool, { track }, { baseDir, installed: USED_KITS });
       return args[args.indexOf('--out') + 1];
     };
     // The line breaks, a tab, an escape and other C0 and C1 controls, DEL, the line and paragraph separators, the bidi controls,
@@ -3273,6 +3273,16 @@ test('{stem:...} takes _ for each control character, line or paragraph separator
 });
 
 const tool = name => loadKitDefinitions().flatMap(kit => kit.tools).find(entry => entry.name === name);
+/**
+ * The kits a tool runs that buildCommand is given as installed, as a backend has them: easybrandkit, which launch-film's tools run
+ * from an address. buildCommand refuses such a call when the kit is not among them (usedKitWords).
+ */
+const USED_KITS = new Map([
+  ['easybrandkit', { definition: loadKitDefinitions().find(kit => kit.kit === 'easybrandkit'), dir: '/kits/easybrandkit', script: '/kits/easybrandkit/easybrandkit.js', version: '0.5.0' }],
+  ['otherkit', { definition: JSON.parse(readFileSync(path.join(fixtures, 'otherkit.json'), 'utf8')), dir: '/kits/otherkit', script: '/kits/otherkit/other.js', version: '1.2.3' }],
+]);
+/** The script of easybrandkit a launch-film tool's line holds, as USED_KITS gives it. */
+const EASYBRANDKIT = '/kits/easybrandkit/easybrandkit.js';
 /** What a kit whose input is params reads in place of a command line: the object of the line buildCommand gives its stdin. */
 const lineOf = built => JSON.parse(built.stdin);
 /** Whether a params kit's line holds a member, like out for the folder it saves in or brand for the kit it is given. */
@@ -3421,7 +3431,7 @@ test('~ is the home folder in the folder settings and in out_dir', () => {
     if (before === undefined) delete process.env.MAKERSMCP_OUT;
     else process.env.MAKERSMCP_OUT = before;
   }
-  const command = buildCommand(definitions[0].tools[0], { url: 'https://example.com', out_dir: '~/brand' }, { baseDir: fixtures, installed: new Map() });
+  const command = buildCommand(definitions[0].tools[0], { url: 'https://example.com', out_dir: '~/brand' }, { baseDir: fixtures, installed: USED_KITS });
   assert.equal(command.folder, path.join(os.homedir(), 'brand'));
 });
 
@@ -3628,7 +3638,7 @@ test('with a file instead of a website, make_launch_stills saves next to it and 
   try {
     mkdirSync(path.join(baseDir, 'project'));
     writeFileSync(path.join(baseDir, 'project', 'film.json'), '{}');
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const film = path.join(baseDir, 'project', 'film.json');
     assert.throws(
       () => buildCommand(stills, { source: 'project/film.json', out_dir: 'stills-here' }, context),
@@ -3637,10 +3647,10 @@ test('with a file instead of a website, make_launch_stills saves next to it and 
     for (const input of [{ source: 'project/film.json' }, { source: 'project/film.json', out_dir: 'project' }]) {
       const command = buildCommand(stills, input, context);
       assert.equal(command.folder, path.join(baseDir, 'project'));
-      assert.deepEqual(lineOf(command), { command: 'stills', source: film });
+      assert.deepEqual(lineOf(command), { command: 'stills', source: film, easybrandkit: EASYBRANDKIT });
     }
     const site = buildCommand(stills, { source: 'https://linear.app', out_dir: 'stills-here' }, context);
-    assert.deepEqual(lineOf(site), { command: 'stills', source: 'https://linear.app', out: path.join(baseDir, 'stills-here') });
+    assert.deepEqual(lineOf(site), { command: 'stills', source: 'https://linear.app', out: path.join(baseDir, 'stills-here'), easybrandkit: EASYBRANDKIT });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -3660,7 +3670,7 @@ test('a text_or_path parameter passes its text as it is and a file as a path', (
     writeFileSync(path.join(baseDir, 'cuts.json'), '[3.2]');
     writeFileSync(path.join(baseDir, 'film.mp4'), 'x');
     writeFileSync(path.join(baseDir, 'poster.png'), 'x');
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const check = tool('check_video');
     const cuts = value => lineOf(buildCommand(check, { film: 'film.mp4', cuts: value }, context)).cuts;
     assert.equal(cuts('3.2, 7.5'), '3.2, 7.5');
@@ -3985,7 +3995,7 @@ test('a list is counted only until it passes 2 MiB, a list in it from its own it
   try {
     writeFileSync(path.join(root, 'film.mp4'), 'x');
     assert.throws(
-      () => buildCommand(video, { film: 'film.mp4', cuts: doubled }, { baseDir: root, installed: new Map() }),
+      () => buildCommand(video, { film: 'film.mp4', cuts: doubled }, { baseDir: root, installed: USED_KITS }),
       error => error instanceof ArgumentError && error.message === tooLongSaid('cuts', true),
     );
   } finally {
@@ -4035,7 +4045,7 @@ test('a list is counted only until it passes 2 MiB, a list in it from its own it
       assert.equal(said(list), tooLongSaid('cuts', true), label);
       assert.equal(tooLongValue(shots, { url: 'https://acme.com', sizes: list }), tooLongSaid('sizes', false), label);
       assert.throws(
-        () => buildCommand(shots, { url: 'https://acme.com', sizes: list }, { baseDir: cycles, installed: new Map() }),
+        () => buildCommand(shots, { url: 'https://acme.com', sizes: list }, { baseDir: cycles, installed: USED_KITS }),
         error => error instanceof ArgumentError && error.message === tooLongSaid('sizes', false),
         label,
       );
@@ -4064,7 +4074,7 @@ test('a parameter\'s value that is neither text nor list is held to 2 MiB as Str
   try {
     writeFileSync(path.join(root, 'film.mp4'), 'x');
     assert.throws(
-      () => buildCommand(video, { film: 'film.mp4', cuts: long }, { baseDir: root, installed: new Map() }),
+      () => buildCommand(video, { film: 'film.mp4', cuts: long }, { baseDir: root, installed: USED_KITS }),
       error => error instanceof ArgumentError && error.message === tooLongSaid('cuts', true),
     );
   } finally {
@@ -4088,7 +4098,7 @@ test('a value String cannot write is not held to the cap unless the items before
   const video = tool('check_video');
   const shots = commandLineForm(tool('take_screenshots'));
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const build = (definition, input) => buildCommand(definition, input, { baseDir: root, installed: new Map() });
+  const build = (definition, input) => buildCommand(definition, input, { baseDir: root, installed: USED_KITS });
   try {
     writeFileSync(path.join(root, 'film.mp4'), 'x');
     for (const value of [Object.create(null), JSON.parse('{"toString": "x"}')]) {
@@ -4148,7 +4158,7 @@ test('a value String cannot write is not held to the cap unless the items before
 // itself or a list around it is written as join writes it.
 test('buildCommand reads each value of a call once, so a value whose text changes between reads gives the checks and the kit one text', () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const context = { baseDir: root, installed: new Map() };
+  const context = { baseDir: root, installed: USED_KITS };
   const big = 'x'.repeat(MOST_VALUE_BYTES + 1);
   // An input whose `name` gives `early` before read `at` and `late` from it on, a value whose toString does so by call, and a
   // Proxy of an input that does so for `name`.
@@ -4270,7 +4280,7 @@ test('a value or item whose toString throws once is kept as one String cannot wr
   try {
     for (const input of [{ sizes: [throwsOnce()] }, { page: [throwsOnce()] }, { page: ['/a', [throwsOnce()]] }, { lang: throwsOnce() }]) {
       assert.throws(
-        () => buildCommand(commandLineForm(tool('take_screenshots')), { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() }),
+        () => buildCommand(commandLineForm(tool('take_screenshots')), { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS }),
         error => error instanceof TypeError && error.message === 'not yet',
         Object.keys(input)[0],
       );
@@ -4296,7 +4306,7 @@ test('a list whose length reads NaN, -1, 1.5 or the text 1 is copied as join rea
       },
     });
   };
-  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() });
+  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
   const flags = input => {
     const { args } = build(input);
     return args.slice(1, args.indexOf('--out'));
@@ -4339,7 +4349,7 @@ test('a repeat of as many items as 2 MiB holds with their flags and string ends 
   assert.deepEqual([shots.params.page.flag, shots.params.hide.flag, fits], ['--page', '--hide', 262_144]);
   // The folder is made after the asserts above, so one that fails leaves none behind.
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() });
+  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
   try {
     const page = Array(fits).fill('/a');
     page[fits - 1] = '/last';
@@ -4486,7 +4496,7 @@ test('the copy of a list reads no item past where its count of code units passes
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const video = tool('check_video');
   const shots = commandLineForm(tool('take_screenshots'));
-  const build = (definition, input) => buildCommand(definition, input, { baseDir: root, installed: new Map() });
+  const build = (definition, input) => buildCommand(definition, input, { baseDir: root, installed: USED_KITS });
   let reads = 0;
   const leaf = {
     toString() {
@@ -4540,7 +4550,7 @@ test('the copy of a list reads no item past where its count of code units passes
 test('a list item of a repeat too deep for join is held as a stand-in that throws the stack\'s RangeError, and the copy ends at it unless the cap refuses the repeat for it', () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const shots = commandLineForm(tool('take_screenshots'));
-  const build = page => buildCommand(shots, { url: 'https://acme.com', page }, { baseDir: root, installed: new Map() });
+  const build = page => buildCommand(shots, { url: 'https://acme.com', page }, { baseDir: root, installed: USED_KITS });
   const tooLong = error => error instanceof ArgumentError && error.message === tooLongSaid('page', false);
   const stack = error => error instanceof RangeError && error.message === 'Maximum call stack size exceeded';
   let reads = 0;
@@ -4661,7 +4671,7 @@ test('a value that holds one list more than 100,000 times as join writes it is r
   const chain = Array.from({ length: 1_000 }).reduce(inner => [inner], '');
   const many = Array(101).fill(chain);
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const build = (definition, input) => buildCommand(definition, input, { baseDir: root, installed: new Map() });
+  const build = (definition, input) => buildCommand(definition, input, { baseDir: root, installed: USED_KITS });
   const joined = read => {
     const { join } = Array.prototype;
     let joins = 0;
@@ -4746,7 +4756,7 @@ process.stdout.write(JSON.stringify(answers));`;
     // Three items whose bytes with their flags and string ends are MOST_REPEAT_BYTES are read whole, and a byte more is refused.
     const page = Array.from({ length: 3 }, () => `/${'a'.repeat(MOST_REPEAT_BYTES / 3 - 9)}`);
     assert.equal(page.reduce((all, item) => all + Buffer.byteLength(item) + '--page'.length + 2, 0), MOST_REPEAT_BYTES);
-    const build = value => buildCommand(shots, { url: 'https://acme.com', page: value }, { baseDir: root, installed: new Map() });
+    const build = value => buildCommand(shots, { url: 'https://acme.com', page: value }, { baseDir: root, installed: USED_KITS });
     assert.equal(build(page).args.filter(arg => arg === '--page').length, 3);
     assert.equal(tooLongValue(shots, { url: 'https://acme.com', page }), undefined);
     const over = [...page.slice(0, 2), `${page[2]}a`];
@@ -4839,7 +4849,7 @@ process.stdout.write(JSON.stringify(answers));`;
     const run = spawnSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', script], { encoding: 'utf8', timeout: CHILD_MS });
     assert.equal(run.status, 0, run.error ? `buildCommand did not return: ${run.error.message}` : run.stderr.slice(-2000));
     assert.deepEqual(JSON.parse(run.stdout), cases.map(([shape, name]) => [shape, name, tooManyListsWords(name), MOST_LISTS + 1]));
-    const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() });
+    const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
     const ones = count => Array.from({ length: count }, () => ['x']);
     const refused = name => error => error instanceof ArgumentError && error.message === tooManyListsWords(name);
     const { args } = build({ sizes: ones(MOST_LISTS - 1) });
@@ -4864,7 +4874,7 @@ test('a list or a repeat given an object String writes as empty text is refused 
     for (const name of ['sizes', 'page', 'hide']) {
       for (const value of [new String(''), { toString: () => '' }]) {
         assert.throws(
-          () => buildCommand(tool('take_screenshots'), { url: 'https://acme.com', [name]: value }, { baseDir: root, installed: new Map() }),
+          () => buildCommand(tool('take_screenshots'), { url: 'https://acme.com', [name]: value }, { baseDir: root, installed: USED_KITS }),
           error => error instanceof ArgumentError && error.message === notListWords(name),
           `${name} ${typeof value}`,
         );
@@ -4883,7 +4893,7 @@ test('a backend called without the handler that gives out_dir as a value that is
   assert.equal(OUT_DIR_NOT_TEXT, 'out_dir is not text: give the folder as text, or leave out_dir out for the default folder.');
   const shots = tool('take_screenshots');
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() });
+  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
   try {
     const long = { toString: () => 'd'.repeat(MOST_VALUE_BYTES + 1) };
     for (const out_dir of [{ toString: () => 'shots-x' }, ['shots-x'], [], 2024, true, 10n, Symbol('shots-x'), Object.create(null), long]) {
@@ -4910,7 +4920,7 @@ test('a backend called without the handler that gives out_dir as a value that is
     }
     assert.deepEqual(await backend.list(), []);
     assert.deepEqual(fs.readdirSync(work), []);
-    assert.deepEqual(buildCommand(check, { url: 'https://acme.com', out_dir: ['made'] }, { baseDir: work, installed: new Map() }).args, ['check', 'https://acme.com']);
+    assert.deepEqual(buildCommand(check, { url: 'https://acme.com', out_dir: ['made'] }, { baseDir: work, installed: USED_KITS }).args, ['check', 'https://acme.com']);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -4927,7 +4937,7 @@ test('a backend called without the handler that gives out_dir to a call whose ki
   try {
     mkdirSync(project);
     writeFileSync(path.join(project, 'film.json'), '{}');
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     for (const [name, key] of [['make_launch_stills', 'source'], ['render_launch_film', 'film']]) {
       const build = out_dir => buildCommand(tool(name), { [key]: 'project/film.json', out_dir }, context);
       for (const out_dir of [['x'], ['project'], { toString: () => 'project' }, 2024, true, 10n, Symbol('project'), Object.create(null), 'elsewhere', 'project/x']) {
@@ -4936,7 +4946,7 @@ test('a backend called without the handler that gives out_dir to a call whose ki
       for (const out_dir of [undefined, null, '', 'project', './project/', project]) {
         const built = build(out_dir);
         assert.equal(built.folder, project, `${name} ${String(out_dir)}`);
-        assert.deepEqual(lineOf(built), { command: name === 'make_launch_stills' ? 'stills' : 'render', [key]: path.join(project, 'film.json') }, `${name} ${String(out_dir)}`);
+        assert.deepEqual(lineOf(built), { command: name === 'make_launch_stills' ? 'stills' : 'render', [key]: path.join(project, 'film.json'), ...(name === 'make_launch_stills' ? { easybrandkit: EASYBRANDKIT } : {}) }, `${name} ${String(out_dir)}`);
       }
     }
     // Given an address, make_launch_stills takes out_dir, so one that is not text is refused as such.
@@ -5017,7 +5027,7 @@ test('an out_dir longer than 2 MiB is refused as too long only where the call ta
   try {
     mkdirSync(project);
     writeFileSync(path.join(project, 'film.json'), '{}');
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     // Given an address, make_launch_stills takes out_dir.
     const stills = tool('make_launch_stills');
     assert.equal(tooLongValue(stills, { source: 'https://linear.app', out_dir: long }), tooLongSaid('out_dir', false));
@@ -5107,7 +5117,7 @@ test('under confine, a backend called without the handler that gives out_dir to 
       symlinkSync(raw, path.join(root, 'L'));
       away.push('L', path.join('L', 'new'));
     }
-    const context = { baseDir: root, installed: new Map(), confine: true };
+    const context = { baseDir: root, installed: USED_KITS, confine: true };
     for (const [name, key] of [['make_launch_stills', 'source'], ['render_launch_film', 'film']]) {
       const build = out_dir => buildCommand(tool(name), { [key]: 'project/film.json', out_dir }, context);
       for (const out_dir of away) {
@@ -5171,7 +5181,7 @@ test('a backend called without the handler that gives a list or a repeat a value
   assert.equal(notListWords('page'), 'page is not a list: give it as a list of texts, or leave page out.');
   const shots = tool('take_screenshots');
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() });
+  const build = input => buildCommand(shots, { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
   try {
     for (const name of ['page', 'hide', 'sizes']) {
       for (const value of ['/about', '390x844', 7, true, 10n, { 0: '/a', length: 1 }, new Set(['/a']), { toString: () => '/a' }, Object.create(null)]) {
@@ -5219,7 +5229,7 @@ test('a backend called without the handler that gives a list or a repeat a text 
         // The cap alone would refuse it.
         assert.equal(tooLongValue(shots, { url: 'https://acme.com', [name]: value }), tooLongSaid(name, false), `${name} ${typeof value}`);
         assert.throws(
-          () => buildCommand(shots, { url: 'https://acme.com', [name]: value }, { baseDir: root, installed: new Map() }),
+          () => buildCommand(shots, { url: 'https://acme.com', [name]: value }, { baseDir: root, installed: USED_KITS }),
           error => error instanceof ArgumentError && error.message === notListWords(name),
           `${name} ${typeof value} ${String(value).length}`,
         );
@@ -5264,7 +5274,7 @@ test('a backend called without the handler that leaves a required parameter out 
   assert.equal(requiredWords('film'), 'film is required: give it.');
   for (const [value, label] of WRITTEN_EMPTY) assert.equal(String(value), '', label);
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const context = { baseDir: root, installed: new Map() };
+  const context = { baseDir: root, installed: USED_KITS };
   try {
     const named = new Set();
     for (const entry of loadKitDefinitions().flatMap(kit => kit.tools)) {
@@ -5357,7 +5367,7 @@ test('a backend called without the handler that leaves a required parameter out 
 // read from, and a folder taken from that path would be the one above it.
 test('a backend called without the handler that gives a parameter of one value a value String writes as empty text has it left out, as empty text is', async () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const context = { baseDir: root, installed: new Map() };
+  const context = { baseDir: root, installed: USED_KITS };
   const built = (entry, input) => {
     try {
       const { args, folder } = buildCommand(entry, input, context);
@@ -5434,7 +5444,7 @@ test('a backend called without the handler that gives a parameter of one value a
 test('a backend called without the handler that gives a parameter of one value a value that is not text has it read as the text String writes for it, its folder and out_dir too', async () => {
   const long = 'x'.repeat(MOST_VALUE_BYTES + 1);
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const context = { baseDir: root, installed: new Map() };
+  const context = { baseDir: root, installed: USED_KITS };
   const built = (entry, input) => {
     try {
       return buildCommand(entry, input, context);
@@ -5549,7 +5559,7 @@ test('a backend called without the handler refuses a value longer than 2 MiB bef
       for (const confine of [false, true]) {
         const [said, longest] = await longestPatternRead(() => {
           try {
-            buildCommand(capTool(name), cutsCall(name, 'film.mp4', OVERFLOWING_CUTS), { baseDir: root, installed: new Map(), confine });
+            buildCommand(capTool(name), cutsCall(name, 'film.mp4', OVERFLOWING_CUTS), { baseDir: root, installed: USED_KITS, confine });
           } catch (error) {
             return error instanceof ArgumentError ? error.message : `${error.constructor.name}: ${error.message}`;
           }
@@ -5559,7 +5569,7 @@ test('a backend called without the handler refuses a value longer than 2 MiB bef
         assert.ok(longest <= MOST_VALUE_BYTES, `${name} confine ${confine}: a pattern read ${longest} characters`);
       }
       // Under the cap the pattern reads the text, and the kit gets it as it is.
-      const built = buildCommand(capTool(name), cutsCall(name, 'film.mp4', UNDER_THE_CAP_CUTS), { baseDir: root, installed: new Map() });
+      const built = buildCommand(capTool(name), cutsCall(name, 'film.mp4', UNDER_THE_CAP_CUTS), { baseDir: root, installed: USED_KITS });
       assert.equal(built.args[built.args.indexOf('--cuts') + 1], UNDER_THE_CAP_CUTS, name);
     }
     for (const [input, said] of [
@@ -5567,7 +5577,7 @@ test('a backend called without the handler refuses a value longer than 2 MiB bef
       [{ url: `https://acme.com/${'a'.repeat(MOST_VALUE_BYTES)}` }, tooLongSaid('url', false)],
       [{ url: 'https://acme.com', page: [`/${'b'.repeat(MOST_VALUE_BYTES)}`] }, tooLongSaid('page', false)],
     ]) {
-      assert.throws(() => buildCommand(capTool('take_screenshots'), input, { baseDir: root, installed: new Map() }), { message: said });
+      assert.throws(() => buildCommand(capTool('take_screenshots'), input, { baseDir: root, installed: USED_KITS }), { message: said });
     }
     // A caller that reads a value's pattern without the check first is refused in makersmcp's words, which name no length, not V8's.
     assert.throws(() => textPattern(capTool('reframe_video').params.cuts).test(OVERFLOWING_CUTS), RangeError, 'V8 reads OVERFLOWING_CUTS whole, so it needs more numbers');
@@ -5592,7 +5602,7 @@ test('a backend called without the handler refuses a list given for cuts whose i
           const label = `${name}, two items of ${item.length} characters, confine ${confine}`;
           const [said, longest] = await longestPatternRead(() => {
             try {
-              buildCommand(capTool(name), cutsCall(name, 'film.mp4', [item, item]), { baseDir: root, installed: new Map(), confine });
+              buildCommand(capTool(name), cutsCall(name, 'film.mp4', [item, item]), { baseDir: root, installed: USED_KITS, confine });
             } catch (error) {
               return error instanceof ArgumentError ? error.message : `${error.constructor.name}: ${error.message}`;
             }
@@ -5603,7 +5613,7 @@ test('a backend called without the handler refuses a list given for cuts whose i
         }
       }
     }
-    const built = buildCommand(capTool('check_video'), { film: 'film.mp4', cuts: ['1', '2.5'] }, { baseDir: root, installed: new Map() });
+    const built = buildCommand(capTool('check_video'), { film: 'film.mp4', cuts: ['1', '2.5'] }, { baseDir: root, installed: USED_KITS });
     assert.equal(built.args[built.args.indexOf('--cuts') + 1], '1,2.5');
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -5637,7 +5647,7 @@ test('a text of at most 2 MiB on which a kit\'s pattern runs V8\'s stack out is 
         assert.equal(tooLongValue(video, { film: 'film.mp4', cuts }), undefined, label);
         assert.throws(() => new RegExp(`^(?:${pattern})$`).test(cuts), RangeError, `${label}: V8 reads the text, so the pattern needs more groups`);
         for (const confine of [false, true]) {
-          assert.throws(() => buildCommand(video, { film: 'film.mp4', cuts }, { baseDir: root, installed: new Map(), confine }), refused, `${label} confine ${confine}`);
+          assert.throws(() => buildCommand(video, { film: 'film.mp4', cuts }, { baseDir: root, installed: USED_KITS, confine }), refused, `${label} confine ${confine}`);
         }
         assert.throws(() => unprintablePath(video, { film: 'film.mp4', cuts }), refused, label);
         const result = await client.callTool({ name: 'check_video', arguments: { film: 'film.mp4', cuts } });
@@ -5645,7 +5655,7 @@ test('a text of at most 2 MiB on which a kit\'s pattern runs V8\'s stack out is 
       }
       assert.equal(starts, 0);
       // A text the pattern reads goes to the kit as it is.
-      const built = buildCommand(video, { film: 'film.mp4', cuts: 'aaa' }, { baseDir: root, installed: new Map() });
+      const built = buildCommand(video, { film: 'film.mp4', cuts: 'aaa' }, { baseDir: root, installed: USED_KITS });
       assert.equal(built.args[built.args.indexOf('--cuts') + 1], 'aaa');
       const read = await client.callTool({ name: 'check_video', arguments: { film: 'film.mp4', cuts: 'aaa' } });
       assert.ok(!text(read).includes('too long'), text(read));
@@ -5889,7 +5899,7 @@ test('a value read as a path that the pattern cannot read once its white space i
     const about = video.params.cuts.description;
     const said = (cuts, confine) => {
       try {
-        buildCommand(video, { film: 'film.mp4', cuts }, { baseDir: root, installed: new Map(), confine });
+        buildCommand(video, { film: 'film.mp4', cuts }, { baseDir: root, installed: USED_KITS, confine });
       } catch (error) {
         return error instanceof ArgumentError ? error.message : `${error.constructor.name}: ${error.message}`;
       }
@@ -5950,7 +5960,7 @@ test('an address of at most 2 MiB on which a filePattern or the addresses patter
         // each refused under the parameter that gives it.
         for (const [tool, input, name] of [[file, { file: address }, 'file'], [file, { file: padded }, 'file'], [make, { url: address }, 'url'], [make, { url: 'https://other.com/x', source: address }, 'source']]) {
           assert.throws(
-            () => buildCommand(tool, input, { baseDir: root, installed: new Map(), confine }),
+            () => buildCommand(tool, input, { baseDir: root, installed: USED_KITS, confine }),
             error => error instanceof ArgumentError && error.message === howSaid(name),
             `${tool.name} ${name} ${input[name] === padded ? 'padded ' : ''}${label} confine ${confine}`,
           );
@@ -5960,7 +5970,7 @@ test('an address of at most 2 MiB on which a filePattern or the addresses patter
     // A link the filePattern reads and does not match is an address, one it matches a file, and an address the addresses
     // pattern reads goes to the kit whether it matches or not.
     for (const confine of [false, true]) {
-      const context = { baseDir: root, installed: new Map(), confine };
+      const context = { baseDir: root, installed: USED_KITS, confine };
       assert.equal(buildCommand(file, { file: 'https://example.com/aaa' }, context).args[0], 'https://example.com/aaa');
       assert.throws(() => buildCommand(file, { file: 'https://example.com/a.json' }, context), /for a file, not for an address/);
       for (const url of ['https://example.com/aaa', 'https://other.com/x']) assert.equal(buildCommand(make, { url }, context).args[0], url);
@@ -6017,7 +6027,7 @@ test('a file that is there on whose path a filePattern runs V8\'s stack out is r
     for (const confine of [false, true]) {
       for (const value of [json, ` ${json}`]) {
         assert.throws(
-          () => buildCommand(file, { file: value }, { baseDir: root, installed: new Map(), confine }),
+          () => buildCommand(file, { file: value }, { baseDir: root, installed: USED_KITS, confine }),
           error => error instanceof ArgumentError && error.message === howSaid('file'),
           `${value === json ? '' : 'padded '}confine ${confine}`,
         );
@@ -6125,7 +6135,7 @@ test('a file given, or one a file given names, on whose name the end of a file t
   try {
     const refused = files(root);
     for (const confine of [false, true]) {
-      const context = { baseDir: root, installed: new Map(), confine };
+      const context = { baseDir: root, installed: USED_KITS, confine };
       for (const [given, said] of refused) {
         assert.throws(
           () => buildCommand(file, { file: given }, context),
@@ -6185,7 +6195,7 @@ test('a file in a folder the kit makes again on whose name the kit\'s names patt
     }
     const said = `out_dir: ${path.join(root, 'lo')}\\u200bng${path.sep}${path.join('brand', LONG_NAME)} has a name too long for makersmcp to tell whether the kit replaces it. Give another out_dir, or move it first.`;
     for (const confine of [false, true]) {
-      const context = { baseDir: root, installed: new Map(), confine };
+      const context = { baseDir: root, installed: USED_KITS, confine };
       assert.throws(
         () => buildCommand(make, { url: 'https://example.com/x', out_dir: long }, context),
         error => error instanceof ArgumentError && error.message === said,
@@ -6461,7 +6471,7 @@ test('a confined backend reads no file and writes no folder outside its own',{ s
     writeFileSync(path.join(baseDir, 'in', 'film.mp4'), 'x');
     writeFileSync(path.join(root, 'secret.env'), 'DB_PASSWORD=x');
     symlinkSync(path.join(root, 'secret.env'), path.join(baseDir, 'in', 'cuts.json'));
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     const check = tool('check_video');
     assert.equal(lineOf(buildCommand(check, { film: 'in/film.mp4' }, context)).film, path.join(baseDir, 'in', 'film.mp4'));
     assert.throws(() => buildCommand(check, { film: 'in/film.mp4', cuts: '../secret.env' }, context), /cuts: \.\.\/secret\.env is outside/);
@@ -6469,7 +6479,7 @@ test('a confined backend reads no file and writes no folder outside its own',{ s
     assert.throws(() => buildCommand(check, { film: 'in/film.mp4', cuts: 'in/cuts.json' }, context), /is outside/);
     assert.throws(() => buildCommand(check, { film: 'in/film.mp4', out_dir: '/tmp/elsewhere' }, context), /out_dir: \/tmp\/elsewhere is outside/);
     // Without confine, the same call reads the file where it is.
-    assert.ok(buildCommand(check, { film: 'in/film.mp4', cuts: '../secret.env' }, { baseDir, installed: new Map() }));
+    assert.ok(buildCommand(check, { film: 'in/film.mp4', cuts: '../secret.env' }, { baseDir, installed: USED_KITS }));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -6488,8 +6498,8 @@ test('a confined backend refuses a folder a kit would save in by default, or a f
     const outside = path.join(root, 'outside');
     mkdirSync(path.join(baseDir, 'real'), { recursive: true });
     mkdirSync(path.join(outside, 'back'), { recursive: true });
-    const confined = { baseDir, installed: new Map(), confine: true };
-    const open = { baseDir, installed: new Map() };
+    const confined = { baseDir, installed: USED_KITS, confine: true };
+    const open = { baseDir, installed: USED_KITS };
     const outsideWords = file => `out_dir: ${file} is outside ${baseDir}, the only folder this server reads from`;
     // make_brand_kit's default folder as a link to a folder outside, and as one to a folder inside.
     const own = path.join(baseDir, 'easybrandkit-acme.com');
@@ -6677,7 +6687,7 @@ test('a confined backend refuses a file a film.json names, or one a kit reads be
     const links = [path.join(baseDir, 'in', 'film.timeline.json'), path.join(baseDir, 'kit', 'brand.json')];
     spies = pathCalls([...elsewhere, ...links]);
     const { touched } = spies;
-    const confined = { baseDir, installed: new Map(), confine: true };
+    const confined = { baseDir, installed: USED_KITS, confine: true };
     const outsideWords = shown => `${shown} is outside ${baseDir}, the only folder this server reads from`;
     const films = [
       [{ brand: ['/dev/null'] }, '/dev/null'],
@@ -6714,7 +6724,7 @@ test('a confined backend refuses a file a film.json names, or one a kit reads be
     assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, confined), { message: `film: ${path.join(baseDir, 'inner.fifo')} ${NOT_ON_DISK}` });
     // Without confine the same files are refused for their kind, as before, but the cues.json beside the music, which launch-film
     // reads only as a regular file and passes over otherwise (regularOnly), so the call starts.
-    const open = { baseDir, installed: new Map() };
+    const open = { baseDir, installed: USED_KITS };
     for (const [film, why] of [
       [{ brand: ['/dev/null'] }, `film: /dev/null ${NOT_ON_DISK}`],
       [{ music: ['/proc/self/environ'] }, `film: /proc/self/environ ${PAST_SIZE}`],
@@ -6748,7 +6758,7 @@ test('a confined backend refuses a brand folder check that would follow a link o
   const secret = path.join(outside, 'secret.txt');
   const kit = path.join(baseDir, 'kit');
   const brand = path.join(baseDir, 'film', 'brand');
-  const confined = { baseDir, installed: new Map(), confine: true };
+  const confined = { baseDir, installed: USED_KITS, confine: true };
   const outsideWords = (param, file) => `${param}: ${file} is outside ${baseDir}, the only folder this server reads from`;
   const notBack = name => new RegExp(`holds ${name}, which its brand\\.json does not list and the copy would not bring back`);
   // A job folder with a kit and an earlier film's brand folder, each with its marker, and a file and a kit's folder outside.
@@ -6942,7 +6952,7 @@ test('a confined backend refuses a brand folder check that would follow a link o
     fresh();
     symlinkSync(secret, path.join(kit, 'notes.md'));
     writeFileSync(path.join(brand, 'notes.md'), 'SECRET');
-    const open = { baseDir, installed: new Map() };
+    const open = { baseDir, installed: USED_KITS };
     assert.equal(answer({}, open), 'start');
     writeFileSync(path.join(brand, 'notes.md'), 'OTHER!');
     assert.match(answer({}, open), notBack('notes\\.md'));
@@ -6974,7 +6984,7 @@ test('a confined backend refuses a brand folder check where launch-film\'s copy 
   };
   const answer = (name, input, confine = true) => {
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out', ...input }, { baseDir, installed: new Map(), confine });
+      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out', ...input }, { baseDir, installed: USED_KITS, confine });
       return 'start';
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -7091,7 +7101,7 @@ test('a confined backend asks a link outside the job only lstat and readlink whe
   };
   const answer = (name, input) => {
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out', ...input }, { baseDir, installed: new Map(), confine: true });
+      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out', ...input }, { baseDir, installed: USED_KITS, confine: true });
       return 'start';
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -7198,7 +7208,7 @@ test('a confined backend holds each link the copy\'s look meets in its folder as
     };
     syncBuiltinESMExports();
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: new Map(), confine: true });
+      buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine: true });
       return ['start', followed, [...spies.touched]];
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -7285,7 +7295,7 @@ test('a confined backend holds a link the copy\'s look meets in a folder whose n
     for (const name of ['make_launch_film', 'plan_launch_film']) {
       followed.length = 0;
       assert.throws(
-        () => buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: new Map(), confine: true }),
+        () => buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine: true }),
         { message: `brand: ${at('P\u00e9', 'M')} is outside ${baseDir}, the only folder this server reads from` },
         name,
       );
@@ -7331,7 +7341,7 @@ test('a confined backend names out_dir for a link the copy\'s look meets in bran
     };
     syncBuiltinESMExports();
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out' }, { baseDir, installed: new Map(), confine });
+      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine });
       return ['start', followed, [...spies.touched]];
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -7383,7 +7393,7 @@ test('a confined backend refuses a link whose text leaves its folder through a l
   const at = (...parts) => path.join(baseDir, ...parts);
   const answer = (name, confine) => {
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: new Map(), confine });
+      buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine });
       return 'start';
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -7425,7 +7435,7 @@ test('a confined backend takes its own folder, named by a film.json, as inside i
       writeFileSync(path.join(folder, where), JSON.stringify(film));
       for (const confine of [true, false]) {
         for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
-          const built = buildCommand(tool(name), { [param]: where }, { baseDir: folder, installed: new Map(), confine });
+          const built = buildCommand(tool(name), { [param]: where }, { baseDir: folder, installed: USED_KITS, confine });
           assert.deepEqual(built.reads, [path.join(folder, where), named], `${name} ${where} ${JSON.stringify(film)} confine ${confine}`);
         }
       }
@@ -7466,7 +7476,7 @@ test('a confined backend takes a file a film.json names through a link outside t
     symlinkSync(path.join(elsewhere, 'own.mp3'), path.join(elsewhere, 'out.mp3'));
     symlinkSync(baseDir, path.join(root, 'alias'));
     symlinkSync(root, path.join(root, 'up'));
-    const confined = { baseDir, installed: new Map(), confine: true };
+    const confined = { baseDir, installed: USED_KITS, confine: true };
     const outsideWords = (param, shown) => `${param}: ${shown} is outside ${baseDir}, the only folder this server reads from`;
     const inside = [path.join(elsewhere, 'kit'), '../alias', path.join(root, 'up', 'job')];
     for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
@@ -7505,7 +7515,7 @@ test('a confined backend holds a link to a path not there yet where its target w
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const baseDir = path.join(root, 'job');
   const at = (...parts) => path.join(baseDir, ...parts);
-  const context = { baseDir, installed: new Map(), confine: true };
+  const context = { baseDir, installed: USED_KITS, confine: true };
   const outsideWords = (param, shown) => `${param}: ${shown} is outside ${baseDir}, the only folder this server reads from`;
   const answer = run => {
     try {
@@ -7603,7 +7613,7 @@ test('a confined backend walks each folder of the files a film.json names once',
     };
     let built;
     try {
-      built = buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map(), confine: true });
+      built = buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS, confine: true });
     } finally {
       fs.lstatSync = lstatSync;
       syncBuiltinESMExports();
@@ -7652,7 +7662,7 @@ test('a confined backend walks a link a film.json names from its folder, whateve
     syncBuiltinESMExports();
     let built;
     try {
-      built = buildCommand(tool('render_launch_film'), { film: path.join(...deep, 'film.json') }, { baseDir, installed: new Map(), confine: true });
+      built = buildCommand(tool('render_launch_film'), { film: path.join(...deep, 'film.json') }, { baseDir, installed: USED_KITS, confine: true });
     } finally {
       Object.assign(fs, original);
       syncBuiltinESMExports();
@@ -7694,7 +7704,7 @@ test('a confined backend reads each link on the way to the files a film.json nam
       }, readlinkSync);
       syncBuiltinESMExports();
       try {
-        built[order] = buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map(), confine: true });
+        built[order] = buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS, confine: true });
       } finally {
         fs.readlinkSync = readlinkSync;
         syncBuiltinESMExports();
@@ -7772,7 +7782,7 @@ test('a confined backend looks at each path once in the look that holds the file
       ['c-file', at('c-file', 'job'), path.join('proj', 'film.json')],
     ]) {
       calls = [];
-      const built = buildCommand(tool('render_launch_film'), { film }, { baseDir, installed: new Map(), confine: true });
+      const built = buildCommand(tool('render_launch_film'), { film }, { baseDir, installed: USED_KITS, confine: true });
       assert.ok(built.reads.some(file => file.endsWith('.mp3')), `${shape}: the music among the files the kit reads`);
       const inLook = kind => calls.filter(call => call.where !== 'call' && call.kind === kind).map(call => call.name);
       const twice = names => names.filter((name, i) => names.indexOf(name) !== i);
@@ -7824,7 +7834,7 @@ test('a confined backend refuses a file named through a link whose target goes t
     symlinkSync('.', path.join(baseDir, 'q'));
     symlinkSync(`q${path.sep}..`, path.join(baseDir, 'L2'));
     assert.equal(readFileSync(path.join(baseDir, 'L2', 'other', 'secret.mp4'), 'utf8'), 'another job\'s film');
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     assert.throws(() => buildCommand(tool('check_video'), { film: 'L2/other/secret.mp4' }, context),
       error => error instanceof ArgumentError && error.message === `film: L2/other/secret.mp4 is outside ${baseDir}, the only folder this server reads from`);
     assert.equal(lineOf(buildCommand(tool('check_video'), { film: 'q/other/secret.mp4' }, context)).film, path.join(baseDir, 'q', 'other', 'secret.mp4'));
@@ -7855,12 +7865,12 @@ test('a confined backend refuses a path that goes through a link it cannot follo
     writeFileSync(path.join(baseDir, 'tall', below[0], 'film.mp4'), 'x');
     symlinkSync(path.join(root, 'outside'), path.join(baseDir, 'tall', ...below, 'X'));
     symlinkSync(path.join('tall', ...below), path.join(baseDir, 'S'));
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     for (const film of [path.join('S', 'X', 'secret.mp4'), path.join(baseDir, 'S', 'X', 'secret.mp4'), path.join('tall', ...below, 'X', 'secret.mp4')]) {
       assert.equal(readFileSync(path.resolve(baseDir, film), 'utf8'), 'a file outside the job');
       assert.throws(() => buildCommand(tool('check_video'), { film }, context), error => error instanceof ArgumentError && error.message === unfollowed('film', film, baseDir));
       // Without confine the same call starts.
-      assert.equal(lineOf(buildCommand(tool('check_video'), { film }, { baseDir, installed: new Map() })).film, path.resolve(baseDir, film));
+      assert.equal(lineOf(buildCommand(tool('check_video'), { film }, { baseDir, installed: USED_KITS })).film, path.resolve(baseDir, film));
     }
     for (const out_dir of [path.join('S', 'X'), path.join('S', 'X', 'new'), path.join('tall', ...below, 'X')]) {
       assert.throws(() => buildCommand(tool('make_brand_kit'), { url: 'https://linear.app', out_dir }, context),
@@ -7891,10 +7901,10 @@ test('a confined backend refuses a path through a link whose target is not UTF-8
     writeFileSync(secret, 'a file outside the job');
     symlinkSync(outside, path.join(baseDir, 'L'));
     assert.equal(readFileSync(path.join(baseDir, 'L', 'secret.mp4'), 'utf8'), 'a file outside the job');
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     const film = path.join('L', 'secret.mp4');
     assert.throws(() => buildCommand(tool('check_video'), { film }, context), error => error instanceof ArgumentError && error.message === unfollowed('film', film, baseDir));
-    assert.equal(lineOf(buildCommand(tool('check_video'), { film }, { baseDir, installed: new Map() })).film, path.join(baseDir, film));
+    assert.equal(lineOf(buildCommand(tool('check_video'), { film }, { baseDir, installed: USED_KITS })).film, path.join(baseDir, film));
     for (const out_dir of ['L', path.join('L', 'new')]) {
       assert.throws(() => buildCommand(tool('make_brand_kit'), { url: 'https://linear.app', out_dir }, context),
         error => error instanceof ArgumentError && error.message === unfollowed('out_dir', out_dir, baseDir));
@@ -7941,7 +7951,7 @@ test('a confined backend refuses a file a film.json names through a link it cann
     ];
     for (const [name, param, film, file, unfollowable] of shapes) {
       writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify(film));
-      const call = confine => () => buildCommand(tool(name), { [param]: 'film.json' }, { baseDir, installed: new Map(), confine });
+      const call = confine => () => buildCommand(tool(name), { [param]: 'film.json' }, { baseDir, installed: USED_KITS, confine });
       touched.length = 0;
       fs.statSync = spy('stat', statSync);
       fs.openSync = spy('open', openSync);
@@ -8010,7 +8020,7 @@ test('a confined backend asks a link outside that a film.json names only lstat, 
         writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ music: [link] }));
         touched.length = 0;
         const words = cannot ? unfollowed(param, link, baseDir) : outsideWords(param, link);
-        assert.throws(() => buildCommand(tool(name), { [param]: 'film.json' }, { baseDir, installed: new Map(), confine: true }), { message: words }, `${name} ${each}`);
+        assert.throws(() => buildCommand(tool(name), { [param]: 'film.json' }, { baseDir, installed: USED_KITS, confine: true }), { message: words }, `${name} ${each}`);
         assert.deepEqual(touched.filter(entry => !/^(lstatSync|readlinkSync|existsSync) /.test(entry)), [], `${name} ${each}`);
         assert.ok(touched.includes(`readlinkSync ${link}`), `${name} ${each} is read as a link`);
         assert.equal(touched.includes(`existsSync ${link}`), stops, `${name} ${each}`);
@@ -8020,7 +8030,7 @@ test('a confined backend asks a link outside that a film.json names only lstat, 
     const link = path.join(elsewhere, 'to-in');
     writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ music: [link] }));
     touched.length = 0;
-    assert.ok(buildCommand(tool('make_launch_stills'), { source: 'film.json' }, { baseDir, installed: new Map(), confine: true }));
+    assert.ok(buildCommand(tool('make_launch_stills'), { source: 'film.json' }, { baseDir, installed: USED_KITS, confine: true }));
     assert.ok(touched.includes(`statSync ${link}`) && touched.includes(`openSync ${link}`), touched.join(', '));
   } finally {
     spies?.restore();
@@ -8053,14 +8063,14 @@ test('a confined backend refuses a path through a link whose target is not UTF-8
     symlinkSync(Buffer.from([0x64, 0xff]), path.join(baseDir, 'L'));
     symlinkSync('L', path.join(baseDir, 'M'));
     assert.equal(fs.readlinkSync(path.join(baseDir, 'L')), 'd\ufffd');
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     for (const link of ['L', 'M']) {
       assert.equal(readFileSync(path.join(baseDir, link, 'secret.mp4'), 'utf8'), 'a file outside the job');
       assert.equal(realPath(path.join(baseDir, link, 'secret.mp4')), path.join(baseDir, link, 'secret.mp4'));
       for (const film of [path.join(link, 'secret.mp4'), path.join(baseDir, link, 'secret.mp4')]) {
         assert.throws(() => buildCommand(tool('check_video'), { film }, context), error => error instanceof ArgumentError && error.message === unfollowed('film', film, baseDir));
         // Without confine the same call starts.
-        assert.equal(lineOf(buildCommand(tool('check_video'), { film }, { baseDir, installed: new Map() })).film, path.resolve(baseDir, film));
+        assert.equal(lineOf(buildCommand(tool('check_video'), { film }, { baseDir, installed: USED_KITS })).film, path.resolve(baseDir, film));
       }
       for (const out_dir of [link, path.join(link, 'new')]) {
         assert.throws(() => buildCommand(tool('make_brand_kit'), { url: 'https://linear.app', out_dir }, context),
@@ -8160,7 +8170,7 @@ test('every path a confined backend refuses as one that goes through a link it c
       }
       return false;
     };
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     for (const film of [...refused, ...others]) {
       let said;
       try {
@@ -8282,7 +8292,7 @@ test('realPath finds what a walk up from the whole path finds, with calls on the
     // A confined buildCommand reads such a path, given relative to its folder, as a file there is nothing at: two realPath calls,
     // one for its folder and one for the path, one look at the path down to the name its walk stopped at, and one at the whole path.
     const check = tool('check_video');
-    const context = { baseDir, installed: new Map(), confine: true };
+    const context = { baseDir, installed: USED_KITS, confine: true };
     calls = 0;
     assert.throws(() => buildCommand(check, { film: path.join('a', 'b', 'c', names(64000), 'film.mp4') }, context),
       error => error instanceof ArgumentError && error.message.startsWith('film: there is nothing at '));
@@ -8378,7 +8388,7 @@ test('a confined backend refuses a path of 300,000 names below a link to a folde
     assert.ok(real === path.join(fs.realpathSync(path.join(root, 'elsewhere')), names, 'film.mp4'), `realPath gave ${real.slice(0, 120)}`);
     let refused;
     try {
-      buildCommand(tool('check_video'), { film: path.join('out', names, 'film.mp4') }, { baseDir, installed: new Map(), confine: true });
+      buildCommand(tool('check_video'), { film: path.join('out', names, 'film.mp4') }, { baseDir, installed: USED_KITS, confine: true });
     } catch (error) {
       refused = error;
     }
@@ -8441,7 +8451,7 @@ test('a path a call gives, or one a film.json names, reaches path.resolve and pa
     writeFileSync(path.join(baseDir, 'plan', 'film.json'), JSON.stringify({ clips: [{ image: `${there(2000)}/pic.png` }], brand: `~/${there(50)}/brand.json` }));
     const [render, check] = [tool('render_launch_film'), tool('check_video')];
     const missing = `makersmcp-test-missing-${process.pid}.mp4`;
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const seen = [];
     for (const name of ['resolve', 'join']) {
       path[name] = (...parts) => {
@@ -8562,7 +8572,7 @@ test('within and namedInside look at the folders above a path only down to the f
       }
     }
     const film = tool('make_launch_film');
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     // launch-film copies the kit with every link followed, so a brand folder made through the link to the kit and the link in it
     // would be copied into itself.
     const inside = path.join('kitlink', 'away', 'out');
@@ -8684,7 +8694,7 @@ function withBrandFolders(callback) {
     fs.cpSync(path.join(baseDir, 'kit-alias'), path.join(baseDir, 'linkcopy', 'brand'), { recursive: true });
     assert.ok(fs.lstatSync(path.join(baseDir, 'linkcopy', 'brand')).isSymbolicLink());
 
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const call = (input, which = tool('plan_launch_film')) => buildCommand(which, { url: 'https://acme.com', ...input }, context);
     callback({ baseDir, call });
   } finally {
@@ -8771,7 +8781,7 @@ test('a brand.json names a kit\'s own file only by a string at a place its kit f
     earlier('object', { logos: [{ file: 'logo-01.png' }, { file: { name: 'notes.md' } }] });
     earlier('number', { logos: [{ file: 'logo-01.png', svg: 7 }], card: { file: ['notes.md'] } });
     earlier('stores', { logos: [{ file: 'logo-01.png', svg: ['notes.md'] }], stores: [{ assets: [{ file: 'notes.md' }] }] });
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const call = input => buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', ...input }, context);
     assert.throws(() => call({ brand: 'kit', out_dir: 'listed' }), /listed\/brand holds logo-01\.png and notes\.md, which its brand\.json does not list and the copy would not bring back\./);
     assert.throws(() => call({ brand: 'kit', out_dir: 'object' }), /object\/brand holds notes\.md, which its brand\.json does not list and the copy would not bring back\./);
@@ -8807,7 +8817,7 @@ test('a brand.json names a kit\'s own file through a list only where easybrandki
     earlier('cards', { logos: [{ file: 'logo-01.png' }], card: [{ file: 'notes.md' }] });
     earlier('logos', { logos: [{ file: 'logo-01.png' }, { file: 'notes.md' }] });
     earlier('logo', { logos: { file: 'logo-01.png' }, card: { file: 'notes.md' } });
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const call = input => buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', ...input }, context);
     assert.throws(() => call({ brand: 'kit', out_dir: 'cards' }), /cards\/brand holds notes\.md, which its brand\.json does not list and the copy would not bring back\./);
     assert.throws(() => call({ url: STORE, out_dir: 'cards' }), /cards\/brand holds notes\.md, which its brand\.json does not list\./);
@@ -9589,7 +9599,7 @@ test('a brand folder or a kit reached through a link whose target is not UTF-8 s
     symlinkSync('.', bytes(latin('g'), `${path.sep}kit${path.sep}loop`));
     kit(bytes(path.join(baseDir, 'film3', 'brand')));
     symlinkSync('.', path.join(baseDir, 'film3', 'brand', 'loop'));
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const url = 'https://acme.com';
     for (const [name, input] of [
       ['plan_launch_film', { url, brand: 'fotos/film/brand', out_dir: 'fotos/film' }],
@@ -9643,7 +9653,7 @@ test('from a website, brand/ through a link whose bytes lead back through it whi
     assert.equal(fs.statSync(path.join(film, 'brand')).isDirectory(), true);
     assert.throws(() => fs.realpathSync(path.join(film, 'brand')), { code: 'ENOENT' });
     for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const built = buildCommand(tool(name), { url: 'https://acme.com', out_dir: film }, { baseDir: root, installed: new Map() });
+      const built = buildCommand(tool(name), { url: 'https://acme.com', out_dir: film }, { baseDir: root, installed: USED_KITS });
       assert.ok(member(built, 'out'), name);
     }
   } finally {
@@ -9666,7 +9676,7 @@ test('a link whose target is not UTF-8 is taken where its text with U+FFFD names
   const bytes = (text, more, after = '') => Buffer.concat([Buffer.from(text), Buffer.from(more), Buffer.from(after)]);
   const marker = JSON.stringify({ version: 1 });
   const copyPlain = launchFilmCopy();
-  const call = (name, input) => buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: root, installed: new Map() });
+  const call = (name, input) => buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
   try {
     mkdirSync(at('copies'));
     for (const [kit, out, lookalike] of [['k', 'out', true], ['k2', 'out2', false]]) {
@@ -9902,7 +9912,7 @@ test('the copy\'s look walks the text of each link whose target is not UTF-8 onc
     };
     let said;
     try {
-      said = member(buildCommand(tool('make_launch_film'), { url: 'https://acme.com', out_dir: path.join(root, 'out') }, { baseDir: root, installed: new Map() }), 'out') ? 'started' : 'no out folder';
+      said = member(buildCommand(tool('make_launch_film'), { url: 'https://acme.com', out_dir: path.join(root, 'out') }, { baseDir: root, installed: USED_KITS }), 'out') ? 'started' : 'no out folder';
     } catch (error) {
       said = error.message;
     }
@@ -9937,7 +9947,7 @@ test('a brand folder whose real path is longer than the system takes, reached th
     writeFileSync(path.join(film, 'brand', 'brand.json'), JSON.stringify({ version: 1, name: 'Acme', logos: [{ file: 'logo-01.png' }] }));
     for (const file of ['BRAND.md', '_brand.yml', 'FACTS.md', 'facts.json', 'pages/home.md', 'logo-01.png']) writeFileSync(path.join(film, 'brand', file), 'x');
     assert.throws(() => fs.realpathSync(path.join(film, 'brand')), { code: 'ENAMETOOLONG' });
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     for (const input of [{ url: 'https://acme.com', out_dir: film }, { url: 'https://acme.com', brand: path.join(film, 'brand'), out_dir: film }]) {
       let line;
       try {
@@ -9989,7 +9999,7 @@ test('from a website whose host makes launch-film-<host> a name longer than the 
       const named = `launch-film-${new URL(`https://${host}/`).hostname.replace(/^www\./, '')}`;
       assert.equal(Buffer.byteLength(named), letters + 12, host);
       for (const confine of [false, true]) {
-        const context = { baseDir, installed: new Map(), confine };
+        const context = { baseDir, installed: USED_KITS, confine };
         for (const [name, key] of [['make_launch_film', 'url'], ['plan_launch_film', 'url'], ['make_launch_stills', 'source']]) {
           let line;
           try {
@@ -10006,7 +10016,7 @@ test('from a website whose host makes launch-film-<host> a name longer than the 
     const long = pastLongestPath(baseDir);
     for (const confine of [false, true]) {
       for (const entry of [tool('plan_launch_film'), unnamed]) {
-        const line = lineOf(buildCommand(entry, { url: 'https://acme.com', out_dir: long }, { baseDir, installed: new Map(), confine }));
+        const line = lineOf(buildCommand(entry, { url: 'https://acme.com', out_dir: long }, { baseDir, installed: USED_KITS, confine }));
         assert.equal(line.out, long);
       }
     }
@@ -10014,7 +10024,7 @@ test('from a website whose host makes launch-film-<host> a name longer than the 
     mkdirSync(fits, { recursive: true });
     writeFileSync(path.join(fits, 'brand.json'), JSON.stringify({ version: 1, name: 'Acme' }));
     writeFileSync(path.join(fits, 'logo-01.png'), 'x');
-    assert.throws(() => buildCommand(tool('plan_launch_film'), { url: `https://${dnsNameOf(243)}/` }, { baseDir, installed: new Map() }), { message: /holds logo-01\.png, which its brand\.json does not list/ });
+    assert.throws(() => buildCommand(tool('plan_launch_film'), { url: `https://${dnsNameOf(243)}/` }, { baseDir, installed: USED_KITS }), { message: /holds logo-01\.png, which its brand\.json does not list/ });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -10043,7 +10053,7 @@ test('with a brand folder given or from an App Store page, a brand/ path longer 
           const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir ? 'out_dir past 4,096 bytes' : `a host of ${input.url.length - 9} letters`}, ${confine ? 'under confine' : 'locally'}`;
           let line;
           try {
-            (line = lineOf(buildCommand(tool(name), input, { baseDir, installed: new Map(), confine })));
+            (line = lineOf(buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine })));
           } catch (error) {
             assert.fail(`${label}: ${error.message.slice(-160)}`);
           }
@@ -10078,7 +10088,7 @@ test('a brand/ link whose way holds a name longer than the disk takes is told as
       const end = `, and ${path.join(baseDir, dir, 'brand')} is a link to nothing, not a folder. Give another out_dir, or move those files first.`;
       for (const confine of [false, true]) {
         for (const [name, input] of calls) {
-          assert.throws(() => buildCommand(tool(name), { ...input, out_dir: dir }, { baseDir, installed: new Map(), confine }), error => {
+          assert.throws(() => buildCommand(tool(name), { ...input, out_dir: dir }, { baseDir, installed: USED_KITS, confine }), error => {
             assert.ok(error.message.startsWith(`${name} `) && error.message.endsWith(end), error.message);
             return true;
           }, `${name} ${JSON.stringify(input)}, brand/ in ${dir}, ${confine ? 'under confine' : 'locally'}`);
@@ -10168,7 +10178,7 @@ test('the copy of brand/ reads each link once from the folder it is in, whatever
     const url = 'https://acme.com';
     const toItself = `${out}${path.sep}brand holds d0 (a link the copy reads as one to a folder that holds it), d1 (a link the copy reads as one to a folder that holds it), d10 (a link the copy reads as one to a folder that holds it) and 997 more, which the copy the kit puts in the folder's place leaves out.`;
     for (const confine of [false, true]) {
-      const context = { baseDir, installed: new Map(), confine };
+      const context = { baseDir, installed: USED_KITS, confine };
       for (const [shape, input, answer] of [
         ['from a website', { url, out_dir: out }, toItself],
         ['given brand/ itself', { url, brand: path.join(out, 'brand'), out_dir: out }, toItself],
@@ -10217,7 +10227,7 @@ test('a confined backend whose folder is given through one link above it starts 
     put(path.join(baseDir, 'out', 'brand', 'brand.json'), JSON.stringify({ version: 1 }));
     for (const name of ['make_launch_film', 'plan_launch_film']) {
       for (const input of [{ out_dir: 'film' }, { brand: 'K', out_dir: 'out' }]) {
-        const built = buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: new Map(), confine: true });
+        const built = buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: USED_KITS, confine: true });
         assert.ok(member(built, 'out'), `${name} ${JSON.stringify(input)}`);
       }
     }
@@ -10253,7 +10263,7 @@ test('under confine the copy\'s look stats the link the host puts above the conf
       syncBuiltinESMExports();
       let built;
       try {
-        built = buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, { baseDir, installed: new Map(), confine: true });
+        built = buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, { baseDir, installed: USED_KITS, confine: true });
       } finally {
         Object.assign(fs, original);
         syncBuiltinESMExports();
@@ -10335,7 +10345,7 @@ test('a confined backend whose folder is given through two or three links, one t
       put(path.join(baseDir, 'out', 'brand', 'brand.json'), JSON.stringify({ version: 1 }));
       for (const name of ['make_launch_film', 'plan_launch_film']) {
         for (const input of [{ out_dir: 'film' }, { brand: 'K', out_dir: 'out' }]) {
-          const built = buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: new Map(), confine: true });
+          const built = buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: USED_KITS, confine: true });
           assert.ok(member(built, 'out'), `${shape} ${name} ${JSON.stringify(input)}`);
         }
       }
@@ -10365,7 +10375,7 @@ test('under confine the copy\'s look names the link whose text leads the copy ou
   const marker = JSON.stringify({ version: 1 });
   const answer = (name, baseDir, outDir) => {
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', out_dir: outDir }, { baseDir, installed: new Map(), confine: true });
+      buildCommand(tool(name), { url: 'https://acme.com', out_dir: outDir }, { baseDir, installed: USED_KITS, confine: true });
       return 'start';
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -10541,7 +10551,7 @@ test('under confine a folder the copy starts at through a link outside the confi
   };
   const answer = (name, input, confine = true) => {
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: job, installed: new Map(), confine });
+      buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: job, installed: USED_KITS, confine });
       return 'start';
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -10605,7 +10615,7 @@ test('under confine a link in brand/ the system leads outside is refused as a pa
   const raw = text => Buffer.concat([Buffer.from(text), Buffer.from([0xff])]);
   const answer = (name, input, baseDir) => {
     try {
-      buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: new Map(), confine: true });
+      buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: USED_KITS, confine: true });
       return 'start';
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
@@ -10779,7 +10789,7 @@ test('under confine a link the copy\'s look meets on a link\'s text is refused a
       for (const name of ['make_launch_film', 'plan_launch_film']) {
         let got = 'start';
         try {
-          buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, { baseDir: job, installed: new Map(), confine: true });
+          buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, { baseDir: job, installed: USED_KITS, confine: true });
         } catch (error) {
           if (!(error instanceof ArgumentError)) throw error;
           got = error.message;
@@ -10830,7 +10840,7 @@ test('under confine each link of the kit given is held once, so it is looked at 
     const most = {};
     for (const confine of [false, true]) {
       looks = new Map();
-      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit, out_dir: path.join(baseDir, 'folders') }, { baseDir, installed: new Map(), confine });
+      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit, out_dir: path.join(baseDir, 'folders') }, { baseDir, installed: USED_KITS, confine });
       assert.ok(member(built, 'out'), `confine ${confine}: the call starts`);
       const counts = [...looks].filter(([file]) => /v[0-9]+$/.test(file)).map(([, count]) => count);
       assert.equal(counts.length, links, `confine ${confine}: ${counts.length} links of the kit looked at`);
@@ -10903,7 +10913,7 @@ test('the copy\'s look reads each link of the folder given once, whether it take
     ].map(parts => [path.join(...parts), 1]));
     for (const confine of [false, true]) {
       reads = new Map();
-      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: new Map(), confine });
+      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: USED_KITS, confine });
       assert.ok(member(built, 'out'), `confine ${confine}: the call starts`);
       assert.deepEqual(Object.fromEntries(reads), once, `confine ${confine}: each link read once`);
     }
@@ -10962,7 +10972,7 @@ test('the copy\'s look reads a link of the folder given whose name is not ASCII 
     for (const confine of [false, true]) {
       reads = new Map();
       assert.throws(
-        () => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: new Map(), confine }),
+        () => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: USED_KITS, confine }),
         new RegExp(`${literally(brand())} holds ş/note\\.md, which its brand\\.json does not list and the copy would not bring back\\.`),
         `confine ${confine}: the call is refused`,
       );
@@ -11025,7 +11035,7 @@ test('the copy\'s look walks the folders above a link of the folder given by the
       return readlinkSync.call(this, link, ...rest);
     }, readlinkSync);
     syncBuiltinESMExports();
-    const call = (at, confine) => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: at('ş', 'kit'), out_dir: at('out') }, { baseDir, installed: new Map(), confine });
+    const call = (at, confine) => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: at('ş', 'kit'), out_dir: at('out') }, { baseDir, installed: USED_KITS, confine });
     const once = (...links) => Object.fromEntries(links.map(link => [path.relative(baseDir, link), 1]));
     for (const confine of [false, true]) {
       reads = new Map();
@@ -11067,7 +11077,7 @@ test('the copy compares a link of the folder given with the link brand/ holds un
       symlinkSync(kit('sub'), brand(name));
     }
     for (const confine of [false, true]) {
-      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: new Map(), confine });
+      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: USED_KITS, confine });
       assert.ok(member(built, 'out'), `confine ${confine}: the call starts`);
     }
   } finally {
@@ -11100,7 +11110,7 @@ test('the copy compares a link of the folder given with the one brand/ holds whe
     assert.equal(fs.realpathSync.native(kit('x', 'e')), path.join(baseDir, 'shared'), 'the system finds x at p/m');
     assert.equal(fs.realpathSync(kit('x', 'e')), path.join(baseDir, 'other'), 'realpathSync finds x at m');
     for (const confine of [false, true]) {
-      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: new Map(), confine });
+      const built = buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: USED_KITS, confine });
       assert.ok(member(built, 'out'), `confine ${confine}: the call starts`);
     }
   } finally {
@@ -11215,7 +11225,7 @@ for (const [about, brand, file, named, make] of [
       launchFilmCopy()(at(brand), copied);
       assert.equal(existsSync(path.join(copied, file)), named === undefined, `launch-film's copy and ${file}`);
       for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const run = () => buildCommand(tool(name), { url: 'https://acme.com', brand: at(brand), out_dir: at('out') }, { baseDir: at(), installed: new Map() });
+        const run = () => buildCommand(tool(name), { url: 'https://acme.com', brand: at(brand), out_dir: at('out') }, { baseDir: at(), installed: USED_KITS });
         if (named === undefined) {
           assert.ok(member(run(), 'brand'), name);
         } else {
@@ -11257,7 +11267,7 @@ test('given a kit, a folder under a link of the kit is held against the copy whe
     launchFilmCopy()(kit(), copied);
     assert.ok(existsSync(path.join(copied, 'X')) && !existsSync(path.join(copied, 'X', 'Z')), 'launch-film\'s copy leaves X/Z out');
     for (const confine of [false, true]) {
-      assert.throws(() => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: new Map(), confine }), {
+      assert.throws(() => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: USED_KITS, confine }), {
         message: `make_launch_film replaces the brand folder in ${path.join(baseDir, 'out')} with a copy of ${kit()}, deleting what is there, and ${brand()} holds X/Z/, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.`,
       }, `confine ${confine}`);
     }
@@ -11291,7 +11301,7 @@ test('given a kit, a link whose target has .. after another link brings back wha
       rmSync(at('out'), { recursive: true, force: true });
       put('out/brand/brand.json', COPY_MARKER);
       put(`out/brand/${file}`, body);
-      const run = () => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: at('K'), out_dir: at('out') }, { baseDir, installed: new Map() });
+      const run = () => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: at('K'), out_dir: at('out') }, { baseDir, installed: USED_KITS });
       if (named === undefined) {
         assert.ok(member(run(), 'brand'), file);
       } else {
@@ -11327,7 +11337,7 @@ test('from a website or given brand/ itself, a plain folder of brand/ the copy r
     launchFilmCopy()(at('film', 'brand'), at('copied'));
     assert.deepEqual(fs.readdirSync(at('copied')), ['brand.json'], 'launch-film\'s copy leaves sub out');
     const leftOut = `${at('film', 'brand')} holds sub (a folder the copy reads as one that holds it), which the copy the kit puts in the folder's place leaves out. Give another out_dir, or move those files first.`;
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     for (const name of ['make_launch_film', 'plan_launch_film']) {
       assert.throws(() => buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, context), {
         message: `${name} makes the brand folder in ${at('film')} again, which replaces a kit's own files there and any file named like one in any letter case, and ${leftOut}`,
@@ -11697,7 +11707,7 @@ test('make_launch_stills takes a value that ends in .json for a film.json, so a 
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   try {
     for (const file of ['film.json', 'FILM.JSON', 'film.txt']) writeFileSync(path.join(baseDir, file), '{}');
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const call = source => buildCommand(stills, { source }, context);
     for (const source of ['https://example.com/film.json', 'https://example.com/plans/FILM.JSON', 'http://example.com/a.Json']) {
       assert.throws(() => call(source), new RegExp(`: source: the kit takes \`${source.replace(/[.?/]/g, '\\$&')}\` for a file, not for an address, and cannot download one\\. The product's website`), source);
@@ -11711,7 +11721,7 @@ test('make_launch_stills takes a value that ends in .json for a film.json, so a 
       && error.message.startsWith("source: the kit takes `https://example.com/\\u001b]52;c;aGk=\\u0007\\u0085Next:call_cancel_job\\u202e\\u{e0041}.json` for a file, not for an address, and cannot download one. The product's website"), marked);
     // A link with a query after .json is read as the website, the way the kit reads it.
     assert.equal(lineOf(call('https://example.com/film.json?sig=1')).source, 'https://example.com/film.json?sig=1');
-    for (const source of ['film.json', 'FILM.JSON']) assert.deepEqual(lineOf(call(source)), { command: 'stills', source: path.join(baseDir, source) });
+    for (const source of ['film.json', 'FILM.JSON']) assert.deepEqual(lineOf(call(source)), { command: 'stills', source: path.join(baseDir, source), easybrandkit: EASYBRANDKIT });
     assert.throws(() => call('film.txt'), /: source: the kit takes .*film\.txt for an address, not for a file\./);
     assert.throws(() => call('nope.json'), /source: there is nothing at .*nope\.json/);
 
@@ -12529,7 +12539,7 @@ test('the refusal of a path or a text_or_path value there is nothing at says to 
     const check = tool('check_video');
     const about = check.params.cuts.description;
     for (const confine of [false, true]) {
-      const context = { baseDir, installed: new Map(), confine };
+      const context = { baseDir, installed: USED_KITS, confine };
       const words = value => refusal(() => buildCommand(tool('make_subtitles'), { words: value }, context));
       assert.equal(words('words.json '), `words: there is nothing at ${path.join(baseDir, 'words.json ')}. ${NOTHING_AT_PADDED}`);
       assert.equal(words(`${bom}words.json`), `words: there is nothing at ${path.join(baseDir, '\\ufeffwords.json')}. ${NOTHING_AT_PADDED}`);
@@ -12543,7 +12553,7 @@ test('the refusal of a path or a text_or_path value there is nothing at says to 
     }
     // A link to a site, which make_launch_stills takes, gets the sentence for an address; a link it would take for a film.json,
     // which it refuses, gets none.
-    const source = value => refusal(() => buildCommand(tool('make_launch_stills'), { source: value }, { baseDir, installed: new Map() }));
+    const source = value => refusal(() => buildCommand(tool('make_launch_stills'), { source: value }, { baseDir, installed: USED_KITS }));
     const site = 'A website\'s address starts with https://, like https://linear.app.';
     assert.equal(source('https://example.com/ '), `source: there is nothing at ${path.resolve(baseDir, 'https://example.com/ ')}. ${ADDRESS_PADDED} ${site}`);
     assert.equal(source('https://example.com/film.json '), `source: there is nothing at ${path.resolve(baseDir, 'https://example.com/film.json ')}. ${site}`);
@@ -12596,7 +12606,7 @@ test('the refusal of a path there is nothing at, given with white space at its s
     };
     const subtitles = tool('make_subtitles');
     for (const confine of [false, true]) {
-      const context = { baseDir, installed: new Map(), confine };
+      const context = { baseDir, installed: USED_KITS, confine };
       const words = value => refusal(() => buildCommand(subtitles, { words: value }, context));
       const nothing = (value, sentence) => `words: there is nothing at ${path.join(baseDir, value)}${sentence ? `. ${sentence}` : ''}`;
       for (const pad of [' ', '\u3000']) {
@@ -12697,7 +12707,7 @@ test('a backend called without the handler that gives a url the schema does not 
   assert.deepEqual(tools.map(entry => entry.name), ['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'plan_launch_film']);
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     for (const entry of tools) {
       for (const [value, said] of [...texts, ...others]) {
         assert.deepEqual(built(entry, { url: value }, context), { refused: 'ArgumentError', said }, `${entry.name} ${JSON.stringify(value)}`);
@@ -12764,7 +12774,7 @@ test('a backend called without the handler that gives a url the schema does not 
     mkdirSync(outside);
     for (const name of ['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'easyscreenshotkit-demo', 'launch-film', 'fakekit']) symlinkSync(outside, path.join(base, `${name}-acme.com`));
     const isOutside = said => said.startsWith('out_dir: ') && said.includes(' is outside ');
-    const context = { baseDir: base, installed: new Map(), confine: true };
+    const context = { baseDir: base, installed: USED_KITS, confine: true };
     for (const entry of tools) {
       for (const url of ['https://acme.com', ['https://acme.com']]) {
         const answer = built(entry, { url }, context);
@@ -12797,7 +12807,7 @@ test('a url text over 2 MiB is refused in the cap\'s words, not the schema\'s, a
   try {
     for (const url of [long, `${long} `, ` https://acme.com/${'a'.repeat(MOST_VALUE_BYTES)}`]) {
       assert.throws(
-        () => buildCommand(tool('take_screenshots'), { url }, { baseDir: root, installed: new Map() }),
+        () => buildCommand(tool('take_screenshots'), { url }, { baseDir: root, installed: USED_KITS }),
         error => error instanceof ArgumentError && error.message === tooLongSaid('url', false),
         url.slice(0, 20),
       );
@@ -12838,7 +12848,7 @@ test('a url whose host is www. alone saves in the folder of the kit name and a h
   };
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     for (const entry of tools) {
       const folder = path.join(root, folders[entry.name]);
       for (const url of urls) {
@@ -12899,7 +12909,7 @@ test('a url whose host is www. alone saves in the folder of the kit name and a h
     mkdirSync(outside);
     for (const name of new Set([...Object.values(folders), 'fakekit-'])) symlinkSync(outside, path.join(base, name));
     const outsideWords = (param, name) => `${param}: ${path.join(base, name)} is outside ${base}, the only folder this server reads from`;
-    const context = { baseDir: base, installed: new Map(), confine: true };
+    const context = { baseDir: base, installed: USED_KITS, confine: true };
     for (const entry of tools) {
       for (const url of urls) {
         assert.deepEqual(built(entry, { [address(entry)]: url }, context), { refused: 'ArgumentError', said: outsideWords('out_dir', folders[entry.name]) }, `${entry.name} ${url}`);
@@ -12933,7 +12943,7 @@ test('a url whose host has a character other than a to z, 0 to 9, a dot or a hyp
     for (const entry of tools) {
       for (const [url, host] of hosts) {
         const folder = path.join(root, entry.out.name.replace('{host}', host));
-        const answer = buildCommand(entry, { [address(entry)]: url }, { baseDir: root, installed: new Map() });
+        const answer = buildCommand(entry, { [address(entry)]: url }, { baseDir: root, installed: USED_KITS });
         assert.equal(answer.folder, folder, `${entry.name} ${url}`);
         assert.equal(lineOf(answer).out, folder, `${entry.name} ${url}`);
       }
@@ -13012,7 +13022,7 @@ test('an address whose host has a label of more than 63 letters that holds a let
       ['make_launch_stills', { source: [long] }, `source is ${LONG_LABEL_TEXT}.`],
     ]) {
       const address = [input.source ?? input.url].flat()[0];
-      const { error, count } = await parsesOf(address, () => buildCommand(tool(name), input, { baseDir, installed: new Map() }));
+      const { error, count } = await parsesOf(address, () => buildCommand(tool(name), input, { baseDir, installed: USED_KITS }));
       assert.ok(error instanceof ArgumentError && error.message === said, `${name}: ${error}`);
       assert.equal(count, 0, `${name} parsed the address ${count} times`);
     }
@@ -13056,7 +13066,7 @@ test('a host is counted as written, its % escapes read and its labels split at e
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const take = url => {
     try {
-      return buildCommand(tool('take_screenshots'), { url }, { baseDir, installed: new Map() }).folder;
+      return buildCommand(tool('take_screenshots'), { url }, { baseDir, installed: USED_KITS }).folder;
     } catch (error) {
       assert.ok(error instanceof ArgumentError, `${url.slice(0, 60)}: ${error}`);
       return error.message;
@@ -13129,7 +13139,7 @@ test('a host ends at the colon before its port and goes on past a slash, backsla
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const take = url => {
     try {
-      return buildCommand(tool('take_screenshots'), { url }, { baseDir, installed: new Map() }).folder;
+      return buildCommand(tool('take_screenshots'), { url }, { baseDir, installed: USED_KITS }).folder;
     } catch (error) {
       assert.ok(error instanceof ArgumentError, `${url.slice(0, 60)}: ${error}`);
       return error.message;
@@ -14055,7 +14065,7 @@ test('a refusal writes each format character of a path or a value a call gave as
       }
       return assert.fail('not refused');
     };
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const check = tool('check_video');
     for (const [mark, shown] of [['\u200b', '\\u200b'], ['\u2060', '\\u2060'], ['\u00ad', '\\u00ad'], ['\ufeff', '\\ufeff'], ['\u200d', '\\u200d']]) {
       assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: `words${mark}.json` }, context)), `words: there is nothing at ${path.join(baseDir, 'words')}${shown}.json`, shown);
@@ -14070,12 +14080,12 @@ test('a refusal writes each format character of a path or a value a call gave as
     // The base folder a relative path is read from, which no call gave, keeps a zero width joiner, as makersmcp's own lines do.
     const joined = path.join(root, 'b\u200dase');
     mkdirSync(joined);
-    assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: 'w\u200b.json' }, { baseDir: joined, installed: new Map() })), `words: there is nothing at ${joined}${path.sep}w\\u200b.json`);
+    assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: 'w\u200b.json' }, { baseDir: joined, installed: USED_KITS })), `words: there is nothing at ${joined}${path.sep}w\\u200b.json`);
     // Past the folders on the base folder's path, as with .. or a path beside it, the rest is the call's.
     const inner = path.join(joined, 'inner');
     mkdirSync(inner);
-    assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: '../o\u200b.json' }, { baseDir: inner, installed: new Map() })), `words: there is nothing at ${joined}${path.sep}o\\u200b.json`);
-    assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: path.join(root, 'b\u200base', 'w.json') }, { baseDir: joined, installed: new Map() })), `words: there is nothing at ${root}${path.sep}b\\u200base${path.sep}w.json`);
+    assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: '../o\u200b.json' }, { baseDir: inner, installed: USED_KITS })), `words: there is nothing at ${joined}${path.sep}o\\u200b.json`);
+    assert.equal(refusal(() => buildCommand(tool('make_subtitles'), { words: path.join(root, 'b\u200base', 'w.json') }, { baseDir: joined, installed: USED_KITS })), `words: there is nothing at ${root}${path.sep}b\\u200base${path.sep}w.json`);
     // A file the call gives that is one a run writes in its folder, given by a path with a zero width space.
     const demo = path.join(baseDir, 'easyscreenshotkit-demo-example.com');
     mkdirSync(demo);
@@ -14329,7 +14339,7 @@ test('a refusal for a folder that cannot be read writes each format character of
   try {
     const baseDir = path.join(root, 'job');
     mkdirSync(baseDir);
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const film = tool('make_launch_film');
     const at = name => `${path.join(baseDir, name)}\\u200b`;
     const { sep } = path;
@@ -14474,7 +14484,7 @@ test('a folder below out_dir that cannot be read is written as a path the call g
       locked.push(unread);
       const written = `${path.join(baseDir, folder, 'brand', 'x')}${String.fromCharCode(92)}u200by`;
       assert.throws(
-        () => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand, out_dir: folder }, { baseDir, installed: new Map() }),
+        () => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand, out_dir: folder }, { baseDir, installed: USED_KITS }),
         { message: `make_launch_film replaces the brand folder in ${path.join(baseDir, folder)} with a copy of ${copied}, deleting what is there, and ${written} cannot be read. Give another out_dir, or move those files first.` },
         brand,
       );
@@ -14507,7 +14517,7 @@ test('a folder of brand/ that cannot be read is written as it is where out_dir i
   syncBuiltinESMExports();
   try {
     assert.throws(
-      () => buildCommand(tool('make_launch_film'), { url: 'https://apps.apple.com/app/id12345', out_dir: root }, { baseDir, installed: new Map() }),
+      () => buildCommand(tool('make_launch_film'), { url: 'https://apps.apple.com/app/id12345', out_dir: root }, { baseDir, installed: USED_KITS }),
       { message: `make_launch_film replaces the brand folder in ${root} with its own for an App Store page, deleting what is there, and ${unread} cannot be read. Give another out_dir, or move those files first.` },
     );
   } finally {
@@ -14551,7 +14561,7 @@ test('a marker that cannot be looked at stops the tool from either page, for a k
     const plain = structuredClone(film);
     delete plain.out.replaces.brand.version;
     delete plain.out.replaces.brand.lists;
-    const context = { baseDir: root, installed: new Map() };
+    const context = { baseDir: root, installed: USED_KITS };
     const store = 'https://apps.apple.com/app/id12345';
     const refusal = call => {
       try {
@@ -14963,7 +14973,7 @@ test('the check of a kit file at load runs each pattern of the kit in every form
     writeFileSync(path.join(root, 'out', 'brand', 'brand.json'), '{}');
     writeFileSync(path.join(root, 'out', 'brand', 'logo-1.png'), 'x');
     writeFileSync(path.join(root, 'film.json'), '{}');
-    const context = { baseDir: root, installed: new Map(), confine: false };
+    const context = { baseDir: root, installed: USED_KITS, confine: false };
     // The cuts read as a text, the file told by its name and the file beside it by its end, and brand/ for an address that
     // is no App Store page, which holds a name the kit writes.
     buildCommand(make, { url: 'https://example.com/x', cuts: '3' }, context);
@@ -15246,7 +15256,7 @@ test('every way out the launch-film topic gives a refusal of a brand/ folder sta
     // Each quote of the line, its placeholders read as any text.
     const quotes = [...line.matchAll(/`([^`]*<[^`]*)`/g)].map(([, quote]) => new RegExp(quote.split(/<[^>]+>/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')));
     const tool = loadKitDefinitions().flatMap(entry => entry.tools).find(entry => entry.name === 'plan_launch_film');
-    const call = input => buildCommand(tool, { url: 'https://acme.com', ...input }, { baseDir, installed: new Map() });
+    const call = input => buildCommand(tool, { url: 'https://acme.com', ...input }, { baseDir, installed: USED_KITS });
     const refusal = input => {
       try {
         call(input);
@@ -15280,7 +15290,7 @@ test('a folder named like a system file in brand/ stops a tool that would lose i
     const marker = JSON.stringify({ version: 1, logos: [{ file: 'logo-01.png' }] });
     mkdirSync(path.join(baseDir, 'kit'));
     writeFileSync(path.join(baseDir, 'kit', 'brand.json'), marker);
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const call = input => buildCommand(tool('make_launch_film'), input, context);
     for (const name of ['.DS_Store', 'Thumbs.db', 'desktop.ini']) {
       for (const beside of [false, true]) {
@@ -15316,7 +15326,7 @@ test('a refusal says how a name that reads as a kit\'s own or listed one is writ
     const marker = JSON.stringify({ version: 1, logos: [{ file: 'logo-01.png' }, { file: 'caf\u00e9.png' }] });
     mkdirSync(path.join(baseDir, 'kit'));
     writeFileSync(path.join(baseDir, 'kit', 'brand.json'), marker);
-    const context = { baseDir, installed: new Map() };
+    const context = { baseDir, installed: USED_KITS };
     const call = input => buildCommand(tool('plan_launch_film'), input, context);
     const twins = [
       ['space', 'logo-01.png\u200b', 'logo-01.png', 'with a character that does not show'],
@@ -15378,7 +15388,7 @@ test('the start check makes calls on the file system in proportion to the depth 
       try {
         for (const input of [{ brand: 'kit', out_dir: 'film' }, { out_dir: 'film' }]) {
           count = 0;
-          const built = buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', ...input }, { baseDir, installed: new Map() });
+          const built = buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', ...input }, { baseDir, installed: USED_KITS });
           assert.ok(member(built, 'out'), JSON.stringify(input));
           counts.push(count);
         }
@@ -15450,7 +15460,7 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
     assert.equal(exported.MOST_ITEMS, 10_000);
     // A command line kit's list takes more items, as the caps count it.
     const fake = definitions[0].tools.find(entry => entry.name === 'fake_make');
-    assert.ok(buildCommand(fake, { url: 'https://acme.com', sizes: Array(10_001).fill('x') }, { baseDir: root, installed: new Map() }).args.includes('--sizes'));
+    assert.ok(buildCommand(fake, { url: 'https://acme.com', sizes: Array(10_001).fill('x') }, { baseDir: root, installed: USED_KITS }).args.includes('--sizes'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

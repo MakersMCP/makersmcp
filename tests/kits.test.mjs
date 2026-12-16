@@ -21,6 +21,15 @@ import { flagWords, inParameterWords } from '../dist/texts.js';
 const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
   .filter(entry => entry.includes('=')).map(entry => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)]));
 const kits = loadKitDefinitions();
+/**
+ * The kits a tool runs that buildCommand is given as installed, as a backend has them: easybrandkit as installed here, which
+ * launch-film's tools run from an address, and the fixture otherkit, which fakekit's fake_make runs. buildCommand refuses a call
+ * that needs one not among them (usedKitWords).
+ */
+const USED_KITS = new Map([
+  ['easybrandkit', resolveKit(kits.find(kit => kit.kit === 'easybrandkit'))],
+  ['otherkit', { definition: JSON.parse(readFileSync(new URL('./fixtures/otherkit.json', import.meta.url), 'utf8')), dir: '/kits/otherkit', script: '/kits/otherkit/other.js', version: '1.2.3' }],
+]);
 const text = result => result.content.map(item => item.text).join('\n');
 /** What a kit whose input is params reads in place of a command line: the object of the line buildCommand gives its stdin. */
 const lineOf = built => JSON.parse(built.stdin);
@@ -126,7 +135,7 @@ function checkedCall(tool, input, folder) {
   for (const file of placeholders) writeFileSync(file, '');
   let command;
   try {
-    command = buildCommand(tool, call, { baseDir: folder, installed: new Map() });
+    command = buildCommand(tool, call, { baseDir: folder, installed: USED_KITS });
   } finally {
     for (const file of placeholders) rmSync(file, { force: true });
   }
@@ -877,7 +886,7 @@ test('render_launch_film and make_launch_stills read the brand and every picture
     for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
       const tool = tools.find(entry => entry.name === name);
       assert.deepEqual([...tool.params[param].reads].sort(), [...new Set(places)].sort(), `${name}.${param}`);
-      const { reads } = buildCommand(tool, { [param]: 'film/film.json' }, { baseDir: folder, installed: new Map() });
+      const { reads } = buildCommand(tool, { [param]: 'film/film.json' }, { baseDir: folder, installed: USED_KITS });
       assert.deepEqual(reads.slice().sort(), [filmJson, ...named].sort(), name);
     }
   } finally {
@@ -954,7 +963,7 @@ test('what launch-film\'s tools take for a brand kit\'s own files, easybrandkit 
         mkdirSync(path.dirname(path.join(brand, file)), { recursive: true });
         writeFileSync(path.join(brand, file), file === 'brand.json' ? JSON.stringify(marker) : 'x');
       }
-      const call = address => () => buildCommand(tool, { url: address, source: address, out_dir: 'film' }, { baseDir, installed: new Map() });
+      const call = address => () => buildCommand(tool, { url: address, source: address, out_dir: 'film' }, { baseDir, installed: USED_KITS });
       const store = 'https://apps.apple.com/us/app/acme/id1234567890';
       assert.ok(member(call(store)(), 'out'), tool.name);
       writeFileSync(path.join(brand, 'our-notes.md'), '# Our notes\n');
@@ -981,7 +990,7 @@ test('a brand.json, or a file of brand/ compared with the folder given, that rea
   try {
     const brand = path.join(baseDir, 'film', 'brand');
     mkdirSync(brand, { recursive: true });
-    const call = (name, input) => () => buildCommand(tool(name), { out_dir: 'film', ...input }, { baseDir, installed: new Map() });
+    const call = (name, input) => () => buildCommand(tool(name), { out_dir: 'film', ...input }, { baseDir, installed: USED_KITS });
     // brand.json as a link to a file under /proc, read for a website and for an App Store page.
     symlinkSync('/proc/self/status', path.join(brand, 'brand.json'));
     for (const name of ['make_launch_film', 'plan_launch_film', 'make_launch_stills']) {
@@ -1027,7 +1036,7 @@ test('the brand.json of the brand folder given that reads on past its size, or i
     writeFileSync(marker('plain'), JSON.stringify({ version: 1 }));
     writeFileSync(marker('empty'), '');
     mkdirSync(path.join(baseDir, 'none'));
-    const call = (name, brand) => () => buildCommand(tool(name), { url: 'https://acme.com', brand, out_dir: 'film' }, { baseDir, installed: new Map() });
+    const call = (name, brand) => () => buildCommand(tool(name), { url: 'https://acme.com', brand, out_dir: 'film' }, { baseDir, installed: USED_KITS });
     // Every path opened, so a device or a socket is seen to be only looked at.
     const opened = [];
     fs.openSync = (file, ...rest) => {
@@ -1088,7 +1097,7 @@ test('a file a parameter\'s inFolder names in the folder given that reads on pas
     if (!isSocket) t.diagnostic(`no socket at ${sockets}, longer than a Unix socket's path may be: the socket's case is left out`);
     mkdirSync(path.join(baseDir, 'none'));
     const input = (name, folder) => (name === 'check_place_limits' ? { target: folder } : { video: 'v.mp4', brand: folder });
-    const call = (name, folder) => () => buildCommand(tool(name), input(name, folder), { baseDir, installed: new Map() });
+    const call = (name, folder) => () => buildCommand(tool(name), input(name, folder), { baseDir, installed: USED_KITS });
     const opened = [];
     fs.openSync = (file, ...rest) => {
       opened.push(String(file));
@@ -1111,7 +1120,7 @@ test('a file a parameter\'s inFolder names in the folder given that reads on pas
     // Without inFolder, a folder given is not looked into: the kit says what it makes of it.
     const plain = structuredClone(tool('reframe_video'));
     delete plain.params.brand.inFolder;
-    assert.ok(buildCommand(plain, input('reframe_video', 'zero-brand.json'), { baseDir, installed: new Map() }).args.length);
+    assert.ok(buildCommand(plain, input('reframe_video', 'zero-brand.json'), { baseDir, installed: USED_KITS }).args.length);
     // inFolder names files inside the folder, for a parameter that may take a folder.
     for (const [change, problem] of [
       [param => { param.inFolder = []; }, /inFolder lists the files the kit reads in a folder given/],
@@ -1170,7 +1179,7 @@ test('a file a parameter\'s beside names next to a file given or named that read
       return at;
     };
     const input = (tool, file) => (tool.startsWith('check_video') || tool === 'render_launch_film' ? { film: file } : { video: file });
-    const call = (tool, file) => () => buildCommand(tools[tool], input(tool, file), { baseDir, installed: new Map() });
+    const call = (tool, file) => () => buildCommand(tools[tool], input(tool, file), { baseDir, installed: USED_KITS });
     // Node binds a Unix socket at the path it is given only when the path takes at most 108 bytes on Linux, so under a TMPDIR
     // that makes it longer no socket is there, and its case is left out.
     const sockets = folder('socket', { 'v.mp4': 'not a video' }, ['v.timeline.json', 'socket']);
@@ -1221,7 +1230,7 @@ test('a file a parameter\'s beside names next to a file given or named that read
     // Without beside, nothing next to the file is looked at: the kit reads what it reads.
     const plain = structuredClone(tools.plan_reframe);
     delete plain.params.video.beside;
-    assert.ok(buildCommand(plain, { video: 'plan_reframe-v.mp4-steps.json-zero/v.mp4' }, { baseDir, installed: new Map() }).args.length);
+    assert.ok(buildCommand(plain, { video: 'plan_reframe-v.mp4-steps.json-zero/v.mp4' }, { baseDir, installed: USED_KITS }).args.length);
     // beside names files in the folder of a file, each with a name and at most an end and an of, for a parameter that takes a file.
     const words = /beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads/;
     for (const [change, problem] of [
@@ -1290,7 +1299,7 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
     assert.equal(run.status, 0, run.error ? `readTimeline did not return: ${run.error.message}` : run.stderr);
     assert.equal(run.stdout, 'null');
     const check = kit.tools.find(entry => entry.name === 'check_video');
-    assert.ok(buildCommand(check, { film: 'film.mp4' }, { baseDir, installed: new Map() }).reads.includes(path.join(baseDir, 'film.timeline.json')));
+    assert.ok(buildCommand(check, { film: 'film.mp4' }, { baseDir, installed: USED_KITS }).reads.includes(path.join(baseDir, 'film.timeline.json')));
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -1366,7 +1375,7 @@ test('the files beside a file a film.json names are looked at once in a call, ho
       };
       syncBuiltinESMExports();
       try {
-        assert.ok(buildCommand(which, { film: 'film.json' }, { baseDir, installed: new Map() }).args.length);
+        assert.ok(buildCommand(which, { film: 'film.json' }, { baseDir, installed: USED_KITS }).args.length);
       } finally {
         fs.statSync = statSync;
         fs.openSync = openSync;
@@ -1427,7 +1436,7 @@ test('each file a film.json names is looked at with one stat, and one that is no
       syncBuiltinESMExports();
       try {
         // The film.json and each music, then the cues.json the kit reads beside the music that is there, once.
-        const { reads } = buildCommand(tool, { film: 'film.json' }, { baseDir, installed: new Map() });
+        const { reads } = buildCommand(tool, { film: 'film.json' }, { baseDir, installed: USED_KITS });
         assert.deepEqual(reads.slice(music.length + 1), music === songs ? [path.join(baseDir, 'track', 'cues.json')] : []);
         assert.equal(reads.length, music.length + 1 + (music === songs ? 1 : 0));
       } finally {
@@ -1653,7 +1662,7 @@ test('a file of brand/ is compared with the one in the brand folder given a piec
       mkdirSync(folder, { recursive: true });
       writeFileSync(path.join(folder, 'brand.json'), JSON.stringify({ version: 1 }));
     }
-    const call = () => buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() });
+    const call = () => buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS });
     for (const size of [5 * 1024 * 1024, 5 * 1024 * 1024 + 3]) {
       const bytes = Buffer.alloc(size);
       for (let i = 0; i < size; i += 1) bytes[i] = i % 251;
@@ -1723,7 +1732,7 @@ test('brand/ is compared with the brand folder given for no more than 256 MB of 
     };
     syncBuiltinESMExports();
     try {
-      const built = buildCommand(tool, { url: 'https://acme.com', brand: `${name}/kit`, out_dir: `${name}/film` }, { baseDir, installed: new Map() });
+      const built = buildCommand(tool, { url: 'https://acme.com', brand: `${name}/kit`, out_dir: `${name}/film` }, { baseDir, installed: USED_KITS });
       return { built, asked };
     } catch (error) {
       return { error, asked };
@@ -1778,7 +1787,7 @@ test('a brand folder given inside out_dir is written as a path the call gave whe
       }
       const copied = path.join(baseDir, given.replace(joiner, escape));
       assert.throws(
-        () => buildCommand(tool, { url: 'https://acme.com', brand: given, out_dir: folder }, { baseDir, installed: new Map() }),
+        () => buildCommand(tool, { url: 'https://acme.com', brand: given, out_dir: folder }, { baseDir, installed: USED_KITS }),
         { message: `make_launch_film replaces the brand folder in ${path.join(baseDir, folder)} with a copy of ${copied}, deleting what is there, and ${path.join(baseDir, folder, 'brand')} holds more than 256 MB of files that ${copied} holds too under the same names and sizes, too much to compare byte for byte. Give another out_dir, or move those files first.` },
         given,
       );
@@ -1805,7 +1814,7 @@ test('a file below a brand folder given inside out_dir is written as a path the 
     writeFileSync(path.join(brand, 'x'), '');
     symlinkSync('/proc/self/stat', path.join(given, 'x'));
     assert.throws(
-      () => buildCommand(tool, { url: 'https://acme.com', brand: `film/k${joiner}it`, out_dir: 'film' }, { baseDir, installed: new Map() }),
+      () => buildCommand(tool, { url: 'https://acme.com', brand: `film/k${joiner}it`, out_dir: 'film' }, { baseDir, installed: USED_KITS }),
       { message: `brand: ${path.join(baseDir, 'film', `k${String.fromCharCode(92)}u200dit`, 'x')} ${PAST_SIZE}` },
     );
   } finally {
@@ -1841,7 +1850,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     const marker = path.join(brand, 'brand.json');
     const json = JSON.stringify({ version: 1, logos: [{ file: 'mark.png' }] });
     const sized = bytes => writeFileSync(marker, `${json}${' '.repeat(bytes - json.length)}`);
-    const call = url => () => buildCommand(tool, { url, out_dir: 'film' }, { baseDir, installed: new Map() });
+    const call = url => () => buildCommand(tool, { url, out_dir: 'film' }, { baseDir, installed: USED_KITS });
     const urls = ['https://acme.com', 'https://apps.apple.com/us/app/acme/id1234567890'];
     for (const bytes of [json.length, 1048576 + 1, 2 * 1048576, most]) {
       sized(bytes);
@@ -1900,9 +1909,9 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     const bare = structuredClone(tool);
     delete bare.out.replaces.brand.markerMost;
     sized(1048576 + 1);
-    assert.throws(() => buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than 1 MB, too large for makersmcp to read\\.`) });
+    assert.throws(() => buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: USED_KITS }), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than 1 MB, too large for makersmcp to read\\.`) });
     sized(1048576);
-    assert.ok(member(buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }), 'out'));
+    assert.ok(member(buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: USED_KITS }), 'out'));
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -2247,7 +2256,7 @@ test('a cues file of 16 MB of nested lists or of a list of many thousand videos 
     for (const body of ['['.repeat(half) + ']'.repeat(half), `{"kind":"demo","steps":[{"start":0}],"video":[${videos}]}`, long]) {
       writeFileSync(path.join(baseDir, 'steps.json'), Buffer.isBuffer(body) ? body : `${body}${' '.repeat(most - body.length)}`);
       longest = 0;
-      const built = buildCommand(tool, { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: new Map() });
+      const built = buildCommand(tool, { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: USED_KITS });
       assert.ok(longest < 1000, `JSON.parse was given ${longest} characters`);
       assert.deepEqual(built.reads.map(file => path.basename(file)), ['take.wav', 'steps.json']);
     }
@@ -2297,7 +2306,7 @@ test('fit_voice looks only at the files voiceoverfit reads by a cues file: a nam
   const tool = kit.tools.find(entry => entry.name === 'fit_voice');
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   const at = (...names) => path.join(baseDir, ...names);
-  const build = (cues, options = {}) => buildCommand(tool, { voice: 'take.wav', cues }, { baseDir, installed: new Map(), ...options });
+  const build = (cues, options = {}) => buildCommand(tool, { voice: 'take.wav', cues }, { baseDir, installed: USED_KITS, ...options });
   try {
     writeFileSync(at('take.wav'), '');
     mkdirSync(at('demo'));
@@ -2347,13 +2356,13 @@ test('a file that starts with a byte order mark names files only where the kit t
   try {
     writeFileSync(at('take.wav'), '');
     writeFileSync(at('steps.json'), `\uFEFF${JSON.stringify({ kind: 'demo', steps: [{ start: 0 }], video: { file: 'demo.mp4' } })}`);
-    assert.deepEqual(buildCommand(tool('fit_voice'), { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: new Map() }).reads, [at('take.wav'), at('steps.json'), at('demo.mp4')]);
+    assert.deepEqual(buildCommand(tool('fit_voice'), { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: USED_KITS }).reads, [at('take.wav'), at('steps.json'), at('demo.mp4')]);
     symlinkSync('/dev/zero', at('pic.png'));
     writeFileSync(at('film.json'), `\uFEFF${JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] })}`);
-    assert.deepEqual(buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map() }).reads, [at('film.json')]);
+    assert.deepEqual(buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS }).reads, [at('film.json')]);
     // Without the mark, the film.json names the link, which refuses the call.
     writeFileSync(at('film.json'), JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] }));
-    assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: new Map() }), { message: /^film: .*pic\.png is a device, a fifo or a socket/ });
+    assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS }), { message: /^film: .*pic\.png is a device, a fifo or a socket/ });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -2371,7 +2380,7 @@ test('a path a cues file names that takes more than 4096 bytes as the kit opens 
     writeFileSync(at('take.wav'), '');
     const named = json => {
       writeFileSync(at('cues.json'), typeof json === 'string' || Buffer.isBuffer(json) ? json : JSON.stringify(json));
-      return buildCommand(tool, { voice: 'take.wav', cues: 'cues.json' }, { baseDir, installed: new Map() }).reads.slice(2);
+      return buildCommand(tool, { voice: 'take.wav', cues: 'cues.json' }, { baseDir, installed: USED_KITS }).reads.slice(2);
     };
     // Up to 4096 bytes from the folder's path on, a name names its file, and one byte more names none.
     const room = 4096 - Buffer.byteLength(`${baseDir}${path.sep}`);
@@ -2434,7 +2443,7 @@ test('a film.json that names 10,000 files is read with no look through the list 
     };
     let built;
     try {
-      built = buildCommand(tool, { film: 'film.json' }, { baseDir, installed: new Map() });
+      built = buildCommand(tool, { film: 'film.json' }, { baseDir, installed: USED_KITS });
     } finally {
       Array.prototype.includes = includes;
     }
@@ -2469,7 +2478,7 @@ test('brand/ is looked through with no path joined again for each folder, and fo
   };
   const run = (baseDir, input) => {
     try {
-      return buildCommand(tool, input, { baseDir, installed: new Map() });
+      return buildCommand(tool, input, { baseDir, installed: USED_KITS });
     } catch (error) {
       return error;
     }
@@ -2549,7 +2558,7 @@ test('brand/ with 500 folders and a brand.json that lists 2,000 logos is looked 
       };
       let outcome;
       try {
-        outcome = buildCommand(tool, input, { baseDir, installed: new Map() });
+        outcome = buildCommand(tool, input, { baseDir, installed: USED_KITS });
       } catch (error) {
         outcome = error;
       } finally {
@@ -2591,7 +2600,7 @@ test('links in brand/ that lead to the next folder in pairs refuse the call at t
       read.length = 0;
       let outcome;
       try {
-        outcome = buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() });
+        outcome = buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS });
       } catch (error) {
         outcome = error;
       }
@@ -2626,7 +2635,7 @@ test('a folder that links in brand/ lead to by more than one path is read once, 
   const run = baseDir => {
     opens = 0;
     try {
-      return buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() });
+      return buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS });
     } catch (error) {
       return error;
     }
@@ -2684,7 +2693,7 @@ test('a folder of the folder given that links lead many folders of brand/ to is 
   const call = () => {
     names = 0;
     try {
-      return buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() });
+      return buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS });
     } catch (error) {
       return error;
     }
@@ -2741,7 +2750,7 @@ test('two links in brand/ to one folder refuse the call only when makersmcp look
           writeFileSync(path.join(kit, name, 'logo.svg'), '<svg/>');
         }
       }
-      const call = () => buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() });
+      const call = () => buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS });
       if (shape === 'walked') {
         assert.throws(call, { message: `make_launch_film replaces the brand folder in ${path.join(baseDir, 'film')} with a copy of ${kit}, deleting what is there, and ${brand} holds b, a link to a folder makersmcp has already looked through by another path, and it looks through each folder only once. Give another out_dir, or move those files first.` });
       } else {
@@ -2765,7 +2774,7 @@ test('the folders behind a link in brand/ count toward the 10,000 folders it may
       writeFileSync(path.join(top, 'brand.json'), JSON.stringify({ version: 1 }));
       symlinkSync(path.join(baseDir, side), path.join(top, 'many'));
     }
-    const call = () => buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: new Map() });
+    const call = () => buildCommand(tool, { url: 'https://acme.com', brand: 'kit', out_dir: 'film' }, { baseDir, installed: USED_KITS });
     assert.ok(call().args);
     for (const side of ['X', 'Y']) mkdirSync(path.join(baseDir, side, 'f9998'));
     assert.throws(call, { message: `make_launch_film replaces the brand folder in ${path.join(baseDir, 'film')} with a copy of ${path.join(baseDir, 'kit')}, deleting what is there, and ${path.join(baseDir, 'film', 'brand')} holds 10000 folders or more, too many to look through. Give another out_dir, or move those files first.` });
@@ -4299,7 +4308,7 @@ test('the folder makersmcp names for a launch-film address is the one the instal
       const own = path.basename(folderFor(url, {}));
       for (const entry of tools) {
         const key = Object.keys(entry.params).find(name => entry.params[name].type === 'url' || entry.params[name].type === 'url_or_path');
-        assert.equal(path.basename(buildCommand(entry, { [key]: url }, { baseDir, installed: new Map() }).folder), own, `${entry.name} ${url}`);
+        assert.equal(path.basename(buildCommand(entry, { [key]: url }, { baseDir, installed: USED_KITS }).folder), own, `${entry.name} ${url}`);
       }
     }
   } finally {
@@ -4396,7 +4405,7 @@ test('a params kit\'s stdin takes true for a switch its tool always gives, which
   try {
     writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
     const [tool] = planned.tools;
-    const command = buildCommand(tool, { source: 'take.wav' }, { baseDir, installed: new Map() });
+    const command = buildCommand(tool, { source: 'take.wav' }, { baseDir, installed: USED_KITS });
     assert.deepEqual(command.args, ['--params', '-']);
     assert.deepEqual(JSON.parse(command.stdin), { command: 'make', source: path.join(baseDir, 'take.wav'), plan: true, out: path.join(baseDir, 'paramskit-take') });
     assert.ok(command.stdin.includes('"plan":true'), command.stdin);
@@ -4411,7 +4420,7 @@ test('buildCommand makes a params kit\'s call one line of JSON after the checks 
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
   try {
     writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
-    const command = buildCommand(tool, { source: 'take.wav', words: 'a\n"b"\u2028c', deep: false, plain: false, page: [], sizes: [], count: 5 }, { baseDir, installed: new Map() });
+    const command = buildCommand(tool, { source: 'take.wav', words: 'a\n"b"\u2028c', deep: false, plain: false, page: [], sizes: [], count: 5 }, { baseDir, installed: USED_KITS });
     assert.deepEqual(command.args, ['--params', '-']);
     assert.doesNotMatch(command.stdin, /\n/);
     const folder = path.join(baseDir, 'paramskit-take');
@@ -4419,9 +4428,9 @@ test('buildCommand makes a params kit\'s call one line of JSON after the checks 
     assert.equal(command.folder, folder);
     assert.deepEqual(command.inputs, { source: path.join(baseDir, 'take.wav') });
     // The checks of any call hold: a file that is not there, a required value left out, and a path outside under confine.
-    assert.throws(() => buildCommand(tool, { source: 'none.wav' }, { baseDir, installed: new Map() }), /source: there is nothing at /);
-    assert.throws(() => buildCommand(tool, { source: '' }, { baseDir, installed: new Map() }), /source/);
-    assert.throws(() => buildCommand(tool, { source: '/etc/hostname' }, { baseDir, installed: new Map(), confine: true }), /source: .*outside/);
+    assert.throws(() => buildCommand(tool, { source: 'none.wav' }, { baseDir, installed: USED_KITS }), /source: there is nothing at /);
+    assert.throws(() => buildCommand(tool, { source: '' }, { baseDir, installed: USED_KITS }), /source/);
+    assert.throws(() => buildCommand(tool, { source: '/etc/hostname' }, { baseDir, installed: USED_KITS, confine: true }), /source: .*outside/);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -4440,7 +4449,7 @@ test('buildCommand writes a params kit\'s number or integer as a JSON number, an
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
   try {
     writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
-    const built = (input, which = tool) => buildCommand(which, { source: 'take.wav', ...input }, { baseDir, installed: new Map() }).stdin;
+    const built = (input, which = tool) => buildCommand(which, { source: 'take.wav', ...input }, { baseDir, installed: USED_KITS }).stdin;
     const line = built({ count: 5, speed: 1e-7 });
     assert.equal(JSON.parse(line).count, 5);
     assert.equal(JSON.parse(line).speed, 1e-7);
@@ -4676,8 +4685,35 @@ test('createMcpServer holds the definitions a service hands in to what a kit fil
 
 // A params kit's tool that runs another kit, as launch-film's plan runs easybrandkit, gets that kit's script as the member its flag
 // names, "fakekit" for the fixture's --fakekit as "easybrandkit" for --easybrandkit, a path makersmcp chose, and --params - alone
-// on its command line; with no such kit here it gets none, as a command line kit then gets no flag and finds one itself. A file given
-// by usesUnless changes nothing in the line, as it changes nothing in a command line kit's: the kit then runs no other kit itself.
+// on its command line; with no such kit here the call is refused, as the kit would look for one of its own, unless it gives a file
+// by usesUnless, which needs none. A file given by usesUnless with the kit here changes nothing else in the line.
+// launch-film's tools run easybrandkit from an address, so buildCommand refuses a call when it has no easybrandkit, as launch-film
+// would look for one of its own, in words that name the kit, why and the file that needs none, a source that also takes an address
+// by its file form; the reason a backend gives (held) is said as resolveKit gives it. A call given that file builds without it.
+test('buildCommand refuses a launch-film call that needs an easybrandkit it was not given, naming the file that needs none, and builds one given that file', () => {
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-used-'));
+  const tool = name => kits.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === name);
+  const filmOnly = new Map([['launch-film', resolveKit(kits.find(kit => kit.kit === 'launch-film'))]]);
+  try {
+    writeFileSync(path.join(baseDir, 'film.json'), '{}');
+    mkdirSync(path.join(baseDir, 'kit'));
+    writeFileSync(path.join(baseDir, 'kit', 'brand.json'), JSON.stringify(ACME_KIT));
+    const build = (name, input, held) => buildCommand(tool(name), input, { baseDir, installed: filmOnly, held });
+    assert.throws(() => build('plan_launch_film', { url: 'https://acme.com' }), { message: 'plan_launch_film runs easybrandkit, which is not one of the kits here. Given brand, launch-film runs no easybrandkit.' });
+    assert.throws(() => build('make_launch_film', { url: 'https://acme.com' }), { message: 'make_launch_film runs easybrandkit, which is not one of the kits here. Given brand, launch-film runs no easybrandkit.' });
+    assert.throws(() => build('make_launch_stills', { source: 'https://acme.com' }), { message: 'make_launch_stills runs easybrandkit, which is not one of the kits here. Given a file as source, launch-film runs no easybrandkit.' });
+    assert.throws(() => build('plan_launch_film', { url: 'https://acme.com' }, kit => (kit === 'easybrandkit' ? 'easybrandkit 0.4.5 in /x is older than 0.5.0' : undefined)), { message: 'plan_launch_film runs easybrandkit, which cannot run here: easybrandkit 0.4.5 in /x is older than 0.5.0. Given brand, launch-film runs no easybrandkit.' });
+    // Given the file, the call needs no easybrandkit and gets none.
+    assert.equal(lineOf(build('make_launch_stills', { source: 'film.json' })).easybrandkit, undefined);
+    assert.equal(lineOf(build('plan_launch_film', { url: 'https://acme.com', brand: 'kit', out_dir: 'film' })).easybrandkit, undefined);
+    // With it, every such call gets its script.
+    const both = new Map([...filmOnly, ['easybrandkit', resolveKit(kits.find(kit => kit.kit === 'easybrandkit'))]]);
+    assert.equal(lineOf(buildCommand(tool('make_launch_stills'), { source: 'https://acme.com' }, { baseDir, installed: both })).easybrandkit, both.get('easybrandkit').script);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
 test('buildCommand gives a params kit the script of a kit its tool uses as the member its flag names, and nothing on the command line', () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
   const tool = fixture.tools.find(entry => entry.name === 'params_plan');
@@ -4694,7 +4730,10 @@ test('buildCommand gives a params kit the script of a kit its tool uses as the m
       assert.deepEqual(command.args, ['--params', '-'], JSON.stringify(input));
       assert.deepEqual(JSON.parse(command.stdin), { command: 'plan', source, draft: true, ...extra, out: folder, fakekit: script }, JSON.stringify(input));
     }
-    assert.deepEqual(JSON.parse(buildCommand(tool, { source: 'take.wav' }, { baseDir, installed: new Map() }).stdin), { command: 'plan', source, draft: true, out: folder });
+    // With no such kit here, buildCommand refuses the call, as the kit would look for one of its own, in words that name the kit and
+    // the file that needs none; given that file, brand by usesUnless, the call needs none and builds without it.
+    assert.throws(() => buildCommand(tool, { source: 'take.wav' }, { baseDir, installed: new Map() }), { message: 'params_plan runs fakekit, which is not one of the kits here. Given brand, the kit runs no fakekit.' });
+    assert.deepEqual(JSON.parse(buildCommand(tool, { source: 'take.wav', brand: 'kit' }, { baseDir, installed: new Map() }).stdin), { command: 'plan', source, draft: true, brand: path.join(baseDir, 'kit'), out: folder });
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }

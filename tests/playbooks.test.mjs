@@ -5398,7 +5398,8 @@ test('getting-started, jobs-and-files and the README say where each tool that wr
         const film = tool.name === 'render_launch_film' || (tool.name === 'make_launch_stills' && name === 'source');
         input[name] = param.type === 'url' ? 'https://example.com' : path.join(videos, film ? 'film.json' : name === 'words' ? 'words.json' : 'demo.mp4');
       }
-      const { folder } = buildCommand(tool, input, { baseDir, installed: new Map() });
+      // launch-film's tools run easybrandkit from an address, which buildCommand needs among the installed kits.
+      const { folder } = buildCommand(tool, input, { baseDir, installed: new Map([['easybrandkit', resolveKit(definitions.find(kit => kit.kit === 'easybrandkit'))]]) });
       assert.ok(folder !== undefined, tool.name);
       const gaveFile = Object.values(input).some(value => value.startsWith(videos));
       const place = folder === videos ? 'the file\'s folder' : path.dirname(folder) === baseDir ? 'base' : path.dirname(folder) === videos ? 'next to it' : 'elsewhere';

@@ -9,6 +9,7 @@ import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
+import { inWords } from './texts.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
@@ -78,6 +79,11 @@ export interface CommandContext {
   installed: Map<string, InstalledKit>;
   /** Refuse every file and folder outside baseDir, for a service that brings a job's inputs into it. */
   confine?: boolean;
+  /**
+   * Why a kit that is not among `installed` cannot run here, as resolveKit gives it, like the version its kit file's paramsSince
+   * needs, or undefined for one that is no kit here: for the words that refuse a tool that runs it (usedKitWords).
+   */
+  held?: (kit: string) => string | undefined;
 }
 
 /** Whether a value is a url as its schema takes it (ADDRESS). */
@@ -1665,7 +1671,10 @@ export function buildCommand(
 
   // Each kit the tool runs gets the copy makersmcp has, by its script's path: a command line kit by the flag, and a kit whose input
   // is params by the member its flag names without its dashes, like "easybrandkit", which the validator holds apart from every
-  // other member, so the path never stands on a command line either.
+  // other member, so the path never stands on a command line either. One makersmcp has not, which the kit would look for itself,
+  // stops the call (usedKitWords), unless the call gives a file by usesUnless, which needs none: then it is left out.
+  const unusable = usedKitWords(kitOf(tool, context.installed), tool, context.installed, inputs, context.held);
+  if (unusable !== undefined) throw new ArgumentError(unusable);
   for (const [flag, kit] of Object.entries(tool.uses ?? {})) {
     const other = context.installed.get(kit);
     if (!other) continue;
@@ -1787,6 +1796,28 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
       const size = bytes(value);
       if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes here, and was given ${many(size)}.`;
     }
+  }
+  return undefined;
+}
+
+/**
+ * Why a tool that runs other kits (`uses`) cannot start, or undefined. makersmcp hands the kit each of them by the script it has
+ * (`installed`), so one missing there, not installed, held back by its kit file's paramsSince (resolveKit) or named by no kit file
+ * given, would drop out of the call, and the kit would look for one of its own, as launch-film looks on PATH or runs npx for an
+ * easybrandkit: the words name that kit, why it cannot run here (`held`, the gate's with its version and the version it needs), and
+ * the file that needs none. A call that gives a file by one of the tool's usesUnless runs none of them, as a plan given brand copies
+ * that kit, so it starts: a parameter that also takes an address names its file form, as make_launch_stills given a film.json as
+ * source makes the pictures from it, while given an address it runs easybrandkit. `inputs` are the files the call gives.
+ */
+export function usedKitWords(kit: string, tool: ToolDefinition, installed: Map<string, InstalledKit>, inputs: Record<string, string>, held?: (kit: string) => string | undefined): string | undefined {
+  if ((tool.usesUnless ?? []).some(param => Object.hasOwn(inputs, param))) return undefined;
+  for (const used of new Set(Object.values(tool.uses ?? {}))) {
+    if (installed.has(used)) continue;
+    const reason = held?.(used);
+    const why = reason !== undefined ? `, which cannot run here: ${reason}` : ', which is not one of the kits here';
+    const files = (tool.usesUnless ?? []).map(param => (tool.params[param]?.type === 'path' ? param : `a file as ${param}`));
+    const unless = files.length ? ` Given ${inWords(files, 'or')}, ${kit} runs no ${used}.` : '';
+    return `${tool.name} runs ${used}${why}.${unless}`;
   }
   return undefined;
 }
