@@ -4072,7 +4072,9 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
 // any of child_process's ways, as a line in the file CANARY_SPAWNS names, with its program, its arguments when they are the kit's own
 // start, and whether its arguments, but for an absolute path given to ffmpeg or ffprobe, or its environment hold the canary in the
 // file CANARY_WORDS names. It sees every program the supervisor and the kit start, where /proc read every 50 ms can miss one that
-// ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns).
+// ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns). launch-film hands ffmpeg a picture whose whole path
+// passes 1023 bytes by its name alone, ./<name>, with ffmpeg started in its folder (its src/ffmpeg.js PICTURE_PATH_MOST), as ffmpeg
+// 4.4 to 8 cut a longer one; no path of the calls here is that long, which the test holds, so such a name is still noted.
 function canarySpawns() {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -4174,7 +4176,10 @@ function canaryCalls(c, dir, site, named) {
 // the absolute paths of the files it reads and writes on ffmpeg's and ffprobe's command lines (I3), its output folder's among them,
 // whose name holds the canary where the call gives it, and for easyscreenshotkit's demo the folder it is named from the host,
 // which holds no canary here as the local site is 127.0.0.1; Chrome's profile is under TMPDIR, which holds no canary, and no page's
-// address reaches Chrome's command line. The Chrome tools run with MAKERSMCP_SLOW=1, against a local site.
+// address reaches Chrome's command line. launch-film's exception holds a picture's name alone too, ./<name>, where the picture's
+// whole path passes 1023 bytes, which it hands ffmpeg started in that picture's folder, as ffmpeg 4.4 to 8 cut a longer path (its
+// src/ffmpeg.js); no path of the calls here comes near that length, which the test holds, so it takes whole paths alone. The
+// Chrome tools run with MAKERSMCP_SLOW=1, against a local site.
 test('no value from outside a call stands on any command line or in any environment while a job of any tool runs, but a file\'s or a folder\'s absolute path on ffmpeg\'s and ffprobe\'s', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
   const c = `zq${process.pid}cn`;
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-canary-'));
@@ -4199,7 +4204,7 @@ test('no value from outside a call stands on any command line or in any environm
     await new Promise(resolve => loopback.listen(site.address().port, '::1', resolve));
   }
   const wrong = new Set();
-  const seen = { looks: 0, ffmpeg: 0, tolerated: 0 };
+  const seen = { looks: 0, ffmpeg: 0, tolerated: 0, longest: 0 };
   const look = () => {
     seen.looks += 1;
     for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
@@ -4222,6 +4227,8 @@ test('no value from outside a call stands on any command line or in any environm
         if (!word.includes(c)) continue;
         if (/^ff(?:mpeg|probe)$/.test(program) && path.isAbsolute(word.replace(/^file:/, ''))) {
           seen.tolerated += 1;
+          // Read as latin1, a character for each byte.
+          seen.longest = Math.max(seen.longest, word.replace(/^file:/, '').length);
           continue;
         }
         wrong.add(`${pid} (${program}) has the canary in argument ${at}: ${word.slice(0, 120)}`);
@@ -4273,7 +4280,7 @@ test('no value from outside a call stands on any command line or in any environm
     }
     clearInterval(sampler);
     look();
-    t.diagnostic(`${tools.size} tools, ${seen.looks} looks at /proc, ${seen.ffmpeg} sightings of ffmpeg or ffprobe, ${seen.tolerated} of the canary in a whole path there`);
+    t.diagnostic(`${tools.size} tools, ${seen.looks} looks at /proc, ${seen.ffmpeg} sightings of ffmpeg or ffprobe, ${seen.tolerated} of the canary in a whole path there, the longest ${seen.longest} bytes`);
     const noted = readFileSync(spawns, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
     for (const entry of noted.filter(each => each.argv || each.env)) wrong.add(`${entry.program}, started by ${entry.name} in ${entry.pid}, holds the canary in its ${entry.argv ? 'arguments' : 'environment'}`);
     assert.deepEqual([...wrong], []);
@@ -4284,6 +4291,9 @@ test('no value from outside a call stands on any command line or in any environm
     // The canary reached ffmpeg's and ffprobe's command lines as part of a file's or a folder's whole path, the exception, so the
     // values that hold it went to the kits.
     assert.ok(seen.tolerated > 0, 'no whole path with the canary was seen on ffmpeg\'s or ffprobe\'s command line');
+    // None came near the 1023 bytes past which launch-film names a picture alone, from its folder, so a whole path is the
+    // exception here, and a name alone with the canary would be one the kit gave where it should not.
+    assert.ok(seen.longest <= 1023, `a whole path of ${seen.longest} bytes with the canary was seen, past which launch-film names a picture alone`);
     if (site) assert.ok(noted.some(entry => /chrom/i.test(entry.program)), 'a Chrome was started');
     // Every tool of every kit runs here, each tool by its own call: with MAKERSMCP_SLOW every one, else every one that needs no
     // browser, so a tool left out of the calls fails the test.
