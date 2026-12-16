@@ -1663,6 +1663,13 @@ export function buildCommand(
       if (tool.out.most !== undefined && size > tool.out.most) {
         throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, given !== undefined));
       }
+      // A kit that holds each name in that path to a bound (out.mostName), as launch-film holds it to what a disk takes in a name,
+      // counted as it counts it, in UTF-16 code units of each name between the separators of the whole path.
+      const mostName = tool.out.mostName;
+      const longName = mostName === undefined ? undefined : folder.split(path.sep).find(name => name.length > mostName);
+      if (mostName !== undefined && longName !== undefined) {
+        throw new ArgumentError(outNameWords(kitOf(tool, context.installed), tool, mostName, longName.length, given !== undefined));
+      }
       if (given === undefined) held(asked, folder);
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
       if (object) object[flagMember(tool.out.flag)] = folder;
@@ -1881,6 +1888,19 @@ function outPastWords(kit: string, tool: ToolDefinition, most: number, size: num
   return given
     ? `out_dir: ${kit} takes at most ${many(most)} bytes in the path of the folder it saves in, and was given one of ${many(size)} as a whole path.`
     : `out_dir: ${kit} takes at most ${many(most)} bytes in the path of the folder it saves in, and the folder ${tool.name} saves in here has ${many(size)} as a whole path: give out_dir a folder with a shorter path.`;
+}
+
+/**
+ * The refusal of a call whose folder to save in, as makersmcp hands it to the kit, a whole path, holds a name longer than the kit
+ * takes (OutDefinition.mostName), `units` UTF-16 code units: out_dir given, or the default folder, like launch-film-<host> for a
+ * host of 244 letters, which an out_dir moves.
+ */
+function outNameWords(kit: string, tool: ToolDefinition, most: number, units: number, given: boolean): string {
+  const many = (count: number) => count.toLocaleString('en-US');
+  const takes = `out_dir: ${kit} takes at most ${many(most)} characters in each name in the path of the folder it saves in, as UTF-16 counts them, as no disk takes a longer name`;
+  return given
+    ? `${takes}, and was given one with a name of ${many(units)}.`
+    : `${takes}, and the folder ${tool.name} saves in here has a name of ${many(units)}: give out_dir a folder with shorter names.`;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */

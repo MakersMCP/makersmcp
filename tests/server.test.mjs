@@ -9997,35 +9997,50 @@ function pathOfBytes(folder, bytes) {
 /** The refusal of an out_dir past the 4,096 bytes of a folder's path a kit takes, given `size` bytes as a whole path. */
 const outPastSaid = (kit, size) => `out_dir: ${kit} takes at most 4,096 bytes in the path of the folder it saves in, and was given one of ${size.toLocaleString('en-US')} as a whole path.`;
 
-// From a website, launch-film's tools save in launch-film-<host>, a name longer than the 255 bytes a Linux disk takes in a name for
-// a host of 244 letters or more, given with www. first too, or for an IDN whose ASCII form is that long. Such a path leads to nothing,
-// and the kit, given it, stops on it on its own before it replaces anything, so each tool that names that folder starts as in 0.2.4,
-// locally and under confine, and so does a brand kind without names, which looks at the folder with stat (copyLeavesOut); so does
-// an out_dir whose path is longer than the system takes, at the 4,096 bytes every kit takes in it, while one byte more is refused
-// before anything looks at it. Where the name fits, 255 bytes for 243 letters, a brand/ there that holds a file named like the
-// kit's own, which its brand.json does not list, still refuses the call.
-test('from a website whose host makes launch-film-<host> a name longer than the disk takes, the launch-film tools start as in 0.2.4', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
+// From a website, launch-film's tools save in launch-film-<host>, a name longer than the 255 characters launch-film takes in a name
+// of the folder's path, as no disk takes a longer one (its NAME_MOST), for a host of 244 letters or more, given with www. first too,
+// or for an IDN whose ASCII form is that long: such a call starts nothing, as launch-film would refuse it (out.mostName), and says to
+// give out_dir a folder with shorter names. A name within those characters and past the 255 bytes a Linux disk takes, like 200 é,
+// leads to nothing, and the kit, given it, stops on it on its own before it replaces anything, so each tool given it as out_dir
+// starts as in 0.2.4, locally and under confine, and so does a brand kind without names, which looks at the folder with stat
+// (copyLeavesOut); so does an out_dir whose path is longer than the system takes, at the 4,096 bytes every kit takes in it, while one
+// byte more is refused before anything looks at it. Where the name fits, 255 bytes for 243 letters, a brand/ there that holds a file
+// named like the kit's own, which its brand.json does not list, still refuses the call.
+test('from a website whose host makes launch-film-<host> a name longer than launch-film takes, the launch-film tools start nothing, and given a name past what the disk takes they start as in 0.2.4', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   // An IDN of 226 characters whose ASCII form has 254 letters.
   const idn = `${['a', 'b', 'c', 'd'].map(letter => `${letter.repeat(54)}\u00e9`).join('.')}.io`;
   const unnamed = unnamedPlan();
   try {
+    const longName = (name, units) => `out_dir: the kit takes at most 255 characters in each name in the path of the folder it saves in, as UTF-16 counts them, as no disk takes a longer name, and the folder ${name} saves in here has a name of ${units}: give out_dir a folder with shorter names.`;
     for (const [host, letters] of [[dnsNameOf(243), 243], [dnsNameOf(244), 244], [dnsNameOf(253), 253], [`www.${dnsNameOf(244)}`, 244], [idn, 254]]) {
       const named = `launch-film-${new URL(`https://${host}/`).hostname.replace(/^www\./, '')}`;
       assert.equal(Buffer.byteLength(named), letters + 12, host);
       for (const confine of [false, true]) {
         const context = { baseDir, installed: USED_KITS, confine };
-        for (const [name, key] of [['make_launch_film', 'url'], ['plan_launch_film', 'url'], ['make_launch_stills', 'source']]) {
+        for (const [entry, key] of [[tool('make_launch_film'), 'url'], [tool('plan_launch_film'), 'url'], [tool('make_launch_stills'), 'source'], [unnamed, 'url']]) {
+          const label = `${entry === unnamed ? 'a brand kind without names' : entry.name}, ${letters} letters, ${confine ? 'under confine' : 'locally'}`;
+          const build = () => lineOf(buildCommand(entry, { [key]: `https://${host}/` }, context));
+          if (named.length > 255) {
+            assert.throws(build, { message: longName(entry.name, named.length) }, label);
+            continue;
+          }
           let line;
           try {
-            (line = lineOf(buildCommand(tool(name), { [key]: `https://${host}/` }, context)));
+            line = build();
           } catch (error) {
-            assert.fail(`${name}, ${letters} letters, ${confine ? 'under confine' : 'locally'}: ${error.message}`);
+            assert.fail(`${label}: ${error.message}`);
           }
-          assert.equal(line.out, path.join(baseDir, named), `${name}, ${letters} letters`);
+          assert.equal(line.out, path.join(baseDir, named), label);
         }
-        const line = lineOf(buildCommand(unnamed, { url: `https://${host}/` }, context));
-        assert.equal(line.out, path.join(baseDir, named), `a brand kind without names, ${letters} letters`);
+      }
+    }
+    // A name of 200 é, 400 bytes, which launch-film takes and no Linux disk does.
+    const wide = path.join(baseDir, '\u00e9'.repeat(200));
+    for (const confine of [false, true]) {
+      for (const entry of [tool('make_launch_film'), tool('plan_launch_film'), unnamed]) {
+        const line = lineOf(buildCommand(entry, { url: `https://${dnsNameOf(253)}/`, out_dir: wide }, { baseDir, installed: USED_KITS, confine }));
+        assert.equal(line.out, wide, `${entry.name}, a name of 200 é`);
       }
     }
     const long = pathOfBytes(baseDir, 4096);
@@ -10049,25 +10064,28 @@ test('from a website whose host makes launch-film-<host> a name longer than the 
 
 // With a brand folder given, make_launch_film and plan_launch_film delete brand/ in the film's folder and copy the kit given in its
 // place, and from an App Store page they delete it too. Where brand/'s path holds a name longer than the 255 bytes a Linux disk takes,
-// as launch-film-<host> does for a host of 244 letters or more, or is longer than the 4,095 bytes the system takes, as with an
-// out_dir of the 4,096 bytes every kit takes, nothing is there and nothing can be made there, so there is nothing to lose: the kit,
-// given that path, stops on it on its own, and each starts as it does from a website without a brand, locally and under confine,
-// where 0.2.4 told brand/ as a folder that cannot be read (foldersDeleted and notAKitsOwn).
-test('with a brand folder given or from an App Store page, a brand/ path longer than the system takes starts the launch-film tools as from a website', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
+// as an out_dir of 200 é does, which launch-film takes as a name of 200 characters, or is longer than the 4,095 bytes the system
+// takes, as with an out_dir of the 4,096 bytes every kit takes, nothing is there and nothing can be made there, so there is nothing to
+// lose: the kit, given that path, stops on it on its own, and each starts as it does from a website without a brand, locally and
+// under confine, where 0.2.4 told brand/ as a folder that cannot be read (foldersDeleted and notAKitsOwn). launch-film-<host> for a
+// host of 244 letters or more, a name longer than launch-film takes, starts nothing.
+test('with a brand folder given or from an App Store page, a brand/ path longer than the system takes starts the launch-film tools as from a website, and a name longer than launch-film takes starts nothing', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {
     mkdirSync(path.join(baseDir, 'K'));
     writeFileSync(path.join(baseDir, 'K', 'brand.json'), JSON.stringify({ version: 1 }));
     const long = pathOfBytes(baseDir, 4096);
+    const wide = path.join(baseDir, '\u00e9'.repeat(200));
     const calls = [
-      ...[244, 253].map(letters => [{ url: `https://${dnsNameOf(letters)}/`, brand: 'K' }, path.join(baseDir, `launch-film-${dnsNameOf(letters)}`)]),
+      [{ url: 'https://acme.com', brand: 'K', out_dir: wide }, wide],
+      [{ url: STORE, out_dir: wide }, wide],
       [{ url: 'https://acme.com', brand: 'K', out_dir: long }, long],
       [{ url: STORE, out_dir: long }, long],
     ];
     for (const confine of [false, true]) {
       for (const name of ['make_launch_film', 'plan_launch_film']) {
         for (const [input, out] of calls) {
-          const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir ? 'out_dir of 4,096 bytes' : `a host of ${input.url.length - 9} letters`}, ${confine ? 'under confine' : 'locally'}`;
+          const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir === long ? 'out_dir of 4,096 bytes' : 'out_dir of a name of 200 é'}, ${confine ? 'under confine' : 'locally'}`;
           let line;
           try {
             (line = lineOf(buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine })));
@@ -10076,6 +10094,9 @@ test('with a brand folder given or from an App Store page, a brand/ path longer 
           }
           assert.equal(line.out, out, label);
           if (input.brand) assert.equal(line.brand, path.join(baseDir, 'K'), label);
+        }
+        for (const letters of [244, 253]) {
+          assert.throws(() => buildCommand(tool(name), { url: `https://${dnsNameOf(letters)}/`, brand: 'K' }, { baseDir, installed: USED_KITS, confine }), { message: /, and the folder \w+ saves in here has a name of \d+: give out_dir a folder with shorter names\.$/ }, `${name}, ${letters} letters`);
         }
       }
     }
