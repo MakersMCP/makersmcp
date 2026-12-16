@@ -1656,20 +1656,23 @@ export function buildCommand(
       // A tool with no flag for a folder whose arguments do not say where the kit saves.
       if (away) throw new ArgumentError(`out_dir: ${tool.name} takes no out_dir. Leave out_dir out.`);
     } else if (given !== undefined || named !== undefined) {
-      folder = given !== undefined ? resolve('out_dir', given) : path.resolve(baseDir, named!);
       // The kit holds the folder's path it is handed to its bound (out.most) before any work, as every kit holds its out to
-      // 4096 bytes, so one longer, given or the default in baseDir, is refused here, before anything looks at it.
-      const size = Buffer.byteLength(folder, 'utf8');
+      // 4096 bytes, and launch-film each name in it (out.mostName), so one past either, given or the default in baseDir, is
+      // refused here, from the path as the kit gets it, before anything looks at it: under confine too, where resolve walks a
+      // path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is outside.
+      const wanted = given !== undefined ? resolvedPath(baseDir, given) : path.resolve(baseDir, named!);
+      const size = Buffer.byteLength(wanted, 'utf8');
       if (tool.out.most !== undefined && size > tool.out.most) {
         throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, given !== undefined));
       }
       // A kit that holds each name in that path to a bound (out.mostName), as launch-film holds it to what a disk takes in a name,
       // counted as it counts it, in UTF-16 code units of each name between the separators of the whole path.
       const mostName = tool.out.mostName;
-      const longName = mostName === undefined ? undefined : folder.split(path.sep).find(name => name.length > mostName);
+      const longName = mostName === undefined ? undefined : wanted.split(path.sep).find(name => name.length > mostName);
       if (mostName !== undefined && longName !== undefined) {
         throw new ArgumentError(outNameWords(kitOf(tool, context.installed), tool, mostName, longName.length, given !== undefined));
       }
+      folder = given !== undefined ? resolve('out_dir', given) : wanted;
       if (given === undefined) held(asked, folder);
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
       if (object) object[flagMember(tool.out.flag)] = folder;

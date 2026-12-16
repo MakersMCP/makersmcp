@@ -15636,6 +15636,45 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
   });
 });
 
+// The bounds of a folder to save in are held from its path as the kit gets it, before anything looks at it: under confine, where a
+// path the call gives is walked to its real path first, no lstat, stat, readlink, open or look in a folder meets an out_dir past
+// them, and one through a link outside baseDir is told its bound, not that it is outside, while one within the bounds there is
+// still told it is outside.
+test('under confine, an out_dir past the bytes or the names its kit takes is refused before anything looks at it', { skip: process.platform === 'win32' && 'a link needs rights there' }, () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const baseDir = path.join(root, 'base');
+  const away = path.join(baseDir, 'away');
+  mkdirSync(baseDir);
+  mkdirSync(path.join(root, 'outside'));
+  symlinkSync(path.join(root, 'outside'), away);
+  const kits = loadKitDefinitions();
+  const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: `/kits/${kit.kit}.js`, version: '' }]));
+  const context = { baseDir, installed, confine: true };
+  const counted = ['lstatSync', 'statSync', 'readlinkSync', 'existsSync', 'openSync', 'readdirSync'];
+  const original = Object.fromEntries(counted.map(name => [name, fs[name]]));
+  const looked = [];
+  try {
+    for (const name of counted) {
+      fs[name] = function (file, ...rest) {
+        looked.push(`${name} ${String(file)}`);
+        return original[name].call(this, file, ...rest);
+      };
+    }
+    syncBuiltinESMExports();
+    assert.throws(() => buildCommand(tool('take_screenshots'), { url: 'https://acme.com', out_dir: pathOfBytes(away, 4503) }, context), { message: outPastSaid('easyscreenshotkit', 4503) });
+    assert.throws(() => buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', out_dir: path.join(away, 'n'.repeat(256)) }, context), { message: /, and was given one with a name of 256\.$/ });
+  } finally {
+    Object.assign(fs, original);
+    syncBuiltinESMExports();
+  }
+  try {
+    assert.deepEqual(looked.filter(entry => entry.split(' ').slice(1).join(' ').startsWith(away)), []);
+    assert.throws(() => buildCommand(tool('take_screenshots'), { url: 'https://acme.com', out_dir: path.join(away, 'shots') }, context), { message: /^out_dir: .* is outside/ });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // launch-film holds the address it reads to 8,192 bytes written in full too (mostInFull), as it hands it to easybrandkit: one
 // within the bound as given and past it so, like 3,000 ü after the host, starts nothing, in the kit's words, from buildCommand and
 // from the schema on this machine and hosted, as from a service's own check (pastBoundWords), while one of 8,192 bytes so starts.
