@@ -24,7 +24,7 @@
       "out": { "flag": "--out", "most": 4096, "name": "easyfontkit-{host}", "ownOnly": true },
       "destructive": true,
       "params": {
-        "url": { "type": "url", "most": 8192, "required": true, "description": "The page whose fonts to read, like https://linear.app. Only that page is read, and fonts can differ between pages, so give the one whose look is needed." },
+        "url": { "type": "url", "rule": "easyfontkit.url", "most": 8192, "required": true, "description": "The page whose fonts to read, like https://linear.app. Only that page is read, and fonts can differ between pages, so give the one whose look is needed." },
         "files": { "type": "boolean", "flag": "--no-files", "when": false, "default": true, "description": "Save every font file the page loads in files/ (default {default:make_font_kit.files}). Set to false to read the font files without saving them; fonts.css then loads none of the site's own files." },
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 30, "max": 600, "default": 120, "description": "Give up after this many seconds (default {default:make_font_kit.timeout_seconds}). When a role shows a system font where the site's own was expected, its fonts may load late: try {fact:easyfontkit.late_timeout}." }
       },

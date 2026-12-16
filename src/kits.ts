@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { expandHome } from './args.js';
 import { patternForms, type PatternPlace } from './patterns.js';
 import { shownPath } from './quoted.js';
+import { RULE_NAMES } from './rules.js';
 import { textProblems, type TextKind } from './texts.js';
 
 /**
@@ -187,6 +188,14 @@ export interface ParamDefinition {
    * bound as given may pass it so, like one of 3,000 ü after its host.
    */
   mostInFull?: boolean;
+  /**
+   * A check the kit makes of the value before any work, beyond its bounds, as makersmcp's src/rules.ts writes it from the kit's own
+   * code, by its name there, like "easycaptionkit.font": a pattern, a character the kit refuses, a value empty once its white space
+   * is off, a range of a time the value names, or another value of the call it goes with. makersmcp refuses a value the check
+   * refuses before anything starts, in the schema on each side and in buildCommand (ruleWords), and tests/kits.test.mjs holds each
+   * against the kit's own check.
+   */
+  rule?: string;
   /**
    * The kit's own default, in words or as a value, for the texts only: {default:<tool>.<param>}
    * in a playbook or a description shows it. makersmcp never passes it to the kit.
@@ -1038,6 +1047,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       }
       if (param.mostUnitsUnquoted !== undefined && (typeof param.mostUnitsUnquoted !== 'boolean' || param.mostUnits === undefined)) {
         fail(`${tool.name}.${name}: mostUnitsUnquoted is true or false, with mostUnits`);
+      }
+      if (param.rule !== undefined && !(typeof param.rule === 'string' && RULE_NAMES.has(param.rule) && param.rule.startsWith(`${definition.kit}.`))) {
+        fail(`${tool.name}.${name}: rule names a check of the kit's own that makersmcp's src/rules.ts writes, ${definition.kit}.<name>`);
       }
       if (param.mostInFull !== undefined && (typeof param.mostInFull !== 'boolean' || param.most === undefined || (param.type !== 'url' && param.type !== 'url_or_path'))) {
         fail(`${tool.name}.${name}: mostInFull is true or false, with most, for a url or a url_or_path`);

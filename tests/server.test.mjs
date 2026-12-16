@@ -3289,16 +3289,16 @@ const lineOf = built => JSON.parse(built.stdin);
 const member = (built, name) => Object.hasOwn(lineOf(built), name);
 /**
  * A kit tool as a kit file gives a kit that takes its call as a command line, as makersmcp still runs one: its stdin's texts as
- * args, so each value reaches the kit after its flag, and none of the bounds a params kit's own reader holds a value to (most,
- * mostItems, mostUnits and mostInFull). The caps of a value, which makersmcp holds every kit's call to and words for a command line,
- * are tested on such a copy, where no bound of a kit's meets a value first. Written so its source goes into a script a test runs in
+ * args, so each value reaches the kit after its flag, and none of the bounds and checks a params kit's own reader holds a value to
+ * (most, mostItems, mostUnits, mostInFull and rule). The caps of a value, which makersmcp holds every kit's call to and words for a
+ * command line, are tested on such a copy, where no bound or check of a kit's meets a value first. Written so its source goes into a script a test runs in
  * a process of its own.
  */
 const commandLineForm = definition => ({
   ...definition,
   stdin: undefined,
   args: Object.values(definition.stdin ?? {}).filter(value => value !== true),
-  params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, mostUnits, mostUnitsUnquoted, mostInFull, ...param }]) => [name, param])),
+  params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, mostUnits, mostUnitsUnquoted, mostInFull, rule, ...param }]) => [name, param])),
 });
 /** makersmcp's kits with every tool in the command line form (commandLineForm), for the tests of the caps through a server. */
 const commandLineKits = () => loadKitDefinitions().map(kit => ({ ...kit, input: undefined, paramsSince: undefined, tools: kit.tools.map(commandLineForm) }));
@@ -4201,7 +4201,7 @@ test('buildCommand reads each value of a call once, so a value whose text change
       }
       for (const input of [
         gotten({ url: 'https://acme.com' }, 'lang', 'en', big, at),
-        { url: 'https://acme.com', sizes: [shifting('1x1', big, at)] },
+        { url: 'https://acme.com', sizes: [shifting('desktop', big, at)] },
         { url: 'https://acme.com', page: [shifting('/a', big, at)] },
       ]) {
         const built = outcome('take_screenshots', input);
@@ -4252,12 +4252,12 @@ test('buildCommand reads each value of a call once, so a value whose text change
     const looped = ['1280x800'];
     looped.push(looped);
     const outer = ['1280x800'];
-    outer.push([outer, null, undefined, 1200]);
+    outer.push([outer, null, undefined, 'iphone']);
     for (const list of [looped, outer]) {
       const command = buildCommand(shots, { url: 'https://acme.com', sizes: list }, context);
       assert.equal(lineOf(command).sizes, String(list));
     }
-    assert.deepEqual([String(looped), String(outer)], ['1280x800,', '1280x800,,,,1200']);
+    assert.deepEqual([String(looped), String(outer)], ['1280x800,', '1280x800,,,,iphone']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -10040,7 +10040,7 @@ test('from a website whose host makes launch-film-<host> a name longer than laun
     for (const confine of [false, true]) {
       for (const entry of [tool('make_launch_film'), tool('plan_launch_film'), unnamed]) {
         const line = lineOf(buildCommand(entry, { url: `https://${dnsNameOf(253)}/`, out_dir: wide }, { baseDir, installed: USED_KITS, confine }));
-        assert.equal(line.out, wide, `${entry.name}, a name of 200 é`);
+        assert.equal(line.out, wide, `${entry.name}, a name of 200 \u00e9`);
       }
     }
     const long = pathOfBytes(baseDir, 4096);
@@ -10085,7 +10085,7 @@ test('with a brand folder given or from an App Store page, a brand/ path longer 
     for (const confine of [false, true]) {
       for (const name of ['make_launch_film', 'plan_launch_film']) {
         for (const [input, out] of calls) {
-          const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir === long ? 'out_dir of 4,096 bytes' : 'out_dir of a name of 200 é'}, ${confine ? 'under confine' : 'locally'}`;
+          const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir === long ? 'out_dir of 4,096 bytes' : 'out_dir of a name of 200 \u00e9'}, ${confine ? 'under confine' : 'locally'}`;
           let line;
           try {
             (line = lineOf(buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine })));
@@ -11073,7 +11073,7 @@ test('the copy\'s look walks the folders above a link of the folder given by the
       return readlinkSync.call(this, link, ...rest);
     }, readlinkSync);
     syncBuiltinESMExports();
-    const call = (at, confine) => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: at('ş', 'kit'), out_dir: at('out') }, { baseDir, installed: USED_KITS, confine });
+    const call = (at, confine) => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: at('\u015f', 'kit'), out_dir: at('out') }, { baseDir, installed: USED_KITS, confine });
     const once = (...links) => Object.fromEntries(links.map(link => [path.relative(baseDir, link), 1]));
     for (const confine of [false, true]) {
       reads = new Map();
@@ -12981,6 +12981,12 @@ test('a url whose host has a character other than a to z, 0 to 9, a dot or a hyp
     for (const entry of tools) {
       for (const [url, host] of hosts) {
         const folder = path.join(root, entry.out.name.replace('{host}', host));
+        // launch-film reads an address only of a host of letters, digits, dots and hyphens (its normaliseUrl), so makersmcp
+        // refuses those it would refuse, as launch-film.url says, before it names a folder.
+        if (entry.out.name.startsWith('launch-film-') && !/^[a-z0-9.-]+$/i.test(new URL(url).hostname)) {
+          assert.throws(() => buildCommand(entry, { [address(entry)]: url }, { baseDir: root, installed: USED_KITS }), { message: /^(url|source): launch-film reads .* as no address/ }, `${entry.name} ${url}`);
+          continue;
+        }
         const answer = buildCommand(entry, { [address(entry)]: url }, { baseDir: root, installed: USED_KITS });
         assert.equal(answer.folder, folder, `${entry.name} ${url}`);
         assert.equal(lineOf(answer).out, folder, `${entry.name} ${url}`);
@@ -13210,7 +13216,17 @@ test('a host ends at the colon before its port and goes on past a slash, backsla
       ['a # the [ holds', `https://a[#${long}]`], ['two [ and one ]', `https://a[[/]/${long}`],
     ]) {
       assert.equal(unreadHost(url), undefined, shape);
-      assert.equal(take(url), undefined, shape);
+      // Where Node's URL then reads no address, easyscreenshotkit refuses it as none (its parseAddress), and so does makersmcp
+      // (easyscreenshotkit.url); where it reads one, the call starts, as before.
+      const parses = (() => {
+        try {
+          return Boolean(new URL(url).hostname);
+        } catch {
+          return false;
+        }
+      })();
+      if (parses) assert.equal(take(url), undefined, shape);
+      else assert.match(take(url), /^url: easyscreenshotkit reads .* as no web address/, shape);
     }
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
@@ -15479,7 +15495,7 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
   const address = bytes => `https://acme.com/${'a'.repeat(bytes - 17)}`;
   try {
     assert.equal(lineOf(build({ url: address(8192) })).url, address(8192));
-    assert.deepEqual(lineOf(build({ page: Array(1000).fill('/a'), hide: [`.${'b'.repeat(4095)}`], lang: 'en-abcdefgh-abcdefgh-abcdefgh-abcde', sizes: ['x'.repeat(4096)] })).page.length, 1000);
+    assert.deepEqual(lineOf(build({ page: Array(1000).fill('/a'), hide: [`.${'b'.repeat(4095)}`], lang: 'en-abcdefgh-abcdefgh-abcdefgh-abcde', sizes: [`desktop@1.${'0'.repeat(4086)}`] })).page.length, 1000);
     for (const [input, said] of [
       [{ url: address(8193) }, 'url: easyscreenshotkit takes at most 8,192 bytes here, and was given 8,193.'],
       [{ url: address(8192), lang: 'en-abcdefgh-abcdefgh-abcdefgh-abcdef' }, 'lang: easyscreenshotkit takes at most 35 bytes here, and was given 36.'],
@@ -15492,7 +15508,8 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
     ]) {
       assert.throws(() => build(input), error => error instanceof ArgumentError && error.message === said, said);
     }
-    assert.equal(lineOf(build({ sizes: Array(2048).fill('x') })).sizes.length, 4095);
+    // Sizes easyscreenshotkit takes, each once.
+    assert.equal(lineOf(build({ sizes: Array.from({ length: 409 }, (_, i) => `${1000 + i}x1000`) })).sizes.length, 4089);
     // A service's own check of a call before it starts a job, as MakersMCP-Api's Start, gives the same words from the package.
     const exported = await import('../dist/server.js');
     assert.equal(exported.pastBoundWords(shots, { url: address(8193) }, 'easyscreenshotkit'), 'url: easyscreenshotkit takes at most 8,192 bytes here, and was given 8,193.');
@@ -15634,6 +15651,57 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     assert.equal(text(result), `## ${tool('take_screenshots').title}: not started\n\n${outPastSaid('easyscreenshotkit', 4097)}`);
     assert.deepEqual(fs.readdirSync(outDir), []);
   });
+});
+
+// A value a check of its kit's own refuses before any work (a kit file's rule, src/rules.ts) starts nothing: the schema refuses it
+// on this machine and hosted, where a job is counted once Start takes it, so the backend never hears of it, in the words buildCommand
+// gives it, which name the parameter and say what the kit takes, and a service's own Start gets them from ruleWords too.
+test('a value a kit\'s own check refuses before any work is refused by the schema on both sides, in buildCommand\'s words, and no job starts', async () => {
+  const kits = loadKitDefinitions();
+  const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: '', version: '' }]));
+  const { ruleWords } = await import('../dist/server.js');
+  const font = 'font: easycaptionkit takes a font family name, like Inter: not empty once the white space and a quote mark at each end are off, with no control character, no character that does not show, like a zero width space, and none of ; { } < >.';
+  const cases = [
+    ['caption_video', { font: 'Open;Sans' }, font],
+    ['caption_video', { font: ' "" ' }, font],
+    ['make_subtitles', { font: 'Inter\u200b' }, font],
+    ['plan_launch_film', { url: 'https://localhost:3000/' }, 'url: launch-film reads `https://localhost:3000/` as no address: it takes one whose host has a dot, written in letters, digits, dots and hyphens once IDNA writes it, like linear.app, or 127.0.0.1 for a site on this machine.'],
+    ['take_screenshots', { url: 'https://acme.com', sizes: ['desktop', 'desktop@2'] }, 'sizes: desktop is given twice.'],
+    ['fit_music', { length: '3601' }, 'length: musicfit takes 1 second to an hour, not `3601`.'],
+  ];
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  try {
+    for (const file of ['v.mp4', 'w.srt', 't.wav']) writeFileSync(path.join(root, file), '');
+    const local = { caption_video: { video: 'v.mp4', words: 'w.srt' }, make_subtitles: { words: 'w.srt' }, fit_music: { track: 't.wav' } };
+    for (const [name, input, said] of cases) {
+      assert.throws(() => buildCommand(tool(name), { ...(local[name] ?? {}), ...input }, { baseDir: root, installed }), { message: said }, name);
+      assert.equal(ruleWords(tool(name), input), said, name);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  for (const where of ['local', 'hosted']) {
+    let starts = 0;
+    const backend = backendOf({ where, view: { id: 'job_1', kit: 'easycaptionkit', tool: 'caption_video', title: tool('caption_video').title, status: 'running', exitCode: null, elapsedSeconds: 0 } });
+    const { start } = backend;
+    backend.start = async (...args) => {
+      starts += 1;
+      return start(...args);
+    };
+    await withClient({ backend, definitions: kits, maxToolInputElements: Infinity }, async client => {
+      const file = name => (where === 'local' ? name : `https://acme.com/${name}`);
+      const files = { caption_video: { video: file('v.mp4'), words: file('w.srt') }, make_subtitles: { words: file('w.srt') }, fit_music: { track: file('t.wav') } };
+      for (const [name, input, said] of cases) {
+        const result = await client.callTool({ name, arguments: { ...(files[name] ?? {}), ...input } });
+        assert.equal(result.isError, true, `${where} ${name}`);
+        assert.equal(text(result), `MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${said}`, `${where} ${name}`);
+      }
+      assert.equal(starts, 0, where);
+      const taken = await client.callTool({ name: 'caption_video', arguments: { ...files.caption_video, font: ' "Open Sans" ', wait_seconds: 0 } });
+      assert.notEqual(taken.isError, true, text(taken));
+      assert.equal(starts, 1, where);
+    });
+  }
 });
 
 // The bounds of a folder to save in are held from its path as the kit gets it, before anything looks at it: under confine, where a

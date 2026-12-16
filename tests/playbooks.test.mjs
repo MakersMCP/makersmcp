@@ -1064,6 +1064,8 @@ function argumentsFor(schema) {
     else if (branch.type === 'integer' || branch.type === 'number') args[name] = branch.minimum ?? 1;
     else if (branch.type === 'boolean') args[name] = true;
     else if (branch.type === 'array') args[name] = [branch.items?.enum?.[0] ?? 'x'];
+    // A text that takes a number too, as fit_music's length, a number its kit takes.
+    else if (property.anyOf?.some(each => each.type === 'number')) args[name] = 30;
     else if (/url|address|website|site/i.test(name)) args[name] = 'https://example.com';
     else args[name] = branch.pattern ? 'job:job0/file.json' : 'file.json';
   }
@@ -5451,7 +5453,8 @@ test('getting-started, jobs-and-files and the README say where each tool that wr
       for (const [name, param] of Object.entries(tool.params)) {
         if (!param.required) continue;
         const film = tool.name === 'render_launch_film' || (tool.name === 'make_launch_stills' && name === 'source');
-        input[name] = param.type === 'url' ? 'https://example.com' : path.join(videos, film ? 'film.json' : name === 'words' ? 'words.json' : 'demo.mp4');
+        // A required text, as fit_music's length, a time the kit takes.
+        input[name] = param.type === 'url' ? 'https://example.com' : param.type === 'string' ? '30' : path.join(videos, film ? 'film.json' : name === 'words' ? 'words.json' : 'demo.mp4');
       }
       // launch-film's tools run easybrandkit from an address, which buildCommand needs among the installed kits.
       const { folder } = buildCommand(tool, input, { baseDir, installed: new Map([['easybrandkit', resolveKit(definitions.find(kit => kit.kit === 'easybrandkit'))]]) });

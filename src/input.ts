@@ -122,6 +122,11 @@ export interface StrictInputOptions {
    */
   bounded?: string[];
   bound?: (data: Record<string, unknown>) => string | undefined;
+  /**
+   * For a kit tool, the words of a call whose value a check of its kit's own refuses before any work (ruleWords), asked once the
+   * call has no other issue: told as one issue of the whole call, so it starts nothing, in the words buildCommand gives it.
+   */
+  ruled?: (data: Record<string, unknown>) => string | undefined;
 }
 
 /**
@@ -320,12 +325,24 @@ export function strictInput<T extends z.ZodRawShape>(shape: T, options: StrictIn
     result.issues = [...result.issues.filter(issue => at(issue) !== name), { code: 'custom', path: [], input: data[name], message: words! }];
     return result;
   };
+  // A call with no other issue is asked the checks of its kit's own, whose refusal is one issue of the whole call.
+  const ruled = (result: Payload, data: unknown): Payload => {
+    if (result.issues.length || options.ruled === undefined || !isRecord(data)) return result;
+    let words: string | undefined;
+    try {
+      words = options.ruled(data);
+    } catch {
+      words = undefined;
+    }
+    if (words !== undefined) result.issues = [{ code: 'custom', path: [], input: data, message: words }];
+    return result;
+  };
   schema._zod.run = (payload, context) => {
     const data: unknown = payload.value;
     const result = checked(payload, context);
     return result instanceof Promise
-      ? result.then(done => pastBound(tooLong(typeFirst(done), data), data))
-      : pastBound(tooLong(typeFirst(result), data), data);
+      ? result.then(done => ruled(pastBound(tooLong(typeFirst(done), data), data), data))
+      : ruled(pastBound(tooLong(typeFirst(result), data), data), data);
   };
   return schema;
 }

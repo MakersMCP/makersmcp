@@ -55,7 +55,7 @@ export type { TextContext } from './texts.js';
 export { codeSpan } from './quoted.js';
 export { JobManager, Job, FolderBusyError } from './jobs.js';
 export type { JobSpec } from './jobs.js';
-export { ArgumentError, buildCommand, expandHome, pastBoundWords } from './args.js';
+export { ArgumentError, buildCommand, expandHome, pastBoundWords, ruleWords } from './args.js';
 export type { BuiltCommand, CommandContext } from './args.js';
 export { LocalBackend, failureText, listFiles, readDocs, viewJob } from './local-backend.js';
 export type { LocalBackendOptions } from './local-backend.js';

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
+import { RULES } from './rules.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
@@ -1497,6 +1498,10 @@ export function buildCommand(
     const reason = typeof value === 'string' && isUrl(value) ? unreadHost(value) : undefined;
     if (reason !== undefined) throw new ArgumentError(unreadHostWords(name, reason));
   }
+  // A value a check of the kit's own refuses before any work (ParamDefinition.rule), as its pattern, a character it refuses or
+  // another value it goes with, is refused before anything starts, in words that say what the kit takes.
+  const ruled = ruleWords(tool, call);
+  if (ruled !== undefined) throw new ArgumentError(ruled);
   for (const [name, param] of Object.entries(tool.params)) {
     let value = call[name];
     if (leftOutValue(param, value)) continue;
@@ -1824,6 +1829,45 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
     }
   }
   return undefined;
+}
+
+/**
+ * The words of the first value of a call that a check of its kit's own refuses (ParamDefinition.rule, src/rules.ts), or
+ * undefined: each read as makersmcp hands it to the kit, the text String writes for it, a list's items joined with commas and a
+ * repeat's items each, a text_or_path told as text where its pattern takes it, and an address parsed only where makersmcp parses
+ * its host (unreadHost). A service's own Start gives the same words from the package.
+ */
+export function ruleWords(tool: ToolDefinition, call: Record<string, unknown>): string | undefined {
+  for (const [name, param] of Object.entries(tool.params)) {
+    if (param.rule === undefined) continue;
+    const given = Object.hasOwn(call, name) ? call[name] : undefined;
+    // A value buildCommand leaves out, as empty text or an empty list, reaches no kit.
+    if (leftOutValue(param, given) || (Array.isArray(given) && given.length === 0)) continue;
+    let value: string | string[];
+    if (param.type === 'list' || param.type === 'repeat') {
+      if (!Array.isArray(given)) continue;
+      // As the kit gets it: a list joined with commas as join writes it, a repeat item by item.
+      value = param.type === 'list' ? given.join(',') : given.map(item => String(item));
+    } else {
+      const read = readValue(param, given);
+      if (typeof read !== 'string') continue;
+      value = read;
+    }
+    const text = param.type === 'text_or_path' && typeof value === 'string' ? takesText(param, value) === true : undefined;
+    const words = RULES[param.rule]?.({ name, value, call, text, url: ruleAddress });
+    if (words !== undefined) return words;
+  }
+  return undefined;
+}
+
+/** An address as the URL parser reads it for a rule, or 'unread' for one whose host makersmcp never parses (unreadHost). */
+function ruleAddress(address: string): URL | undefined | 'unread' {
+  if (unreadHost(address) !== undefined) return 'unread';
+  try {
+    return new URL(address);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
