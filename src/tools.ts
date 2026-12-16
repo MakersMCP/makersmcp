@@ -3,16 +3,16 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, textPattern, tooLongValue, unprintablePath, unreadAddress } from './args.js';
+import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, textPattern, tooLongValue, unprintablePath, unreadAddress } from './args.js';
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
-import { strictInput } from './input.js';
+import { BOUND_ISSUE, strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
 import { MOST_ITEMS, type ParamDefinition, type ToolDefinition } from './kits.js';
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
 import { checkNextLines, continuedResult, errorResult, jobListed, jobOutputSchema, jobResult, shownView, type ResultContext } from './results.js';
-import { BASE_DIR_IN_WORDS, fillText, inWords, templateInWords, TextError, WAIT_SECONDS, withoutUnlisted, type TextContext } from './texts.js';
+import { BASE_DIR_IN_WORDS, fillText, flagWords, inWords, templateInWords, TextError, WAIT_SECONDS, withoutUnlisted, type TextContext } from './texts.js';
 
 /** A kit tool this server lists, with the kit it is of. */
 export interface RegisteredKitTool {
@@ -103,7 +103,7 @@ function kitText(text: string, context: ToolContext, where: string): string {
  */
 function inBound(text: z.ZodString, most: number | undefined): z.ZodString {
   if (most === undefined) return text;
-  return text.max(most, { abort: true }).refine(value => Buffer.byteLength(value, 'utf8') <= most, { message: `at most ${most} bytes, as the kit takes`, abort: true });
+  return text.max(most, { message: BOUND_ISSUE, abort: true }).refine(value => Buffer.byteLength(value, 'utf8') <= most, { message: BOUND_ISSUE, abort: true });
 }
 
 /** The most items a list or a repeat takes: its kit file's mostItems, or MOST_ITEMS for a kit whose input is params. */
@@ -177,7 +177,7 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
       const counted = items === undefined ? list : list.max(items);
       const most = param.most;
       // As the kit counts a list: its items joined with commas.
-      schema = most === undefined ? counted : counted.refine(value => value.reduce((sum, item) => sum + Buffer.byteLength(item, 'utf8') + 1, -1) <= most, `at most ${most} bytes, its items joined with commas, as the kit takes`);
+      schema = most === undefined ? counted : counted.refine(value => value.reduce((sum, item) => sum + Buffer.byteLength(item, 'utf8') + 1, -1) <= most, BOUND_ISSUE);
       break;
     }
     case 'repeat': {
@@ -385,9 +385,37 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   const addressOrFile = Object.entries(tool.params)
     .filter(([name, param]) => hosted && Object.hasOwn(shape, name) && param.type === 'url_or_path' && param.filePattern !== undefined)
     .map(([name]) => name);
+  // The names the kit gives its options in its own reports, as the parameters of a run it suggests, each its flag without the two
+  // dashes, like max-chars or no-trim: such a name is told the argument it stands for here, as a result writes the flag, and one
+  // whose argument only a local server takes, or out where every job saves in a folder of its own, that argument's hint.
+  const kitNames: Record<string, string> = {};
+  const words = flagWords(kit.definition, tool, context.backend.where);
+  for (const [name, param] of [...Object.entries(tool.params), ['out_dir', { flag: tool.out?.flag } as Partial<ParamDefinition>] as const]) {
+    if (!param.flag) continue;
+    const member = param.flag.replace(/^-+/, '');
+    if (member === name || Object.hasOwn(shape, member)) continue;
+    if (Object.hasOwn(hints, name)) hints[member] = hints[name]!;
+    else if (Object.hasOwn(shape, name) && words.has(param.flag)) kitNames[member] = words.get(param.flag)!.replace(/^(\w+)/, '`$1`');
+  }
+  // The members of the tool's stdin: one a parameter fills is that parameter, like pwa-check for manifest, and one the tool always
+  // gives, like "command": "subtitles", is the tool itself.
+  for (const [member, text] of Object.entries(tool.stdin ?? {})) {
+    if (Object.hasOwn(shape, member)) continue;
+    const filled = typeof text === 'string' ? /^\{(\w+)\}$/.exec(text)?.[1] : undefined;
+    if (filled !== undefined) {
+      if (Object.hasOwn(shape, filled)) kitNames[member] = `\`${filled}\``;
+    } else {
+      hints[member] = `${tool.name} is the kit's run with "${member}": ${JSON.stringify(text)}, so it takes no \`${member}\`.`;
+    }
+  }
+  // The arguments a kit's bound holds (paramSchema), whose issues the call is told in buildCommand's words.
+  const bounded = Object.entries(tool.params)
+    .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && (param.type === 'list' || param.type === 'repeat'))))
+    .map(([name]) => name);
+  const bound = (data: Record<string, unknown>) => pastBoundWords(tool, data, kit.definition.kit);
   const parts: ListedParts = {
     description: kitToolDescription(context, kit, tool),
-    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile }),
+    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, bounded, bound }),
     outDir: Object.hasOwn(shape, 'out_dir'),
   };
   if (listedParts.size >= MAX_LISTED_PARTS) listedParts.clear();

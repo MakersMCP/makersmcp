@@ -15444,6 +15444,10 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
       assert.throws(() => build(input), error => error instanceof ArgumentError && error.message === said, said);
     }
     assert.equal(lineOf(build({ sizes: Array(2048).fill('x') })).sizes.length, 4095);
+    // A service's own check of a call before it starts a job, as MakersMCP-Api's Start, gives the same words from the package.
+    const exported = await import('../dist/server.js');
+    assert.equal(exported.pastBoundWords(shots, { url: address(8193) }, 'easyscreenshotkit'), 'url: easyscreenshotkit takes at most 8,192 bytes here, and was given 8,193.');
+    assert.equal(exported.MOST_ITEMS, 10_000);
     // A command line kit's list takes more items, as the caps count it.
     const fake = definitions[0].tools.find(entry => entry.name === 'fake_make');
     assert.ok(buildCommand(fake, { url: 'https://acme.com', sizes: Array(10_001).fill('x') }, { baseDir: root, installed: new Map() }).args.includes('--sizes'));
@@ -15469,15 +15473,74 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
       assert.equal(schema.sizes.maxItems, 10_000, where);
       const fonts = tools.find(entry => entry.name === 'make_font_kit').inputSchema.properties;
       assert.equal(fonts.url.maxLength, 8192, where);
-      for (const extra of [{ url: address(8193) }, { url: 'https://acme.com', page: Array(1001).fill('/a') }, { url: 'https://acme.com', sizes: Array(10_001).fill('x') }, { url: 'https://acme.com', lang: `en${'-abcdefgh'.repeat(4)}` }]) {
+      // The schema's refusal is one of the whole call in buildCommand's words, which name the argument, the kit and its bound, on
+      // each side: a text past its bound in bytes, one within it in characters and past it in bytes, too many items, an item too long,
+      // and a list whose items joined with commas pass its bound.
+      for (const [extra, said] of [
+        [{ url: address(8193) }, 'url: easyscreenshotkit takes at most 8,192 bytes here, and was given 8,193.'],
+        [{ url: 'https://acme.com', page: Array(1001).fill('/a') }, 'page: easyscreenshotkit takes at most 1,000 items here, and was given 1,001.'],
+        [{ url: 'https://acme.com', sizes: Array(10_001).fill('x') }, 'sizes: easyscreenshotkit takes at most 10,000 items here, and was given 10,001.'],
+        [{ url: 'https://acme.com', lang: `en${'-abcdefgh'.repeat(4)}` }, 'lang: easyscreenshotkit takes at most 35 bytes here, and was given 38.'],
+        [{ url: 'https://acme.com', lang: '\u00e9'.repeat(20) }, 'lang: easyscreenshotkit takes at most 35 bytes here, and was given 40.'],
+        [{ url: 'https://acme.com', hide: ['.a', `.${'b'.repeat(4096)}`] }, 'hide: easyscreenshotkit takes at most 4,096 bytes of each item here, and item 2 has 4,097.'],
+        [{ url: 'https://acme.com', sizes: ['x'.repeat(2048), 'y'.repeat(2048)] }, 'sizes: easyscreenshotkit takes at most 4,096 bytes here, its items joined with commas, and was given more.'],
+      ]) {
         const result = await client.callTool({ name: 'take_screenshots', arguments: extra });
         assert.equal(result.isError, true, `${where} ${Object.keys(extra).join(' ')}`);
-        assert.match(text(result), /^MCP error -32602: Input validation error/, where);
+        assert.equal(text(result), `MCP error -32602: Input validation error: Invalid arguments for tool take_screenshots: ${said}`, where);
       }
       assert.equal(starts, 0, where);
       const taken = await client.callTool({ name: 'take_screenshots', arguments: { url: address(8192), wait_seconds: 0 } });
       assert.notEqual(taken.isError, true, text(taken));
       assert.equal(starts, 1, where);
+    });
+  }
+});
+
+// A kit's reports write the runs they suggest as the kit's parameters, each member a flag without its two dashes, like max-chars,
+// no-trim or out, or a member of the tool's stdin, like pwa-check. A call that gives such a name is refused with the spelling of
+// the argument it stands for here, as a result writes the flag (flagWords), on this machine and hosted, where an argument only a
+// local server takes, and out, get the hint of that argument, and a member the tool always gives, like "command": "subtitles",
+// is told that the tool is that run.
+test('a call that gives an argument by the name a kit gives it, as max-chars, no-trim, out or pwa-check, is refused with the argument\'s own spelling here', async () => {
+  const kits = loadKitDefinitions();
+  const { flagWords } = await import('../dist/texts.js');
+  for (const where of ['local', 'hosted']) {
+    await withClient({ backend: backendOf({ where }), definitions: kits }, async client => {
+      const { tools } = await client.listTools();
+      const said = async (name, args) => text(await client.callTool({ name, arguments: args }));
+      assert.match(await said('make_subtitles', { words: 'w.srt', 'max-chars': 32 }), /Unknown argument `max-chars` \(use `max_chars`\)\./, where);
+      assert.match(await said('reframe_video', { video: 'v.mp4', 'no-trim': true }), /Unknown argument `no-trim` \(use `trim` false\)\./, where);
+      assert.match(await said('make_font_kit', { url: 'https://acme.com', timeout: 60 }), /Unknown argument `timeout` \(use `timeout_seconds`\)\./, where);
+      assert.match(await said('check_pwa_screenshots', { 'pwa-check': 'https://acme.com/manifest.json' }), /Unknown argument `pwa-check` \(use `manifest`\)\./, where);
+      assert.match(await said('launch_film_guide', { command: 'looks' }), /Unknown argument `command` \(use `topic`\)\./, where);
+      assert.match(await said('make_subtitles', { words: 'w.srt', command: 'subtitles' }), /Unknown argument `command`\. [^\n]* make_subtitles is the kit's run with "command": "subtitles", so it takes no `command`\./, where);
+      assert.match(await said('analyze_music', { track: 't.wav', analyze: true }), /analyze_music is the kit's run with "analyze": true, so it takes no `analyze`\./, where);
+      const out = await said('caption_video', { video: 'v.mp4', words: 'w.srt', out: 'x' });
+      if (where === 'local') assert.match(out, /Unknown argument `out` \(use `out_dir`\)\./);
+      else assert.match(out, /Unknown argument `out`\. [^\n]*Each job here saves in a folder of its own, so no tool here takes `out_dir`\./);
+      // Hosted, check_pwa_screenshots takes no timeout_seconds, which only a local server takes, and its kit's timeout gets its hint.
+      if (where === 'hosted') assert.match(await said('check_pwa_screenshots', { manifest: 'https://acme.com/manifest.json', timeout: 60 }), /Only makersmcp on the user's own machine takes `timeout_seconds`\./);
+      // Every flag of every kit tool whose name is not its argument's, as the tool lists it here: the refusal names that argument.
+      let tried = 0;
+      for (const kit of kits) {
+        const words = flagWords(kit, undefined, where);
+        for (const tool of kit.tools) {
+          const listed = tools.find(entry => entry.name === tool.name);
+          if (!listed) continue;
+          for (const [name, param] of Object.entries(tool.params)) {
+            const member = param.flag?.replace(/^-+/, '');
+            if (!member || member === name || !Object.hasOwn(listed.inputSchema.properties, name)) continue;
+            const refusal = await said(tool.name, { [member]: param.type === 'boolean' ? true : '1' });
+            // The argument's own name where it is the kit's written with _ for each -, as reduced_motion for reduced-motion, else the
+            // words a result gives the flag, as `trim` false for no-trim.
+            const use = [`(use \`${name}\`)`, `(use ${words.get(param.flag).replace(/^(\w+)/, '`$1`')})`];
+            assert.ok(use.some(each => refusal.includes(`Unknown argument \`${member}\` ${each}.`)), `${where} ${tool.name} ${member}: ${refusal}`);
+            tried += 1;
+          }
+        }
+      }
+      assert.ok(tried >= 20, `${where}: ${tried} names`);
     });
   }
 });

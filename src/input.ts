@@ -101,6 +101,21 @@ export interface StrictInputOptions {
    * unreadHowWords.
    */
   addressOrFile?: string[];
+  /**
+   * For a kit tool, the names its kit gives its options in its own words, each flag without its two dashes, as easycaptionkit's
+   * CAPTIONS.md writes max-chars and reframekit's FORMATS.md no-trim, each with the words of the argument it stands for here,
+   * like `max_chars` or `trim` false: a call that gives such a name is told the argument's own spelling, where no name the tool
+   * takes is written the same.
+   */
+  kitNames?: Record<string, string>;
+  /**
+   * For a kit tool, the arguments whose value its kit holds to a bound of its own (ParamDefinition.most and mostItems, and a list
+   * or a repeat of a kit whose input is params), and the words of a call past one (pastBoundWords): zod's issues there, of a text
+   * or a list too long or of an item too long, are told in those words, as one of the whole call, so a call past a bound gets
+   * the words buildCommand gives it, which name the argument, the kit and its bound.
+   */
+  bounded?: string[];
+  bound?: (data: Record<string, unknown>) => string | undefined;
 }
 
 /**
@@ -110,7 +125,8 @@ export interface StrictInputOptions {
 export function unknownArgumentsText(names: string[], known: string[], options: StrictInputOptions = {}, tagged = false): string {
   const named = names.slice(0, MOST_NAMED).map(name => {
     const right = rightArgument(name, known);
-    return right ? `${codeSpan(name)} (use \`${right}\`)` : codeSpan(name);
+    if (right) return `${codeSpan(name)} (use \`${right}\`)`;
+    return Object.hasOwn(options.kitNames ?? {}, name) ? `${codeSpan(name)} (use ${options.kitNames![name]})` : codeSpan(name);
   });
   if (names.length > MOST_NAMED) named.push(`and ${names.length - MOST_NAMED} more`);
   // Over every name the call gave, those past the ones the refusal names too.
@@ -169,7 +185,9 @@ export function strictInput<T extends z.ZodRawShape>(shape: T, options: StrictIn
     ...(options.texts ?? []).map(name => [name, unreadWords(name)]),
     ...(options.addressOrFile ?? []).map(name => [name, unreadHowWords(name)]),
   ] as Array<[string, string]>).filter(([name]) => Object.hasOwn(shape, name)));
-  const ranOut = (issue: Issue, name: string) => issue.code === 'custom' && issue.message === unread.get(name);
+  // Only an argument whose check can run a pattern out: zod words a check's own issue once the parse ends, so a refine's issue at any
+  // other argument has no message yet here, which no argument's words would be.
+  const ranOut = (issue: Issue, name: string) => issue.code === 'custom' && unread.has(name) && issue.message === unread.get(name);
   // zod's issue of such an address, made one of the whole call, which the SDK writes without a
   // path, so the sentence comes after the argument's name; and such an issue for an item. One
   // longer than MOST_VALUE_BYTES is left to tooLong, as taking the white space off would not do,
@@ -276,10 +294,35 @@ export function strictInput<T extends z.ZodRawShape>(shape: T, options: StrictIn
     });
     return result;
   };
+  // The issues of an argument whose value passes its kit's bound, once the cap has told one longer than MOST_VALUE_BYTES in its own
+  // words: told in the words of the bound, as one issue of the whole call, where those words name that argument. zod words a
+  // bound's own issue only once the parse ends, and a text that takes a number too fails as its union, so the value itself is
+  // read again here (pastBoundWords), as buildCommand reads it, for each call with an issue at such an argument.
+  const bounded = new Set((options.bounded ?? []).filter(name => Object.hasOwn(shape, name)));
+  const pastBound = (result: Payload, data: unknown): Payload => {
+    if (!bounded.size || options.bound === undefined || !isRecord(data)) return result;
+    const at = (issue: Issue) => (issue.path?.length ? String(issue.path[0]) : undefined);
+    if (!result.issues.some(issue => bounded.has(at(issue) ?? ''))) return result;
+    let words: string | undefined;
+    try {
+      words = options.bound(data);
+    } catch {
+      words = undefined;
+    }
+    const name = words === undefined ? undefined : [...bounded].find(each => words!.startsWith(`${each}: `));
+    if (name === undefined || !result.issues.some(issue => at(issue) === name)) return result;
+    result.issues = [...result.issues.filter(issue => at(issue) !== name), { code: 'custom', path: [], input: data[name], message: words! }];
+    return result;
+  };
   schema._zod.run = (payload, context) => {
     const data: unknown = payload.value;
     const result = checked(payload, context);
-    return result instanceof Promise ? result.then(done => tooLong(typeFirst(done), data)) : tooLong(typeFirst(result), data);
+    return result instanceof Promise
+      ? result.then(done => pastBound(tooLong(typeFirst(done), data), data))
+      : pastBound(tooLong(typeFirst(result), data), data);
   };
   return schema;
 }
+
+/** The message of a schema's check of a bound of a kit's (paramSchema in tools.ts), which strictInput tells in the bound's words. */
+export const BOUND_ISSUE = 'past the bound the kit takes';
