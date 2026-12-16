@@ -3916,7 +3916,7 @@ function canarySpawns() {
  * needs: ffmpeg alone, or Chrome too (run with MAKERSMCP_SLOW=1 and a local site, as the facts tests run theirs), a job may also
  * fail where the kit refuses]. `dir` is the base folder, where the files are laid out; `site` the local site's address.
  */
-function canaryCalls(c, dir, site) {
+function canaryCalls(c, dir, site, named) {
   const put = (file, body) => {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     writeFileSync(path.join(dir, file), body);
@@ -3969,6 +3969,9 @@ function canaryCalls(c, dir, site) {
       // launch-film runs easybrandkit on the site, handing it the address on its stdin.
       ['plan_launch_film', { url: `${site}${c}/`, out_dir: `site-film-${c}` }, 'chrome'],
       ['render_launch_film', { film: `render-${c}/film.json` }, 'chrome'],
+      // A demo given no out_dir saves in a folder named from the host, here a name under localhost that holds the canary, which
+      // reaches ffmpeg as part of the whole path of each file it writes there: the exception easyscreenshotkit's demo has.
+      ['record_demo_video', { url: `${named}${c}/`, pages: 1, gif: false }, 'chrome'],
       ['caption_video', { video: film, words: `words-${c}.srt`, out_dir: `drawn-${c}` }, 'chrome'],
     );
   }
@@ -3995,12 +3998,17 @@ test('no value from outside a call stands on any command line or in any environm
   writeFileSync(spawns, '');
   const scripts = new Map(kits.map(kit => [kit.kit, resolveKit(kit, kitPaths).script]));
   let site;
+  // The same site on ::1, where a name under localhost leads here.
+  let loopback;
   if (process.env.MAKERSMCP_SLOW === '1') {
-    site = http.createServer((request, response) => {
+    const page = (request, response) => {
       response.writeHead(200, { 'content-type': 'text/html' });
       response.end(`<!doctype html><title>Acme ${c}</title><body style="font:24px sans-serif"><h1>${c} widgets</h1><p>For every team.</p><div style="height:2400px"></div><a href="/${c}/more">Features</a></body>`);
-    });
+    };
+    site = http.createServer(page);
     await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+    loopback = http.createServer(page);
+    await new Promise(resolve => loopback.listen(site.address().port, '::1', resolve));
   }
   const wrong = new Set();
   const seen = { looks: 0, ffmpeg: 0, tolerated: 0 };
@@ -4055,7 +4063,7 @@ test('no value from outside a call stands on any command line or in any environm
     assert.equal(started.status, 0, String(started.stderr));
     assert.deepEqual(readFileSync(spawns, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(entry => entry.argv).map(entry => entry.program), ['true']);
     writeFileSync(spawns, '');
-    const calls = canaryCalls(c, baseDir, site && `http://127.0.0.1:${site.address().port}/`);
+    const calls = canaryCalls(c, baseDir, site && `http://127.0.0.1:${site.address().port}/`, site && `http://${c}.localhost:${site.address().port}/`);
     const backend = new LocalBackend({ baseDir, kitPaths, confine: true, launcher: launcherWith({ NODE_OPTIONS: `--require ${preload}`, CANARY_WORDS: path.join(helper, 'canary.txt'), CANARY_SPAWNS: spawns }) });
     server = createMcpServer({ backend });
     client = new Client({ name: 'test-client', version: '1.0.0' });
@@ -4095,6 +4103,7 @@ test('no value from outside a call stands on any command line or in any environm
     await client?.close();
     await server?.close();
     site?.close();
+    loopback?.close();
     rmSync(baseDir, { recursive: true, force: true });
     rmSync(helper, { recursive: true, force: true });
   }
