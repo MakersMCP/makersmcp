@@ -6,6 +6,8 @@ A kit is a command line tool with its own repository and npm package. makersmcp 
 {
   "kit": "easybrandkit",
   "package": "easybrandkit",
+  "input": "params",
+  "paramsSince": "0.5.0",
   "field": "design",
   "about": "A website's brand kit: its real logo files, colors, fonts and first screen.",
   "repository": "https://github.com/MakersMCP/easybrandkit",
@@ -19,11 +21,11 @@ A kit is a command line tool with its own repository and npm package. makersmcp 
       "asks": "a site's logo, colors, fonts or brand guidelines",
       "playbook": "brand",
       "description": "Reads a website in a headless browser ... card.png is the picture to show first.",
-      "args": ["{url}"],
+      "stdin": { "url": "{url}" },
       "out": { "flag": "--out", "name": "easybrandkit-{host}", "ownOnly": true },
       "destructive": true,
       "params": {
-        "url": { "type": "url", "required": true, "description": "The website, like https://linear.app" },
+        "url": { "type": "url", "most": 8192, "required": true, "description": "The website, like https://linear.app" },
         "facts": { "type": "boolean", "flag": "--facts", "default": false, "description": "Also read what the site claims about itself." },
         "stores": { "type": "boolean", "flag": "--no-stores", "when": false, "description": "Set to false to skip app store listings." }
       },
