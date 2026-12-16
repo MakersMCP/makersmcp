@@ -6125,3 +6125,24 @@ test('jobs-and-files and the launch-film topic say that launch-film\'s tools rep
   // Hosted, every job writes a folder of its own.
   for (const topic of ['jobs-and-files', 'launch-film']) assert.ok(!(await readTopics({ where: 'hosted', limits: LIMITS }, [topic])).includes('a file of the user\'s'), topic);
 });
+
+// reframekit's FORMATS.md and easycaptionkit's CAPTIONS.md write the run they suggest as the kit's parameters, for a person who runs
+// the kit, each member a flag without its dashes: the reframe and captions topics give each as the tool's argument, by the members
+// the installed kits write and the parameters makersmcp's flag words give those flags.
+test('the reframe and captions topics give the arguments for the parameters FORMATS.md and CAPTIONS.md write, by the members the installed kits write', async () => {
+  const definitions = loadKitDefinitions();
+  const read = (kit, file) => readFileSync(path.join(resolveKit(definitions.find(entry => entry.kit === kit)).dir, file), 'utf8');
+  const reframe = read('reframekit', 'skills/reframekit/scripts/lib/report.js');
+  assert.ok(reframe.includes('const next = { video, crop, for: places.join(","), out: dir };') && reframe.includes('if (trim === false) next["no-trim"] = true;'), 'reframekit writes its run again another way now');
+  const captions = read('easycaptionkit', 'skills/easycaptionkit/scripts/lib/report.js');
+  assert.ok(captions.includes('p["max-chars"] = o.maxChars') && captions.includes('out: fromStart(out)') && captions.includes('if (o.places && o.places.length) p.for = o.places.join(",");'), 'easycaptionkit writes its runs another way now');
+  // The names apart are those whose flag stands for a parameter of another name, as a result writes those flags.
+  const words = (kit, tool) => flagWords(definitions.find(entry => entry.kit === kit), definitions.find(entry => entry.kit === kit).tools.find(entry => entry.name === tool));
+  assert.deepEqual(['--out', '--no-trim'].map(flag => words('reframekit', 'reframe_video').get(flag)), ['out_dir', 'trim false']);
+  assert.deepEqual(['--max-chars', '--out'].map(flag => words('easycaptionkit', 'make_subtitles').get(flag)), ['max_chars', 'out_dir']);
+  // plan_reframe's description names the parameters FORMATS.md gives, where it named a command.
+  assert.ok(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'plan_reframe').description.includes('and FORMATS.md, which the result shows with the parameters that render the plan.'));
+  const local = await readTopics({}, ['reframe', 'captions']);
+  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list.'));
+  assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
+});

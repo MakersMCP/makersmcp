@@ -3830,8 +3830,8 @@ test('a cuts text that names a socket or a device in the base folder is refused 
   }
 });
 
-// A value a call gives that holds more than 2 MiB of UTF-8 (MOST_VALUE_BYTES) starts nothing, as no system hands a kit one that
-// long as one argument, and no kit's pattern reads it first. The cuts pattern, matched in full, ran V8's stack out on numbers and
+// A value a call gives that holds more than 2 MiB of UTF-8 (MOST_VALUE_BYTES) starts nothing, as makersmcp hands a kit no value
+// that long, and no kit's pattern reads it first. The cuts pattern, matched in full, ran V8's stack out on numbers and
 // commas of about 3.05 million characters with V8's regexp optimizations and about 2.1 million without, in Node 22.22.1 and
 // 24.22.1, and OVERFLOWING_CUTS, 3,500,000 whole numbers in 6,999,999 characters, is more than twice the first. The refusal names
 // the parameter, and for a text a tool takes as it is or as a file says to give a file.
@@ -3840,7 +3840,7 @@ const OVERFLOWING_CUTS = `${'1,'.repeat(3499999)}1`;
 // optimizations, and the cuts pattern so compiled ran its stack out on about 4.19 million digits, more than twice these, in Node
 // 22.22.1 and 24.22.1, where with them it read 20 million.
 const UNDER_THE_CAP_CUTS = '1'.repeat(2_000_000);
-const tooLongSaid = (name, file) => `${name}: the value is longer than 2 MiB, more than any system hands a kit as one argument.${file ? ' Give the text as a file.' : ''}`;
+const tooLongSaid = (name, file) => `${name}: the value is longer than 2 MiB, more than makersmcp hands a kit as one value.${file ? ' Give the text as a file.' : ''}`;
 // The refusal of a text on which a pattern runs V8's stack out, which names no length, as the text may be one the cap lets through.
 const unreadSaid = name => `${name}: the value is too long for makersmcp to tell whether it is text the kit takes. Give the text as a file.`;
 // The refusal of a value on which a pattern that tells how the kit reads it runs V8's stack out, which names no length either.
@@ -4791,9 +4791,9 @@ process.stdout.write(JSON.stringify(answers));`;
     assert.deepEqual([said, counted], [refused, 3]);
     // docs/kits.md and the README say so where they say what the cap refuses.
     const docs = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
-    assert.ok(docs.includes('and a `repeat` whose items with their flags pass 6 MiB in all is refused too, as no system hands a kit that much.'));
+    assert.ok(docs.includes('and a `repeat` whose items with their flags pass 6 MiB in all is refused too, as makersmcp hands a kit no more.'));
     const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
-    assert.ok(readme.includes('and such a list whose items with their flags pass 6 MiB in all starts nothing, as no system hands a kit that much.'));
+    assert.ok(readme.includes('and such a list whose items with their flags pass 6 MiB in all starts nothing, as makersmcp hands a kit no more.'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

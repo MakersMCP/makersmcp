@@ -65,6 +65,10 @@ caption_video {"video": "job:<job_id>/demo.mp4", "words": "job:<job_id>/steps.js
 4. When one covers something, caption again with `position` middle or top. A long word that is drawn smaller needs a lower `max_chars` or `size`.
 <!-- local -->
 5. To fix a misheard word, edit its text in the words.json of the result's folder and caption again with that words.json as `words`, the same video and the same folder. From then on, a run into that folder from the first words file is refused, so the fix is never lost.
+   CAPTIONS.md writes each run it suggests as easycaptionkit's parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.
+<!-- with check_video -->
+   Its check of the video, as launch-film's parameters, is a `check_video` call.
+<!-- end -->
 <!-- end -->
 <!-- hosted -->
 5. A words.json cannot be changed here: for a misheard word, ask the user for a corrected words file by link.

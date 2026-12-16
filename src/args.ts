@@ -431,7 +431,7 @@ const nestedStandIns = new WeakSet<object>();
 
 /** The refusal of a value longer than MOST_VALUE_BYTES, which for a text the kit takes as it is or as a file (`text`) says to give a file. */
 export function tooLongWords(name: string, text: boolean): string {
-  return `${name}: the value is longer than 2 MiB, more than any system hands a kit as one argument.${text ? ' Give the text as a file.' : ''}`;
+  return `${name}: the value is longer than 2 MiB, more than makersmcp hands a kit as one value.${text ? ' Give the text as a file.' : ''}`;
 }
 
 /**
