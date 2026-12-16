@@ -54,6 +54,7 @@
       "stdin": {"url": "{url}"},
       "out": {
         "flag": "--out",
+        "most": 4096,
         "name": "launch-film-{host}",
         "replaces": {
           "brand": {
@@ -130,6 +131,7 @@
       "stdin": {"command": "plan", "url": "{url}"},
       "out": {
         "flag": "--out",
+        "most": 4096,
         "name": "launch-film-{host}",
         "replaces": {
           "brand": {
@@ -237,6 +239,7 @@
       "stdin": {"command": "stills", "source": "{source}"},
       "out": {
         "flag": "--out",
+        "most": 4096,
         "name": "launch-film-{host}",
         "otherwise": "{dir:source}",
         "replaces": {
@@ -291,7 +294,7 @@
       "description": "Checks any video by measuring it with ffmpeg: size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping, and whether the cuts land on the beat. It writes CHECK.md (pass or fail, with every check), which the result shows, check.json, sheet.png (a frame from each shot) and wave.png (the sound over time). A failed check is a normal result here. It knows no platform, and does not measure file size, codec, bitrate or the space an app's buttons cover. For a place's limits, file size and codecs, use check_place_limits instead. A launch film is {fact:launch-film.fps} frames a second and measures about {fact:launch-film.lufs} LUFS as it was rendered.",
       "stdin": {"command": "check", "film": "{film}"},
       "needs": ["ffmpeg"],
-      "out": { "flag": "--out", "name": "{dir:film}/check" },
+      "out": { "flag": "--out", "most": 4096, "name": "{dir:film}/check" },
       "destructive": true,
       "check": true,
       "report": "CHECK.md",

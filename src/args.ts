@@ -1657,6 +1657,12 @@ export function buildCommand(
       if (away) throw new ArgumentError(`out_dir: ${tool.name} takes no out_dir. Leave out_dir out.`);
     } else if (given !== undefined || named !== undefined) {
       folder = given !== undefined ? resolve('out_dir', given) : path.resolve(baseDir, named!);
+      // The kit holds the folder's path it is handed to its bound (out.most) before any work, as every kit holds its out to
+      // 4096 bytes, so one longer, given or the default in baseDir, is refused here, before anything looks at it.
+      const size = Buffer.byteLength(folder, 'utf8');
+      if (tool.out.most !== undefined && size > tool.out.most) {
+        throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, given !== undefined));
+      }
       if (given === undefined) held(asked, folder);
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
       if (object) object[flagMember(tool.out.flag)] = folder;
@@ -1795,9 +1801,25 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
     } else if (param.most !== undefined && typeof value !== 'boolean') {
       const size = bytes(value);
       if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes here, and was given ${many(size)}.`;
+    } else if (param.mostUnits !== undefined && typeof value !== 'boolean') {
+      const units = unitsOf(param, value);
+      if (units > param.mostUnits) {
+        const counted = param.mostUnitsUnquoted ? ', without the white space and a quote mark at each end' : '';
+        return `${name}: ${kit} takes at most ${many(param.mostUnits)} characters here, as UTF-16 counts them${counted}, and was given ${many(units)}.`;
+      }
     }
   }
   return undefined;
+}
+
+/**
+ * The UTF-16 code units a kit counts in a value bounded by mostUnits, as JavaScript counts a text's length: of the text String
+ * writes for it, and with mostUnitsUnquoted of the name the kit reads, its white space taken off both ends and then a quote mark
+ * at its start and one at its end, as easycaptionkit reads a font's name (`.trim().replace(/^["']|["']$/g, "")`).
+ */
+export function unitsOf(param: ParamDefinition, value: unknown): number {
+  const text = String(value);
+  return (param.mostUnitsUnquoted ? text.trim().replace(/^["']|["']$/g, '') : text).length;
 }
 
 /**
@@ -1820,6 +1842,17 @@ export function usedKitWords(kit: string, tool: ToolDefinition, installed: Map<s
     return `${tool.name} runs ${used}${why}.${unless}`;
   }
   return undefined;
+}
+
+/**
+ * The refusal of a call whose folder to save in, as makersmcp hands it to the kit, a whole path, passes the bytes the kit takes in
+ * it (OutDefinition.most): out_dir given, or the default folder in baseDir, which a shorter out_dir moves.
+ */
+function outPastWords(kit: string, tool: ToolDefinition, most: number, size: number, given: boolean): string {
+  const many = (count: number) => count.toLocaleString('en-US');
+  return given
+    ? `out_dir: ${kit} takes at most ${many(most)} bytes in the path of the folder it saves in, and was given one of ${many(size)} as a whole path.`
+    : `out_dir: ${kit} takes at most ${many(most)} bytes in the path of the folder it saves in, and the folder ${tool.name} saves in here has ${many(size)} as a whole path: give out_dir a folder with a shorter path.`;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */

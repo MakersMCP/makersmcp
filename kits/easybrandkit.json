@@ -25,7 +25,7 @@
       "makes": ["a website's brand kit"],
       "description": "Reads a website in a headless browser, the way it is drawn, and saves its brand in one folder: the logo files cut from their real background (PNG and SVG), the colors with where each one is used, the fonts, the first screen, a brand card, and the app store icon and screenshots when the site links to its apps. BRAND.md is the file to read first and card.png the picture to show the user; brand.json is for tools and _brand.yml for Quarto and Shiny. With facts, it also saves what the site claims about itself, each claim with its page, in FACTS.md, for copy that needs the site's numbers, customers, quotes or prices; a launch film does not read it. An App Store listing at apps.apple.com or itunes.apple.com, or a Google Play listing, works as the address, a social profile is refused, and a deeper page is read from the home page. For font files and their licenses, use make_font_kit instead.",
       "stdin": {"url": "{url}"},
-      "out": { "flag": "--out", "name": "easybrandkit-{host}", "ownOnly": true },
+      "out": { "flag": "--out", "most": 4096, "name": "easybrandkit-{host}", "ownOnly": true },
       "destructive": true,
       "params": {
         "url": { "type": "url", "most": 8192, "required": true, "description": "The product's website, like https://linear.app, or its App Store or Google Play listing. An App Store listing is read at apps.apple.com or itunes.apple.com, and a link to one at another host is no listing: one at geo.itunes.apple.com is read as Apple's own website, and one under www., m. or mobile. is refused. A deeper page is read from the home page, and a social profile is refused." },

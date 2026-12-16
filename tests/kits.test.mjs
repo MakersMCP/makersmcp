@@ -117,9 +117,9 @@ const DRY_RUNS = { reframekit: false, easycaptionkit: false, voiceoverfit: true 
  * A call as makersmcp builds it for a check of its values: each required parameter the input leaves out is given a value of its
  * kind, an address, an enum's first value, a length of 30 for fit_music, or a file of its name that is gone again before the kit
  * reads the line, as the checks read no file; voiceoverfit's fit needs cues to plan by. The line buildCommand gives, as an
- * object, and the placeholders' paths.
+ * object, and the placeholders' paths. `installed` are the kits buildCommand is given, the used ones by default.
  */
-function checkedCall(tool, input, folder) {
+function checkedCall(tool, input, folder, installed = USED_KITS) {
   const call = { ...(tool.name === 'fit_voice' ? { cues: '0' } : {}), ...input };
   const placeholders = [];
   for (const [name, param] of Object.entries(tool.params)) {
@@ -135,7 +135,7 @@ function checkedCall(tool, input, folder) {
   for (const file of placeholders) writeFileSync(file, '');
   let command;
   try {
-    command = buildCommand(tool, call, { baseDir: folder, installed: USED_KITS });
+    command = buildCommand(tool, call, { baseDir: folder, installed });
   } finally {
     for (const file of placeholders) rmSync(file, { force: true });
   }
@@ -277,6 +277,17 @@ const AT_BOUND = {
   hit: bytes => `${'0'.repeat(bytes - 2)}10`,
   drop: bytes => `${'0'.repeat(bytes - 2)}10`,
   for: (bytes, kit) => ({ reframekit: listOfBytes(bytes, 'reels', 'square'), easycaptionkit: listOfBytes(bytes, 'x', 'tiktok'), 'launch-film': listOfBytes(bytes, 'x', 'chrome') })[kit],
+  cues: bytes => secondsOfBytes(bytes, '1'),
+  font: units => 'a'.repeat(units),
+};
+
+// For each parameter a kit counts in UTF-16 code units (mostUnits), a value of exactly the units given outside ASCII that the kit
+// takes, which a bound in bytes would refuse: a font's name of é, a time with no-break spaces after it, which the kit takes off.
+const AT_BOUND_WIDE = {
+  font: units => '\u00e9'.repeat(units),
+  length: units => `30${'\u00a0'.repeat(units - 2)}`,
+  hit: units => `10${'\u00a0'.repeat(units - 2)}`,
+  drop: units => `10${'\u00a0'.repeat(units - 2)}`,
 };
 
 // The parameters each kit file bounds, as each kit's reader bounds them before any work: a kit file that leaves one out fails here.
@@ -287,14 +298,17 @@ const BOUNDED = {
   'launch-film': ['make_launch_film.url', 'plan_launch_film.url', 'make_launch_stills.source', 'make_launch_stills.for', 'check_video.cuts', 'check_video.allow'],
   musicfit: ['fit_music.length', 'fit_music.hit', 'fit_music.drop'],
   reframekit: ['reframe_video.for', 'reframe_video.cuts', 'plan_reframe.for', 'plan_reframe.cuts', 'check_place_limits.for'],
-  easycaptionkit: ['caption_video.for', 'make_subtitles.for'],
-  voiceoverfit: [],
+  easycaptionkit: ['caption_video.for', 'caption_video.font', 'make_subtitles.for', 'make_subtitles.font'],
+  voiceoverfit: ['fit_voice.cues'],
 };
+
+/** Whether a kit file bounds a parameter's value: in bytes (most), in UTF-16 code units (mostUnits) or in items (mostItems). */
+const boundedParam = param => param.most !== undefined || param.mostUnits !== undefined || param.mostItems !== undefined;
 
 test('each kit file bounds the parameters its kit\'s reader bounds before any work', () => {
   assert.deepEqual(Object.keys(BOUNDED).sort(), kits.map(kit => kit.kit).sort());
   for (const kit of kits) {
-    const bounded = kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => param.most !== undefined || param.mostItems !== undefined).map(([name]) => `${tool.name}.${name}`));
+    const bounded = kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => boundedParam(param)).map(([name]) => `${tool.name}.${name}`));
     assert.deepEqual(bounded, BOUNDED[kit.kit], kit.kit);
   }
 });
@@ -302,7 +316,7 @@ test('each kit file bounds the parameters its kit\'s reader bounds before any wo
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
   const dry = Object.hasOwn(DRY_RUNS, kit.kit);
-  const bounded = kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => param.most !== undefined || param.mostItems !== undefined).map(([name, param]) => [tool, name, param]));
+  const bounded = kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => boundedParam(param)).map(([name, param]) => [tool, name, param]));
   if (!bounded.length) continue;
   // makersmcp refuses before anything starts a value past the bound the kit's own reader holds it to, and the schema says that
   // bound (kit lessons 5.12 and 7.6): at the bound the kit takes the value, one past it makersmcp and the kit refuse it.
@@ -324,6 +338,23 @@ for (const kit of kits) {
           assert.equal(Buffer.byteLength(size(past)), param.most + 1, `${tool.name}.${name} past its bound`);
           cases.push([`${param.most} bytes`, at, past, new RegExp(`^${name}: ${kit.kit} takes at most ${param.most.toLocaleString('en-US')} bytes`)]);
         }
+        if (param.mostUnits !== undefined) {
+          // Counted as the kit counts it, in UTF-16 code units, and as it reads a name where it does (mostUnitsUnquoted): white space
+          // and a quote mark at each end are not counted there. A value outside ASCII at the bound is taken by both.
+          const said = new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostUnits.toLocaleString('en-US')} characters here, as UTF-16 counts them${param.mostUnitsUnquoted ? ', without the white space and a quote mark at each end' : ''}, and was given ${(param.mostUnits + 1).toLocaleString('en-US')}\\.$`);
+          for (const [label, make] of [['', AT_BOUND[name]], [' outside ASCII', AT_BOUND_WIDE[name]]]) {
+            assert.ok(make, `${tool.name}.${name}: give a value at its bound in AT_BOUND and AT_BOUND_WIDE`);
+            const at = make(param.mostUnits);
+            const past = make(param.mostUnits + 1);
+            assert.equal(at.length, param.mostUnits, `${tool.name}.${name} at its bound${label}`);
+            assert.equal(past.length, param.mostUnits + 1, `${tool.name}.${name} past its bound${label}`);
+            cases.push([`${param.mostUnits} UTF-16 code units${label}`, at, past, said]);
+          }
+          if (param.mostUnitsUnquoted) {
+            const make = AT_BOUND[name];
+            cases.push([`${param.mostUnits} UTF-16 code units in quotes, white space at each end`, ` "${make(param.mostUnits)}"\t`, ` '${make(param.mostUnits + 1)}'\t`, said]);
+          }
+        }
         if (param.mostItems !== undefined) {
           const one = name === 'page' ? '/a' : '.a';
           cases.push([`${param.mostItems} items`, Array(param.mostItems).fill(one), Array(param.mostItems + 1).fill(one), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
@@ -344,9 +375,77 @@ for (const kit of kits) {
   });
 }
 
+/**
+ * A folder's path of exactly `bytes` bytes below `base`, in names of at most 251 bytes, as no disk takes a longer name, which
+ * need not be there.
+ */
+function folderOfBytes(base, bytes) {
+  let folder = base;
+  for (let n = 0; Buffer.byteLength(folder) < bytes; n++) {
+    const room = bytes - Buffer.byteLength(folder) - 1;
+    assert.ok(room >= 1, `no folder of ${bytes} bytes below ${base}`);
+    const take = room > 251 ? Math.min(250, room - 2) : room;
+    folder = path.join(folder, `${n % 10}${'o'.repeat(take - 1)}`);
+  }
+  assert.equal(Buffer.byteLength(folder), bytes);
+  return folder;
+}
+
+// Every kit holds the path of the folder it is handed to save in to 4096 bytes before any work (its PATH_MOST), so each tool that
+// hands one (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes
+// the folder, past it the kit and makersmcp refuse it. A launch-film run that has easybrandkit make the brand, a plan or a film
+// given no brand and stills of a website, holds the folder shorter still, to leave room for the brand/ it hands easybrandkit in
+// the run's part folder, whose name holds the run's process number (its src/out.js partName): makersmcp, which cannot know that
+// number, starts such a run, and launch-film refuses it at once in its own words, as the README says. Here launch-film checks the
+// call in this process, so the room it leaves is known.
+for (const kit of kits) {
+  const installed = resolveKit(kit, kitPaths);
+  const dry = Object.hasOwn(DRY_RUNS, kit.kit);
+  const tools = kit.tools.filter(tool => tool.out?.flag);
+  test(`${kit.kit}: the kit takes the folder to save in at the bound its tools give, and refuses one past it as makersmcp does`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
+    assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
+    assert.ok(tools.length, kit.kit);
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+    const kitRun = object => (dry ? dryRunObject(installed, object, folder) : builtObject(installed, object));
+    try {
+      mkdirSync(path.join(folder, 'K'));
+      writeFileSync(path.join(folder, 'K', 'brand.json'), JSON.stringify({ version: 1, name: 'Acme' }));
+      for (const tool of tools) {
+        assert.equal(tool.out.most, 4096, `${tool.name}: out.most is the 4096 bytes every kit takes`);
+        const input = Object.hasOwn(tool.params, 'brand') ? { brand: 'K' } : {};
+        const at = folderOfBytes(folder, tool.out.most);
+        const past = folderOfBytes(folder, tool.out.most + 1);
+        const object = checkedCall(tool, { ...input, out_dir: at }, folder);
+        assert.equal(object.out, at, tool.name);
+        const brandPart = kit.kit === 'launch-film' && tool.uses !== undefined && input.brand === undefined;
+        const taken = await kitRun(object);
+        if (brandPart) {
+          assert.equal(taken.ran, false, `${tool.name}: launch-film took a folder that leaves no room for its part folder`);
+          assert.match(taken.result.stderr, /so the brand\/ in the run's part folder there, which launch-film hands easybrandkit, can be \d+, longer than the 4096 easybrandkit takes: give a shorter --out$/, tool.name);
+          const room = tool.out.most - Buffer.byteLength(`/.launch-film-part-${process.pid}-00000000/brand`);
+          const fits = await kitRun({ ...object, out: folderOfBytes(folder, room) });
+          assert.ok(fits.ran, `${tool.name} at ${room} bytes, the room its part folder leaves: the kit refused it:\n${fits.result.stderr}`);
+          const over = await kitRun({ ...object, out: folderOfBytes(folder, room + 1) });
+          assert.equal(over.ran, false, `${tool.name} at ${room + 1} bytes: launch-film took it`);
+        } else {
+          assert.ok(taken.ran, `${tool.name}, a folder of ${tool.out.most} bytes: the kit refused it:\n${taken.result.stderr}`);
+        }
+        const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: '', script: '', version: '' }]]);
+        assert.throws(() => checkedCall(tool, { ...input, out_dir: past }, folder, withKit), {
+          message: `out_dir: ${kit.kit} takes at most 4,096 bytes in the path of the folder it saves in, and was given one of 4,097 as a whole path.`,
+        }, tool.name);
+        const refused = await kitRun({ ...object, out: past });
+        assert.equal(refused.ran, false, `${tool.name}, a folder of ${tool.out.most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+}
+
 // most bounds a text, a list or a repeat, a whole number of bytes from 1 to 64 MiB, and mostItems a list or a repeat, a whole number
-// of items from 1 to 10,000, as a kit file loads.
-test('a kit file\'s most and mostItems are held to their kinds as it loads', () => {
+// of items from 1 to 10,000, mostUnits a string and out.most a folder handed with out.flag, as a kit file loads.
+test('a kit file\'s most, mostItems, mostUnits and out.most are held to their kinds as it loads', () => {
   const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
   const loads = (definition, param, fields) => () => {
     const copy = structuredClone(definition);
@@ -364,6 +463,32 @@ test('a kit file\'s most and mostItems are held to their kinds as it loads', () 
     assert.throws(loads(fakekit, 'page', { mostItems }), /fake_make\.page: mostItems is the most items the kit takes, a whole number from 1 to 10000/, String(mostItems));
   }
   assert.throws(loads(fakekit, 'url', { mostItems: 10 }), /fake_make\.url: only a list or a repeat takes mostItems/);
+  // mostUnits bounds a string alone, in place of most, a whole number of UTF-16 code units from 1 to 64 Mi, with mostUnitsUnquoted
+  // true or false beside it.
+  const named = structuredClone(fakekit);
+  named.tools[0].params.name = { type: 'string', flag: '--name', description: 'A name.' };
+  for (const fields of [{ mostUnits: 100 }, { mostUnits: 1, mostUnitsUnquoted: true }, { mostUnits: 64 * 1024 * 1024, mostUnitsUnquoted: false }]) {
+    assert.doesNotThrow(loads(named, 'name', fields), JSON.stringify(fields));
+  }
+  for (const mostUnits of [0, -1, 1.5, '100', 64 * 1024 * 1024 + 1, null]) {
+    assert.throws(loads(named, 'name', { mostUnits }), /fake_make\.name: mostUnits is the most UTF-16 code units the kit takes of the value, a whole number from 1 to 67108864, like 100/, String(mostUnits));
+  }
+  for (const param of ['url', 'sizes', 'page', 'count']) assert.throws(loads(named, param, { mostUnits: 10 }), new RegExp(`fake_make\\.${param}: only a string takes mostUnits`));
+  assert.throws(loads(named, 'name', { mostUnits: 10, most: 10 }), /fake_make\.name: mostUnits goes in place of most, for a kit that counts the value in UTF-16 code units/);
+  for (const fields of [{ mostUnitsUnquoted: true }, { mostUnits: 10, mostUnitsUnquoted: 'yes' }, { mostUnits: 10, mostUnitsUnquoted: null }]) {
+    assert.throws(loads(named, 'name', fields), /fake_make\.name: mostUnitsUnquoted is true or false, with mostUnits/, JSON.stringify(fields));
+  }
+  // out.most bounds the folder a tool hands its kit with out.flag, a whole number of bytes from 1 to 64 MiB.
+  const outLoads = fields => () => {
+    const copy = structuredClone(fakekit);
+    Object.assign(copy.tools[0].out, fields);
+    validateKitDefinition(copy);
+  };
+  assert.doesNotThrow(outLoads({ most: 4096 }));
+  assert.doesNotThrow(outLoads({ most: 64 * 1024 * 1024 }));
+  for (const fields of [{ most: 0 }, { most: 1.5 }, { most: '4096' }, { most: 64 * 1024 * 1024 + 1 }, { most: null }, { most: 4096, flag: undefined }]) {
+    assert.throws(outLoads(fields), /fake_make: out\.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to 67108864, like 4096, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
+  }
 });
 
 /** The required arguments of a tool, each a value of its kind that buildCommand takes without a file: an address or an enum's first value. */

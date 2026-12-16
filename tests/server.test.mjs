@@ -9978,17 +9978,31 @@ function dnsNameOf(length) {
   return `${labels.join('.')}.io`;
 }
 
-// Seventeen names of 250 bytes below `folder`, past the 4,096 bytes the system takes in a path.
-function pastLongestPath(folder) {
-  return path.join(folder, ...Array.from({ length: 17 }, (_, i) => `${String(i).padStart(2, '0')}${'a'.repeat(248)}`));
+// A folder's path of exactly `bytes` bytes below `folder`, in names of at most 251 bytes, which need not be there: of 4,096, the
+// most every kit takes in the path of the folder it saves in (out.most), it is longer than the system takes in a path, 4,095
+// bytes and the null after them.
+function pathOfBytes(folder, bytes) {
+  let made = folder;
+  for (let n = 0; Buffer.byteLength(made) < bytes; n++) {
+    const room = bytes - Buffer.byteLength(made) - 1;
+    assert.ok(room >= 1, `no path of ${bytes} bytes below ${folder}`);
+    const take = room > 251 ? Math.min(250, room - 2) : room;
+    made = path.join(made, `${n % 10}${'a'.repeat(take - 1)}`);
+  }
+  assert.equal(Buffer.byteLength(made), bytes);
+  return made;
 }
+
+/** The refusal of an out_dir past the 4,096 bytes of a folder's path a kit takes, given `size` bytes as a whole path. */
+const outPastSaid = (kit, size) => `out_dir: ${kit} takes at most 4,096 bytes in the path of the folder it saves in, and was given one of ${size.toLocaleString('en-US')} as a whole path.`;
 
 // From a website, launch-film's tools save in launch-film-<host>, a name longer than the 255 bytes a Linux disk takes in a name for
 // a host of 244 letters or more, given with www. first too, or for an IDN whose ASCII form is that long. Such a path leads to nothing,
 // and the kit, given it, stops on it on its own before it replaces anything, so each tool that names that folder starts as in 0.2.4,
 // locally and under confine, and so does a brand kind without names, which looks at the folder with stat (copyLeavesOut); so does
-// an out_dir whose path is longer than the system takes. Where the name fits, 255 bytes for 243 letters, a brand/ there that holds
-// a file named like the kit's own, which its brand.json does not list, still refuses the call.
+// an out_dir whose path is longer than the system takes, at the 4,096 bytes every kit takes in it, while one byte more is refused
+// before anything looks at it. Where the name fits, 255 bytes for 243 letters, a brand/ there that holds a file named like the
+// kit's own, which its brand.json does not list, still refuses the call.
 test('from a website whose host makes launch-film-<host> a name longer than the disk takes, the launch-film tools start as in 0.2.4', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   // An IDN of 226 characters whose ASCII form has 254 letters.
@@ -10013,11 +10027,13 @@ test('from a website whose host makes launch-film-<host> a name longer than the 
         assert.equal(line.out, path.join(baseDir, named), `a brand kind without names, ${letters} letters`);
       }
     }
-    const long = pastLongestPath(baseDir);
+    const long = pathOfBytes(baseDir, 4096);
+    const past = pathOfBytes(baseDir, 4097);
     for (const confine of [false, true]) {
       for (const entry of [tool('plan_launch_film'), unnamed]) {
         const line = lineOf(buildCommand(entry, { url: 'https://acme.com', out_dir: long }, { baseDir, installed: USED_KITS, confine }));
         assert.equal(line.out, long);
+        assert.throws(() => buildCommand(entry, { url: 'https://acme.com', out_dir: past }, { baseDir, installed: USED_KITS, confine }), { message: outPastSaid('the kit', 4097) });
       }
     }
     const fits = path.join(baseDir, `launch-film-${dnsNameOf(243)}`, 'brand');
@@ -10032,16 +10048,16 @@ test('from a website whose host makes launch-film-<host> a name longer than the 
 
 // With a brand folder given, make_launch_film and plan_launch_film delete brand/ in the film's folder and copy the kit given in its
 // place, and from an App Store page they delete it too. Where brand/'s path holds a name longer than the 255 bytes a Linux disk takes,
-// as launch-film-<host> does for a host of 244 letters or more, or is longer than the 4,096 bytes the system takes, as with such an
-// out_dir, nothing is there and nothing can be made there, so there is nothing to lose: the kit, given that path, stops on it on its
-// own, and each starts as it does from a website without a brand, locally and under confine, where 0.2.4 told brand/ as a folder that
-// cannot be read (foldersDeleted and notAKitsOwn).
+// as launch-film-<host> does for a host of 244 letters or more, or is longer than the 4,095 bytes the system takes, as with an
+// out_dir of the 4,096 bytes every kit takes, nothing is there and nothing can be made there, so there is nothing to lose: the kit,
+// given that path, stops on it on its own, and each starts as it does from a website without a brand, locally and under confine,
+// where 0.2.4 told brand/ as a folder that cannot be read (foldersDeleted and notAKitsOwn).
 test('with a brand folder given or from an App Store page, a brand/ path longer than the system takes starts the launch-film tools as from a website', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {
     mkdirSync(path.join(baseDir, 'K'));
     writeFileSync(path.join(baseDir, 'K', 'brand.json'), JSON.stringify({ version: 1 }));
-    const long = pastLongestPath(baseDir);
+    const long = pathOfBytes(baseDir, 4096);
     const calls = [
       ...[244, 253].map(letters => [{ url: `https://${dnsNameOf(letters)}/`, brand: 'K' }, path.join(baseDir, `launch-film-${dnsNameOf(letters)}`)]),
       [{ url: 'https://acme.com', brand: 'K', out_dir: long }, long],
@@ -10050,7 +10066,7 @@ test('with a brand folder given or from an App Store page, a brand/ path longer 
     for (const confine of [false, true]) {
       for (const name of ['make_launch_film', 'plan_launch_film']) {
         for (const [input, out] of calls) {
-          const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir ? 'out_dir past 4,096 bytes' : `a host of ${input.url.length - 9} letters`}, ${confine ? 'under confine' : 'locally'}`;
+          const label = `${name} ${input.brand ? 'with a brand' : 'from an App Store page'}, ${input.out_dir ? 'out_dir of 4,096 bytes' : `a host of ${input.url.length - 9} letters`}, ${confine ? 'under confine' : 'locally'}`;
           let line;
           try {
             (line = lineOf(buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine })));
@@ -15505,6 +15521,96 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
       assert.equal(starts, 1, where);
     });
   }
+});
+
+// A kit that counts a text in UTF-16 code units, as JavaScript counts a text's length, is held to its bound so (mostUnits):
+// musicfit's times as the call gives them, and easycaptionkit's font as it reads a name, without the white space and a quote mark
+// at each end, so a name outside ASCII the kit takes starts, as a time with no-break spaces after it does, which a bound in bytes
+// refused, while one past the bound starts nothing, in words that say how it is counted, on this machine and hosted. voiceoverfit
+// holds cues given as text to 1 MiB. Each kit holds the path of the folder it is handed to save in to 4,096 bytes, given as out_dir
+// or its default in the folder makersmcp saves in, which no schema can give: buildCommand refuses a longer one, on this machine.
+test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a folder to save in past 4,096 bytes start nothing, in words that give each bound', async () => {
+  const kits = loadKitDefinitions();
+  const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: '', version: '' }]));
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const fontSaid = units => `font: easycaptionkit takes at most 100 characters here, as UTF-16 counts them, without the white space and a quote mark at each end, and was given ${units}.`;
+  const lengthSaid = units => `length: musicfit takes at most 100 characters here, as UTF-16 counts them, and was given ${units}.`;
+  const cuesSaid = 'cues: voiceoverfit takes at most 1,048,576 bytes here, and was given 1,048,577.';
+  const cues = bytes => `${'1,'.repeat(Math.floor((bytes - 1) / 2))}1${' '.repeat((bytes - 1) % 2)}`;
+  try {
+    for (const file of ['v.mp4', 'w.srt', 't.wav']) writeFileSync(path.join(root, file), '');
+    const context = { baseDir: root, installed };
+    const caption = input => lineOf(buildCommand(tool('caption_video'), { video: 'v.mp4', words: 'w.srt', ...input }, context));
+    assert.equal(caption({ font: '\u00e9'.repeat(100) }).font, '\u00e9'.repeat(100));
+    assert.equal(caption({ font: ` "${'a'.repeat(100)}"\t` }).font, ` "${'a'.repeat(100)}"\t`);
+    assert.throws(() => caption({ font: '\u00e9'.repeat(101) }), { message: fontSaid(101) });
+    assert.throws(() => caption({ font: ` '${'a'.repeat(101)}' ` }), { message: fontSaid(101) });
+    // An emoji is two code units, as the kit counts it.
+    assert.throws(() => caption({ font: '\u{1F600}'.repeat(51) }), { message: fontSaid(102) });
+    const fit = input => lineOf(buildCommand(tool('fit_music'), { track: 't.wav', length: '30', ...input }, context));
+    assert.equal(fit({ length: `30${'\u00a0'.repeat(98)}` }).length, `30${'\u00a0'.repeat(98)}`);
+    assert.throws(() => fit({ length: `30${'\u00a0'.repeat(99)}` }), { message: lengthSaid(101) });
+    const voice = input => buildCommand(tool('fit_voice'), { voice: 't.wav', ...input }, context);
+    assert.equal(Buffer.byteLength(cues(1_048_576)), 1_048_576);
+    assert.equal(lineOf(voice({ cues: cues(1_048_576) })).cues, cues(1_048_576));
+    assert.throws(() => voice({ cues: cues(1_048_577) }), { message: cuesSaid });
+    // A folder past 4,096 bytes as a whole path, given as out_dir or the default in the folder makersmcp saves in, which a
+    // shorter out_dir moves.
+    const shots = tool('take_screenshots');
+    assert.equal(lineOf(buildCommand(shots, { url: 'https://acme.com', out_dir: pathOfBytes(root, 4096) }, context)).out, pathOfBytes(root, 4096));
+    assert.throws(() => buildCommand(shots, { url: 'https://acme.com', out_dir: pathOfBytes(root, 4097) }, context), { message: outPastSaid('easyscreenshotkit', 4097) });
+    const deep = pathOfBytes(root, 4097 - Buffer.byteLength('/easyscreenshotkit-acme.com'));
+    mkdirSync(deep, { recursive: true });
+    assert.throws(() => buildCommand(shots, { url: 'https://acme.com' }, { baseDir: deep, installed }), {
+      message: 'out_dir: easyscreenshotkit takes at most 4,096 bytes in the path of the folder it saves in, and the folder take_screenshots saves in here has 4,097 as a whole path: give out_dir a folder with a shorter path.',
+    });
+    assert.equal(lineOf(buildCommand(shots, { url: 'https://acme.co' }, { baseDir: deep, installed })).out, path.join(deep, 'easyscreenshotkit-acme.co'));
+    // A service's own check before it starts a job gives the same words from the package.
+    const exported = await import('../dist/server.js');
+    assert.equal(exported.pastBoundWords(tool('caption_video'), { font: '\u00e9'.repeat(101) }, 'easycaptionkit'), fontSaid(101));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  // The schema holds each on each side, the listed one musicfit's times as the call gives them, and a call past one is refused
+  // before the backend hears of it.
+  for (const where of ['local', 'hosted']) {
+    let starts = 0;
+    const backend = backendOf({ where, view: { id: 'job_1', kit: 'easycaptionkit', tool: 'caption_video', title: tool('caption_video').title, status: 'running', exitCode: null, elapsedSeconds: 0 } });
+    const { start } = backend;
+    backend.start = async (...args) => {
+      starts += 1;
+      return start(...args);
+    };
+    await withClient({ backend, definitions: kits, maxToolInputElements: Infinity }, async client => {
+      const { tools } = await client.listTools();
+      const listed = name => tools.find(entry => entry.name === name).inputSchema.properties;
+      // length takes a number too, so its text is the first of its two forms.
+      assert.equal(listed('fit_music').length.anyOf[0].maxLength, 100, where);
+      assert.equal(listed('caption_video').font.maxLength, undefined, where);
+      const file = name => (where === 'local' ? name : `https://acme.com/${name}`);
+      for (const [name, extra, said] of [
+        ['caption_video', { video: file('v.mp4'), words: file('w.srt'), font: '\u00e9'.repeat(101) }, fontSaid(101)],
+        ['caption_video', { video: file('v.mp4'), words: file('w.srt'), font: ` "${'a'.repeat(101)}" ` }, fontSaid(101)],
+        ['fit_music', { track: file('t.wav'), length: `30${'\u00a0'.repeat(99)}` }, lengthSaid(101)],
+        ['fit_voice', { voice: file('t.wav'), cues: cues(1_048_577) }, cuesSaid],
+      ]) {
+        const result = await client.callTool({ name, arguments: extra });
+        assert.equal(result.isError, true, `${where} ${name}`);
+        assert.equal(text(result), `MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${said}`, where);
+      }
+      assert.equal(starts, 0, where);
+      const taken = await client.callTool({ name: 'caption_video', arguments: { video: file('v.mp4'), words: file('w.srt'), font: ` "${'\u00e9'.repeat(100)}" `, wait_seconds: 0 } });
+      assert.notEqual(taken.isError, true, text(taken));
+      assert.equal(starts, 1, where);
+    });
+  }
+  // On this machine the refusal of a folder past 4,096 bytes reaches the client as the job's answer, and nothing starts.
+  await withClient({ definitions: kits }, async (client, outDir) => {
+    const result = await client.callTool({ name: 'take_screenshots', arguments: { url: 'https://acme.com', out_dir: pathOfBytes(outDir, 4097), wait_seconds: 0 } });
+    assert.equal(result.isError, true);
+    assert.equal(text(result), `## ${tool('take_screenshots').title}: not started\n\n${outPastSaid('easyscreenshotkit', 4097)}`);
+    assert.deepEqual(fs.readdirSync(outDir), []);
+  });
 });
 
 // A kit's reports write the runs they suggest as the kit's parameters, each member a flag without its two dashes, like max-chars,

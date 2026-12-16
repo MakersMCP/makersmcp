@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, textPattern, tooLongValue, unprintablePath, unreadAddress } from './args.js';
+import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, textPattern, tooLongValue, unitsOf, unprintablePath, unreadAddress } from './args.js';
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
 import { BOUND_ISSUE, strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
@@ -106,6 +106,22 @@ function inBound(text: z.ZodString, most: number | undefined): z.ZodString {
   return text.max(most, { message: BOUND_ISSUE, abort: true }).refine(value => Buffer.byteLength(value, 'utf8') <= most, { message: BOUND_ISSUE, abort: true });
 }
 
+/**
+ * A text held to the bounds of its parameter: its bytes (inBound), and its UTF-16 code units where the kit counts those
+ * (mostUnits): as the call gives it, a max the listed schema gives, and as the kit reads a name (mostUnitsUnquoted), a refine
+ * alone, as no schema says that count.
+ */
+function heldText(text: z.ZodString, param: ParamDefinition): z.ZodString {
+  let schema = inBound(text, param.most);
+  if (param.mostUnits !== undefined) {
+    const most = param.mostUnits;
+    schema = param.mostUnitsUnquoted
+      ? schema.refine(value => unitsOf(param, value) <= most, { message: BOUND_ISSUE, abort: true })
+      : schema.max(most, { message: BOUND_ISSUE, abort: true });
+  }
+  return schema;
+}
+
 /** The most items a list or a repeat takes: its kit file's mostItems, or MOST_ITEMS for a kit whose input is params. */
 function mostItemsOf(tool: ToolDefinition, param: ParamDefinition): number | undefined {
   return param.mostItems ?? (tool.stdin !== undefined ? MOST_ITEMS : undefined);
@@ -122,12 +138,12 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
   const number = takesNumber(param);
   switch (param.type) {
     case 'url':
-      schema = inBound(z.string(), param.most).regex(ADDRESS, ADDRESS_WANTED);
+      schema = heldText(z.string(), param).regex(ADDRESS, ADDRESS_WANTED);
       break;
     case 'path':
     case 'url_or_path':
       if (hosted && param.type === 'url_or_path' && param.filePattern !== undefined) {
-        schema = inBound(cappedString(), param.most).regex(
+        schema = heldText(cappedString(), param).regex(
           hostedAddressOrFile(param.filePattern),
           'an https address, or job:<job_id>/<path> for a file an earlier job saved',
         );
@@ -136,7 +152,7 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
         schema = inBound(z.string(), param.most).regex(HOSTED_FILE, 'an https link, or job:<job_id>/<path>');
         linkHelp(HOSTED_FILE_HELP);
       } else {
-        schema = inBound(z.string().min(1), param.most);
+        schema = heldText(z.string().min(1), param);
       }
       break;
     case 'text_or_path': {
@@ -187,7 +203,7 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
       break;
     }
     default:
-      schema = number ? z.union([inBound(z.string().min(1), param.most), z.number()], { error: 'text, or a number' }) : inBound(z.string().min(1), param.most);
+      schema = number ? z.union([heldText(z.string().min(1), param), z.number()], { error: 'text, or a number' }) : heldText(z.string().min(1), param);
   }
   if (param.required) return schema.describe(description);
   // A hosted server gives the parameter its hosted default when a call leaves it out, and its
@@ -413,7 +429,7 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   }
   // The arguments a kit's bound holds (paramSchema), whose issues the call is told in buildCommand's words.
   const bounded = Object.entries(tool.params)
-    .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && (param.type === 'list' || param.type === 'repeat'))))
+    .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostUnits !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && (param.type === 'list' || param.type === 'repeat'))))
     .map(([name]) => name);
   const bound = (data: Record<string, unknown>) => pastBoundWords(tool, data, kit.definition.kit);
   const parts: ListedParts = {

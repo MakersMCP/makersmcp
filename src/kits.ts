@@ -169,6 +169,18 @@ export interface ParamDefinition {
    */
   mostItems?: number;
   /**
+   * For a string whose kit counts its length as JavaScript counts a text's, in UTF-16 code units, the most it takes, in place of
+   * most, like 100 for musicfit's times (its word()) and easycaptionkit's font: a bound in bytes would refuse values the kit
+   * takes, as a font's name outside ASCII or a time with white space after it. makersmcp refuses a longer value before anything
+   * starts, and its schema says so where it counts the value as the call gives it.
+   */
+  mostUnits?: number;
+  /**
+   * With mostUnits, the kit counts the value as it reads a name: the white space at both its ends taken off, as JavaScript's
+   * trim takes it off, and then a quote mark, " or ', at its start and one at its end, as easycaptionkit reads a font's name.
+   */
+  mostUnitsUnquoted?: boolean;
+  /**
    * The kit's own default, in words or as a value, for the texts only: {default:<tool>.<param>}
    * in a playbook or a description shows it. makersmcp never passes it to the kit.
    */
@@ -215,6 +227,12 @@ export interface OutDefinition {
    * would write over it.
    */
   runFiles?: string[];
+  /**
+   * The most bytes of UTF-8 the kit takes in the path of the folder it is handed with `flag`, like 4096, every kit's PATH_MOST.
+   * makersmcp hands the folder as a whole path, from out_dir or `name` in baseDir, and refuses a longer one before anything
+   * starts. No schema gives it, as the whole path rests on where makersmcp starts.
+   */
+  most?: number;
   /**
    * Folders in the folder given with `flag` that the kit deletes and makes again, like
    * brand, each with how to tell one a kit made. makersmcp does not start the kit when it
@@ -998,6 +1016,16 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
           fail(`${tool.name}.${name}: most is the most bytes of UTF-8 the kit takes of the value, a whole number from 1 to ${MOST_TEXT_BYTES}, like 8192`);
         }
       }
+      if (param.mostUnits !== undefined) {
+        if (param.type !== 'string') fail(`${tool.name}.${name}: only a string takes mostUnits`);
+        if (param.most !== undefined) fail(`${tool.name}.${name}: mostUnits goes in place of most, for a kit that counts the value in UTF-16 code units`);
+        if (!(Number.isInteger(param.mostUnits) && param.mostUnits >= 1 && param.mostUnits <= MOST_TEXT_BYTES)) {
+          fail(`${tool.name}.${name}: mostUnits is the most UTF-16 code units the kit takes of the value, a whole number from 1 to ${MOST_TEXT_BYTES}, like 100`);
+        }
+      }
+      if (param.mostUnitsUnquoted !== undefined && (typeof param.mostUnitsUnquoted !== 'boolean' || param.mostUnits === undefined)) {
+        fail(`${tool.name}.${name}: mostUnitsUnquoted is true or false, with mostUnits`);
+      }
       if (param.mostItems !== undefined) {
         if (param.type !== 'list' && param.type !== 'repeat') fail(`${tool.name}.${name}: only a list or a repeat takes mostItems`);
         if (!(Number.isInteger(param.mostItems) && param.mostItems >= 1 && param.mostItems <= MOST_ITEMS)) {
@@ -1056,6 +1084,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         // Only a kit that makes the folder again where it is, for the other addresses, replaces files by their names.
         if (kind.addresses === undefined) fail(`${where}: names need addresses`);
       }
+    }
+    if (tool.out?.most !== undefined && !(Number.isInteger(tool.out.most) && tool.out.most >= 1 && tool.out.most <= MOST_TEXT_BYTES && tool.out.flag)) {
+      fail(`${tool.name}: out.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to ${MOST_TEXT_BYTES}, like 4096, for a tool whose folder the agent gives with out.flag`);
     }
   }
 }
