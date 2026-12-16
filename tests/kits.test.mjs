@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
@@ -3883,86 +3884,219 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
   }
 });
 
-/**
- * The command line and environment of each process in one of the process groups `groups` and of this process, as [pid, argv,
- * environment], read in /proc: a job's supervisor leads a group of its own, which holds the kit and every ffmpeg and ffprobe it
- * starts. Processes outside them, like a shell whose own command holds the test's words, are no part of the job.
- */
-function processWords(groups) {
-  const found = [];
-  for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
-    const read = name => {
-      try {
-        return readFileSync(`/proc/${pid}/${name}`, 'latin1');
-      } catch {
-        return '';
-      }
+// Loaded in each node process of a job through NODE_OPTIONS, as the canary test writes it to a file: each program started through
+// any of child_process's ways, as a line in the file CANARY_SPAWNS names, with its program, its arguments when they are the kit's own
+// start, and whether its arguments, but for an absolute path given to ffmpeg or ffprobe, or its environment hold the canary in the
+// file CANARY_WORDS names. It sees every program the supervisor and the kit start, where /proc read every 50 ms can miss one that
+// ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns).
+function canarySpawns() {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const cp = require('node:child_process');
+  const canary = fs.readFileSync(process.env.CANARY_WORDS, 'utf8');
+  for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) {
+    const original = cp[name];
+    cp[name] = function (file, ...rest) {
+      const args = Array.isArray(rest[0]) ? rest[0] : [];
+      const options = (Array.isArray(rest[0]) ? rest[1] : rest[0]) || {};
+      const program = path.basename(String(file));
+      const held = [file, ...args].map(String).filter(arg => arg.includes(canary));
+      const argv = held.length > 0 && !(/^ff(?:mpeg|probe)$/.test(program) && held.every(arg => path.isAbsolute(arg.replace(/^file:/, ''))));
+      const env = Object.entries(options.env || process.env).some(([key, value]) => `${key}=${value}`.includes(canary));
+      const node = program === path.basename(process.execPath) ? args.map(String) : undefined;
+      fs.appendFileSync(process.env.CANARY_SPAWNS, `${JSON.stringify({ pid: process.pid, name, program, argv, env, ...(node && !held.length ? { node } : {}) })}\n`);
+      return original.call(this, file, ...rest);
     };
-    // The process group is the fifth field of stat, the third after the name in brackets, which may hold any character.
-    const group = Number(read('stat').slice(read('stat').lastIndexOf(')') + 2).split(' ')[2]);
-    if (Number(pid) !== process.pid && !groups.has(group)) continue;
-    const argv = read('cmdline').split('\0').filter(Boolean);
-    if (argv.length) found.push([pid, argv, read('environ').split('\0').filter(Boolean)]);
   }
-  return found;
 }
 
-// The injection plan's I9: a canary in the script's text, the cue text and the file names never stands in the command line or the
-// environment of any process of a voiceoverfit job, the supervisor, the kit and every ffmpeg and ffprobe it starts, nor of makersmcp,
-// while the job runs, read from /proc every 50 ms, through a launcher and confined as a service runs a job; the absolute path of
-// the person's take on the command lines of the ffmpeg and ffprobe the kit runs is the one exception, as they take files by their
-// paths (I3). The output folder's name holds the canary too, and stands on no command line.
-test('no value a call gives voiceoverfit stands on any command line or in any environment while its job runs, but its take\'s path on ffmpeg\'s and ffprobe\'s', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+/**
+ * The calls of the canary test, one or more for each tool that runs here, each with the canary `c` in every value from outside it
+ * gives: a file's and a folder's name, an address, a text and the texts of the files it reads. Each is [tool, arguments, what it
+ * needs: ffmpeg alone, or Chrome too (run with MAKERSMCP_SLOW=1 and a local site, as the facts tests run theirs), a job may also
+ * fail where the kit refuses]. `dir` is the base folder, where the files are laid out; `site` the local site's address.
+ */
+function canaryCalls(c, dir, site) {
+  const put = (file, body) => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), body);
+  };
+  const ffmpeg = (...args) => assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { timeout: 120_000 }).status, 0, args.join(' '));
+  // A track, a take, a video of two shots with sound, its words, a brand kit and a page's words, a film of two clips, a manifest
+  // with a screenshot beside it: each named with the canary, and each text that comes from outside holding it.
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-ac', '2', path.join(dir, `music-${c}.wav`));
+  voiceTake(path.join(dir, `take-${c}.wav`));
+  mkdirSync(path.join(dir, `films-${c}`));
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=3', '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=30:duration=3',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-map', '2:a',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(dir, `films-${c}`, `clip-${c}.mp4`));
+  put(`words-${c}.srt`, `1\n00:00:00,500 --> 00:00:02,000\n${c} keeps every plant alive\n\n2\n00:00:02,500 --> 00:00:04,500\nAcme ${c} tells you which one needs water\n`);
+  put(`kit-${c}/brand.json`, JSON.stringify({ ...ACME_KIT, name: `Acme ${c}`, url: `https://${c}.example.com` }));
+  put(`page-${c}.json`, JSON.stringify({ ...ACME_WORDS, title: `Acme ${c} widgets`, description: `${c} makes widgets for teams.` }));
+  put(`manifest-${c}.json`, JSON.stringify({ name: `Acme ${c}`, short_name: c, start_url: '/', display: 'standalone', icons: [], screenshots: [{ src: `shot-${c}.png`, sizes: '1280x800', type: 'image/png', form_factor: 'wide', label: `${c} home` }] }));
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=blue:size=1280x800', '-frames:v', '1', path.join(dir, `shot-${c}.png`));
+  const film = `films-${c}/clip-${c}.mp4`;
+  const calls = [
+    ['fit_music', { track: `music-${c}.wav`, length: '6', out_dir: `fit-${c}` }, 'ffmpeg'],
+    ['analyze_music', { track: `music-${c}.wav`, out_dir: `analysis-${c}` }, 'ffmpeg'],
+    ['fit_voice', { voice: `take-${c}.wav`, cues: '0,2.137931,4.271828', script: `${c} opens the board.\nTwo lines here.\nThree lines here.\n`, out_dir: `vo-${c}` }, 'ffmpeg'],
+    ['clean_voice', { voice: `take-${c}.wav`, out_dir: `clean-${c}` }, 'ffmpeg'],
+    ['check_voice', { voice: `take-${c}.wav`, out_dir: `voicecheck-${c}` }, 'ffmpeg'],
+    ['plan_reframe', { video: film, for: ['square'] }, 'ffmpeg'],
+    ['reframe_video', { video: film, for: ['square'], seconds: '3' }, 'ffmpeg'],
+    ['check_place_limits', { target: `films-${c}/reframekit-clip-${c}` }, 'ffmpeg'],
+    ['make_subtitles', { words: `words-${c}.srt`, video: film, for: ['youtube'] }, 'ffmpeg'],
+    ['caption_video', { video: film, words: `words-${c}.srt`, libass: true, font: `${c}Sans`, out_dir: `captions-${c}` }, 'ffmpeg'],
+    ['check_video', { film, expect: '640x360', cuts: '3' }, 'ffmpeg'],
+    ['plan_launch_film', { url: `https://${c}.example.com/`, brand: `kit-${c}`, words: `page-${c}.json`, out_dir: `film-${c}` }, 'ffmpeg'],
+    ['list_caption_styles', {}, null],
+    ['launch_film_guide', { topic: 'looks' }, null],
+    ['check_pwa_screenshots', { manifest: `manifest-${c}.json` }, 'ffmpeg'],
+  ];
+  if (site) {
+    put(`demo-${c}.yaml`, `url: "${site}${c}/"\nsteps:\n  - visit: "${site}${c}/"\n  - wait: 1\n  - scroll: 300\n  - wait: 1\n`);
+    // A film of two clips whose words hold the canary, as the facts tests render one.
+    put(`render-${c}/film.json`, JSON.stringify({ version: 1, look: 'launch', aspect: '16:9', lang: 'en', clips: [
+      { kind: 'scene', seconds: 10, scene: { type: 'opener', title: `Acme ${c}`, text: 'Widgets for every team' } },
+      { kind: 'scene', seconds: 10, scene: { type: 'headline', title: `Setup in *one* minute, ${c}` } },
+    ] }));
+    calls.push(
+      ['make_brand_kit', { url: `${site}${c}/`, stores: false, out_dir: `brand-${c}` }, 'chrome'],
+      ['make_font_kit', { url: `${site}${c}/`, files: false, out_dir: `fonts-${c}` }, 'chrome'],
+      ['take_screenshots', { url: `${site}${c}/`, pages: 1, sizes: ['desktop'], page: [`/${c}/more`], out_dir: `shots-${c}` }, 'chrome'],
+      ['record_demo_video', { url: `${site}${c}/`, steps: `demo-${c}.yaml`, gif: false, out_dir: `demo-${c}` }, 'chrome'],
+      ['make_launch_stills', { source: `film-${c}/film.json`, for: ['og'] }, 'chrome'],
+      // launch-film runs easybrandkit on the site, handing it the address on its stdin.
+      ['plan_launch_film', { url: `${site}${c}/`, out_dir: `site-film-${c}` }, 'chrome'],
+      ['render_launch_film', { film: `render-${c}/film.json` }, 'chrome'],
+      ['caption_video', { video: film, words: `words-${c}.srt`, out_dir: `drawn-${c}` }, 'chrome'],
+    );
+  }
+  return calls;
+}
+
+// The injection plan's I9 for every tool that runs here: a canary in every value from outside a call gives, a file's and a folder's
+// name, an address, a text and the texts of the files it reads, never stands in the command line or the environment of any process
+// while its job runs, read from /proc every 50 ms, nor in the arguments or the environment of a program a node process of the job
+// starts, as the preload notes each start, a short one too: the supervisor, the kit and each program it starts, through a launcher
+// and confined as a service runs a job, every kit started as `node <script> --params -` alone. Each kit's exception is spelled out:
+// the absolute paths of the files it reads and writes on ffmpeg's and ffprobe's command lines (I3), its output folder's among them,
+// whose name holds the canary where the call gives it, and for easyscreenshotkit's demo the folder it is named from the host,
+// which holds no canary here as the local site is 127.0.0.1; Chrome's profile is under TMPDIR, which holds no canary, and no page's
+// address reaches Chrome's command line. The Chrome tools run with MAKERSMCP_SLOW=1, against a local site.
+test('no value from outside a call stands on any command line or in any environment while a job of any tool runs, but a file\'s or a folder\'s absolute path on ffmpeg\'s and ffprobe\'s', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+  const c = `zq${process.pid}cn`;
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-canary-'));
-  const script = 'Quokka7Lantern opens the board.\nTwo lines here.\nThree lines here.\n';
-  const cues = '0,2.137931,4.271828';
-  const take = path.join(baseDir, 'take-Zebra3Kettle.wav');
-  const kit = resolveKit(kits.find(entry => entry.kit === 'voiceoverfit'), kitPaths);
-  let server;
-  let client;
-  let backend;
+  const helper = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-spawns-'));
+  const preload = path.join(helper, 'spawns.cjs');
+  const spawns = path.join(helper, 'spawns.log');
+  writeFileSync(preload, `'use strict';\n(${canarySpawns})();\n`);
+  writeFileSync(path.join(helper, 'canary.txt'), c);
+  writeFileSync(spawns, '');
+  const scripts = new Map(kits.map(kit => [kit.kit, resolveKit(kit, kitPaths).script]));
+  let site;
+  if (process.env.MAKERSMCP_SLOW === '1') {
+    site = http.createServer((request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end(`<!doctype html><title>Acme ${c}</title><body style="font:24px sans-serif"><h1>${c} widgets</h1><p>For every team.</p><div style="height:2400px"></div><a href="/${c}/more">Features</a></body>`);
+    });
+    await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+  }
   const wrong = new Set();
-  const seen = { ffmpeg: 0, supervisor: false, kit: false };
+  const seen = { looks: 0, ffmpeg: 0, tolerated: 0 };
   const look = () => {
-    const groups = new Set((backend?.jobs.list() ?? []).filter(job => job.status === 'running' && job.pid).map(job => job.pid));
-    for (const [pid, argv, environment] of processWords(groups)) {
-      for (const value of environment) {
-        if (/Quokka7Lantern|2\.137931|Zebra3Kettle/.test(value)) wrong.add(`${pid} has ${value.slice(0, 80)} in its environment`);
+    seen.looks += 1;
+    for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+      let argv;
+      let environment = [];
+      try {
+        argv = readFileSync(`/proc/${pid}/cmdline`, 'latin1').split('\0').filter(Boolean);
+      } catch {
+        continue;
+      }
+      try {
+        environment = readFileSync(`/proc/${pid}/environ`, 'latin1').split('\0');
+      } catch {
+        // Another user's.
       }
       const program = path.basename(argv[0] ?? '');
-      if (/^ff(?:mpeg|probe)$/.test(program)) seen.ffmpeg++;
-      if (argv.includes(SUPERVISE) && argv.slice(-3).join(' ') === `${kit.script} --params -`) seen.supervisor = true;
-      if (argv.length === 4 && argv[1] === kit.script && argv[2] === '--params' && argv[3] === '-') seen.kit = true;
-      for (const word of argv) {
-        if (/Quokka7Lantern|2\.137931/.test(word)) wrong.add(`${pid} (${program}) has ${word.slice(0, 80)} on its command line`);
-        if (!word.includes('Zebra3Kettle')) continue;
-        if (/^ff(?:mpeg|probe)$/.test(program) && (word === take || word === `file:${take}`)) continue;
-        wrong.add(`${pid} (${program}) has ${word.slice(0, 120)} on its command line`);
+      if (/^ff(?:mpeg|probe)$/.test(program)) seen.ffmpeg += 1;
+      for (const value of environment) if (value.includes(c)) wrong.add(`${pid} (${program}) has the canary in its environment, ${value.split('=')[0]}`);
+      for (const [at, word] of argv.entries()) {
+        if (!word.includes(c)) continue;
+        if (/^ff(?:mpeg|probe)$/.test(program) && path.isAbsolute(word.replace(/^file:/, ''))) {
+          seen.tolerated += 1;
+          continue;
+        }
+        wrong.add(`${pid} (${program}) has the canary in argument ${at}: ${word.slice(0, 120)}`);
       }
     }
   };
+  let server;
+  let client;
   let sampler;
   try {
-    voiceTake(take);
-    backend = new LocalBackend({ baseDir, kitPaths, confine: true, launcher: launcherWith({}) });
+    // A control: the look finds a process with the canary on its command line, and the preload notes a program a node process
+    // starts with it, so a pass below is no blind one.
+    const held = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', `control-${c}`], { stdio: 'ignore' });
+    try {
+      for (let tries = 0; tries < 200 && ![...wrong].some(entry => entry.startsWith(`${held.pid} `)); tries++) {
+        look();
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    } finally {
+      held.kill();
+    }
+    assert.ok([...wrong].some(entry => entry.startsWith(`${held.pid} `)), 'the look found no process with the canary on its command line');
+    wrong.clear();
+    const started = spawnSync(process.execPath, ['-e', `require('node:child_process').spawnSync('true', ['control-' + require('node:fs').readFileSync(process.env.CANARY_WORDS, 'utf8')])`], {
+      env: { ...process.env, NODE_OPTIONS: `--require ${preload}`, CANARY_WORDS: path.join(helper, 'canary.txt'), CANARY_SPAWNS: spawns },
+    });
+    assert.equal(started.status, 0, String(started.stderr));
+    assert.deepEqual(readFileSync(spawns, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(entry => entry.argv).map(entry => entry.program), ['true']);
+    writeFileSync(spawns, '');
+    const calls = canaryCalls(c, baseDir, site && `http://127.0.0.1:${site.address().port}/`);
+    const backend = new LocalBackend({ baseDir, kitPaths, confine: true, launcher: launcherWith({ NODE_OPTIONS: `--require ${preload}`, CANARY_WORDS: path.join(helper, 'canary.txt'), CANARY_SPAWNS: spawns }) });
     server = createMcpServer({ backend });
     client = new Client({ name: 'test-client', version: '1.0.0' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     sampler = setInterval(look, 50);
-    const result = await ended(client, { name: 'fit_voice', arguments: { voice: path.basename(take), cues, script, out_dir: 'vo-Zebra3Kettle' } });
+    const tools = new Set();
+    for (const [name, args] of calls) {
+      const kit = kits.find(entry => entry.tools.some(tool => tool.name === name));
+      const before = readFileSync(spawns, 'utf8').length;
+      const result = await ended(client, { name, arguments: args });
+      look();
+      assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
+      // The supervisor started the kit with its script and --params - alone, the call on its stdin.
+      const started = readFileSync(spawns, 'utf8').slice(before).split('\n').filter(Boolean).map(line => JSON.parse(line));
+      assert.ok(started.some(entry => entry.node && entry.node.join(' ') === `${scripts.get(kit.kit)} --params -`), `${name}: the kit was started as ${scripts.get(kit.kit)} --params - alone: ${JSON.stringify(started.filter(entry => entry.node))}`);
+      tools.add(name);
+    }
     clearInterval(sampler);
     look();
-    assert.equal(result.structuredContent?.status, 'done', text(result));
+    t.diagnostic(`${tools.size} tools, ${seen.looks} looks at /proc, ${seen.ffmpeg} sightings of ffmpeg or ffprobe, ${seen.tolerated} of the canary in a whole path there`);
+    const noted = readFileSync(spawns, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    for (const entry of noted.filter(each => each.argv || each.env)) wrong.add(`${entry.program}, started by ${entry.name} in ${entry.pid}, holds the canary in its ${entry.argv ? 'arguments' : 'environment'}`);
     assert.deepEqual([...wrong], []);
-    assert.ok(seen.supervisor && seen.kit, `the supervisor and the kit were seen with --params - alone: ${JSON.stringify(seen)}`);
-    assert.ok(seen.ffmpeg > 0, 'an ffmpeg or ffprobe of the kit\'s was seen, so the look ran while the kit worked');
+    // The look and the preload saw the work: ffmpeg and ffprobe started and seen, and with Chrome a browser started.
+    for (const program of ['ffmpeg', 'ffprobe']) assert.ok(noted.some(entry => entry.program === program), `${program} was started: ${noted.length} programs`);
+    assert.ok(seen.ffmpeg > 0, 'an ffmpeg or ffprobe was seen in /proc, so the look ran while the kits worked');
+    assert.ok(seen.looks > 20, `${seen.looks} looks at /proc`);
+    // The canary reached ffmpeg's and ffprobe's command lines as part of a file's or a folder's whole path, the exception, so the
+    // values that hold it went to the kits.
+    assert.ok(seen.tolerated > 0, 'no whole path with the canary was seen on ffmpeg\'s or ffprobe\'s command line');
+    if (site) assert.ok(noted.some(entry => /chrom/i.test(entry.program)), 'a Chrome was started');
+    assert.deepEqual([...tools].sort(), [...new Set(calls.map(([name]) => name))].sort());
   } finally {
     clearInterval(sampler);
     await client?.close();
     await server?.close();
+    site?.close();
     rmSync(baseDir, { recursive: true, force: true });
+    rmSync(helper, { recursive: true, force: true });
   }
 });
 
