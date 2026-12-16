@@ -1,6 +1,8 @@
 {
   "kit": "musicfit",
   "package": "musicfit",
+  "input": "params",
+  "paramsSince": "0.3.0",
   "field": "sound",
   "about": "A music track fitted to a video cut: the right length, the drop on the hit, ducked under a voice.",
   "repository": "https://github.com/MakersMCP/musicfit",
@@ -23,7 +25,7 @@
       "playbook": "music",
       "description": "Fits a music track to a video cut: makes it exactly the given length by cutting or looping whole bars, lands its drop on the hit, ends it on a beat, ducks it under a voice and sets its loudness, without changing its tempo or pitch. Writes fitted.wav, mix.wav with a voice (the voice over the ducked music), cues.json (every beat, bar, seam and the hit, in seconds and in frames at fps), seams.png (the picture to show the user) and FIT.md (what was done and where to listen). Given the video, it also writes video.mp4, the video's picture as it was with the track under it and its own sound as video_sound says. A launch film to carry the track is planned with plan_launch_film and music false, so its sound is its effects, and give out_dir a folder inside the film's, like its music/, so the film's folder holds its track. Give cues.json to check_video to check the cuts land on the beat. To read a track's tempo, drop and ending without fitting it, use analyze_music instead.",
       "hostedDescription": "Fits a music track to a video cut: makes it exactly the given length by cutting or looping whole bars, lands its drop on the hit, ends it on a beat, ducks it under a voice and sets its loudness, without changing its tempo or pitch. Writes fitted.wav, mix.wav with a voice (the voice over the ducked music), cues.json (every beat, bar, seam and the hit, in seconds and in frames at fps), seams.png (the picture to show the user) and FIT.md (what was done and where to listen). Given the video, it also writes video.mp4, the video's picture as it was with the track under it and its own sound as video_sound says. A launch film to carry the track is planned with plan_launch_film and music false, so its sound is its effects, then given as video with video_sound keep. Give cues.json to check_video to check the cuts land on the beat. To read a track's tempo, drop and ending without fitting it, use analyze_music instead.",
-      "args": ["{track}"],
+      "stdin": {"track": "{track}"},
       "out": { "flag": "--out", "name": "musicfit-{stem:track}" },
       "destructive": true,
       "params": {
@@ -68,7 +70,7 @@
       "playbook": "music",
       "description": "Reads a music track's tempo, beats, bars, drop and ending, and writes FIT.md (the tempo, the drop and the other drop candidates, where sections start, how it ends and any warning), cues.json (beats and bars in seconds, and as frames at {fact:musicfit.analyze_fps} a second) and seams.png (the track with its bars). It changes no track, and saves in a folder of its own, apart from fit_music's for the same track. Its tempo tells which launch film look the track suits. Use it before fit_music to pick hit and drop. To fit the track, use fit_music instead.",
       "hostedDescription": "Reads a music track's tempo, beats, bars, drop and ending, and writes FIT.md (the tempo, the drop and the other drop candidates, where sections start, how it ends and any warning), cues.json (beats and bars in seconds, and as frames at {fact:musicfit.analyze_fps} a second) and seams.png (the track with its bars). It changes no track. Its tempo tells which launch film look the track suits. Use it before fit_music to pick hit and drop. To fit the track, use fit_music instead.",
-      "args": ["{track}", "--analyze"],
+      "stdin": {"track": "{track}", "analyze": true},
       "out": { "flag": "--out", "name": "musicfit-{stem:track}.analysis" },
       "destructive": true,
       "params": {

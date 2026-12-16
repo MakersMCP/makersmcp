@@ -21,6 +21,10 @@ const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').spli
   .filter(entry => entry.includes('=')).map(entry => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)]));
 const kits = loadKitDefinitions();
 const text = result => result.content.map(item => item.text).join('\n');
+/** What a kit whose input is params reads in place of a command line: the object of the line buildCommand gives its stdin. */
+const lineOf = built => JSON.parse(built.stdin);
+/** Whether a params kit's line holds a member, like out for the folder it saves in or brand for the kit it is given. */
+const member = (built, name) => Object.hasOwn(lineOf(built), name);
 /** A RegExp source that matches the text as it is, like a path a test made, whatever it holds. */
 const escapeRegExp = words => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasFfmpeg = ['ffmpeg', 'ffprobe'].every(name => spawnSync(name, ['-version'], { stdio: 'ignore' }).status === 0);
@@ -81,78 +85,42 @@ test('every tool that writes says it is destructive, as each deletes or replaces
   }
 });
 
-// How each kit reads its arguments and stops before it opens a browser or the network.
-// `ran` tells from the run whether the kit took the arguments.
-function dryRun(kit, tool, extra, folder) {
-  const placeholder = name => {
-    const param = tool.params[name];
-    if (param.type === 'enum') return param.values[0];
-    if (param.type === 'url' || param.type === 'url_or_path') return 'https://example.com';
-    return path.join(folder, `no-${name}`);
-  };
-  const positional = (tool.args ?? []).map(arg => /^\{(\w+)\}$/.test(arg) ? placeholder(arg.slice(1, -1)) : arg);
-  switch (kit.kit) {
-    case 'easybrandkit':
-    case 'easyfontkit':
-    case 'easyscreenshotkit':
-      // These check every value before they look at --help.
-      return { args: [...positional, ...extra, '--help'], ran: run => run.status === 0 };
-    case 'musicfit':
-      // It checks its numbers before it reads the track, and --analyze needs no length.
-      // A track that is not there then ends it with 1; a refused value with 2.
-      return { args: [...positional, '--analyze', ...extra], ran: run => run.status === 1 };
-    case 'reframekit':
-      // It checks its numbers as it reads its arguments, and its dry run reads no video and starts no ffmpeg: it ends with 0
-      // whether or not the run would go ahead, and a refused value with 2.
-      return { args: [...positional, ...extra, '--dry-run'], ran: run => run.status === 0 };
-    case 'easycaptionkit':
-      // The same, and a caption needs its words, which a dry run does not read.
-      return { args: [...positional, ...(tool.name === 'caption_video' ? ['--words', path.join(folder, 'no-words')] : []), ...extra, '--dry-run'], ran: run => run.status === 0 };
-    case 'launch-film': {
-      if (tool.name !== 'check_video') return { args: [...positional, ...extra, '--help'], ran: run => run.status === 0 };
-      // A check reads its numbers once it has read the video, and writes CHECK.md once it has run.
-      const out = mkdtempSync(path.join(folder, 'check-'));
-      return {
-        args: ['check', path.join(folder, 'tiny.mp4'), ...extra, '--out', out],
-        ran: () => existsSync(path.join(out, 'CHECK.md')),
-        needsVideo: true,
-      };
-    }
-    default:
-      return undefined;
-  }
-}
-
-// One value each kit must refuse, to show its dry run tells a refusal at all: flags for a kit that takes a command line, and the
-// call's arguments for a kit whose input is params.
+// One value each kit must refuse, as the call's arguments, to show the check tells a refusal at all.
 const REFUSED = {
-  easybrandkit: ['make_brand_kit', ['--timeout', '601']],
-  easyfontkit: ['make_font_kit', ['--timeout', '29']],
-  easyscreenshotkit: ['take_screenshots', ['--timeout', '901']],
-  musicfit: ['fit_music', ['--lufs', '-4']],
-  'launch-film': ['check_video', ['--lufs', '0']],
-  reframekit: ['reframe_video', ['--lufs', '-4']],
-  easycaptionkit: ['caption_video', ['--size', '21']],
+  easybrandkit: ['make_brand_kit', { timeout_seconds: 601 }],
+  easyfontkit: ['make_font_kit', { timeout_seconds: 29 }],
+  easyscreenshotkit: ['take_screenshots', { timeout_seconds: 901 }],
+  musicfit: ['fit_music', { lufs: -4 }],
+  'launch-film': ['check_video', { lufs: 0 }],
+  reframekit: ['reframe_video', { lufs: -4 }],
+  easycaptionkit: ['caption_video', { size: 21 }],
   voiceoverfit: ['clean_voice', { lufs: -4 }],
 };
 
-const SUPERVISE = fileURLToPath(new URL('../dist/supervise.js', import.meta.url));
+// The kits with a dry run of their own, "dry-run": true, which checks every value before any work, and whether it needs ffmpeg:
+// voiceoverfit looks for it before it reads its numbers. Every other kit's values are checked in this process by the kit's own
+// build(readObject()), which it exports, as it checks them before any work (design D2 of the I2 train): no kit gets a dry run
+// for the tests.
+const DRY_RUNS = { reframekit: false, easycaptionkit: false, voiceoverfit: true };
 
 /**
- * A params kit's dry run as makersmcp starts the kit: the call built by buildCommand, with every check it makes, and its line
- * handed to the kit by the supervisor, with "dry-run" added, which makersmcp never sends. Each file a required parameter takes is
- * a placeholder that is gone again before the kit starts, as a dry run takes a file that is not there yet: voiceoverfit checks its
- * numbers before it reads the voice, and a fit needs cues to plan by. `ran` tells from the run whether the kit took the call:
- * voiceoverfit ends a dry run with 0, and a refused value with 2. The supervisor's stdin stays open until the kit has ended, as
- * its end is the stop.
+ * A call as makersmcp builds it for a check of its values: each required parameter the input leaves out is given a value of its
+ * kind, an address, an enum's first value, a length of 30 for fit_music, or a file of its name that is gone again before the kit
+ * reads the line, as the checks read no file; voiceoverfit's fit needs cues to plan by. The line buildCommand gives, as an
+ * object, and the placeholders' paths.
  */
-async function paramsDryRun(installed, tool, input, folder) {
+function checkedCall(tool, input, folder) {
   const call = { ...(tool.name === 'fit_voice' ? { cues: '0' } : {}), ...input };
   const placeholders = [];
   for (const [name, param] of Object.entries(tool.params)) {
-    if (!param.required || call[name] !== undefined || !['path', 'text_or_path', 'url_or_path'].includes(param.type)) continue;
-    call[name] = `no-${name}`;
-    placeholders.push(path.join(folder, call[name]));
+    if (!param.required || call[name] !== undefined) continue;
+    if (param.type === 'url' || param.type === 'url_or_path') call[name] = 'https://example.com';
+    else if (param.type === 'enum') call[name] = param.values[0];
+    else if (param.type === 'string') call[name] = '30';
+    else {
+      call[name] = `no-${name}`;
+      placeholders.push(path.join(folder, call[name]));
+    }
   }
   for (const file of placeholders) writeFileSync(file, '');
   let command;
@@ -162,8 +130,44 @@ async function paramsDryRun(installed, tool, input, folder) {
     for (const file of placeholders) rmSync(file, { force: true });
   }
   assert.deepEqual(command.args, ['--params', '-'], tool.name);
-  const line = JSON.stringify({ ...JSON.parse(command.stdin), 'dry-run': true });
-  const kit = spawn(process.execPath, [SUPERVISE, installed.script, ...command.args], { cwd: folder, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+  return JSON.parse(command.stdin);
+}
+
+/**
+ * The kit's own check of the line makersmcp gives it, in this process: build(readObject(object)) of the script makersmcp runs, as
+ * the kit makes every check of a value there before any work. `ran` tells whether the kit took the call; a refusal is what it
+ * throws, the words a run would end with.
+ */
+function objectBuild(installed, tool, input, folder) {
+  return builtObject(installed, checkedCall(tool, input, folder));
+}
+
+function builtObject(installed, object) {
+  const { readObject, build } = createRequire(import.meta.url)(installed.script);
+  try {
+    build(readObject(object));
+    return { ran: true, result: { status: 0, stderr: '', stdout: '' } };
+  } catch (error) {
+    return { ran: false, result: { status: error.exitCode ?? 2, stderr: String(error.message), stdout: '' } };
+  }
+}
+
+const SUPERVISE = fileURLToPath(new URL('../dist/supervise.js', import.meta.url));
+
+/**
+ * A params kit's dry run as makersmcp starts the kit: the call built by buildCommand, with every check it makes (checkedCall), and
+ * its line handed to the kit by the supervisor, with "dry-run" added, which makersmcp never sends. A dry run takes a file that is not
+ * there yet: voiceoverfit checks its numbers before it reads the voice, reframekit and easycaptionkit read no file. `ran` tells from
+ * the run whether the kit took the call: each ends a dry run with 0, and a refused value with 2. The supervisor's stdin stays open
+ * until the kit has ended, as its end is the stop.
+ */
+async function paramsDryRun(installed, tool, input, folder) {
+  return dryRunObject(installed, checkedCall(tool, input, folder), folder);
+}
+
+async function dryRunObject(installed, object, folder) {
+  const line = JSON.stringify({ ...object, 'dry-run': true });
+  const kit = spawn(process.execPath, [SUPERVISE, installed.script, '--params', '-'], { cwd: folder, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let said = '';
   kit.stdout.on('data', chunk => { said += chunk; });
   kit.stderr.on('data', chunk => { said += chunk; });
@@ -189,31 +193,23 @@ function tinyVideo(folder) {
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
 
-  // A params kit's dry run needs ffmpeg here: voiceoverfit checks for it before it reads its numbers.
-  const params = kit.input === 'params';
-  test(`${kit.kit}: the kit takes every number at the bounds its tools offer`, { skip: params && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
+  // Every kit takes its call as one JSON object. A kit with a dry run of its own is started through the supervisor with the line
+  // and "dry-run": true; voiceoverfit's needs ffmpeg here, as it checks for it before it reads its numbers. Any other kit's values
+  // are checked by its own build(readObject()) in this process, which needs no program.
+  const dry = Object.hasOwn(DRY_RUNS, kit.kit);
+  test(`${kit.kit}: the kit takes every number at the bounds its tools offer`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
     assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
+    assert.equal(kit.input, 'params', `${kit.kit} takes its call as a command line: give it a dry run or build(readObject()) here`);
     const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
     try {
-      const run = async (tool, extra) => {
-        if (params) return paramsDryRun(installed, tool, Array.isArray(extra) ? {} : extra, folder);
-        const dry = dryRun(kit, tool, extra, folder);
-        assert.ok(dry, `${kit.kit} has no dry run in tests/kits.test.mjs: add one`);
-        if (dry.needsVideo) {
-          if (!hasFfmpeg) return undefined;
-          tinyVideo(folder);
-        }
-        const result = spawnSync(process.execPath, [installed.script, ...dry.args], { cwd: folder, encoding: 'utf8', timeout: 60_000 });
-        return { ran: dry.ran(result), result };
-      };
+      const run = (tool, input) => (dry ? paramsDryRun(installed, tool, input, folder) : objectBuild(installed, tool, input, folder));
 
       let tried = 0;
       for (const tool of kit.tools) {
         for (const [name, param] of Object.entries(tool.params)) {
           if (param.type !== 'integer' && param.type !== 'number') continue;
           for (const bound of [param.min, param.max].filter(value => value !== undefined)) {
-            const outcome = await run(tool, params ? { [name]: bound } : [param.flag, String(bound)]);
-            if (!outcome) continue;
+            const outcome = await run(tool, { [name]: bound });
             tried++;
             assert.ok(outcome.ran, `${tool.name}.${name} ${bound}: the kit refused it:\n${outcome.result.stderr}${outcome.result.stdout}`);
           }
@@ -222,7 +218,7 @@ for (const kit of kits) {
       const [refusedTool, refusedArgs] = REFUSED[kit.kit] ?? [];
       assert.ok(refusedTool, `${kit.kit} has no refused value in tests/kits.test.mjs: add one`);
       const refused = await run(kit.tools.find(tool => tool.name === refusedTool), refusedArgs);
-      if (refused) assert.equal(refused.ran, false, `${refusedTool} ${JSON.stringify(refusedArgs)} should be refused, so the dry run can tell`);
+      assert.equal(refused.ran, false, `${refusedTool} ${JSON.stringify(refusedArgs)} should be refused, so the check can tell`);
       assert.ok(tried > 0 || !kit.tools.some(tool => Object.values(tool.params).some(param => param.min !== undefined)), 'nothing was tried');
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -823,12 +819,12 @@ test('what launch-film\'s tools take for a brand kit\'s own files, easybrandkit 
       }
       const call = address => () => buildCommand(tool, { url: address, source: address, out_dir: 'film' }, { baseDir, installed: new Map() });
       const store = 'https://apps.apple.com/us/app/acme/id1234567890';
-      assert.ok(call(store)().args.includes('--out'), tool.name);
+      assert.ok(member(call(store)(), 'out'), tool.name);
       writeFileSync(path.join(brand, 'our-notes.md'), '# Our notes\n');
       // For an App Store page, launch-film may delete all of brand/.
       assert.throws(call(store), /film\/brand holds our-notes\.md, which its brand\.json does not list/, tool.name);
       // For a website, easybrandkit makes the kit again in it and keeps the note.
-      assert.ok(call('https://acme.com')().args.includes('--out'), tool.name);
+      assert.ok(member(call('https://acme.com')(), 'out'), tool.name);
       // easybrandkit, making a kit again in that folder, deletes every one of the kit's files and keeps the note.
       prepareDir(brand);
       assert.deepEqual(readdirSync(brand), ['our-notes.md'], tool.name);
@@ -909,7 +905,7 @@ test('the brand.json of the brand folder given that reads on past its size, or i
       for (const brand of ['zero', 'zero/brand.json', ...(isSocket ? ['socket', 'socket/brand.json'] : [])]) {
         assert.throws(call(name, brand), { message: `brand: ${path.join(baseDir, brand.split('/')[0], 'brand.json')} ${NOT_ON_DISK}` }, `${name}, ${brand}`);
       }
-      for (const brand of ['plain', 'empty', 'none']) assert.ok(call(name, brand)().args.includes('--brand'), `${name}, ${brand}`);
+      for (const brand of ['plain', 'empty', 'none']) assert.ok(member(call(name, brand)(), 'brand'), `${name}, ${brand}`);
     }
     assert.deepEqual(opened.filter(file => /(?:zero|socket)[\\/]brand\.json$/.test(file)), []);
   } finally {
@@ -1451,8 +1447,7 @@ test('a cuts path a refusal tells to give, or that makersmcp starts with, is one
       const call = cuts => buildCommand(tool, tool.name === 'check_video' ? { film: 'film.mp4', cuts } : { video: 'film.mp4', cuts }, { baseDir, installed });
       const answer = cuts => {
         try {
-          const { args } = call(cuts);
-          return { cuts: args[args.indexOf('--cuts') + 1] };
+          return { cuts: lineOf(call(cuts)).cuts };
         } catch (error) {
           return { refused: error.message };
         }
@@ -1544,7 +1539,7 @@ test('a file of brand/ is compared with the one in the brand folder given a piec
         fs.readSync = readSync;
         syncBuiltinESMExports();
       }
-      assert.ok(built.args.includes('--brand'), `${size}`);
+      assert.ok(member(built, 'brand'), `${size}`);
       assert.ok(asked >= 2 * size, `${size}: ${asked} bytes asked for`);
       assert.ok(most <= 1024 * 1024, `${size}: ${most} bytes asked for in one read`);
       bytes[size - 1] = (bytes[size - 1] + 1) % 251;
@@ -1616,7 +1611,7 @@ test('brand/ is compared with the brand folder given for no more than 256 MB of 
     make('even', { 'a.bin': 128 * MB, 'more/b.bin': 128 * MB });
     result = call('even');
     assert.equal(result.error, undefined);
-    assert.ok(result.built.args.includes('--brand'));
+    assert.ok(member(result.built, 'brand'));
     assert.ok(result.asked >= 2 * 256 * MB && result.asked < 2 * 256 * MB + MB, `${result.asked} bytes asked for`);
     for (const top of [at('even', 'film', 'brand'), at('even', 'kit')]) fs.truncateSync(path.join(top, 'more', 'b.bin'), 128 * MB + 1);
     result = call('even');
@@ -1713,7 +1708,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     const urls = ['https://acme.com', 'https://apps.apple.com/us/app/acme/id1234567890'];
     for (const bytes of [json.length, 1048576 + 1, 2 * 1048576, most]) {
       sized(bytes);
-      for (const url of urls) assert.ok(call(url)().args.includes('--out'), `${bytes} ${url}`);
+      for (const url of urls) assert.ok(member(call(url)(), 'out'), `${bytes} ${url}`);
       assert.equal(readDoc(marker, most).length, bytes);
     }
     // The marker is read in one pass, never whole with JSON.parse, which takes seconds and hundreds of MB for some of 16 MB. The
@@ -1725,7 +1720,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
       return parse(text, ...rest);
     };
     try {
-      assert.ok(call(urls[0])().args.includes('--out'));
+      assert.ok(member(call(urls[0])(), 'out'));
     } finally {
       JSON.parse = parse;
     }
@@ -1758,19 +1753,19 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     ]) {
       writeFileSync(marker, JSON.stringify(listing));
       for (const url of urls) {
-        if (read) assert.ok(call(url)().args.includes('--out'), url);
+        if (read) assert.ok(member(call(url)(), 'out'), url);
         else assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(marker)} lists more than 10,000 names, too many for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, `${url} ${Object.keys(listing)}`);
       }
     }
     writeFileSync(marker, `{"version":1,"logos":${JSON.stringify(names(10001))},"logos":[{"file":"mark.png"}]}`);
-    for (const url of urls) assert.ok(call(url)().args.includes('--out'), url);
+    for (const url of urls) assert.ok(member(call(url)(), 'out'), url);
     // The marker's own bound holds for any kit file: one that gives none is read up to 1 MB, as before.
     const bare = structuredClone(tool);
     delete bare.out.replaces.brand.markerMost;
     sized(1048576 + 1);
     assert.throws(() => buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }), { message: new RegExp(`, and ${escapeRegExp(marker)} is larger than 1 MB, too large for makersmcp to read\\.`) });
     sized(1048576);
-    assert.ok(buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }).args.includes('--out'));
+    assert.ok(member(buildCommand(bare, { url: urls[0], out_dir: 'film' }, { baseDir, installed: new Map() }), 'out'));
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -2749,13 +2744,13 @@ test('the reframe and caption tools run through makersmcp: a plan and a render i
     assert.deepEqual(plan.view.files.map(file => file.path).sort(), ['FORMATS.md', 'crop.json', 'sheet.png']);
     // The Next line names crop.json by its path in that folder, which holds whatever the temp folder's path holds, spaces too.
     assert.ok(plan.view.next.includes(`then call reframe_video with crop ${path.join(run, 'crop.json')}, the same video and the same other arguments, without mode, cuts or steps, which crop.json holds.`), plan.view.next);
-    // The render cuts each file at a shot change within seconds, and trim false reaches the kit as --no-trim: the command FORMATS.md
-    // gives to render again holds the options of this run that crop.json does not.
+    // The render cuts each file at a shot change within seconds, and trim false reaches the kit as "no-trim": true: the parameters
+    // FORMATS.md gives to render again hold the options of this run that crop.json does not, by the kit's own members.
     const render = await call('reframe_video', { video: 'clip.mp4', for: ['square', 'feed'], seconds: '4', trim: false });
     assert.equal(render.view.status, 'done', render.words);
     assert.equal(render.view.folder, run);
     for (const file of ['square.mp4', 'feed.mp4', 'square-cover.jpg', 'feed-cover.jpg', 'formats.json', 'FORMATS.md']) assert.ok(render.view.files.some(entry => entry.path === file), file);
-    assert.match(readFileSync(path.join(run, 'FORMATS.md'), 'utf8'), /--for square,feed --out .+ --seconds 4 --no-trim`/);
+    assert.match(readFileSync(path.join(run, 'FORMATS.md'), 'utf8'), /\n\{"video": "\.\/clip\.mp4", "crop": "\.\/reframekit-clip\/crop\.json", "for": "square,feed", "out": "\.\/reframekit-clip", "seconds": 4, "no-trim": true\}\n/);
     for (const [file, size] of [['square.mp4', '1080x1080'], ['feed.mp4', '1080x1350']]) {
       const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', path.join(run, file)], { encoding: 'utf8' });
       const info = JSON.parse(probe.stdout);
@@ -3037,13 +3032,14 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
       assert.deepEqual(lines(value).slice(-2), ['', stops(words)], value);
       assert.ok(!lines(value).some(entry => entry.startsWith('Next:')), value);
     }
-    // The words are those of the easyscreenshotkit that runs, a checkout --kit-path names among them...
+    // The words are those of the easyscreenshotkit that runs, a checkout --kit-path names among them, at the version from which
+    // its kit file's paramsSince runs it...
     const checkout = (kit, name, address) => {
       const folder = path.join(dir, name);
       const [script, file] = kit === 'launch-film' ? ['bin/launch-film.js', 'src/address.js'] : [`bin/${kit}.js`, 'bin/lib/address.js'];
       mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
       mkdirSync(path.dirname(path.join(folder, script)), { recursive: true });
-      writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: kit, version: '0.0.1', bin: { [kit]: script } }));
+      writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: kit, version: kits.find(entry => entry.kit === kit).paramsSince, bin: { [kit]: script } }));
       writeFileSync(path.join(folder, script), '');
       if (address !== undefined) writeFileSync(path.join(folder, file), address);
       return folder;
@@ -4079,13 +4075,14 @@ test('a kit file whose input is params is held to it as it loads: stdin in place
   assert.throws(broken((kit, tool) => { tool.stdin.Command = 'make'; }), /params_make: stdin\.Command gives the member "Command"/);
   assert.throws(broken((kit, tool) => { tool.params.words.required = false; tool.stdin.words = '{words}'; delete tool.params.words.flag; }), /params_make\.words: a positional parameter must be required/);
   assert.throws(broken(kit => { kit.input = 'stdin'; }), /input is "params"/);
-  // A command line kit has args and no stdin.
-  const musicfit = structuredClone(kits.find(kit => kit.kit === 'musicfit'));
-  musicfit.tools[0].stdin = { track: '{track}' };
-  assert.throws(() => validateKitDefinition(musicfit), /fit_music: stdin is for a kit whose input is params/);
-  delete musicfit.tools[0].stdin;
-  delete musicfit.tools[0].args;
-  assert.throws(() => validateKitDefinition(musicfit), /fit_music: args is a list of the kit's positional arguments/);
+  // A command line kit, as the fixture fakekit is, has args and no stdin.
+  const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
+  assert.doesNotThrow(() => validateKitDefinition(fakekit));
+  fakekit.tools[0].stdin = { url: '{url}' };
+  assert.throws(() => validateKitDefinition(fakekit), /fake_make: stdin is for a kit whose input is params/);
+  delete fakekit.tools[0].stdin;
+  delete fakekit.tools[0].args;
+  assert.throws(() => validateKitDefinition(fakekit), /fake_make: args is a list of the kit's positional arguments/);
 });
 
 // A switch a tool always gives, as analyze_music gives musicfit's --analyze and plan_reframe reframekit's --plan, is a member of
@@ -4248,16 +4245,19 @@ test('buildCommand writes a member of stdin only as true or a text, and a defini
 test('a params kit\'s file says since which version the kit takes its call on its stdin, as three whole numbers, and no other kit\'s file says it', () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
   assert.doesNotThrow(() => validateKitDefinition(fixture));
-  assert.equal(kits.find(kit => kit.kit === 'voiceoverfit').paramsSince, '0.2.0');
+  // Every kit of makersmcp takes its call so, each since the release its kit file names.
+  assert.deepEqual(Object.fromEntries(kits.map(kit => [kit.kit, kit.paramsSince])), {
+    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0',
+  });
   for (const since of [undefined, '', '2', '2.0', '2.0.0.0', 'v2.0.0', '02.0.0', '2.00.0', '2.0.0-rc.1', ' 2.0.0', '2.0.0\n', '1234567890.0.0', 2, null, ['2.0.0']]) {
     const copy = structuredClone(fixture);
     if (since === undefined) delete copy.paramsSince;
     else copy.paramsSince = since;
     assert.throws(() => validateKitDefinition(copy), /^Error: paramskit: paramsSince is the first version of the kit that takes its call as one JSON object on its stdin, like "0\.2\.0": three whole numbers with dots between them, for a kit whose input is params$/, JSON.stringify(since));
   }
-  const musicfit = structuredClone(kits.find(kit => kit.kit === 'musicfit'));
-  musicfit.paramsSince = '0.3.0';
-  assert.throws(() => validateKitDefinition(musicfit), /musicfit: paramsSince is for a kit whose input is params/);
+  const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
+  fakekit.paramsSince = '1.2.3';
+  assert.throws(() => validateKitDefinition(fakekit), /fakekit: paramsSince is for a kit whose input is params/);
 });
 
 // An installed params kit older than its kit file's paramsSince would refuse --params - in its usage, and makersmcp never hands it its
@@ -4421,6 +4421,25 @@ test('a params kit\'s local flags read as their parameters on a hosted server to
   assert.equal(hosted.get('--no-clean'), 'clean false');
   assert.equal(hosted.has('--out'), false);
   assert.equal(inParameterWords('fit the voice alone, and give the music with --music', hosted), 'fit the voice alone, and give the music with music');
-  assert.equal(flagWords(kits.find(kit => kit.kit === 'launch-film'), undefined, 'hosted').has('--jobs'), false);
   assert.equal(flagWords(voice).get('--out'), 'out_dir');
+  // Every kit of makersmcp takes its call so: on a hosted server the flag of each local parameter reads as that parameter, as
+  // launch-film's --jobs as jobs, reframekit's --crop as crop and easycaptionkit's --libass as libass true, and out_dir is no
+  // parameter there.
+  const local = {};
+  for (const kit of kits) {
+    assert.equal(kit.input, 'params', kit.kit);
+    const words = flagWords(kit, undefined, 'hosted');
+    assert.equal(words.has('--out'), false, kit.kit);
+    for (const [name, param] of kit.tools.flatMap(tool => Object.entries(tool.params))) {
+      if (param.where !== 'local' || !param.flag) continue;
+      local[param.flag] = words.get(param.flag);
+      assert.equal(words.get(param.flag), param.type === 'boolean' ? `${name} ${param.when === false ? 'false' : 'true'}` : name, `${kit.kit} ${param.flag}`);
+    }
+  }
+  assert.deepEqual(local, { '--libass': 'libass true', '--jobs': 'jobs', '--keep': 'keep true', '--crop': 'crop', '--timeout': 'timeout_seconds', '--music': 'music', '--hit': 'hit' });
+  // A command line kit's hosted tools leave a local parameter out, so its flag stays as the kit wrote it there.
+  const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
+  fakekit.tools[0].params.count.where = 'local';
+  assert.equal(flagWords(fakekit, undefined, 'hosted').has('--count'), false);
+  assert.equal(flagWords(fakekit).get('--count'), 'count');
 });

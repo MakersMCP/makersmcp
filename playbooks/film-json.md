@@ -122,7 +122,7 @@ Words between asterisks take the accent color, as in `Notes that think with *you
 - `<clips[i]>.<field> "<path>" is not a file`, for `image`, `images[<k>]`, `logo` or `icon`: the path is read from the folder of `film.json`.
 - `<clips[i]>.images must list 1-3 pictures` and `<clips[i]>.box must be [x, y, w, h] in the picture's pixels for a zoom`.
 - `<clips[i]>.scene: <problem>`, like `"<field>" is missing`, `is longer than <n> characters` or `a <type> scene takes <n> "items"`: as `launch_film_guide` types and the limits above say.
-- `"<name>" is not an icon <(near: names)>; search with: launch-film icons <word>`, for an item's icon: take a name from the near list, since that search has no tool here.
+- `"<name>" is not an icon <(near: names)>; search with icons, its parameters <the search's>`, for an item's icon: take a name from the near list, since that search has no tool here.
 - `the film would last <n> s; keep it under 90`: drop a clip or shorten some.
 - `<file> is not valid JSON: <why>`: a comma or a quote is wrong at the place it names.
 <!-- end -->

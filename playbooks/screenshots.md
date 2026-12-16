@@ -157,7 +157,7 @@ From `check_pwa_screenshots`, each followed by a line saying the check could not
 - "<url> links no web app manifest": give `manifest` the manifest's own address or file.
 - "Could not read <manifest>: <reason>" or "<manifest> is not JSON, so it is not a web app manifest": check the address or the file.
 <!-- local -->
-  When it says "To have it read, give the check the manifest's own address", call again with that address as `manifest`. Where it says "the one its page links", ask the user for that address.
+  When it says "To have it read, check the manifest at its own address, with the parameters", give their `pwa-check` as `manifest`. Where it says "the one its page links", ask the user for that address.
 <!-- end -->
 <!-- hosted -->
   When it ends "It can be checked only on your own machine, by giving the check there the manifest's own address, <address>", that manifest is on another port: tell the user, who can check it there.

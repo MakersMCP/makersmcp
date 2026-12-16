@@ -7,19 +7,24 @@
 // and runs until it is stopped, links leaves its report as a link to the
 // secret.env two folders up, a file it was not given, and clear deletes the
 // report an earlier run left in its folder as it starts, as the real kits clear
-// their files.
+// their files. Started with --params - alone, as makersmcp starts a kit whose input is params, like the easybrandkit
+// the stdio tests point at it, it reads its call from the one line of JSON on its stdin instead, each value by the member
+// its flag names: url, out and command.
 const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const args = process.argv.slice(2);
+const params = process.argv.length === 4 && process.argv[2] === "--params" && process.argv[3] === "-";
+const line = params ? JSON.parse(fs.readFileSync(0, "utf8")) : undefined;
+const args = params ? ["--params", "-"] : process.argv.slice(2);
 const flag = (name) => {
+  if (params) return line[name.slice(2)];
   const at = args.indexOf(name);
   return at === -1 ? undefined : args[at + 1];
 };
-const isCheck = args[0] === "check";
-const target = isCheck ? args[1] : args[0];
+const isCheck = params ? line.command === "check" : args[0] === "check";
+const target = params ? line.url : isCheck ? args[1] : args[0];
 const out = flag("--out");
 // In a path inside the temporary folder (os.tmpdir() as written or resolved, or its real path), the word is read after
 // that folder and the first name below it, the folder a test's mkdtemp made, as either can hold such a word by chance:
@@ -66,7 +71,7 @@ const finish = () => {
     fs.writeFileSync(path.join(out, "REPORT.md"), `# Report\n\nMade from ${target}.\n`);
     fs.writeFileSync(path.join(out, "parts", "data.json"), "{}\n");
   }
-  process.stdout.write(`Saved the fake kit to ${out}\nargs: ${JSON.stringify(args)}\n`);
+  process.stdout.write(`Saved the fake kit to ${out}\nargs: ${JSON.stringify(args)}\n${params ? `line: ${JSON.stringify(line)}\n` : ""}`);
 };
 
 if (/links/.test(word)) {

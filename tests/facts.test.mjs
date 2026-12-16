@@ -217,7 +217,7 @@ const READERS = [
   ['launch-film', /^ph_frames_max$/, ({ read }) => stated(read('src/stills.js'), /while \(list\.length > (\d+)\)/, 'src/stills.js')],
   ['launch-film', /^music_volume$/, ({ read }) => stated(read('src/film.js'), /film\.music\.volume\) : ([\d.]+)/, 'src/film.js')],
   // launch-film's guide: the level to check a film against for social apps, and how long a scene takes to read.
-  ['launch-film', /^lufs_social$/, ({ read }) => stated(read('skills/launch-film/SKILL.md'), /launch-film@[\w.]+ check [^\n]*--lufs (-\d+)/, 'SKILL.md')],
+  ['launch-film', /^lufs_social$/, ({ read }) => stated(read('skills/launch-film/SKILL.md'), /"command": "check"[^\n]*"lufs": (-\d+)/, 'SKILL.md')],
   ['launch-film', /^read_(?:letters_per_second|extra_seconds)$/, ({ read, key }) => {
     const match = /about (\d+) letters a second plus (a second and a half|[\d.]+ seconds)/.exec(read('skills/launch-film/SKILL.md'));
     assert.ok(match, 'SKILL.md no longer says how long a scene takes to read');

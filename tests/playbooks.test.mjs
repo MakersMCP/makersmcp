@@ -1018,14 +1018,18 @@ function sideProblems(label, content, where) {
 }
 
 /** A view of a job of this tool in a state, with a file for each of its writes and a text for each doc. */
-/** The flag of the tool's first parameter with one that the tool takes on this side: a hosted tool takes no local parameter, whose flag stays as the kit wrote it. */
-const sideFlag = (tool, where) => Object.values(tool.params).find(param => param.flag && !(where === 'hosted' && param.where === 'local'))?.flag;
+/**
+ * The flag of the tool's first parameter with one that a result writes as that parameter on this side: a hosted tool takes no local
+ * parameter, whose flag a command line kit's result keeps as the kit wrote it there, while a params kit's result writes it as its
+ * parameter on both sides, as every kit of makersmcp's takes its call so (flagWords).
+ */
+const sideFlag = (tool, where, kit) => Object.values(tool.params).find(param => param.flag && !(where === 'hosted' && param.where === 'local' && kit?.input !== 'params'))?.flag;
 
 function fakeView(tool, kit, state, id, where, { files = true } = {}) {
   const folder = where === 'local' ? path.join(LOCAL_DIR, `${tool.name}-out`) : `${tool.name} ${id}`;
   const names = (tool.writes ?? []).map(entry => sample(entry).replace(/x1/g, 'one'));
   const list = files ? names.map(name => ({ path: name, bytes: 10, ...(where === 'hosted' ? { url: `https://files.example.com/${id}/${name}?s=1` } : {}) })) : [];
-  const flag = sideFlag(tool, where) ?? '--out';
+  const flag = sideFlag(tool, where, kit) ?? '--out';
   const failed = state === 'failed' || state === 'refused';
   // The files the call gave, by parameter, as a local job knows them, for a Next line's {input:<param>}.
   const inputs = Object.fromEntries(Object.entries(tool.params).filter(([, param]) => ['path', 'url_or_path', 'text_or_path'].includes(param.type))
@@ -1546,7 +1550,7 @@ async function resultProblems(definitions, dir, config, tool, view, state, topic
       }
       if (!result.structuredContent?.docs && tool.docs?.length) problems.push(`${label}: no docs in the structured content`);
     }
-    const flag = sideFlag(tool, config.where);
+    const flag = sideFlag(tool, config.where, definitions.find(kit => kit.tools.some(entry => entry.name === tool.name)));
     if (flag && new RegExp(`(?<![\\w"-])${flag}(?![\\w"-])`).test(parts.slice(2).join('\n\n'))) problems.push(`${label}: the kit's ${flag} is not written as its parameter`);
   } finally {
     await session.close();
@@ -5223,7 +5227,7 @@ test('reframe\'s answer to the refusal of a cuts text writes the seconds as a st
     const view = (request, id) => {
       try {
         const built = buildCommand(request.tool, request.input, { baseDir: root, installed });
-        given.push(built.args[built.args.indexOf('--cuts') + 1]);
+        given.push(JSON.parse(built.stdin).cuts);
       } catch (error) {
         if (error instanceof ArgumentError) throw new NotStartedError(error.message);
         throw error;
@@ -5265,9 +5269,11 @@ test('the reframe topic answers reframekit\'s refusal of a path that holds a con
   try {
     mkdirSync(baseDir);
     writeFileSync(path.join(baseDir, 'film.mp4'), 'x');
-    const { args } = buildCommand(kit.tools.find(each => each.name === 'plan_reframe'), { video: 'film.mp4', for: ['square'] }, { baseDir, installed: new Map([[kit.kit, installed]]) });
-    assert.equal(args[0], path.join(baseDir, 'film.mp4'));
-    const run = spawnSync(process.execPath, [installed.script, ...args, '--dry-run'], { cwd: baseDir, encoding: 'utf8', timeout: 60_000 });
+    const { args, stdin } = buildCommand(kit.tools.find(each => each.name === 'plan_reframe'), { video: 'film.mp4', for: ['square'] }, { baseDir, installed: new Map([[kit.kit, installed]]) });
+    assert.deepEqual(args, ['--params', '-']);
+    assert.equal(JSON.parse(stdin).video, path.join(baseDir, 'film.mp4'));
+    // Its dry run, as reframekit takes the line makersmcp gives it with "dry-run": true, which makersmcp never sends.
+    const run = spawnSync(process.execPath, [installed.script, ...args], { cwd: baseDir, input: `${JSON.stringify({ ...JSON.parse(stdin), 'dry-run': true })}\n`, encoding: 'utf8', timeout: 60_000 });
     assert.equal(run.status, 2, run.stderr);
     said = run.stderr.split('\n')[0];
   } finally {
@@ -5582,7 +5588,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['screenshots', 'when it does and the page\'s notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.', false, true],
     ['screenshots', "or one the kit does not open, as one on another port than 80 and 443 away from `url`'s own: tell the user why, and do not give it again.", true, true],
     ['screenshots', '- "it asked for <address>, which is <reason>: nothing was sent there": that page\'s pictures, scripts, styles or data there were not fetched', true, true],
-    ['screenshots', 'When it says "To have it read, give the check the manifest\'s own address", call again with that address as `manifest`.', true, false],
+    ['screenshots', 'When it says "To have it read, check the manifest at its own address, with the parameters", give their `pwa-check` as `manifest`.', true, false],
     // MakersMCP-Api puts its own words in place of the kit's advice for a manifest file's screenshot it did not read, and for a
     // page's manifest on another port.
     ['screenshots', 'When it ends "It can be checked only on your own machine, by giving the check there the manifest\'s own address, <address>", that manifest is on another port: tell the user, who can check it there.', false, true],
@@ -5912,7 +5918,8 @@ test('launch-film answers the reasons and notes launch-film 0.3.3 adds for the p
       assert.ok(film.lastIndexOf('\n- ', at - 1) === film.lastIndexOf('\n' + line, at - 1), `${JSON.stringify(options)}: ${answer} is not under ${line}`);
     }
   }
-  // makersmcp passes --easybrandkit the full path of easybrandkit's skills/easybrandkit/scripts/easybrandkit.js.
+  // makersmcp gives launch-film the full path of easybrandkit's skills/easybrandkit/scripts/easybrandkit.js as the member its
+  // --easybrandkit names, easybrandkit.
   const tool = definitions.find(kit => kit.kit === 'launch-film').tools.find(entry => entry.name === 'plan_launch_film');
   assert.deepEqual(tool.uses, { '--easybrandkit': 'easybrandkit' });
   const script = resolveKit(definitions.find(kit => kit.kit === 'easybrandkit')).script;
