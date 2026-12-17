@@ -241,9 +241,9 @@ export interface OutDefinition {
    */
   most?: number;
   /**
-   * The most UTF-16 code units the kit takes in each name in the path of the folder it is handed with `flag`, as JavaScript counts
-   * a text's length, like 255 for launch-film, which refuses a folder whose whole path holds a longer name before any work (its
-   * NAME_MOST), as no disk takes one. makersmcp refuses such a folder before anything starts, as it knows the whole path.
+   * The most bytes of UTF-8 the kit takes in each name in the path of the folder it is handed with `flag`, like 255 for
+   * launch-film, which refuses a folder whose whole path holds a longer name before any work (its NAME_MOST), as ext4 and APFS
+   * take no longer name. makersmcp refuses such a folder before anything starts, as it knows the whole path.
    */
   mostName?: number;
   /**
@@ -1111,7 +1111,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       fail(`${tool.name}: out.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to ${MOST_TEXT_BYTES}, like 4096, for a tool whose folder the agent gives with out.flag`);
     }
     if (tool.out?.mostName !== undefined && !(Number.isInteger(tool.out.mostName) && tool.out.mostName >= 1 && tool.out.mostName <= 4096 && tool.out.flag)) {
-      fail(`${tool.name}: out.mostName is the most UTF-16 code units the kit takes in each name in the path of the folder it is handed, a whole number from 1 to 4096, like 255, for a tool whose folder the agent gives with out.flag`);
+      fail(`${tool.name}: out.mostName is the most bytes of UTF-8 the kit takes in each name in the path of the folder it is handed, a whole number from 1 to 4096, like 255, for a tool whose folder the agent gives with out.flag`);
     }
   }
 }

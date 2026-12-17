@@ -56,7 +56,7 @@ export { codeSpan } from './quoted.js';
 export { JobManager, Job, FolderBusyError } from './jobs.js';
 export type { JobSpec } from './jobs.js';
 export { ArgumentError, buildCommand, expandHome, pastBoundWords } from './args.js';
-export { JUDGE_MS, kitRefusal, unjudgedWords } from './judge.js';
+export { JUDGE_MEMORY_MOST, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, REFUSAL_MOST, unjudgedWords, type JudgementEnd, type JudgementOptions } from './judge.js';
 export type { BuiltCommand, CommandContext } from './args.js';
 export { LocalBackend, failureText, listFiles, readDocs, viewJob } from './local-backend.js';
 export type { LocalBackendOptions } from './local-backend.js';

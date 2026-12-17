@@ -14,9 +14,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildCommand, createMcpServer, describeSetup, kitRefusal, LocalBackend, loadKitDefinitions, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
+import { buildCommand, createMcpServer, describeSetup, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
+import { impureWords, unloadedWords, wordlessWords } from '../dist/judge.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
-import { shownPath } from '../dist/quoted.js';
+import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
 
 const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
@@ -450,7 +451,8 @@ for (const [name, cases] of Object.entries(BOUND_CASES)) {
 // parameters buildCommand writes. Each case is [tool, param, value, takes, the call's other values], written by hand, takes the
 // kit's own answer before any work, from its build or from the checks its work makes before it starts, from the three rounds of
 // rules this replaced. makersmcp's answer equals the kit's build's word for word, the kit's words with its flags written as the
-// tool's arguments and each control, C1 and bidi control as its escape (shownPath), on the hosted path, kitRefusal as a service's
+// tool's arguments and each control, format character and default ignorable code point as its escape (shownRefusal), on the
+// hosted path, kitRefusal as a service's
 // Start calls it, and on this machine's, through LocalBackend.
 const caseKey = (tool, param, value, others = {}) => `${tool}.${param} ${JSON.stringify(value)}${Object.keys(others).length ? ` with ${JSON.stringify(others)}` : ''}`;
 /** A host of 64 letters outside ASCII, and a page of 8,150 dots in its host, which the kit's own loop finds the end of. */
@@ -602,17 +604,26 @@ const JUDGE_CASES = {
     ['fit_music', 'length', '3601', false, { video: 'clip.mp4', drop: '10f' }],
     ['fit_music', 'hit', '31', false, { video: 'clip.mp4', length: '30', drop: '10f' }],
     ['fit_music', 'hit', '10', true, { video: 'clip.mp4', length: '1000f' }],
-    ['fit_music', 'hit', '3600', false, { video: 'clip.mp4', length: '72000f' }],
     ['fit_music', 'hit', '999f', true, { video: 'clip.mp4', length: '1000f' }],
+    // Frames beside a video with no fps that no rate musicfit reads takes, a rate written to three places (fpsText), 0.001 fps
+    // and up: a length of 72000f is an hour at 20 fps and more beyond, so a hit at 3600 s or 4 frames before its end leaves no
+    // half second at any rate, and nor does a hit at the length's own frame.
+    ['fit_music', 'hit', '3600', false, { video: 'clip.mp4', length: '72000f' }],
     ['fit_music', 'hit', '1000f', false, { video: 'clip.mp4', length: '1000f' }],
     ['fit_music', 'hit', '71996f', false, { video: 'clip.mp4', length: '72000f' }],
     ['fit_music', 'length', '900f', true, { fps: '30000/1001' }],
     ['fit_music', 'length', '108000f', false, { fps: '30000/1001' }],
     ['fit_music', 'length', '960f', true, { fps: '' }],
-    // Frames beside a video with no fps that musicfit refuses at every rate up to 3000, as it tells at the video's own rate.
+    // A length of 1f is a second or more only at 1 fps or less, too short for a hit at 1000 s, which needs 0.0009995 fps or
+    // less, or one at 3599.5 s, which needs 1/3600 fps; and 0.0001f is a second only at 0.0001 fps: no rate musicfit reads.
     ['fit_music', 'hit', '1000', false, { video: 'clip.mp4', length: '1f' }],
     ['fit_music', 'length', '0.0001f', false, { video: 'clip.mp4' }],
     ['fit_music', 'hit', '3599.5', false, { video: 'clip.mp4', length: '1f' }],
+    // Frames beside a video with no fps that some rate takes and a video of 30 fps refuses: 20f is 0.67 s there and a second or
+    // more at 20 fps or less, and a hit at 895f is 29.83 s there, past half a second before the end of 30 s, and leaves that
+    // half second at 30.339 fps or more.
+    ['fit_music', 'length', '20f', false, { video: 'clip.mp4' }],
+    ['fit_music', 'hit', '895f', false, { video: 'clip.mp4', length: '30' }],
   ],
   reframekit: [
     ['reframe_video', 'pad', 'blur', true],
@@ -745,30 +756,34 @@ const EXPECTED_TO_FAIL = {
     caseKey('take_screenshots', 'page', [DOTS_PAGE], { url: 'http://127.0.0.1:4000/' }),
     caseKey('take_screenshots', 'page', ['https://other.example.com/x'], { url: 'https://a`b*c_d.com/' }),
   ] },
-  musicfit: { release: '0.3.1', missing: 'the times that do not rest on the rate, beside a time given in frames with no fps', cases: [
+  musicfit: { release: '0.3.1', missing: 'the times that do not rest on the rate, beside a time given in frames with no fps, and a call that no rate it reads takes (its feasible rate check)', cases: [
     'fit_music.length "0f" with {"video":"clip.mp4"}', 'fit_music.length "0.5" with {"video":"clip.mp4","hit":"10f"}',
     'fit_music.length "3601" with {"video":"clip.mp4","drop":"10f"}', 'fit_music.hit "31" with {"video":"clip.mp4","length":"30","drop":"10f"}',
+    'fit_music.hit "3600" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000f" with {"video":"clip.mp4","length":"1000f"}',
+    'fit_music.hit "71996f" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000" with {"video":"clip.mp4","length":"1f"}',
+    'fit_music.length "0.0001f" with {"video":"clip.mp4"}', 'fit_music.hit "3599.5" with {"video":"clip.mp4","length":"1f"}',
   ] },
-  voiceoverfit: { release: '0.2.4', missing: 'length beside a video, and a time in frames with no fps, no video and cues as times at 30 fps, which its dry run refuses', cases: [
+  voiceoverfit: { release: '0.2.4', missing: 'length beside a video, and the four times in frames it counts at its default 30 fps, with no fps, no video and cues as times, which its dry run refuses', cases: [
     'fit_voice.length "30" with {"video":"tiny.mp4"}', 'fit_voice.length "0f"', 'fit_voice.length "54001f"',
     'fit_voice.hit "886f" with {"music":"music.wav","length":"30"}', 'fit_voice.cues "0,54001f"',
   ] },
 };
-// The cases the kit refuses only once it has read a file, judged after the call is taken by design: a frame value against the
-// video's own rate, which no call tells before the video is read, and a background that is a folder named as a picture, or a file
-// whose name the kit reads as such a folder's, which only the disk tells, and a build does no I/O.
+// The cases the kit refuses only once it has read a file, judged after the call is taken by design, each kit's with why: what
+// only a file tells, which no call does, and a build does no I/O.
 const AFTER_TAKE = {
-  musicfit: ['fit_music.hit "3600" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000f" with {"video":"clip.mp4","length":"1000f"}',
-    'fit_music.hit "71996f" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000" with {"video":"clip.mp4","length":"1f"}',
-    'fit_music.length "0.0001f" with {"video":"clip.mp4"}', 'fit_music.hit "3599.5" with {"video":"clip.mp4","length":"1f"}'],
-  easyscreenshotkit: ['record_demo_video.background "shot.png"', 'record_demo_video.background "g.png "'],
+  musicfit: { why: 'a frame value that some rate musicfit reads takes, judged against the video\'s own rate, which no call tells before the video is read', cases: [
+    'fit_music.length "20f" with {"video":"clip.mp4"}', 'fit_music.hit "895f" with {"video":"clip.mp4","length":"30"}',
+  ] },
+  easyscreenshotkit: { why: 'a background that is a folder named like a picture, or a name the kit trims to a folder\'s, which only the disk tells; hosted, neither case can arise, because inputs reach the kit as files the API names (I3, <job_id>_<param>_<n><ending>), never as folders and never with a trailing space', cases: [
+    'record_demo_video.background "shot.png"', 'record_demo_video.background "g.png "',
+  ] },
 };
 // The cases makersmcp refuses by its own checks before the worker, as an address launch-film reads as a film.json by its ending.
 const MAKERSMCP_OWN = { 'launch-film': ['make_launch_stills.source "https://localhost/film.json"'] };
 
 test('each case listed apart is a case of the corpus, under its own kit', () => {
   const keys = Object.fromEntries(Object.entries(JUDGE_CASES).map(([kit, cases]) => [kit, new Set(cases.map(([tool, param, value, , others = {}]) => caseKey(tool, param, value, others)))]));
-  for (const [kit, list] of [...Object.entries(EXPECTED_TO_FAIL).map(([kit, { cases }]) => [kit, cases]), ...Object.entries(AFTER_TAKE), ...Object.entries(MAKERSMCP_OWN)]) {
+  for (const [kit, list] of [...[EXPECTED_TO_FAIL, AFTER_TAKE].flatMap(Object.entries).map(([kit, { cases }]) => [kit, cases]), ...Object.entries(MAKERSMCP_OWN)]) {
     for (const key of list) assert.ok(keys[kit]?.has(key), `${kit}: ${key} is no case of JUDGE_CASES`);
   }
 });
@@ -836,7 +851,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         const tool = kit.tools.find(entry => entry.name === toolName);
         const key = caseKey(toolName, param, value, others);
         const listed = EXPECTED_TO_FAIL[name]?.cases.includes(key);
-        const after = AFTER_TAKE[name]?.includes(key);
+        const after = AFTER_TAKE[name]?.cases.includes(key);
         let line;
         let own;
         try {
@@ -860,7 +875,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         // The hosted path: kitRefusal, as a service's Start calls it, word for word the kit's own.
         const said = await kitRefusal(installed.script, kit, tool, line);
         const kitSaid = kitsOwn(installed, line);
-        assert.equal(said, kitSaid === undefined ? undefined : shownPath(inParameterWords(kitSaid, flagWords(kit, tool))), `${key}: word for word`);
+        assert.equal(said, kitSaid === undefined ? undefined : shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${key}: word for word`);
         if (listed) {
           assert.equal(takes, false, key);
           assert.equal(said, undefined, `${key}: ${name} now refuses it in its build, so take it off EXPECTED_TO_FAIL`);
@@ -868,7 +883,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         }
         if (after) {
           assert.equal(takes, false, key);
-          assert.equal(said, undefined, `${key}: judged after take by design, and ${name}'s build refused it`);
+          assert.equal(said, undefined, `${key}: judged after take by design, ${AFTER_TAKE[name].why}, and ${name}'s build refused it`);
           continue;
         }
         assert.equal(said === undefined, takes, `${key}: makersmcp ${takes ? 'refused' : 'took'} it: ${said}`);
@@ -919,7 +934,7 @@ test('a seeded sample of values is judged by each kit in its worker word for wor
             }
             const said = await kitRefusal(installed.script, kit, tool, line);
             const kitSaid = kitsOwn(installed, line);
-            assert.equal(said, kitSaid === undefined ? undefined : shownPath(inParameterWords(kitSaid, flagWords(kit, tool))), `${tool.name}.${param} ${JSON.stringify(value)}`);
+            assert.equal(said, kitSaid === undefined ? undefined : shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${tool.name}.${param} ${JSON.stringify(value)}`);
             judged += 1;
           }
         }
@@ -932,14 +947,16 @@ test('a seeded sample of values is judged by each kit in its worker word for wor
 });
 
 // A kit's build throws the value it quotes in a refusal cut but not escaped, as the kits escape only when they print. What the
-// adapter returns, to a service's Start and on this machine, holds none of the characters that act on a terminal or turn a line
-// as it is: a CSI, an OSC 52 that sets the clipboard and an OSC 0 that sets a title, their 8-bit C1 forms, a DEL, a NEL and a
-// U+202E, each in a value each kit quotes, come back as their escapes, and the words are the kit's own once escaped so.
+// adapter returns, to a service's Start and on this machine, holds none of the characters that act on a terminal, turn a line or
+// do not show as it is: a CSI, an OSC 52 that sets the clipboard and an OSC 0 that sets a title, their 8-bit C1 forms, a DEL, a
+// NEL and a U+202E, a zero width space, a soft hyphen, a Hangul filler, an interlinear annotation anchor and two variation
+// selectors, each in a value each kit quotes, come back as their escapes, and the words are the kit's own once escaped so.
 const SEQUENCES = {
   CSI: '\u{1b}[31m', 'OSC 52': '\u{1b}]52;c;aGk=\u{7}', 'OSC 0': '\u{1b}]0;t\u{1b}\\', 'CSI in C1': '\u{9b}31m',
-  'OSC in C1': '\u{9d}0;t\u{9c}', DEL: '\u{7f}', NEL: '\u{85}', 'U+202E': '\u{202e}',
+  'OSC in C1': '\u{9d}0;t\u{9c}', DEL: '\u{7f}', NEL: '\u{85}', 'U+202E': '\u{202e}', 'U+200B': '\u{200b}', 'U+00AD': '\u{ad}',
+  'U+115F': '\u{115f}', 'U+FFF9': '\u{fff9}', 'U+FE0F': '\u{fe0f}', 'U+E0100': '\u{e0100}',
 };
-const RAW = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{61c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}\u{2028}\u{2029}]/u;
+const RAW = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
 const QUOTED = {
   easybrandkit: ['make_brand_kit', 'url', 'https://:80/'],
   easyfontkit: ['make_font_kit', 'url', 'https://:80/'],
@@ -950,7 +967,7 @@ const QUOTED = {
   easycaptionkit: ['caption_video', 'highlight', 'red'],
   voiceoverfit: ['fit_voice', 'length', 'x'],
 };
-test('a value a kit quotes in its refusal reaches no client with a control, a C1 or a bidi control as it is, on the hosted path and on this machine\'s', async () => {
+test('a value a kit quotes in its refusal reaches no client with a control, a format character or one that does not show as it is, on the hosted path and on this machine\'s', async () => {
   assert.deepEqual(Object.keys(QUOTED).sort(), kits.map(kit => kit.kit).sort());
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   const backend = new LocalBackend({ baseDir: folder, kitPaths });
@@ -977,7 +994,7 @@ test('a value a kit quotes in its refusal reaches no client with a control, a C1
         // The hosted path: kitRefusal, as a service's Start calls it.
         const said = await kitRefusal(installed.script, kit, tool, line);
         assert.doesNotMatch(said, RAW, `${label}: ${JSON.stringify(said)}`);
-        assert.equal(said, shownPath(inParameterWords(kitSaid, flagWords(kit, tool))), `${label}: word for word once escaped`);
+        assert.equal(said, shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${label}: word for word once escaped`);
         // This machine's path, through LocalBackend: the same words after the heading.
         const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), [param]: value, wait_seconds: 0 } });
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${label}: on this machine`);
@@ -992,36 +1009,243 @@ test('a value a kit quotes in its refusal reaches no client with a control, a C1
   }
 });
 
-// A kit's judgement that does not end in its time, or ends with its worker gone, refuses the call in makersmcp's own words, and the
-// worker is ended: a kit whose build never returns holds no event loop of makersmcp's, nor one that ends its thread or runs out of
-// its heap.
-test('a judgement past its time, or whose worker ends or runs out of memory, refuses the call in makersmcp\'s words and holds nothing', { timeout: 30_000 }, async () => {
-  const fixture = name => fileURLToPath(new URL(`./fixtures/judged/${name}.cjs`, import.meta.url));
-  const kit = { kit: 'fakekit', tools: [] };
-  const tool = { name: 'fake_make', params: {} };
-  for (const [name, ms] of [['forever', 300], ['exits', 2000], ['heap', 10_000]]) {
-    let ticks = 0;
-    const tick = setInterval(() => { ticks += 1; }, 20);
-    const started = Date.now();
-    const said = await kitRefusal(fixture(name), kit, tool, {}, { ms });
-    clearInterval(tick);
-    assert.equal(said, unjudgedWords('fakekit'), name);
-    assert.ok(Date.now() - started < ms + 3000, `${name} took ${Date.now() - started} ms`);
-    assert.ok(ticks > 0, `${name}: the event loop was held`);
+/**
+ * A kit of the test's own for kitRefusal, in a package of its own name under `folder`, whose kit file says judged: its module runs
+ * `top` as it loads, and its build `build`, given the call as `record`.
+ */
+function judgedStandIn(folder, name, { top = '', build = 'return record;' } = {}) {
+  const dir = path.join(folder, name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: `judged-${name}`, private: true }));
+  const script = path.join(dir, 'kit.cjs');
+  writeFileSync(script, `'use strict';\n${top}\nmodule.exports = { readObject: object => object, build: record => { ${build} } };\n`);
+  return { script, kit: { kit: name, package: `judged-${name}`, judged: true, tools: [] } };
+}
+const NO_TOOL = { name: 'fake_make', params: {} };
+/** Waits up to 2 s for every judgement's worker to be gone, its thread ended. */
+async function judgesGone() {
+  for (let i = 0; i < 100 && judgesRunning() > 0; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  return judgesRunning() === 0;
+}
+
+// A kit's judgement that does not end in its time, or ends with its worker gone, fills the worker's heap or grows the process past
+// the memory bound, refuses the call in makersmcp's own words, by that bound and not another, and its worker is ended: a build that
+// never returns holds no event loop of makersmcp's and leaves no thread, one that ends its thread is told at once, one that fills
+// its heap is ended by the heap's limit well inside a memory bound of 1 GiB, and one that holds 1.5 GiB of Buffers, which no limit
+// of a worker holds, by the memory bound before its time.
+test('a judgement past its time, its heap or its memory, or whose worker ends, refuses the call in makersmcp\'s words by that bound, and leaves no worker', { timeout: 90_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    for (const [name, build, options, bound, most] of [
+      ['forever', 'for (;;) {}', { ms: 300 }, 'time', 2000],
+      ['exits', 'process.exit(3);', { ms: 10_000 }, 'exit', 1500],
+      ['unsettled', 'return new Promise(() => {});', { ms: 10_000 }, 'unsettled', 1500],
+      ['heap', 'const kept = []; for (;;) kept.push(new Array(1_000_000).fill(kept.length));', { ms: 60_000, memory: 2 ** 30 }, 'heap', 10_000],
+      ['buffers', 'const kept = []; for (let i = 0; i < 24; i++) kept.push(Buffer.alloc(64 * 2 ** 20, 1)); for (;;) {}', { ms: 10_000 }, 'memory', 5000],
+    ]) {
+      const { script, kit } = judgedStandIn(folder, name, { build });
+      let ticks = 0;
+      const tick = setInterval(() => { ticks += 1; }, 20);
+      let why;
+      const started = Date.now();
+      const said = await kitRefusal(script, kit, NO_TOOL, {}, { ...options, ended: each => { why = each; } });
+      const took = Date.now() - started;
+      clearInterval(tick);
+      assert.equal(said, unjudgedWords(name), name);
+      assert.equal(why, bound, `${name} ended by ${why} after ${took} ms`);
+      assert.ok(took < most, `${name} took ${took} ms`);
+      assert.ok(ticks > 0, `${name}: the event loop was held`);
+      assert.ok(await judgesGone(), `${name}: its worker is still there`);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
-  // Once refused, no worker is left.
-  await new Promise(resolve => setTimeout(resolve, 200));
-  assert.ok(!process.getActiveResourcesInfo().includes('Worker'), process.getActiveResourcesInfo().join(', '));
 });
 
-// Each kit's main script, required in a fresh process and never as main, changes nothing there: no listener, timer, handle, exit
-// code, global, setting read, file or network; and its build does no I/O over its calls, with fs, net, http, dns and child_process
-// stubbed to throw, a module the build requires late among them (tests/fixtures/kit-purity.cjs). A kit whose load or build is not
-// pure yet is held so, apart, until its release; its judgement runs in the worker meanwhile, held to the worker's time and memory.
+// The answer comes on the judgement's own port, which no code of the kit's can reach: a module that posts on parentPort as it
+// loads, null, ready or taken, or reaches for workerData's port, changes no answer, and the call is judged by its build. A refusal
+// without words of the kit's own, a throw of anything but an Error or of one with no message, is refused in makersmcp's words, never
+// as empty text, and a refusal past REFUSAL_MOST is cut there, never inside a surrogate pair.
+test('only the judgement\'s own port carries the answer, a refusal with no words is refused in makersmcp\'s, and a long one is cut', { timeout: 60_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const post = "const { parentPort, workerData } = require('node:worker_threads');";
+    for (const [name, top, build, answer] of [
+      ['null', `${post} parentPort?.postMessage(null);`, 'return record;', undefined],
+      ['ready', `${post} parentPort?.postMessage('ready');`, "throw new Error('the kit refuses this');", 'the kit refuses this'],
+      ['taken', `${post} parentPort?.postMessage({ taken: true });`, "throw new Error('the kit refuses this');", 'the kit refuses this'],
+      ['port', `${post} workerData?.port?.postMessage({ taken: true });`, "throw new Error('the kit refuses this');", 'the kit refuses this'],
+    ]) {
+      const { script, kit } = judgedStandIn(folder, name, { top, build });
+      assert.equal(await kitRefusal(script, kit, NO_TOOL, {}), answer, name);
+    }
+    for (const [name, thrown] of [['undefined', 'undefined'], ['null', 'null'], ['number', '42'], ['object', "{ message: 'not an Error' }"], ['symbol', "Symbol('s')"], ['empty', "new Error()"], ['blank', "new Error('   ')"], ['text', "''"]]) {
+      const { script, kit } = judgedStandIn(folder, `wordless-${name}`, { build: `throw ${thrown};` });
+      assert.equal(await kitRefusal(script, kit, NO_TOOL, {}), wordlessWords(`wordless-${name}`), name);
+    }
+    const long = judgedStandIn(folder, 'long', { build: "throw new Error('x'.repeat(10 * 2 ** 20));" });
+    assert.equal(await kitRefusal(long.script, long.kit, NO_TOOL, {}), `${'x'.repeat(REFUSAL_MOST)}...`);
+    const pair = judgedStandIn(folder, 'pair', { build: `throw new Error('a'.repeat(${REFUSAL_MOST - 1}) + '\\u{1F600}' + 'b'.repeat(10));` });
+    assert.equal(await kitRefusal(pair.script, pair.kit, NO_TOOL, {}), `${'a'.repeat(REFUSAL_MOST - 1)}...`);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A kit's module that acts or changes the process as it loads, as one through a kit path or a range of versions the tests never
+// saw may, is not asked to judge: the call is refused in makersmcp's words, which name what the module did. A module that throws as
+// it loads is refused as one that could not be loaded, and a module that does nothing judges as before.
+test('a kit\'s module that acts or changes the process as it loads, or cannot be loaded, is refused at run time in makersmcp\'s words', { timeout: 60_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    for (const [name, top, did] of [
+      ['writes', "require('node:fs').writeFileSync(require('node:path').join(__dirname, 'written'), 'x');", 'fs.writeFileSync()'],
+      ['timer', 'setTimeout(() => {}, 1);', 'setTimeout()'],
+      ['timers', "require('timers').setInterval(() => {}, 1000).unref();", 'setInterval()'],
+      ['listener', "process.on('exit', () => {});", 'process.on()'],
+      ['setting', 'void process.env.HOME;', 'a read of the setting HOME'],
+      ['server', "require('node:net').createServer().listen(0).unref();", 'net.createServer()'],
+      ['stream', "new (require('node:fs').ReadStream)(__filename).destroy();", 'new fs.ReadStream()'],
+      ['array', 'Array.prototype.kitLast = function () { return this[this.length - 1]; };', 'a change of Array.prototype.kitLast'],
+      ['object', 'Object.prototype.polluted = 1;', 'a change of Object.prototype.polluted'],
+      ['symbol', "globalThis[Symbol('kit')] = 1;", 'a change of globalThis.Symbol(kit)'],
+      ['stack', 'Error.stackTraceLimit = 50;', 'a change of Error.stackTraceLimit'],
+      ['json', 'JSON.parse = text => text;', 'a change of JSON.parse'],
+    ]) {
+      const { script, kit } = judgedStandIn(folder, name, { top, build: "throw new Error('judged');" });
+      const said = await kitRefusal(script, kit, NO_TOOL, {});
+      assert.ok(said?.startsWith(`${name}'s module did `) && said.includes(did), `${name}: ${said}`);
+      assert.ok(said.endsWith(impureWords(name, 'x').slice(impureWords(name, 'x').indexOf(' as makersmcp loaded it'))), `${name}: ${said}`);
+    }
+    const broken = judgedStandIn(folder, 'broken', { top: "throw new Error('broken');" });
+    assert.equal(await kitRefusal(broken.script, broken.kit, NO_TOOL, {}), unloadedWords('broken'));
+    const pure = judgedStandIn(folder, 'pure', { top: 'const ok = new Map([[1, 2]]);', build: "throw new Error('judged ' + record.n);" });
+    assert.equal(await kitRefusal(pure.script, pure.kit, NO_TOOL, { n: 7 }), 'judged 7');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// What a kit's code writes on stdout or stderr as it judges, a console.log among it, goes to the worker's own streams, never to
+// the process's, which are the MCP channel of a stdio server; and a build whose promise never settles leaves no warning there.
+test('a judgement writes nothing on the process\'s stdout or stderr, whatever the kit\'s code prints, and no warning of a promise left unsettled', { timeout: 60_000 }, () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const loud = judgedStandIn(folder, 'loud', { build: "console.log('LEAK OUT'); console.error('LEAK ERR'); process.stdout.write('LEAK RAW\\n'); throw new Error('the loud kit refuses this');" });
+    const hung = judgedStandIn(folder, 'hung', { build: 'return new Promise(() => {});' });
+    const judge = new URL('../dist/judge.js', import.meta.url).href;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      const { kitRefusal } = await import(${JSON.stringify(judge)});
+      const tool = { name: 'fake_make', params: {} };
+      const said = [await kitRefusal(${JSON.stringify(loud.script)}, ${JSON.stringify(loud.kit)}, tool, {}), await kitRefusal(${JSON.stringify(hung.script)}, ${JSON.stringify(hung.kit)}, tool, {}, { ms: 300 })];
+      process.stdout.write('DONE ' + JSON.stringify(said) + '\\n');
+    `], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.stdout, `DONE ${JSON.stringify(['the loud kit refuses this', unjudgedWords('hung')])}\n`);
+    assert.equal(run.stderr, '');
+    assert.equal(run.status, 0);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// kitRefusal judges a kit whose kit file says judged, run from a package of the kit file's own name, and no other: a kit file
+// without judged, or a script of another package, as a stand-in a kit path gives in a kit's place, is not judged, and no worker
+// starts for it.
+test('kitRefusal judges only a kit whose kit file says judged, run from its own package', async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const { script, kit } = judgedStandIn(folder, 'own', { build: "throw new Error('judged');" });
+    assert.equal(await kitRefusal(script, kit, NO_TOOL, {}), 'judged');
+    assert.equal(await kitRefusal(script, { ...kit, judged: undefined }, NO_TOOL, {}), undefined);
+    assert.equal(await kitRefusal(script, { ...kit, package: 'another-package' }, NO_TOOL, {}), undefined);
+    assert.ok(await judgesGone());
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Judgements past JUDGES_AT_ONCE wait for one to end, and each one's time counts from its own start: 64 calls at once, each of a
+// build that takes 600 ms, each judged within its 1.2 s, where 64 workers at once would share the processors and run past it.
+test('judgements past those at once wait for one to end, each with its own time', { timeout: 120_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const { script, kit } = judgedStandIn(folder, 'busy', { build: "const until = Date.now() + 600; while (Date.now() < until) {} throw new Error('judged ' + record.n);" });
+    assert.ok(JUDGES_AT_ONCE >= 2 && JUDGES_AT_ONCE <= 16, `${JUDGES_AT_ONCE} at once`);
+    const said = await Promise.all(Array.from({ length: 64 }, (_, n) => kitRefusal(script, kit, NO_TOOL, { n }, { ms: 1200 })));
+    assert.deepEqual(said, Array.from({ length: 64 }, (_, n) => `judged ${n}`));
+    assert.ok(await judgesGone());
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A service's Start asks with where: 'hosted', where its tools take no out_dir, so a kit's --out stays as the kit wrote it, as in a
+// failed job's words there, while on this machine it reads out_dir: launch-film's refusal of a folder that leaves no room for the
+// brand/ it hands easybrandkit.
+test('kitRefusal with where hosted writes a kit\'s --out as the kit wrote it, and on this machine as out_dir', async () => {
+  const kit = kits.find(entry => entry.kit === 'launch-film');
+  const installed = resolveKit(kit, kitPaths);
+  assert.ok(installed.script, `launch-film cannot run here: ${installed.reason}`);
+  const tool = kit.tools.find(entry => entry.name === 'plan_launch_film');
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
+    const line = checkedCall(tool, { url: 'https://acme.com', out_dir: folderOfBytes(folder, 4090) }, folder, withKit);
+    const local = await kitRefusal(installed.script, kit, tool, line);
+    const hosted = await kitRefusal(installed.script, kit, tool, line, { where: 'hosted' });
+    assert.match(local, /: give a shorter out_dir$/);
+    assert.match(hosted, /: give a shorter --out$/);
+    assert.equal(hosted, shownRefusal(inParameterWords(kitsOwn(installed, line), flagWords(kit, tool, 'hosted'))));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A kit file says judged only as true or false, and only for a kit whose input is params, which alone exports a build to judge.
+test('a kit file\'s judged is true or false, for a kit whose input is params', () => {
+  const musicfit = structuredClone(kits.find(entry => entry.kit === 'musicfit'));
+  for (const judged of [true, false]) assert.doesNotThrow(() => validateKitDefinition({ ...musicfit, judged }), String(judged));
+  assert.throws(() => validateKitDefinition({ ...musicfit, judged: 'yes' }), /judged is true or false, for a kit whose input is params/);
+  const otherkit = JSON.parse(readFileSync(new URL('./fixtures/otherkit.json', import.meta.url), 'utf8'));
+  assert.doesNotThrow(() => validateKitDefinition(otherkit));
+  assert.throws(() => validateKitDefinition({ ...otherkit, judged: true }), /judged is true or false, for a kit whose input is params/);
+});
+
+// Each kit's main script, required in a fresh process and never as main, does no act and changes nothing there, and its build
+// judges each call of a corpus with no act and no change either, each way out of the process stubbed to throw, settles in a turn
+// of the event loop, and ends each call as it does here, in this process, where nothing is stubbed: the purity fixture of the
+// kits, the same file in each of them (tests/fixtures/kit-purity.cjs, musicfit's test/fixtures/pure.js of fcebcf3), which watches
+// every module that reaches outside the process or reads the machine, fetch, process.env, the process's listeners, folder, clock,
+// ids and streams, the clock, the machine's time zone and language, randomness and a module loaded in the build, and every own
+// property of the global object, of its built-ins and of process, with the handles the process holds by kind. A kit whose load or
+// build is not pure yet is held so, apart, with the kinds of act its load does, until its release; its judgement runs in the
+// worker meanwhile, held to the worker's time and memory, where the worker's own watch of the load (src/judge-worker.ts) refuses
+// only what changes the process or reaches outside it, not a read of the clock or an address list made in memory.
 const IMPURE = {
-  easyscreenshotkit: { release: 'its open round', load: [], build: true },
+  easybrandkit: { release: 'its next round', load: ['load: Date.now()', 'load: new net.BlockList()', 'load: net.SocketAddress.isSocketAddress()'] },
+  easycaptionkit: { release: 'its next round', load: ['load: new Intl.Segmenter()'] },
+  // Its build requires lib/demo.js once a demo is asked for, until its open round has build() require nothing.
+  easyscreenshotkit: { release: 'its open round', load: ['load: Date.now()', 'load: new net.BlockList()', 'load: net.SocketAddress.isSocketAddress()'], build: true },
+  'launch-film': { release: 'its next round', load: ['load: new net.BlockList()', 'load: net.SocketAddress.isSocketAddress()'] },
 };
-test('each kit\'s module loads with no side effect, and its build does no I/O, but those held apart', { timeout: 180_000 }, async () => {
+const HARNESS = fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url));
+/**
+ * The purity fixture's report on `script` over `corpus`, a list of { object } and { argv }, run in a process of its own, with its
+ * stderr; a fixture that did not end at all fails here in words that say so.
+ */
+function purity(script, corpus, folder) {
+  const file = path.join(folder, `${path.basename(path.dirname(script))}-${path.basename(script)}.corpus.json`);
+  writeFileSync(file, JSON.stringify(corpus));
+  const run = spawnSync(process.execPath, [HARNESS, script, file], { encoding: 'utf8', timeout: 120_000 });
+  assert.equal(run.error?.code, undefined, `${script}: the purity fixture did not end in 120 s, as with a build that never returns`);
+  assert.equal(run.status, 0, `${script}: ${run.stderr}`);
+  return { ...JSON.parse(run.stdout), stderr: run.stderr };
+}
+/** The kinds of act a report names, each once, without what it was given. */
+const actKinds = acts => [...new Set(acts.map(each => each.replace(/\(.*\)$/, '()')))];
+/** A value as the purity fixture's report gives what a build returned: as JSON writes it, a bigint as text. */
+const builtText = value => JSON.stringify(value, (key, inner) => (typeof inner === 'bigint' ? `${inner}n` : inner));
+test('each kit\'s main script loads with no act and no change, and its build judges each call with none and ends it as here, but those held apart', { timeout: 180_000 }, async () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
     for (const name of ['clip.mp4', 'words.srt', 'take.wav', 'film.json', 'K/brand.json']) {
@@ -1048,18 +1272,194 @@ test('each kit\'s module loads with no side effect, and its build does no I/O, b
           }
         }
       }
-      const corpus = path.join(folder, `${kit.kit}.json`);
-      writeFileSync(corpus, JSON.stringify(lines));
-      const run = spawnSync(process.execPath, [fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url)), installed.script, corpus], { encoding: 'utf8', timeout: 120_000 });
-      assert.equal(run.status, 0, `${kit.kit}: ${run.stderr}`);
-      const report = JSON.parse(run.stdout);
       assert.ok(lines.length >= 3, `${kit.kit}: ${lines.length} calls`);
+      const report = purity(installed.script, lines.map(object => ({ object })), folder);
       const impure = IMPURE[kit.kit];
-      assert.deepEqual(report.changed, [], `${kit.kit}: its load changed ${report.changed.join(', ')}`);
-      assert.deepEqual(report.load, impure ? impure.load : [], `${kit.kit}: its load did ${report.load.join(', ')}`);
-      if (impure?.build) assert.ok(report.build.length > 0, `${kit.kit} no longer does I/O in its build: take it off IMPURE`);
-      else assert.deepEqual(report.build, [], `${kit.kit}: its build did ${report.build.slice(0, 5).join(', ')}`);
+      assert.equal(report.loadError, undefined, kit.kit);
+      assert.equal(report.stderr, '', kit.kit);
+      assert.deepEqual(report.load.changed, [], `${kit.kit}: its load changed ${report.load.changed.join(', ')}`);
+      const loadActs = actKinds(report.load.acts);
+      if (impure?.load && !loadActs.length) assert.fail(`${kit.kit}'s load does no act now: take it off IMPURE`);
+      assert.deepEqual(loadActs, impure?.load ?? [], `${kit.kit}: its load did ${loadActs.join(', ')}`);
+      if (impure?.build) assert.ok(report.build.acts.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
+      else assert.deepEqual([report.build.acts, report.build.changed], [[], []], `${kit.kit}: its build did ${[...report.build.acts, ...report.build.changed].slice(0, 5).join(', ')}`);
+      // Each call ends there as here, where nothing is stubbed, but in a build held apart, whose act is stubbed there.
+      if (impure?.build) continue;
+      const { readObject, build } = createRequire(import.meta.url)(installed.script);
+      const here = [];
+      for (const line of lines) {
+        try {
+          let built = build(readObject(JSON.parse(JSON.stringify(line))));
+          if (built && typeof built.then === 'function') built = await built;
+          here.push({ taken: builtText(built) });
+        } catch (error) {
+          here.push({ refused: String(error?.message ?? error) });
+        }
+      }
+      assert.deepEqual(report.build.outcomes, here, kit.kit);
     }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The purity fixture finds each act a build makes, each change and act of a load, a build that waits on something outside the
+// call, a load that leaves a handle open or ends the process, and nothing in a kit with no act, with small kits of its own made
+// here, as its own test in musicfit holds it (test/pure.test.js of fcebcf3), the acts the verify of b4e1bdc found the earlier
+// fixture of makersmcp's missed among them: fetch, new fs.ReadStream, new net.Socket().connect, new dns.Resolver() and new Worker in
+// a build, and at a load a timer from require('timers'), Object.prototype polluted, JSON.parse replaced, and process.umask and
+// process.title set.
+/** A kit of the test's own in `folder`, beside a JSON file and a module to load: `top` runs as it loads, and its build the act its call names. */
+function standIn(folder, top, acts = []) {
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path.join(folder, 'data.json'), '{}');
+  writeFileSync(path.join(folder, 'data.mjs'), 'export default 1;\n');
+  const script = path.join(folder, 'kit.cjs');
+  writeFileSync(script, `'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const net = require('node:net');
+const dns = require('node:dns');
+const tty = require('node:tty');
+const v8 = require('node:v8');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const child_process = require('node:child_process');
+const worker_threads = require('node:worker_threads');
+${top}
+const ACTS = [${acts.map(code => `() => ${code}`).join(',\n')}];
+module.exports = {
+  readObject: object => object,
+  readArgv: argv => ({ act: Number(argv[0]) }),
+  build: record => (record.act === undefined ? { pure: true } : ACTS[record.act]()),
+};
+`);
+  return script;
+}
+// Each act of a build, as the fixture names it, beside the code that makes it; one that goes on is taken back by Node's console,
+// or runs once the build has returned.
+const BUILD_ACTS = [
+  ['os.tmpdir()', /^build: os\.tmpdir\(\)$/],
+  ['os.homedir()', /^build: os\.homedir\(\)$/],
+  ['os.userInfo()', /^build: os\.userInfo\(\)$/],
+  ['fetch("http://127.0.0.1:9/")', /^build: globalThis\.fetch\(http:\/\/127\.0\.0\.1:9\/\)$/],
+  ['globalThis[Symbol.for("undici.globalDispatcher.1")].dispatch({ origin: "http://127.0.0.1:9", path: "/", method: "GET" }, {})', /^build: undici\.dispatch\(\)$/],
+  ['require("./data.json")', /^build: module\._load\(\.\/data\.json\)$/],
+  ['require("node:path")', /^build: module\._load\(node:path\)$/],
+  ['require.resolve("./data.json")', /^build: module\._resolveFilename\(\.\/data\.json\)$/],
+  ['process.getBuiltinModule("node:fs")', /^build: process\.getBuiltinModule\(node:fs\)$/],
+  ['import("./data.mjs")', /^build: module resolved\(\.\/data\.mjs\)$/],
+  ['process.env.HOME', /^build: process\.env\.HOME read$/],
+  ['"HOME" in process.env', /^build: process\.env\.HOME asked$/],
+  ['Object.keys(process.env)', /^build: process\.env listed$/],
+  ['(process.env.MAKERSMCP_PURE = "1")', /^build: process\.env\.MAKERSMCP_PURE set$/],
+  ['child_process.execFileSync("true")', /^build: child_process\.execFileSync\(true\)$/],
+  ['new worker_threads.Worker("0", { eval: true })', /^build: new worker_threads\.Worker\(0\)$/],
+  ['net.connect(9, "127.0.0.1")', /^build: net\.connect\(9\)$/],
+  ['fs.readFileSync(__filename)', /^build: fs\.readFileSync\(\//],
+  ['fs.promises.readFile(__filename)', /^build: fs\/promises\.readFile\(\//],
+  ['dns.lookup("localhost", () => {})', /^build: dns\.lookup\(localhost\)$/],
+  ['tty.isatty(1)', /^build: tty\.isatty\(1\)$/],
+  ['v8.getHeapStatistics()', /^build: v8\.getHeapStatistics\(\)$/],
+  ['process.stdout.write("x")', /^build: process\.stdout\.write$/],
+  ['console.error("x")', /^build: process\.stderr\.write$/, 'goes on'],
+  ['setTimeout(() => {}, 1)', /^build: \w+\.setTimeout\(\)$/],
+  ['queueMicrotask(() => {})', /^build: globalThis\.queueMicrotask\(\)$/],
+  ['process.nextTick(() => {})', /^build: process\.nextTick\(\)$/],
+  ['process.on("exit", () => {})', /^build: process\.on\(exit\)$/],
+  ['process.emit("exit")', /^build: process\.emit\(exit\)$/],
+  ['process.cwd()', /^build: process\.cwd\(\)$/],
+  ['path.resolve("x")', /^build: process\.cwd\(\)$/],
+  ['process.chdir("/")', /^build: process\.chdir\(\/\)$/],
+  ['process.umask()', /^build: process\.umask\(\)$/],
+  ['process.binding("util")', /^build: process\.binding\(util\)$/],
+  ['process.emitWarning("x")', /^build: process\.emitWarning\(x\)$/],
+  ['process.report.getReport()', /^build: process\.report\.getReport\(\)$/],
+  ['process.memoryUsage()', /^build: process\.memoryUsage\(\)$/],
+  ['process.exit(0)', /^build: process\.exit\(0\)$/],
+  ['process.kill(1, 0)', /^build: process\.kill\(1\)$/],
+  ['process.pid', /^build: process\.pid read$/],
+  ['process.argv', /^build: process\.argv read$/],
+  ['process.hrtime.bigint()', /^build: process\.hrtime\.bigint\(\)$/],
+  ['Date.now()', /^build: Date\.now\(\)$/],
+  ['new Date()', /^build: new Date\(\)$/],
+  ['Date()', /^build: Date\(\)$/],
+  ['new Date(2026, 0, 1)', /^build: new Date\(2026\)$/],
+  ['new Date(0).getHours()', /^build: Date\.prototype\.getHours\(\)$/],
+  ['performance.now()', /^build: performance\.now\(\)$/],
+  ['Math.random()', /^build: Math\.random\(\)$/],
+  ['crypto.randomBytes(4)', /^build: crypto\.randomBytes\(4\)$/],
+  ['crypto.randomUUID()', /^build: crypto\.randomUUID\(\)$/],
+  ['globalThis.crypto.getRandomValues(new Uint8Array(4))', /^build: crypto(\.webcrypto)?\.getRandomValues\(\)$/],
+  ['"a".localeCompare("b")', /^build: String\.prototype\.localeCompare\(b\)$/],
+  ['(1234.5).toLocaleString()', /^build: Number\.prototype\.toLocaleString\(\)$/],
+  ['new Intl.DateTimeFormat()', /^build: new Intl\.DateTimeFormat\(\)$/],
+  ['navigator.hardwareConcurrency', /^build: navigator\.hardwareConcurrency read$/],
+  ['navigator.language', /^build: navigator\.language read$/],
+  ['new fs.ReadStream(__filename)', /^build: new fs\.ReadStream\(\//],
+  ['new fs.WriteStream("/dev/null")', /^build: new fs\.WriteStream\(\/dev\/null\)$/],
+  ['new net.Socket().connect(9, "127.0.0.1")', /^build: new net\.Socket\(\)$/],
+  ['new dns.Resolver()', /^build: new dns\.Resolver\(\)$/],
+  ['crypto.pseudoRandomBytes(4)', /^build: crypto\.(pseudoRandomBytes|randomBytes)\(4\)$/],
+  ['crypto.prng(4)', /^build: crypto\.(prng|randomBytes)\(4\)$/],
+  ['module.constructor._stat(__filename)', /^build: module\._stat\(\//],
+  ['void Promise.resolve().then(() => os.hostname())', /^build: os\.hostname\(\)$/, 'goes on'],
+];
+test('the purity fixture finds each act a build makes and stubs it to throw, what a load changes or does, a build that waits outside the call, a load that ends the process or leaves a handle open, and nothing in a kit with no act', { timeout: 120_000 }, () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const built = purity(standIn(path.join(folder, 'build'), '', BUILD_ACTS.map(([code]) => code)), BUILD_ACTS.map((each, at) => ({ argv: [String(at)] })), folder);
+    assert.equal(built.loadError, undefined);
+    assert.deepEqual([built.load.acts, built.load.changed], [[], []]);
+    for (const [at, [code, found, goesOn]] of BUILD_ACTS.entries()) {
+      assert.ok(built.build.acts.some(each => found.test(each)), `${code}: ${found} in ${JSON.stringify(built.build.acts)}`);
+      if (!goesOn) assert.match(built.build.outcomes[at].refused || '', /^PURE STUB /, code);
+    }
+    const top = `globalThis[Symbol('leak')] = 1;
+globalThis.leak = 1;
+Array.prototype.leak = function () {};
+Object.defineProperty(Object.prototype, 'leak', { value: 1, configurable: true });
+Error.stackTraceLimit = 50;
+process.title = 'makersmcp-pure';
+process.exitCode = 3;
+process.umask(0o077);
+process.chdir(__dirname);
+process.env.MAKERSMCP_PURE = '1';
+process.on('exit', () => {});
+void process.stdin;
+net.createServer().listen(0, '127.0.0.1');
+require('node:timers').setTimeout(() => {}, 1000000);
+Object.prototype.polluted = 1;
+JSON.parse = text => text;
+void Promise.resolve().then(() => os.hostname());
+fs.readFileSync = function readFileSync() {};
+require.extensions['.leak'] = function () {};
+os.tmpdir();
+void process.env.HOME;
+Error.prepareStackTrace = (error, frames) => String(frames.length);`;
+    const loaded = purity(standIn(path.join(folder, 'load'), top), [{ object: {} }], folder);
+    assert.equal(loaded.loadError, undefined);
+    for (const changed of ['globalThis.Symbol(leak)', 'globalThis.leak', 'Array.prototype.leak', 'Object.prototype.leak', 'Object.prototype.polluted', 'JSON.parse', 'Error.stackTraceLimit', 'Error.prepareStackTrace', 'process.title', 'process.exitCode', 'process.cwd()', 'process.umask()', 'process.env', 'listeners', 'module fs.readFileSync', 'Module._extensions..leak']) {
+      assert.ok(loaded.load.changed.includes(changed), `${changed} in ${JSON.stringify(loaded.load.changed)}`);
+    }
+    for (const act of [/^load: process\.umask\(63\)$/, /^load: process\.chdir\(\//, /^load: process\.env\.MAKERSMCP_PURE set$/, /^load: process\.on\(exit\)$/, /^load: os\.tmpdir\(\)$/, /^load: process\.env\.HOME read$/, /^load: timers\.setTimeout\(\)$/, /^load: os\.hostname\(\)$/, /^load: new net\.Socket\(\)$/, /^load: net\.createServer\(\)$/]) {
+      assert.ok(loaded.load.acts.some(each => act.test(each)), `${act} in ${JSON.stringify(loaded.load.acts)}`);
+    }
+    // The server and the timer stay open; stdin's pipe may show as well.
+    assert.match(loaded.load.changed.find(each => each.startsWith('handles opened: ')) || '', /^handles opened: (PipeWrap, )?TCPServerWrap, Timeout$/);
+    assert.match(loaded.stderr, /^pure\.js: the kit left [23] handles open \((PipeWrap, )?TCPServerWrap, Timeout\), so the fixture ends the process itself\n$/);
+    // A build that waits on something outside the call, beside a handle the load left open: the fixture ends on its own and says so.
+    const waits = purity(standIn(path.join(folder, 'waits'), 'setInterval(() => {}, 1000);', ['new Promise(() => {})', 'Promise.resolve(1)']), [{ argv: ['0'] }, { argv: ['1'] }], folder);
+    assert.deepEqual(waits.build.outcomes, [{ unsettled: true }, { taken: '1' }]);
+    assert.deepEqual(waits.build.acts, ["build: a promise not settled once the build's own work was done"]);
+    assert.deepEqual([waits.load.acts, waits.load.changed], [['load: timers.setInterval()'], ['handles opened: Timeout']]);
+    assert.equal(waits.stderr, 'pure.js: the kit left a handle open (Timeout), so the fixture ends the process itself\n');
+    const ends = purity(standIn(path.join(folder, 'ends'), 'process.exit(0);'), [{ object: {} }], folder);
+    assert.match(ends.loadError, /^PURE STUB process\.exit\(0\)$/);
+    assert.deepEqual(ends.load.acts, ['load: process.exit(0)']);
+    const clean = purity(standIn(path.join(folder, 'clean'), 'const leak = new Date(0).getTime() + Date.UTC(2026, 0, 1) + Number("1.5");'), [{ object: {} }, { object: { a: 1 } }], folder);
+    assert.deepEqual([clean.loadError, clean.load, clean.build.acts, clean.build.changed, clean.stderr], [undefined, { acts: [], changed: [] }, [], [], '']);
+    assert.deepEqual(clean.build.outcomes, [{ taken: '{"pure":true}' }, { taken: '{"pure":true}' }]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -1084,9 +1484,9 @@ function folderOfBytes(base, bytes) {
 // Every kit holds the path of the folder it is handed to save in to 4096 bytes before any work (its PATH_MOST), so each tool that
 // hands one (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes
 // the folder, past it the kit and makersmcp refuse it. A launch-film run that has easybrandkit make the brand, a plan or a film
-// given no brand and stills of a website, holds the folder shorter still, to leave room for the brand/ it hands easybrandkit in
-// the run's part folder at its longest name (its src/out.js PART_NAME_MOST), and its judgement of the call refuses one that leaves
-// no room for them before any job.
+// given no brand and stills of a website, holds the folder shorter still, as it holds the brand/ it hands easybrandkit to the 4095
+// bytes a path may have on Linux (its FOLDER_MOST), in the run's part folder at its longest name (its src/out.js PART_NAME_MOST),
+// and its judgement of the call refuses one that leaves no room for them before any job.
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
   const dry = Object.hasOwn(DRY_RUNS, kit.kit);
@@ -1110,10 +1510,11 @@ for (const kit of kits) {
         const taken = await kitRun(object);
         if (brandPart) {
           assert.equal(taken.ran, false, `${tool.name}: launch-film took a folder that leaves no room for its part folder`);
-          assert.match(taken.result.stderr, /so the brand\/ in the run's part folder there, which launch-film hands easybrandkit, can be \d+, longer than the 4096 easybrandkit takes: give a shorter --out$/, tool.name);
-          // The brand/ in the run's part folder at its longest name (launch-film's src/out.js PART_NAME_MOST).
+          assert.match(taken.result.stderr, /so the brand\/ in the run's part folder there, which launch-film hands easybrandkit, can be \d+, longer than the 4095 a path may have on Linux, as easybrandkit takes it: give a shorter --out$/, tool.name);
+          // The brand/ in the run's part folder at its longest name (launch-film's src/out.js PART_NAME_MOST), held to the 4095
+          // bytes a path may have on Linux (its FOLDER_MOST).
           const { PART_NAME_MOST } = createRequire(path.join(installed.dir, 'package.json'))('./src/out.js');
-          const room = tool.out.most - Buffer.byteLength(`/${'p'.repeat(PART_NAME_MOST)}/brand`);
+          const room = 4095 - Buffer.byteLength(`/${'p'.repeat(PART_NAME_MOST)}/brand`);
           const fits = await kitRun({ ...object, out: folderOfBytes(folder, room) });
           assert.ok(fits.ran, `${tool.name} at ${room} bytes, the room its part folder leaves: the kit refused it:\n${fits.result.stderr}`);
           const over = await kitRun({ ...object, out: folderOfBytes(folder, room + 1) });
@@ -1127,20 +1528,22 @@ for (const kit of kits) {
         }, tool.name);
         const refused = await kitRun({ ...object, out: past });
         assert.equal(refused.ran, false, `${tool.name}, a folder of ${tool.out.most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
-        // launch-film holds each name in the path to 255 characters too, as no disk takes a longer one, counted in UTF-16 code units
-        // (out.mostName): at it the kit and makersmcp take the folder, outside ASCII too, past it both refuse it.
+        // launch-film holds each name in the path to 255 bytes too, as ext4 and APFS take no longer name (out.mostName): at it the
+        // kit and makersmcp take the folder, of letters of two bytes too, and a byte past it both refuse it.
         assert.equal(tool.out.mostName, kit.kit === 'launch-film' ? 255 : undefined, `${tool.name}: out.mostName`);
         if (tool.out.mostName === undefined) continue;
         for (const letter of ['n', ...(process.platform === 'linux' ? ['\u00e9'] : [])]) {
-          const named = units => path.join(folder, letter.repeat(units));
-          const label = `${tool.name}, a name of ${tool.out.mostName} ${letter}`;
+          // A name of `bytes` bytes, of the letter, and an n where its bytes leave one over.
+          const size = Buffer.byteLength(letter);
+          const named = bytes => path.join(folder, `${letter.repeat(Math.floor(bytes / size))}${'n'.repeat(bytes % size)}`);
+          const label = `${tool.name}, a name of ${tool.out.mostName} bytes of ${letter}`;
           assert.equal(checkedCall(tool, { ...input, out_dir: named(tool.out.mostName) }, folder, withKit).out, named(tool.out.mostName), label);
           const fits = await kitRun({ ...object, out: named(tool.out.mostName) });
           assert.ok(fits.ran, `${label}: the kit refused it:\n${fits.result.stderr}`);
           const over = await kitRun({ ...object, out: named(tool.out.mostName + 1) });
           assert.equal(over.ran, false, `${label} and one more: the kit took it`);
           assert.throws(() => checkedCall(tool, { ...input, out_dir: named(tool.out.mostName + 1) }, folder, withKit), {
-            message: `out_dir: ${kit.kit} takes at most 255 characters in each name in the path of the folder it saves in, as UTF-16 counts them, as no disk takes a longer name, and was given one with a name of 256.`,
+            message: `out_dir: ${kit.kit} takes at most 255 bytes in each name in the path of the folder it saves in, as a disk takes no longer name, and was given one with a name of 256.`,
           }, label);
         }
       }
@@ -1236,10 +1639,10 @@ test('a kit file\'s most, mostItems, mostUnits, mostInFull, out.most and out.mos
   for (const fields of [{ most: 0 }, { most: 1.5 }, { most: '4096' }, { most: 64 * 1024 * 1024 + 1 }, { most: null }, { most: 4096, flag: undefined }]) {
     assert.throws(outLoads(fields), /fake_make: out\.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to 67108864, like 4096, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
   }
-  // out.mostName bounds each name in that folder's path, a whole number of UTF-16 code units from 1 to 4096.
+  // out.mostName bounds each name in that folder's path, a whole number of bytes of UTF-8 from 1 to 4096.
   assert.doesNotThrow(outLoads({ mostName: 255 }));
   for (const fields of [{ mostName: 0 }, { mostName: 2.5 }, { mostName: '255' }, { mostName: 4097 }, { mostName: null }, { mostName: 255, flag: undefined }]) {
-    assert.throws(outLoads(fields), /fake_make: out\.mostName is the most UTF-16 code units the kit takes in each name in the path of the folder it is handed, a whole number from 1 to 4096, like 255, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
+    assert.throws(outLoads(fields), /fake_make: out\.mostName is the most bytes of UTF-8 the kit takes in each name in the path of the folder it is handed, a whole number from 1 to 4096, like 255, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
   }
 });
 
@@ -4658,7 +5061,7 @@ test('a call a kit refuses, or a run that fails, leaves an earlier run in its fo
       const tool = kit.tools.find(item => item.name === toolName);
       assert.equal(result.isError, true, label);
       assert.ok(text(result).startsWith(`## ${tool.title}: not started\n\n`), `${label}: ${text(result)}`);
-      assert.ok(text(result).includes(shownPath(inParameterWords(words, flagWords(kit, tool)))), `${label}: ${text(result)}`);
+      assert.ok(text(result).includes(shownRefusal(inParameterWords(words, flagWords(kit, tool)))), `${label}: ${text(result)}`);
       assert.deepEqual(after, before, `${label} left the folder as it was`);
     }
 
@@ -4787,11 +5190,11 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
 
 // Loaded in each node process of a job through NODE_OPTIONS, as the canary test writes it to a file: each program started through
 // any of child_process's ways, as a line in the file CANARY_SPAWNS names, with its program, its arguments when they are the kit's own
-// start, and whether its arguments, but for an absolute path given to ffmpeg or ffprobe, or its environment hold the canary in the
+// start, and whether its arguments, but for a whole path given to ffmpeg or ffprobe, or its environment hold the canary in the
 // file CANARY_WORDS names. It sees every program the supervisor and the kit start, where /proc read every 50 ms can miss one that
-// ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns). launch-film hands ffmpeg a picture whose whole path
-// passes 1023 bytes by its name alone, ./<name>, with ffmpeg started in its folder (its src/ffmpeg.js PICTURE_PATH_MOST), as ffmpeg
-// 4.4 to 8 cut a longer one; no path of the calls here is that long, which the test holds, so such a name is still noted.
+// ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns). launch-film hands ffmpeg a picture past 1023 bytes
+// as ./name in the picture's own folder, ffmpeg started there by its own whole path (its src/ffmpeg.js PICTURE_PATH_MOST), as
+// ffmpeg 4.4 to 8 cut a longer path; no path of the calls here is that long, which the test holds, so such a name is still noted.
 function canarySpawns() {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -4890,14 +5293,14 @@ function canaryCalls(c, dir, site, named) {
 // while its job runs, read from /proc every 50 ms, nor in the arguments or the environment of a program a node process of the job
 // starts, as the preload notes each start, a short one too: the supervisor, the kit and each program it starts, through a launcher
 // and confined as a service runs a job, every kit started as `node <script> --params -` alone. Each kit's exception is spelled out:
-// the absolute paths of the files it reads and writes on ffmpeg's and ffprobe's command lines (I3), its output folder's among them,
+// the whole paths of the files it reads and writes on ffmpeg's and ffprobe's command lines (I3), its output folder's among them,
 // whose name holds the canary where the call gives it, and for easyscreenshotkit's demo the folder it is named from the host,
 // which holds no canary here as the local site is 127.0.0.1; Chrome's profile is under TMPDIR, which holds no canary, and no page's
-// address reaches Chrome's command line. launch-film's exception holds a picture's name alone too, ./<name>, where the picture's
-// whole path passes 1023 bytes, which it hands ffmpeg started in that picture's folder, as ffmpeg 4.4 to 8 cut a longer path (its
+// address reaches Chrome's command line. launch-film's exception holds whole paths, or ./name in the picture's own folder for a
+// picture past 1023 bytes, which it hands ffmpeg started in that folder, as ffmpeg 4.4 to 8 cut a longer path (its
 // src/ffmpeg.js); no path of the calls here comes near that length, which the test holds, so it takes whole paths alone. The
 // Chrome tools run with MAKERSMCP_SLOW=1, against a local site.
-test('no value from outside a call stands on any command line or in any environment while a job of any tool runs, but a file\'s or a folder\'s absolute path on ffmpeg\'s and ffprobe\'s', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+test('no value from outside a call stands on any command line or in any environment while a job of any tool runs, but whole paths on ffmpeg\'s and ffprobe\'s, or ./name in a picture\'s own folder for a picture past 1023 bytes', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
   const c = `zq${process.pid}cn`;
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-canary-'));
   const helper = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-spawns-'));
@@ -5008,9 +5411,9 @@ test('no value from outside a call stands on any command line or in any environm
     // The canary reached ffmpeg's and ffprobe's command lines as part of a file's or a folder's whole path, the exception, so the
     // values that hold it went to the kits.
     assert.ok(seen.tolerated > 0, 'no whole path with the canary was seen on ffmpeg\'s or ffprobe\'s command line');
-    // None came near the 1023 bytes past which launch-film names a picture alone, from its folder, so a whole path is the
+    // None came near the 1023 bytes past which launch-film names a picture ./name in its own folder, so a whole path is the
     // exception here, and a name alone with the canary would be one the kit gave where it should not.
-    assert.ok(seen.longest <= 1023, `a whole path of ${seen.longest} bytes with the canary was seen, past which launch-film names a picture alone`);
+    assert.ok(seen.longest <= 1023, `a whole path of ${seen.longest} bytes with the canary was seen, past which launch-film names a picture ./name in its own folder`);
     if (site) assert.ok(noted.some(entry => /chrom/i.test(entry.program)), 'a Chrome was started');
     // Every tool of every kit runs here, each tool by its own call: with MAKERSMCP_SLOW every one, else every one that needs no
     // browser, so a tool left out of the calls fails the test.

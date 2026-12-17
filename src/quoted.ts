@@ -112,6 +112,22 @@ export function shownGiven(value: string): string {
   return value.replace(SPAN_ESCAPED, escaped);
 }
 
+/**
+ * What a kit's refusal, judged before any job (judge.ts), writes as escapes: every character of SPAN_ESCAPED, as a refusal writes
+ * a value a call gave, and every other character Unicode counts as a default ignorable code point, as lesson 3.18 of the kit
+ * lessons names those no line shows: the Hangul fillers, the variation selectors, the combining grapheme joiner and the like.
+ */
+const REFUSAL_ESCAPED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\u{e0000}-\u{e007f}]/gu;
+
+/**
+ * A kit's refusal as makersmcp hands it on: as it is but for each character of REFUSAL_ESCAPED, written as its escape, so the
+ * refusal stays on one line, sets nothing in a terminal, turns no line and hides nothing in it. A text that has been through this
+ * once comes back as it is.
+ */
+export function shownRefusal(text: string): string {
+  return text.replace(REFUSAL_ESCAPED, escaped);
+}
+
 /** The pieces of the text as a fence shows them (inFence), in order, so a cut between two never falls inside an escape or a surrogate pair. */
 function piecesInFence(text: string): string[] {
   return Array.from(text.matchAll(PIECE), ([piece]) => pieceInFence(piece));
