@@ -15704,6 +15704,30 @@ test('a value a kit\'s own check refuses before any work is refused by the schem
   }
 });
 
+// ruleWords parses no address written with another scheme than http or https, which makersmcp refuses as no address in its own
+// words, as unreadHost counts the host of one of those alone: ftp://, wss:// or file:// and 60,000 letters of CJK took the URL
+// parser 0.6 s a call. Held by the work, the parses of such an address, none for each rule that reads one (kit lessons 8.17). A
+// rule's words are the kit's: an address launch-film takes for a film.json is refused in buildCommand's words for a file, not as
+// no address, and cues of a number too large to be one are no time, as voiceoverfit says.
+test('ruleWords parses no address of another scheme, and its words are the kit\'s', async () => {
+  const { ruleWords } = await import('../dist/server.js');
+  const letters = cjkRun(60_000);
+  for (const scheme of ['ftp', 'wss', 'file']) {
+    for (const [name, key] of [['make_brand_kit', 'url'], ['make_font_kit', 'url'], ['take_screenshots', 'url'], ['record_demo_video', 'url'], ['check_pwa_screenshots', 'manifest'], ['plan_launch_film', 'url'], ['make_launch_film', 'url'], ['make_launch_stills', 'source']]) {
+      const { error, count } = await parsesOf(letters, () => ruleWords(tool(name), { [key]: `${scheme}://${letters}/` }));
+      assert.equal(error, undefined, `${name} ${scheme}`);
+      assert.equal(count, 0, `${name} ${scheme}: parsed ${count} times`);
+    }
+    const { count } = await parsesOf(letters, () => ruleWords(tool('take_screenshots'), { url: 'https://acme.com', page: [`${scheme}://${letters}/`] }));
+    assert.equal(count, 0, `page ${scheme}`);
+  }
+  // launch-film reads it as a film.json, not as an address of a host without a dot: buildCommand refuses it as a file it cannot download.
+  assert.equal(ruleWords(tool('make_launch_stills'), { source: 'https://localhost/film.json' }), undefined);
+  assert.throws(() => buildCommand(tool('make_launch_stills'), { source: 'https://localhost/film.json' }, { baseDir: os.tmpdir(), installed: USED_KITS }), { message: `source: the kit takes \`https://localhost/film.json\` for a file, not for an address, and cannot download one. ${tool('make_launch_stills').params.source.description}` });
+  assert.equal(ruleWords(tool('fit_voice'), { voice: 'take.wav', cues: `1${'0'.repeat(400)}` }), `cues: voiceoverfit takes a time such as 12, 12.5s, 375f, 1:05 or 1:30:00, not \`1${'0'.repeat(99)}...\`.`);
+  assert.equal(ruleWords(tool('take_screenshots'), { url: 'https://acme.com/\0' }, 'easyscreenshotkit'), 'url: easyscreenshotkit takes no NUL character, as no address, no file\'s name and no option\'s value holds one.');
+});
+
 // The bounds of a folder to save in are held from its path as the kit gets it, before anything looks at it: under confine, where a
 // path the call gives is walked to its real path first, no lstat, stat, readlink, open or look in a folder meets an out_dir past
 // them, and one through a link outside baseDir is told its bound, not that it is outside, while one within the bounds there is

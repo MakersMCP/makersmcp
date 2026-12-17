@@ -436,7 +436,7 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
     .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostUnits !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && (param.type === 'list' || param.type === 'repeat'))))
     .map(([name]) => name);
   const bound = (data: Record<string, unknown>) => pastBoundWords(tool, data, kit.definition.kit);
-  const ruled = (data: Record<string, unknown>) => ruleWords(tool, data);
+  const ruled = (data: Record<string, unknown>) => ruleWords(tool, data, kit.definition.kit);
   const parts: ListedParts = {
     description: kitToolDescription(context, kit, tool),
     inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, kitHinted, bounded, bound, ruled }),

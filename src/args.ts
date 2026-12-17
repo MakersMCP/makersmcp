@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
-import { RULES } from './rules.js';
+import { FILE_RULES, RULES } from './rules.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
@@ -1500,7 +1500,7 @@ export function buildCommand(
   }
   // A value a check of the kit's own refuses before any work (ParamDefinition.rule), as its pattern, a character it refuses or
   // another value it goes with, is refused before anything starts, in words that say what the kit takes.
-  const ruled = ruleWords(tool, call);
+  const ruled = ruleWords(tool, call, kitOf(tool, context.installed));
   if (ruled !== undefined) throw new ArgumentError(ruled);
   for (const [name, param] of Object.entries(tool.params)) {
     let value = call[name];
@@ -1518,7 +1518,7 @@ export function buildCommand(
       // A value on which that pattern runs V8's stack out is refused in makersmcp's words (matcher).
       const asFile = param.type === 'url_or_path' && param.filePattern !== undefined ? matcher(name, param.filePattern) : undefined;
       if (kept && asFile?.(text)) {
-        throw new ArgumentError(`${name}: the kit takes ${codeSpan(text)} for a file, not for an address, and cannot download one. ${param.description}`);
+        throw new ArgumentError(fileNotAddressWords(name, text, param));
       }
       // A kit that reads what has the text's name in baseDir, where kits run, in place of the text (readsFirst): under confine
       // that name is held to baseDir as a file the kit reads is, before it is looked at. The name is the text as the kit looks it
@@ -1547,6 +1547,9 @@ export function buildCommand(
         }
         const stats = refuseNotOnDisk(name, value as string, baseDir);
         stated.set(value as string, stats);
+        // A check the kit makes of the file once it has found it, as easyscreenshotkit takes a picture only as a file (FILE_RULES).
+        const fileWords = param.rule === undefined ? undefined : FILE_RULES[param.rule]?.(name, shownGivenPath(value as string, baseDir), stats?.isDirectory() === true);
+        if (fileWords !== undefined) throw new ArgumentError(fileWords);
         // The files the kit reads in a folder given, each as a file: those the parameter's inFolder names, like a brand kit's
         // brand.json and _brand.yml, and the marker of a folder given for the kit to copy in, like brand.json in the brand folder given.
         const inside = [...(param.inFolder ?? []), ...Object.values(tool.out?.replaces ?? {}).filter(kind => kind.from === name).map(kind => kind.marker)];
@@ -1837,32 +1840,56 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
  * repeat's items each, a text_or_path told as text where its pattern takes it, and an address parsed only where makersmcp parses
  * its host (unreadHost). A service's own Start gives the same words from the package.
  */
-export function ruleWords(tool: ToolDefinition, call: Record<string, unknown>): string | undefined {
-  for (const [name, param] of Object.entries(tool.params)) {
-    if (param.rule === undefined) continue;
+export function ruleWords(tool: ToolDefinition, call: Record<string, unknown>, kit = 'the kit'): string | undefined {
+  // Each value as buildCommand hands it to the kit: undefined where it leaves it out, as empty text or an empty list; a list
+  // joined with commas as join writes it; a repeat item by item; else the text String writes for it.
+  const handed = (name: string): string | string[] | undefined => {
+    const param = tool.params[name];
     const given = Object.hasOwn(call, name) ? call[name] : undefined;
-    // A value buildCommand leaves out, as empty text or an empty list, reaches no kit.
-    if (leftOutValue(param, given) || (Array.isArray(given) && given.length === 0)) continue;
-    let value: string | string[];
+    if (!param || leftOutValue(param, given) || (Array.isArray(given) && given.length === 0)) return undefined;
     if (param.type === 'list' || param.type === 'repeat') {
-      if (!Array.isArray(given)) continue;
-      // As the kit gets it: a list joined with commas as join writes it, a repeat item by item.
-      value = param.type === 'list' ? given.join(',') : given.map(item => String(item));
-    } else {
-      const read = readValue(param, given);
-      if (typeof read !== 'string') continue;
-      value = read;
+      if (!Array.isArray(given)) return undefined;
+      return param.type === 'list' ? given.join(',') : given.map(item => String(item));
     }
+    const read = readValue(param, given);
+    return typeof read === 'string' ? read : undefined;
+  };
+  const other = (name: string) => {
+    const value = handed(name);
+    return Array.isArray(value) ? value.join(',') : value;
+  };
+  for (const [name, param] of Object.entries(tool.params)) {
+    // Only a value of one text, or one a rule reads, is read here: a list or a repeat with no rule is written by buildCommand
+    // alone, as joins and reads of one are counted, and a text no rule reads meets no pattern here.
+    const scalar = param.type === 'url' || param.type === 'url_or_path' || param.type === 'string';
+    if (!scalar && param.rule === undefined) continue;
+    const value = handed(name);
+    if (value === undefined) continue;
     const text = param.type === 'text_or_path' && typeof value === 'string' ? takesText(param, value) === true : undefined;
-    const words = RULES[param.rule]?.({ name, value, call, text, url: ruleAddress });
+    // A value read as a path is held by makersmcp's checks of a path, a control character among them.
+    const asPath = param.type === 'path' || (param.type === 'url_or_path' && typeof value === 'string' && !isUrl(value)) || (param.type === 'text_or_path' && !text);
+    // Every kit's readObject refuses a NUL in any value, as no address, no file's name and no option's value holds one.
+    if (!asPath && param.type !== 'enum' && (Array.isArray(value) ? value : [value]).some(each => each.includes('\0'))) {
+      return `${name}: ${kit} takes no NUL character, as no address, no file's name and no option's value holds one.`;
+    }
+    if (param.rule === undefined) continue;
+    const words = RULES[param.rule]?.({ name, value, other, text, url: ruleAddress });
     if (words !== undefined) return words;
   }
   return undefined;
 }
 
+/** The refusal of an address a kit takes for a file by its form (filePattern), which it cannot download. */
+function fileNotAddressWords(name: string, text: string, param: ParamDefinition): string {
+  return `${name}: the kit takes ${codeSpan(text)} for a file, not for an address, and cannot download one. ${param.description}`;
+}
+
 /** An address as the URL parser reads it for a rule, or 'unread' for one whose host makersmcp never parses (unreadHost). */
 function ruleAddress(address: string): URL | undefined | 'unread' {
-  if (unreadHost(address) !== undefined) return 'unread';
+  // Only an address written with http:// or https://, whose host unreadHost counts, is parsed: makersmcp refuses any other as no
+  // address in its own words, and the URL parser can take long over the host of another.
+  const scheme = address.slice(0, 6).toLowerCase();
+  if (!(scheme.startsWith('http:') || scheme.startsWith('https:')) || unreadHost(address) !== undefined) return 'unread';
   try {
     return new URL(address);
   } catch {
