@@ -1,5 +1,5 @@
 // ─── a program a kit starts by its name ────────────────────────────────────
-// The kits' canonical resolver, launch-film's src/program.js of ffa08fd,
+// The kits' canonical resolver, launch-film's src/program.js of 89889a6,
 // written in TypeScript as far as makersmcp's build needs it, its behaviour
 // the same: makersmcp finds each program it hands a kit or starts itself
 // here, as the kits find theirs.
@@ -31,6 +31,9 @@
 //    (programPath).
 // 5. What is said of a program not found, or of a setting refused, is the
 //    kit's own: this file says only what it found.
+// 6. The PATH a kit hands a program it starts holds PATH's absolute folders
+//    alone (wholePath), so a program that starts another by its bare name,
+//    as a wrapper script does, finds none in the folder it starts in.
 //
 // It holds nothing of any kit's but what it is given, so every kit takes it
 // as it is.
@@ -42,7 +45,7 @@ type Env = Record<string, string | undefined>;
 interface Look {
   env?: Env;
   platform?: NodeJS.Platform;
-  cwd?: string;
+  cwd?: string | null;
 }
 interface Finding extends Look {
   accept?: ((file: string) => boolean) | null;
@@ -61,29 +64,81 @@ function pathText(env: Env, platform: NodeJS.Platform): string {
 // On Windows a folder or a path from the root of a drive left unnamed, as
 // \tools, is read by the system from the drive of the folder the program
 // starts in, which can be another than the one the kit looked on: it is
-// made whole here, on the drive of the folder the kit runs in (`cwd`), as
-// path.win32.resolve makes it there, so the program started is the one the
-// kit found. Where that folder has no drive, as on a system that only
-// stands in for Windows, it is left as it is.
-function onDrive(dir: string, platform: NodeJS.Platform, cwd: string): string {
+// made whole here, on the drive of the folder the kit runs in (`cwd`, by
+// default the process's, asked only here, as a folder removed under a
+// process on Linux makes the asking fail), as path.win32.resolve makes it
+// there, so the program started is the one the kit found. Where that
+// folder has no drive, as on a system that only stands in for Windows, it
+// is left as it is.
+function onDrive(dir: string, platform: NodeJS.Platform, cwd: string | null): string {
   if (platform !== 'win32' || !/^[\\/](?![\\/])/.test(dir)) return dir;
-  const { root } = path.win32.parse(path.win32.resolve(cwd));
+  const { root } = path.win32.parse(path.win32.resolve(cwd ?? process.cwd()));
   return root.length > 1 ? path.win32.resolve(root, dir) : dir;
 }
 
+// The delimiter of PATH's entries: that of the system this runs on, or,
+// judged for another platform, that platform's.
+const delimiterOf = (platform: NodeJS.Platform) => (platform === process.platform ? path.delimiter : pathOf(platform).delimiter);
+
+// PATH's entries as Windows reads them, as libuv walks them: an entry that
+// starts with a double or a single quote runs to the next such quote, a ;
+// inside among it, and then to the next ;, and loses a quote at its start
+// and one at its end. Nothing else is taken off: a space is a letter of the
+// entry, as " C:\bin", which libuv reads from the folder a program starts
+// in, is no absolute folder.
+function windowsEntries(text: string): string[] {
+  const entries: string[] = [];
+  for (let end = 0, first = true; end < text.length; first = false) {
+    if (!first || text[0] === ';') end += 1;
+    const start = end;
+    const quote = /["']/.test(text[start] || '') ? text.indexOf(text[start]!, start + 1) : start;
+    const semi = quote < 0 ? -1 : text.indexOf(';', quote);
+    end = semi < 0 ? text.length : semi;
+    let from = start;
+    let to = end;
+    if (to === from) continue;
+    if (/["']/.test(text[from]!)) from += 1;
+    if (to > from && /["']/.test(text[to - 1]!)) to -= 1;
+    entries.push(text.slice(from, to));
+  }
+  return entries;
+}
+
 // The folders a bare name is looked for in: PATH's absolute folders, in
-// their order. On Windows a folder may stand in double quotes, and one from
-// the root of a drive left unnamed is made whole on the drive of the folder
-// the kit runs in (onDrive). PATH's entries are divided by the delimiter of
-// the system this runs on, or, judged for another platform, by that
-// platform's.
-export function folders({ env = process.env, platform = process.platform, cwd = process.cwd() }: Look = {}): string[] {
+// their order. On Windows a folder may stand in quotes (windowsEntries),
+// and one from the root of a drive left unnamed is made whole on the drive
+// of the folder the kit runs in (onDrive).
+export function folders({ env = process.env, platform = process.platform, cwd = null }: Look = {}): string[] {
   const p = pathOf(platform);
-  return pathText(env, platform)
-    .split(platform === process.platform ? path.delimiter : p.delimiter)
-    .map(dir => (platform === 'win32' ? dir.trim().replace(/^"(.*)"$/, '$1') : dir))
+  const text = pathText(env, platform);
+  const delimiter = delimiterOf(platform);
+  return (delimiter === ';' ? windowsEntries(text) : text.split(delimiter))
     .filter(dir => dir && p.isAbsolute(dir))
     .map(dir => onDrive(dir, platform, cwd));
+}
+
+// The environment `env` for a program a kit starts, with PATH holding only
+// its absolute folders (folders), after `first`, folders the kit puts ahead
+// of them: a program that starts another by a bare name, as a browser's
+// wrapper script starts readlink and a script that begins
+// `#!/usr/bin/env node` starts node, then finds none in the folder it
+// starts in, which an empty entry, "." or another relative one of PATH
+// stands for. Where PATH holds no absolute folder it is /usr/bin and /bin
+// off Windows, as a shell given an empty PATH looks in the folder it starts
+// in, and one given none in its own list, which can end with "."; on
+// Windows, which looks in that folder first all the same, it is left
+// empty. On Windows PATH keeps the name `env` gives it, and a folder with a
+// ; in it stands in double quotes.
+export function wholePath(env: Env = process.env, { first = [], platform = process.platform, cwd = null }: { first?: string[]; platform?: NodeJS.Platform; cwd?: string | null } = {}): Env {
+  const kept = folders({ env, platform, cwd });
+  const all = [...first, ...(kept.length || platform === 'win32' ? kept : ['/usr/bin', '/bin'])];
+  const delimiter = delimiterOf(platform);
+  const text = all.map(dir => (delimiter === ';' && dir.includes(';') ? `"${dir}"` : dir)).join(delimiter);
+  if (platform !== 'win32') return { ...env, PATH: text };
+  const key = Object.keys(env).find(name => name.toUpperCase() === 'PATH') || 'Path';
+  const out: Env = {};
+  for (const [name, value] of Object.entries(env)) if (name.toUpperCase() !== 'PATH') out[name] = value;
+  return { ...out, [key]: text };
 }
 
 // The extensions of PATHEXT, in its order, in lower case.
@@ -112,7 +167,7 @@ function inFolder(dir: string, name: string, platform: NodeJS.Platform): string 
 
 // Each place a bare name is looked for, in order: every name of it
 // (namesOf) in every folder (folders).
-export function placesOf(name: string, { env = process.env, platform = process.platform, cwd = process.cwd() }: Look = {}): string[] {
+export function placesOf(name: string, { env = process.env, platform = process.platform, cwd = null }: Look = {}): string[] {
   return folders({ env, platform, cwd }).flatMap(dir => namesOf(name, { env, platform }).map(each => inFolder(dir, each, platform)));
 }
 
@@ -145,7 +200,7 @@ const DEFAULT = (platform: NodeJS.Platform) => (file: string) => runnable(file, 
 // its places (placesOf) that `accept` takes, by default the first the system
 // would start (runnable). A kit that judges a program more closely, as one
 // whose interpreter is not there, gives its own `accept`.
-export function findProgram(name: string, { env = process.env, platform = process.platform, accept = null, cwd = process.cwd() }: Finding = {}): string | null {
+export function findProgram(name: string, { env = process.env, platform = process.platform, accept = null, cwd = null }: Finding = {}): string | null {
   const test = accept || DEFAULT(platform);
   const key = accept || DEFAULT;
   if (!found.has(key)) found.set(key, new Map());
@@ -172,7 +227,7 @@ export function forgetPrograms(): void {
 // root of a drive left unnamed is made whole on the drive of the folder the
 // kit runs in (onDrive), and is then the first of its names that is there
 // (namesOf), as the system starts it, else the path as it is.
-export function programPath(value: unknown, { env = process.env, platform = process.platform, accept = null, cwd = process.cwd() }: Finding = {}): { file: string } | { relative: true } | { missing: true } {
+export function programPath(value: unknown, { env = process.env, platform = process.platform, accept = null, cwd = null }: Finding = {}): { file: string } | { relative: true } | { missing: true } {
   const text = String(value);
   if (isBare(text, platform)) {
     const file = findProgram(text, { env, platform, accept, cwd });

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
-import { findProgram, programPath } from './program.js';
+import { findProgram, programPath, wholePath } from './program.js';
 import { NAME_MOST, PATH_MOST, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
@@ -198,7 +198,8 @@ export function findFfprobe(env: Env = process.env, cwd: string = process.cwd())
  * every kit looks in, while a setting that names no program file, like a folder, or a path
  * from no folder in particular, like bin/chromium, is left as the user set it: check_setup
  * names it, and LocalBackend starts no tool that reads a program from it (settingProblems).
- * `cwd` is the folder the kits start in.
+ * Its PATH holds PATH's absolute folders alone, and /usr/bin and /bin off Windows where none is
+ * left (wholePath). `cwd` is the folder the kits start in.
  */
 export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES, cwd: string = process.cwd()): Env {
   const out: Env = { ...env };
@@ -221,7 +222,9 @@ export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = P
   for (const [name, ffmpegs] of FFPROBE_BESIDE) {
     give([name], probe ?? besideOf(fromEnv(env, ffmpegs, cwd)), besideOf(fromEnv(out, ffmpegs, cwd)) ?? onPath('ffprobe', out, cwd));
   }
-  return out;
+  // The PATH a kit gets holds PATH's absolute folders alone, as the kits hand the programs they start (wholePath), so a kit and
+  // every program it starts by a bare name, as a browser's wrapper script starts readlink, find none in the folder they start in.
+  return wholePath(out, { cwd });
 }
 
 /**

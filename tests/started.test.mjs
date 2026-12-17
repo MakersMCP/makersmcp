@@ -80,6 +80,27 @@ test('a setting that names a program by a path from no folder in particular is l
   }
 });
 
+// The PATH a kit gets holds PATH's absolute folders alone (wholePath), so a kit and every program it starts by a bare name, as a
+// browser's wrapper script starts readlink, find none in the folder they start in: no ., no empty entry, no relative one, and
+// /usr/bin and /bin where none is left; and so does the environment a job of LocalBackend starts the kit with.
+test('the PATH a kit gets holds no ., empty or relative entry, only PATH\'s absolute folders', { skip: posix }, async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  try {
+    for (const [PATH, whole] of [['.:/usr/bin::rel:/bin:../x:', '/usr/bin:/bin'], [`${dir}:.`, dir], ['.', '/usr/bin:/bin'], ['', '/usr/bin:/bin']]) {
+      forgetPrograms();
+      const env = kitEnvironment({ PATH, HOME: '/h' }, NO_PLACES, dir);
+      assert.equal(env.PATH, whole, PATH);
+      assert.ok(env.PATH.split(':').every(entry => entry !== '' && path.isAbsolute(entry)), env.PATH);
+      assert.equal(env.HOME, '/h');
+    }
+    forgetPrograms();
+    assert.equal(kitEnvironment({ HOME: '/h' }, NO_PLACES, dir).PATH, '/usr/bin:/bin');
+  } finally {
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // taskkill, which stops a job's processes on Windows, is started by its whole path in System32 of %SystemRoot%, whatever the
 // folder a job starts in holds, and so are both of makersmcp's calls of it, the job's and the supervisor's.
 test('taskkill is started by its whole path, from System32 of %SystemRoot%, by the job and by its supervisor', () => {

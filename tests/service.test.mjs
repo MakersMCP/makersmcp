@@ -191,6 +191,20 @@ test('a launcher named by a bare name is started from an absolute folder of PATH
       assert.equal(existsSync(planted), false, `${PATH}: the launcher in the job's folder ran`);
       await backend.close();
     }
+    // The job's own PATH, as the launcher and the kit get it, holds no ., empty or relative entry (wholePath).
+    const told = path.join(root, 'path-told');
+    writeFileSync(path.join(real, 'pathlog'), `#!/bin/sh\nprintf '%s' "$PATH" > ${sh(told)}\nshift\nexec ${sh(process.execPath)} ${sh(supervisor)} "$@"\n`, { mode: 0o755 });
+    {
+      const { backend, start } = backendWith({ baseDir, launcher: ['pathlog', 'run'], env: { PATH: `.:${real}::rel:${process.env.PATH}:` } });
+      const started = await start('fake_make', { url: 'https://example.com' });
+      let view = await backend.wait(started.id, 20);
+      for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(started.id, 20);
+      assert.equal(view.status, 'done', view.failure);
+      const entries = readFileSync(told, 'utf8').split(':');
+      assert.ok(entries.length > 1 && entries.every(entry => entry !== '' && path.isAbsolute(entry)), entries.join(':'));
+      assert.equal(entries[0], real);
+      await backend.close();
+    }
     const { backend, start } = backendWith({ baseDir, launcher: ['./launch', 'run'], env: { PATH: process.env.PATH } });
     const started = await start('fake_make', { url: 'https://example.com' });
     let view = await backend.wait(started.id, 20);
