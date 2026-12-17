@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, pastInFull, ruleWords, textPattern, tooLongValue, unitsOf, unprintablePath, unreadAddress } from './args.js';
+import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_BYTES, outDirFolders, paddedOutDir, pastBoundWords, pastInFull, textPattern, tooLongValue, unitsOf, unprintablePath, unreadAddress } from './args.js';
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
 import { BOUND_ISSUE, strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
@@ -436,10 +436,9 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
     .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostUnits !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && (param.type === 'list' || param.type === 'repeat'))))
     .map(([name]) => name);
   const bound = (data: Record<string, unknown>) => pastBoundWords(tool, data, kit.definition.kit);
-  const ruled = (data: Record<string, unknown>) => ruleWords(tool, data, kit.definition.kit);
   const parts: ListedParts = {
     description: kitToolDescription(context, kit, tool),
-    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, kitHinted, bounded, bound, ruled }),
+    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, kitHinted, bounded, bound }),
     outDir: Object.hasOwn(shape, 'out_dir'),
   };
   if (listedParts.size >= MAX_LISTED_PARTS) listedParts.clear();

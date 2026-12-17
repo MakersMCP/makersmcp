@@ -14,8 +14,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildCommand, createMcpServer, describeSetup, LocalBackend, loadKitDefinitions, resolveKit, validateKitDefinition } from '../dist/server.js';
+import { buildCommand, createMcpServer, describeSetup, kitRefusal, LocalBackend, loadKitDefinitions, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
+import { shownPath } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
 
 const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
@@ -445,12 +446,18 @@ for (const [name, cases] of Object.entries(BOUND_CASES)) {
   });
 }
 
-// Each check a kit makes of a value before any work, beyond its bounds, that makersmcp writes from the kit's own code (src/rules.ts,
-// named by a kit file's rule), held value by value against the kit's own check: what the kit takes, makersmcp takes, and what it
-// refuses, both refuse, written by hand. The kit checks a value in its build(readObject()) in this process, or in its dry run; a
-// check it makes once its work starts, of the address, the sizes, the background or the manifest, is tried with the function it
-// makes it with. Each case is [tool, param, value, takes, the call's other values], and every param with a rule has cases.
-const RULE_CASES = {
+// The installed kit judges each call before a job starts (src/judge.ts): its own build(readObject()) in a worker thread, with the
+// parameters buildCommand writes. Each case is [tool, param, value, takes, the call's other values], written by hand, takes the
+// kit's own answer before any work, from its build or from the checks its work makes before it starts, from the three rounds of
+// rules this replaced. makersmcp's answer equals the kit's build's word for word, the kit's words with its flags written as the
+// tool's arguments and each control, C1 and bidi control as its escape (shownPath), on the hosted path, kitRefusal as a service's
+// Start calls it, and on this machine's, through LocalBackend.
+const caseKey = (tool, param, value, others = {}) => `${tool}.${param} ${JSON.stringify(value)}${Object.keys(others).length ? ` with ${JSON.stringify(others)}` : ''}`;
+/** A host of 64 letters outside ASCII, and a page of 8,150 dots in its host, which the kit's own loop finds the end of. */
+const CJK_LABEL = '\u{6f22}'.repeat(64);
+const DOTS_PAGE = `http://a${'.'.repeat(8150)}b:4000/`;
+const LABELS_PAGE = `https://${Array(130).fill('\u{6f22}').join('.')}.com/x`;
+const JUDGE_CASES = {
   easybrandkit: [
     ['make_brand_kit', 'url', 'https://acme.com/pricing', true],
     ['make_brand_kit', 'url', 'https://localhost:3000/', true],
@@ -506,6 +513,27 @@ const RULE_CASES = {
     ['record_demo_video', 'page', ['//other.example.com/x'], false, { url: 'https://acme.com' }],
     ['take_screenshots', 'page', ['mailto:team@acme.com'], false, { url: 'https://acme.com' }],
     ['take_screenshots', 'page', ['/\t/other.example.com/x'], false, { url: 'https://acme.com' }],
+    // A page with the home page's own scheme and no slashes is read from the home page, as the URL parser reads it.
+    ['take_screenshots', 'page', ['https:pricing'], true, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['https:/pricing'], true, { url: 'https://acme.com' }],
+    ['record_demo_video', 'page', ['HTTPS:/pricing'], true, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['https:'], true, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['https:?q'], true, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['https:#/x'], true, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['http:pricing'], true, { url: 'http://acme.com' }],
+    // A page whose host no address of the site has, which makersmcp does not parse: a label of 64 letters outside ASCII or of 70
+    // written xn--, or 130 labels outside ASCII.
+    ['take_screenshots', 'page', [`https://${CJK_LABEL}.com/x`], false, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', [`https://xn--${'a'.repeat(66)}.com/x`], false, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', [LABELS_PAGE], false, { url: 'https://acme.com' }],
+    ['record_demo_video', 'page', [`//${CJK_LABEL}.com/x`], false, { url: 'https://acme.com' }],
+    // A C0 control before a page, which the URL parser leaves out, and a host of dots.
+    ['take_screenshots', 'page', ['\u{1}//other.example.com/x'], false, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['\u{1}/pricing'], true, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', ['\u{1f}https://other.example.com/x'], false, { url: 'https://acme.com' }],
+    ['take_screenshots', 'page', [DOTS_PAGE], false, { url: 'http://127.0.0.1:4000/' }],
+    // The site's host as the kit's words write it, with characters a host keeps that Markdown reads.
+    ['take_screenshots', 'page', ['https://other.example.com/x'], false, { url: 'https://a`b*c_d.com/' }],
     ['take_screenshots', 'url', 'https://acme.com/\0', false],
     ['record_demo_video', 'background', 'backdrop.png', true],
     ['record_demo_video', 'background', 'backdrop.bmp', false],
@@ -515,6 +543,13 @@ const RULE_CASES = {
     ['record_demo_video', 'background', '#000, rgb(1, 2, 3), navy', true],
     ['record_demo_video', 'background', 'inherit', false],
     ['record_demo_video', 'background', 'red, unset', false],
+    // A picture named with a slash or a dot after it, which the kit gets resolved; one with white space after its name, beside a
+    // folder of the name with it, which the kit reads without it (lib/compose.js); and a file named so beside a folder named
+    // without it, which the kit reads as that folder once its work has started.
+    ['record_demo_video', 'background', 'backdrop.png/', true],
+    ['record_demo_video', 'background', 'backdrop.png/.', true],
+    ['record_demo_video', 'background', 'f.png ', true],
+    ['record_demo_video', 'background', 'g.png ', false],
   ],
   'launch-film': [
     ['plan_launch_film', 'url', 'https://linear.app', true],
@@ -563,6 +598,9 @@ const RULE_CASES = {
     ['fit_music', 'video_sound', 'keep', false, { video: '' }],
     ['fit_music', 'length', '0.5', false, { hit: '' }],
     ['fit_music', 'length', '0f', false, { video: 'clip.mp4' }],
+    ['fit_music', 'length', '0.5', false, { video: 'clip.mp4', hit: '10f' }],
+    ['fit_music', 'length', '3601', false, { video: 'clip.mp4', drop: '10f' }],
+    ['fit_music', 'hit', '31', false, { video: 'clip.mp4', length: '30', drop: '10f' }],
     ['fit_music', 'hit', '10', true, { video: 'clip.mp4', length: '1000f' }],
     ['fit_music', 'hit', '3600', false, { video: 'clip.mp4', length: '72000f' }],
     ['fit_music', 'hit', '999f', true, { video: 'clip.mp4', length: '1000f' }],
@@ -571,6 +609,10 @@ const RULE_CASES = {
     ['fit_music', 'length', '900f', true, { fps: '30000/1001' }],
     ['fit_music', 'length', '108000f', false, { fps: '30000/1001' }],
     ['fit_music', 'length', '960f', true, { fps: '' }],
+    // Frames beside a video with no fps that musicfit refuses at every rate up to 3000, as it tells at the video's own rate.
+    ['fit_music', 'hit', '1000', false, { video: 'clip.mp4', length: '1f' }],
+    ['fit_music', 'length', '0.0001f', false, { video: 'clip.mp4' }],
+    ['fit_music', 'hit', '3599.5', false, { video: 'clip.mp4', length: '1f' }],
   ],
   reframekit: [
     ['reframe_video', 'pad', 'blur', true],
@@ -671,120 +713,357 @@ const RULE_CASES = {
     ['fit_voice', 'cues', '0,1801', false],
     ['fit_voice', 'cues', '0,54001f', false, { fps: 30 }],
     ['fit_voice', 'cues', `1${'0'.repeat(400)}`, false],
+    // A NUL in the script's text; a time in frames with no fps, no video and cues given as times, which voiceoverfit counts at 30
+    // fps; and a time too large to be a number, as hit and as length.
+    ['fit_voice', 'script', 'line one\nline\u{0}two', false, { cues: '0,1' }],
+    ['fit_voice', 'length', '0f', false],
+    ['fit_voice', 'length', '54001f', false],
+    ['fit_voice', 'hit', '886f', false, { music: 'music.wav', length: '30' }],
+    ['fit_voice', 'cues', '0,54001f', false],
+    ['fit_voice', 'hit', `1${'0'.repeat(400)}`, false, { music: 'music.wav' }],
+    ['fit_voice', 'length', `1${'0'.repeat(400)}`, false],
   ],
 };
 
-// The checks of a value the kits make once their work starts, each by the function the kit makes it with.
-const kitFunction = (installed, file) => createRequire(path.join(installed.dir, 'package.json'))(file);
-const ONCE_STARTED = {
-  'easyfontkit.url': (installed, value) => kitFunction(installed, './skills/easyfontkit/scripts/lib/kit.js').normalizeUrl(value),
-  'easyscreenshotkit.url': (installed, value) => kitFunction(installed, './skills/easyscreenshotkit/scripts/lib/shots.js').normalizeUrl(value),
-  'easyscreenshotkit.manifest': (installed, value) => kitFunction(installed, './skills/easyscreenshotkit/scripts/easyscreenshotkit.js').manifestTarget(value),
-  'easyscreenshotkit.sizes': (installed, value) => kitFunction(installed, './skills/easyscreenshotkit/scripts/lib/shots.js').parseSizes(value),
-  // A file as the kit gets it, by its whole path.
-  'easyscreenshotkit.background': (installed, value, call, folder) => kitFunction(installed, './skills/easyscreenshotkit/scripts/lib/compose.js').backdropOf(/^[#a-z]/i.test(value) && !/\./.test(value) ? value : path.join(folder, value)),
-  // formOf: each page of the site given, from its home page (lib/shots.js pagesAsked, lib/pick.js homeOf).
-  'easyscreenshotkit.page': (installed, value, call) => {
-    const shots = kitFunction(installed, './skills/easyscreenshotkit/scripts/lib/shots.js');
-    const asked = shots.normalizeUrl(call.url);
-    return shots.pagesAsked(value, asked, kitFunction(installed, './skills/easyscreenshotkit/scripts/lib/pick.js').homeOf(asked));
-  },
+// The cases a kit refuses before any work but not yet in its build, so makersmcp starts them and the kit refuses them once
+// started, each listed under its kit with the refusal its build misses and the release that brings it. Each still taken by the
+// build is held so; one the kit's build refuses fails here, so it comes off this list and passes as any other.
+const EXPECTED_TO_FAIL = {
+  easyscreenshotkit: { release: 'its open round', missing: 'the checks its formOf makes before any work: the address, the sizes, the pages and a background as colours or by its name', cases: [
+    'take_screenshots.url "https://:80"', 'record_demo_video.url "https://%00.com/"', 'check_pwa_screenshots.manifest "https://:80/manifest.json"',
+    'take_screenshots.sizes ["desktop","desktop@2"]', 'take_screenshots.sizes ["full","full@2"]', 'take_screenshots.sizes ["0800x0600","800x600"]',
+    'take_screenshots.sizes ["200x720"]', 'take_screenshots.sizes ["desktop@4.5"]', 'take_screenshots.sizes ["tablet"]', 'take_screenshots.sizes [" "]',
+    'take_screenshots.page ["http://localhost:4001/about"] with {"url":"http://127.0.0.1:4000/"}', 'take_screenshots.page ["https://other.example.com/x"] with {"url":"https://acme.com"}',
+    'record_demo_video.page ["//other.example.com/x"] with {"url":"https://acme.com"}', 'take_screenshots.page ["mailto:team@acme.com"] with {"url":"https://acme.com"}',
+    'take_screenshots.page ["/\\t/other.example.com/x"] with {"url":"https://acme.com"}', 'record_demo_video.background "backdrop.bmp"',
+    'record_demo_video.background "./pictures"', 'record_demo_video.background "inherit"', 'record_demo_video.background "red, unset"',
+    caseKey('take_screenshots', 'page', [`https://${CJK_LABEL}.com/x`], { url: 'https://acme.com' }),
+    caseKey('take_screenshots', 'page', [`https://xn--${'a'.repeat(66)}.com/x`], { url: 'https://acme.com' }),
+    caseKey('take_screenshots', 'page', [LABELS_PAGE], { url: 'https://acme.com' }), caseKey('record_demo_video', 'page', [`//${CJK_LABEL}.com/x`], { url: 'https://acme.com' }),
+    caseKey('take_screenshots', 'page', ['\u{1}//other.example.com/x'], { url: 'https://acme.com' }),
+    caseKey('take_screenshots', 'page', ['\u{1f}https://other.example.com/x'], { url: 'https://acme.com' }),
+    caseKey('take_screenshots', 'page', [DOTS_PAGE], { url: 'http://127.0.0.1:4000/' }),
+    caseKey('take_screenshots', 'page', ['https://other.example.com/x'], { url: 'https://a`b*c_d.com/' }),
+  ] },
+  musicfit: { release: '0.3.1', missing: 'the times that do not rest on the rate, beside a time given in frames with no fps', cases: [
+    'fit_music.length "0f" with {"video":"clip.mp4"}', 'fit_music.length "0.5" with {"video":"clip.mp4","hit":"10f"}',
+    'fit_music.length "3601" with {"video":"clip.mp4","drop":"10f"}', 'fit_music.hit "31" with {"video":"clip.mp4","length":"30","drop":"10f"}',
+  ] },
+  voiceoverfit: { release: '0.2.4', missing: 'length beside a video, and a time in frames with no fps, no video and cues as times at 30 fps, which its dry run refuses', cases: [
+    'fit_voice.length "30" with {"video":"tiny.mp4"}', 'fit_voice.length "0f"', 'fit_voice.length "54001f"',
+    'fit_voice.hit "886f" with {"music":"music.wav","length":"30"}', 'fit_voice.cues "0,54001f"',
+  ] },
 };
+// The cases the kit refuses only once it has read a file, judged after the call is taken by design: a frame value against the
+// video's own rate, which no call tells before the video is read, and a background that is a folder named as a picture, or a file
+// whose name the kit reads as such a folder's, which only the disk tells, and a build does no I/O.
+const AFTER_TAKE = {
+  musicfit: ['fit_music.hit "3600" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000f" with {"video":"clip.mp4","length":"1000f"}',
+    'fit_music.hit "71996f" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000" with {"video":"clip.mp4","length":"1f"}',
+    'fit_music.length "0.0001f" with {"video":"clip.mp4"}', 'fit_music.hit "3599.5" with {"video":"clip.mp4","length":"1f"}'],
+  easyscreenshotkit: ['record_demo_video.background "shot.png"', 'record_demo_video.background "g.png "'],
+};
+// The cases makersmcp refuses by its own checks before the worker, as an address launch-film reads as a film.json by its ending.
+const MAKERSMCP_OWN = { 'launch-film': ['make_launch_stills.source "https://localhost/film.json"'] };
 
-test('every parameter a kit file gives a rule has cases written by hand against the kit\'s own check', () => {
-  const ruled = kits.flatMap(kit => kit.tools.flatMap(tool => Object.entries(tool.params).filter(([, param]) => param.rule).map(([name]) => `${kit.kit} ${tool.name}.${name}`)));
-  const cased = new Set(Object.entries(RULE_CASES).flatMap(([kit, cases]) => cases.map(([tool, param]) => `${kit} ${tool}.${param}`)));
-  assert.deepEqual(ruled.filter(each => !cased.has(each)), []);
-  for (const [kit, cases] of Object.entries(RULE_CASES)) {
-    for (const [tool, param, , takes] of cases) {
-      assert.ok(kits.find(entry => entry.kit === kit).tools.find(entry => entry.name === tool).params[param].rule, `${kit} ${tool}.${param} has no rule`);
-      assert.equal(typeof takes, 'boolean');
-    }
+test('each case listed apart is a case of the corpus, under its own kit', () => {
+  const keys = Object.fromEntries(Object.entries(JUDGE_CASES).map(([kit, cases]) => [kit, new Set(cases.map(([tool, param, value, , others = {}]) => caseKey(tool, param, value, others)))]));
+  for (const [kit, list] of [...Object.entries(EXPECTED_TO_FAIL).map(([kit, { cases }]) => [kit, cases]), ...Object.entries(AFTER_TAKE), ...Object.entries(MAKERSMCP_OWN)]) {
+    for (const key of list) assert.ok(keys[kit]?.has(key), `${kit}: ${key} is no case of JUDGE_CASES`);
   }
 });
 
-for (const [name, cases] of Object.entries(RULE_CASES)) {
+/**
+ * The values a call through LocalBackend gives a tool's required parameters, beside the one a case gives: an address, an enum's first
+ * value, a time, and for a file an empty one that is there, with fit_voice's cues at 0.
+ */
+function requiredArguments(tool, folder) {
+  const required = tool.name === 'fit_voice' ? { cues: '0' } : {};
+  for (const [each, definition] of Object.entries(tool.params)) {
+    if (!definition.required) continue;
+    if (definition.type === 'url' || definition.type === 'url_or_path') required[each] = 'https://example.com';
+    else if (definition.type === 'enum') required[each] = definition.values[0];
+    else if (definition.type === 'string') required[each] = '30';
+    else {
+      required[each] = `no-${each}`;
+      writeFileSync(path.join(folder, required[each]), '');
+    }
+  }
+  return required;
+}
+
+/** The kit's own answer to a line, by its build(readObject()) in this process: its refusal's words, or undefined. */
+function kitsOwn(installed, line) {
+  const { readObject, build } = createRequire(import.meta.url)(installed.script);
+  try {
+    build(readObject(JSON.parse(JSON.stringify(line))));
+    return undefined;
+  } catch (error) {
+    return String(error?.message ?? error);
+  }
+}
+
+for (const [name, cases] of Object.entries(JUDGE_CASES)) {
   const kit = kits.find(entry => entry.kit === name);
   const installed = resolveKit(kit, kitPaths);
-  const dry = Object.hasOwn(DRY_RUNS, kit.kit);
-  test(`${name}: makersmcp takes each value its checks before any work take, and refuses each they refuse, as the kit does`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
+  test(`${name}: the installed kit judges each case before any job, in its own words, on the hosted path and on this machine's`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its cases need ffmpeg' }, async () => {
     assert.ok(installed.script, `${name} cannot run here: ${installed.reason}`);
-    const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+    const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
     const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
+    const backend = new LocalBackend({ baseDir: folder, kitPaths });
+    const server = createMcpServer({ kits: [name], outDir: folder, backend });
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
     try {
       for (const file of ['clip.mp4', 'crop.json', 'steps.json', 'backdrop.bmp']) writeFileSync(path.join(folder, file), '');
+      writeFileSync(path.join(folder, 'film.json'), '{}');
+      writeFileSync(path.join(folder, 'steps.yaml'), 'steps:\n  - wait: 1\n');
       writeFileSync(path.join(folder, 'backdrop.png'), 'png');
+      writeFileSync(path.join(folder, 'f.png'), 'png');
+      mkdirSync(path.join(folder, 'f.png '));
+      writeFileSync(path.join(folder, 'g.png '), 'png');
+      mkdirSync(path.join(folder, 'g.png'));
       mkdirSync(path.join(folder, 'pictures'));
       mkdirSync(path.join(folder, 'shot.png'));
-      if (name === 'voiceoverfit') tinyVideo(folder);
-      writeFileSync(path.join(folder, 'steps.yaml'), 'steps:\n  - wait: 1\n');
-      // voiceoverfit's dry run reads the music it is given: two seconds of a tone.
-      const tone = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-y', path.join(folder, 'music.wav')]);
-      if (tone.status !== 0) writeFileSync(path.join(folder, 'music.wav'), '');
       mkdirSync(path.join(folder, 'K'));
       writeFileSync(path.join(folder, 'K', 'brand.json'), JSON.stringify({ version: 1, name: 'Acme' }));
+      const tone = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-y', path.join(folder, 'music.wav')]);
+      if (tone.status !== 0) writeFileSync(path.join(folder, 'music.wav'), '');
+      if (name === 'voiceoverfit') tinyVideo(folder);
       for (const [toolName, param, value, takes, others = {}] of cases) {
         const tool = kit.tools.find(entry => entry.name === toolName);
-        const definition = tool.params[param];
-        const label = `${toolName}.${param} ${JSON.stringify(value)}${Object.keys(others).length ? ` with ${JSON.stringify(others)}` : ''}`;
-        let object;
-        let refusal;
+        const key = caseKey(toolName, param, value, others);
+        const listed = EXPECTED_TO_FAIL[name]?.cases.includes(key);
+        const after = AFTER_TAKE[name]?.includes(key);
+        let line;
+        let own;
         try {
-          object = checkedCall(tool, { ...others, [param]: value }, folder, withKit);
+          line = checkedCall(tool, { ...others, [param]: value }, folder, withKit);
         } catch (error) {
-          refusal = error.message;
+          own = error.message;
         }
-        assert.equal(refusal === undefined, takes, `${label}: makersmcp ${takes ? `refused it: ${refusal}` : 'took it'}`);
-        if (refusal !== undefined) assert.match(refusal, new RegExp(`^${param}: `), label);
-        // The value as the kit gets it, a list's items joined with commas.
-        const handed = definition.type === 'list' ? value.join(',') : value;
-        let ran;
-        let said = '';
-        // A NUL is refused by every kit's readObject, ahead of any check its work makes.
-        const check = String(value).includes('\0') ? undefined : ONCE_STARTED[definition.rule];
-        const member = definition.flag ? definition.flag.slice(2) : param;
-        const line = () => object ?? { ...checkedCall(tool, others, folder, withKit), [member]: handed };
-        if (name === 'musicfit' && others.video !== undefined && others.fps === undefined) {
-          // Times in frames wait for the video's rate: the kit's check() at each of many rates, as atVideoRate counts them, and a
-          // call refused at every rate is one makersmcp refuses, while one taken at some rate is one it takes.
-          const { readObject, build, check: checked, parseTime } = createRequire(import.meta.url)(installed.script);
-          try {
-            const options = build(readObject(line()));
-            ran = !options.frames || [0.1, 0.5, 1, 2, 10, 23.976, 25, 30, 60, 120, 240, 1000].some(rate => {
-              const at = { ...options, fps: rate };
-              for (const [time, written] of Object.entries(options.frames)) at[time] = parseTime(`--${time}`, written, rate);
-              delete at.frames;
-              try {
-                checked(at);
-                return true;
-              } catch {
-                return false;
-              }
-            });
-          } catch (error) {
-            ran = false;
-            said = error.message;
-          }
-        } else if (check) {
-          try {
-            check(installed, handed, { ...others, [param]: value }, folder);
-            ran = true;
-          } catch (error) {
-            ran = false;
-            said = error.message;
-          }
-        } else {
-          const run = await (dry ? dryRunObject(installed, line(), folder) : builtObject(installed, line()));
-          ran = run.ran;
-          said = run.result.stderr;
+        if (MAKERSMCP_OWN[name]?.includes(key)) {
+          assert.ok(own !== undefined, `${key}: makersmcp's own check took it`);
+          // The kit takes it and reads it as a film.json, a file it cannot download: the line it would get, as for a film.json
+          // given as a file, so with no out, which its stills of a film.json do not take.
+          const member = tool.params[param].flag ? tool.params[param].flag.slice(2) : param;
+          const asFile = { ...checkedCall(tool, { ...others, [param]: 'film.json' }, folder, withKit), [member]: value };
+          assert.equal(Object.hasOwn(asFile, 'out'), false, key);
+          assert.equal(kitsOwn(installed, asFile), undefined, `${key}: ${name} refused it`);
+          const { readObject, build } = createRequire(import.meta.url)(installed.script);
+          assert.equal(build(readObject(asFile)).takes, 'stills <film.json>', `${key}: ${name} reads it as a film.json`);
+          continue;
         }
-        assert.equal(ran, takes, `${label}: the kit ${takes ? 'refused' : 'took'} it: ${said.slice(0, 300)}`);
+        assert.equal(own, undefined, `${key}: makersmcp refused it before the kit: ${own}`);
+        // The hosted path: kitRefusal, as a service's Start calls it, word for word the kit's own.
+        const said = await kitRefusal(installed.script, kit, tool, line);
+        const kitSaid = kitsOwn(installed, line);
+        assert.equal(said, kitSaid === undefined ? undefined : shownPath(inParameterWords(kitSaid, flagWords(kit, tool))), `${key}: word for word`);
+        if (listed) {
+          assert.equal(takes, false, key);
+          assert.equal(said, undefined, `${key}: ${name} now refuses it in its build, so take it off EXPECTED_TO_FAIL`);
+          continue;
+        }
+        if (after) {
+          assert.equal(takes, false, key);
+          assert.equal(said, undefined, `${key}: judged after take by design, and ${name}'s build refused it`);
+          continue;
+        }
+        assert.equal(said === undefined, takes, `${key}: makersmcp ${takes ? 'refused' : 'took'} it: ${said}`);
+        // A value given as empty text, which a service's call may hold and buildCommand leaves out, or a rate given as a ratio's
+        // text, the schema refuses on this machine in its own words.
+        if (said === undefined || Object.entries(others).some(([each, given]) => given === '' || (['number', 'integer'].includes(tool.params[each]?.type) && typeof given === 'string'))) continue;
+        // This machine's path: the call through LocalBackend, with the values checkedCall gives its required parameters, as files
+        // that are there, starts nothing and says the same words.
+        const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), ...others, [param]: value, wait_seconds: 0 } });
+        assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${key}: on this machine`);
       }
     } finally {
+      await client.close();
+      await server.close();
       rmSync(folder, { recursive: true, force: true });
     }
   });
 }
+
+// A seeded sample of values of every text a kit reads, written as the fuzz of the three rounds wrote them: whatever makersmcp's own
+// checks take, the installed kit judges in its worker word for word as its build in this process does.
+test('a seeded sample of values is judged by each kit in its worker word for word as by its build', async () => {
+  let seed = 20261217;
+  const next = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const pieces = ['0', '9', '1.5', 'f', 's', ':', ',', ' ', '\t', '#', 'a', 'Z', 'x', '-', '/', '.', ';', '{', '<', '"', "'", '\u00e9', '\u200b', '\u{1F600}', '\0', '@', 'http://', 'https://a.b/', 'desktop', 'tiktok', '1080x1350'];
+  const sample = () => Array.from({ length: 1 + Math.floor(next() * 8) }, () => pieces[Math.floor(next() * pieces.length)]).join('');
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  let judged = 0;
+  try {
+    for (const name of ['clip.mp4', 'words.srt', 'take.wav']) writeFileSync(path.join(folder, name), '');
+    for (const kit of kits) {
+      const installed = resolveKit(kit, kitPaths);
+      if (!installed.script) continue;
+      const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
+      for (const tool of kit.tools) {
+        const texts = Object.entries(tool.params ?? {}).filter(([, param]) => ['string', 'url', 'list', 'repeat'].includes(param.type) && !param.values);
+        for (const [param, definition] of texts) {
+          for (let i = 0; i < 4; i += 1) {
+            const value = definition.type === 'url' ? `https://acme.com/${sample()}` : definition.type === 'list' || definition.type === 'repeat' ? [sample(), sample()] : sample();
+            let line;
+            try {
+              line = checkedCall(tool, { [param]: value }, folder, withKit);
+            } catch {
+              continue;
+            }
+            const said = await kitRefusal(installed.script, kit, tool, line);
+            const kitSaid = kitsOwn(installed, line);
+            assert.equal(said, kitSaid === undefined ? undefined : shownPath(inParameterWords(kitSaid, flagWords(kit, tool))), `${tool.name}.${param} ${JSON.stringify(value)}`);
+            judged += 1;
+          }
+        }
+      }
+    }
+    assert.ok(judged >= 60, `${judged} values judged`);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A kit's build throws the value it quotes in a refusal cut but not escaped, as the kits escape only when they print. What the
+// adapter returns, to a service's Start and on this machine, holds none of the characters that act on a terminal or turn a line
+// as it is: a CSI, an OSC 52 that sets the clipboard and an OSC 0 that sets a title, their 8-bit C1 forms, a DEL, a NEL and a
+// U+202E, each in a value each kit quotes, come back as their escapes, and the words are the kit's own once escaped so.
+const SEQUENCES = {
+  CSI: '\u{1b}[31m', 'OSC 52': '\u{1b}]52;c;aGk=\u{7}', 'OSC 0': '\u{1b}]0;t\u{1b}\\', 'CSI in C1': '\u{9b}31m',
+  'OSC in C1': '\u{9d}0;t\u{9c}', DEL: '\u{7f}', NEL: '\u{85}', 'U+202E': '\u{202e}',
+};
+const RAW = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{61c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}\u{2028}\u{2029}]/u;
+const QUOTED = {
+  easybrandkit: ['make_brand_kit', 'url', 'https://:80/'],
+  easyfontkit: ['make_font_kit', 'url', 'https://:80/'],
+  easyscreenshotkit: ['take_screenshots', 'lang', 'english'],
+  'launch-film': ['check_video', 'expect', '0x1080@30'],
+  musicfit: ['fit_music', 'drop', 'x'],
+  reframekit: ['reframe_video', 'pad', 'purple'],
+  easycaptionkit: ['caption_video', 'highlight', 'red'],
+  voiceoverfit: ['fit_voice', 'length', 'x'],
+};
+test('a value a kit quotes in its refusal reaches no client with a control, a C1 or a bidi control as it is, on the hosted path and on this machine\'s', async () => {
+  assert.deepEqual(Object.keys(QUOTED).sort(), kits.map(kit => kit.kit).sort());
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  const backend = new LocalBackend({ baseDir: folder, kitPaths });
+  const server = createMcpServer({ kits: Object.keys(QUOTED), outDir: folder, backend });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const raw = new Set();
+  try {
+    for (const [name, [toolName, param, before]] of Object.entries(QUOTED)) {
+      const kit = kits.find(entry => entry.kit === name);
+      const installed = resolveKit(kit, kitPaths);
+      assert.ok(installed.script, `${name} cannot run here: ${installed.reason}`);
+      const tool = kit.tools.find(entry => entry.name === toolName);
+      const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
+      for (const [sequence, written] of Object.entries(SEQUENCES)) {
+        const value = `${before}${written}Z`;
+        const label = `${name}: ${toolName}.${param} with ${sequence}`;
+        const line = checkedCall(tool, { [param]: value }, folder, withKit);
+        const kitSaid = kitsOwn(installed, line);
+        assert.ok(kitSaid !== undefined, `${label}: its build took it`);
+        if (RAW.test(kitSaid)) raw.add(name);
+        // The hosted path: kitRefusal, as a service's Start calls it.
+        const said = await kitRefusal(installed.script, kit, tool, line);
+        assert.doesNotMatch(said, RAW, `${label}: ${JSON.stringify(said)}`);
+        assert.equal(said, shownPath(inParameterWords(kitSaid, flagWords(kit, tool))), `${label}: word for word once escaped`);
+        // This machine's path, through LocalBackend: the same words after the heading.
+        const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), [param]: value, wait_seconds: 0 } });
+        assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${label}: on this machine`);
+      }
+    }
+    // Every kit but one that escapes its own quote, as voiceoverfit writes each such character as ?, threw them as they are.
+    assert.ok(raw.size >= Object.keys(QUOTED).length - 1, `the kits that quoted the value as it is: ${[...raw].join(', ')}`);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A kit's judgement that does not end in its time, or ends with its worker gone, refuses the call in makersmcp's own words, and the
+// worker is ended: a kit whose build never returns holds no event loop of makersmcp's, nor one that ends its thread or runs out of
+// its heap.
+test('a judgement past its time, or whose worker ends or runs out of memory, refuses the call in makersmcp\'s words and holds nothing', { timeout: 30_000 }, async () => {
+  const fixture = name => fileURLToPath(new URL(`./fixtures/judged/${name}.cjs`, import.meta.url));
+  const kit = { kit: 'fakekit', tools: [] };
+  const tool = { name: 'fake_make', params: {} };
+  for (const [name, ms] of [['forever', 300], ['exits', 2000], ['heap', 10_000]]) {
+    let ticks = 0;
+    const tick = setInterval(() => { ticks += 1; }, 20);
+    const started = Date.now();
+    const said = await kitRefusal(fixture(name), kit, tool, {}, { ms });
+    clearInterval(tick);
+    assert.equal(said, unjudgedWords('fakekit'), name);
+    assert.ok(Date.now() - started < ms + 3000, `${name} took ${Date.now() - started} ms`);
+    assert.ok(ticks > 0, `${name}: the event loop was held`);
+  }
+  // Once refused, no worker is left.
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.ok(!process.getActiveResourcesInfo().includes('Worker'), process.getActiveResourcesInfo().join(', '));
+});
+
+// Each kit's main script, required in a fresh process and never as main, changes nothing there: no listener, timer, handle, exit
+// code, global, setting read, file or network; and its build does no I/O over its calls, with fs, net, http, dns and child_process
+// stubbed to throw, a module the build requires late among them (tests/fixtures/kit-purity.cjs). A kit whose load or build is not
+// pure yet is held so, apart, until its release; its judgement runs in the worker meanwhile, held to the worker's time and memory.
+const IMPURE = {
+  easyscreenshotkit: { release: 'its open round', load: [], build: true },
+};
+test('each kit\'s module loads with no side effect, and its build does no I/O, but those held apart', { timeout: 180_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    for (const name of ['clip.mp4', 'words.srt', 'take.wav', 'film.json', 'K/brand.json']) {
+      mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+      writeFileSync(path.join(folder, name), '{}');
+    }
+    for (const kit of kits) {
+      const installed = resolveKit(kit, kitPaths);
+      assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
+      const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
+      const lines = [];
+      for (const tool of kit.tools.filter(entry => entry.stdin)) {
+        try {
+          lines.push(checkedCall(tool, {}, folder, withKit));
+        } catch {
+          // A tool whose required values need more than a placeholder.
+        }
+        for (const [toolName, param, value, , others = {}] of JUDGE_CASES[kit.kit] ?? []) {
+          if (toolName !== tool.name) continue;
+          try {
+            lines.push(checkedCall(tool, { ...others, [param]: value }, folder, withKit));
+          } catch {
+            // makersmcp's own checks refused it.
+          }
+        }
+      }
+      const corpus = path.join(folder, `${kit.kit}.json`);
+      writeFileSync(corpus, JSON.stringify(lines));
+      const run = spawnSync(process.execPath, [fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url)), installed.script, corpus], { encoding: 'utf8', timeout: 120_000 });
+      assert.equal(run.status, 0, `${kit.kit}: ${run.stderr}`);
+      const report = JSON.parse(run.stdout);
+      assert.ok(lines.length >= 3, `${kit.kit}: ${lines.length} calls`);
+      const impure = IMPURE[kit.kit];
+      assert.deepEqual(report.changed, [], `${kit.kit}: its load changed ${report.changed.join(', ')}`);
+      assert.deepEqual(report.load, impure ? impure.load : [], `${kit.kit}: its load did ${report.load.join(', ')}`);
+      if (impure?.build) assert.ok(report.build.length > 0, `${kit.kit} no longer does I/O in its build: take it off IMPURE`);
+      else assert.deepEqual(report.build, [], `${kit.kit}: its build did ${report.build.slice(0, 5).join(', ')}`);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 /**
  * A folder's path of exactly `bytes` bytes below `base`, in names of at most 251 bytes, as no disk takes a longer name, which
@@ -806,9 +1085,8 @@ function folderOfBytes(base, bytes) {
 // hands one (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes
 // the folder, past it the kit and makersmcp refuse it. A launch-film run that has easybrandkit make the brand, a plan or a film
 // given no brand and stills of a website, holds the folder shorter still, to leave room for the brand/ it hands easybrandkit in
-// the run's part folder, whose name holds the run's process number (its src/out.js partName): makersmcp, which cannot know that
-// number, starts such a run, and launch-film refuses it at once in its own words, as the README says. Here launch-film checks the
-// call in this process, so the room it leaves is known.
+// the run's part folder at its longest name (its src/out.js PART_NAME_MOST), and its judgement of the call refuses one that leaves
+// no room for them before any job.
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
   const dry = Object.hasOwn(DRY_RUNS, kit.kit);
@@ -833,7 +1111,9 @@ for (const kit of kits) {
         if (brandPart) {
           assert.equal(taken.ran, false, `${tool.name}: launch-film took a folder that leaves no room for its part folder`);
           assert.match(taken.result.stderr, /so the brand\/ in the run's part folder there, which launch-film hands easybrandkit, can be \d+, longer than the 4096 easybrandkit takes: give a shorter --out$/, tool.name);
-          const room = tool.out.most - Buffer.byteLength(`/.launch-film-part-${process.pid}-00000000/brand`);
+          // The brand/ in the run's part folder at its longest name (launch-film's src/out.js PART_NAME_MOST).
+          const { PART_NAME_MOST } = createRequire(path.join(installed.dir, 'package.json'))('./src/out.js');
+          const room = tool.out.most - Buffer.byteLength(`/${'p'.repeat(PART_NAME_MOST)}/brand`);
           const fits = await kitRun({ ...object, out: folderOfBytes(folder, room) });
           assert.ok(fits.ran, `${tool.name} at ${room} bytes, the room its part folder leaves: the kit refused it:\n${fits.result.stderr}`);
           const over = await kitRun({ ...object, out: folderOfBytes(folder, room + 1) });
@@ -945,14 +1225,6 @@ test('a kit file\'s most, mostItems, mostUnits, mostInFull, out.most and out.mos
   for (const [param, fields] of [['url', { mostInFull: true }], ['url', { most: 8192, mostInFull: 'yes' }], ['sizes', { most: 10, mostInFull: true }], ['page', { most: 10, mostInFull: true }]]) {
     assert.throws(loads(fakekit, param, fields), new RegExp(`fake_make\\.${param}: mostInFull is true or false, with most, for a url or a url_or_path`), JSON.stringify(fields));
   }
-  // rule names a check of the kit's own that makersmcp's src/rules.ts writes, and of that kit alone.
-  for (const rule of ['fakekit.url', 'easycaptionkit.font', 'font', 7]) {
-    assert.throws(loads(named, 'name', { rule }), /fake_make\.name: rule names a check of the kit's own that makersmcp's src\/rules\.ts writes, fakekit\.<name>/, String(rule));
-  }
-  const ruled = structuredClone(kits.find(kit => kit.kit === 'easycaptionkit'));
-  assert.doesNotThrow(() => validateKitDefinition(ruled));
-  ruled.tools[0].params.font.rule = 'easyscreenshotkit.lang';
-  assert.throws(() => validateKitDefinition(ruled), /caption_video\.font: rule names a check of the kit's own that makersmcp's src\/rules\.ts writes, easycaptionkit\.<name>/);
   // out.most bounds the folder a tool hands its kit with out.flag, a whole number of bytes from 1 to 64 MiB.
   const outLoads = fields => () => {
     const copy = structuredClone(fakekit);
@@ -4169,6 +4441,16 @@ const noBrowser = dir => ({ CHROME_PATH: path.join(dir, 'no-chrome'), LAUNCH_FIL
 const SITE = 'https://acme.example.com/';
 const BAD_STEPS = 'steps:\n  - click: { target: "#x", zoom: 9 }\n';
 const REFUSALS = [
+  // Refused once the kit has started until its build makes the check (EXPECTED_TO_FAIL), then by the kit's judgement before any job.
+  ['take_screenshots', 'Unknown size: ', { url: SITE, sizes: ['huge'] }, EARLIER.shots],
+  ['take_screenshots', 'a scale goes from', { url: SITE, sizes: ['desktop@9'] }, EARLIER.shots],
+  ['take_screenshots', 'width and height go from', { url: SITE, sizes: ['100x100'] }, EARLIER.shots],
+  ['take_screenshots', 'is given twice in --sizes', { url: SITE, sizes: ['desktop', 'desktop'] }, EARLIER.shots],
+  ['take_screenshots', 'needs at least one size', { url: SITE, sizes: [' '] }, EARLIER.shots],
+  ['take_screenshots', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.shots],
+  ['take_screenshots', 'is not a page of', { url: SITE, page: ['https://other.example.com/x'] }, EARLIER.shots],
+  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/backdrop.bmp' }, { ...EARLIER.demo, 'backdrop.bmp': 'BM' }],
+  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/pictures' }, { ...EARLIER.demo, 'pictures/backdrop.png': 'png' }],
   ['make_brand_kit', "not the brand's own site", { url: 'https://x.com/acme' }, EARLIER.brand],
   // An App Store link under www., m. or mobile. is no listing, and easybrandkit refuses it as a page of Apple's, as its url says.
   ['make_brand_kit', "not the brand's own site", { url: 'https://m.itunes.apple.com/us/app/acme/id1234567890' }, EARLIER.brand],
@@ -4192,66 +4474,16 @@ const REFUSALS = [
   ['plan_launch_film', 'no brand.json at', { url: SITE, brand: 'kitless' }, EARLIER.film],
   ['plan_launch_film', 'holds no earlier brand kit', { url: SITE }, { ...EARLIER.film, 'brand/notes.txt': 'mine' }],
 ];
-// The refusals a kit file lists whose values makersmcp's own copy of the kit's check refuses before anything starts (rule, src/
-// rules.ts): each such call is refused as it comes, in words that name the argument, no job starts and the folder stays as it
-// was. The kit still refuses each with those words, as its code shows.
+// The refusals a kit file lists that the kit's build makes, so the installed kit judges each before any job (src/judge.ts): the
+// call is refused as it comes, in the kit's words, and the folder stays as it was.
 const REFUSED_HERE = [
   ['make_brand_kit', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.brand],
   ['make_font_kit', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.fonts],
-  ['take_screenshots', 'Unknown size: ', { url: SITE, sizes: ['huge'] }, EARLIER.shots],
-  ['take_screenshots', 'a scale goes from', { url: SITE, sizes: ['desktop@9'] }, EARLIER.shots],
-  ['take_screenshots', 'width and height go from', { url: SITE, sizes: ['100x100'] }, EARLIER.shots],
-  ['take_screenshots', 'is given twice in --sizes', { url: SITE, sizes: ['desktop', 'desktop'] }, EARLIER.shots],
-  ['take_screenshots', 'needs at least one size', { url: SITE, sizes: [' '] }, EARLIER.shots],
-  ['take_screenshots', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.shots],
   ['take_screenshots', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.shots],
   ['record_demo_video', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.demo],
   ['make_launch_film', 'is not a command or an address', { url: 'http://localhost:9/' }, EARLIER.film],
   ['plan_launch_film', "give the site's address", { url: 'http://localhost:9/' }, EARLIER.film],
-  ['take_screenshots', 'is not a page of', { url: SITE, page: ['https://other.example.com/x'] }, EARLIER.shots],
-  // A file that is no picture by its ending, or a folder so named, which the kit reads as colours and refuses as no colour.
-  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/backdrop.bmp' }, { ...EARLIER.demo, 'backdrop.bmp': 'BM' }],
-  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/pictures' }, { ...EARLIER.demo, 'pictures/backdrop.png': 'png' }],
 ];
-// The kit refuses each row of REFUSED_HERE in the words the row lists, as its own check of the value shows: the build it makes in
-// this process, or the function its work makes the check with before any work, so the words a kit file lists for a refusal that
-// makersmcp now makes in its place stay the kit's.
-test('each refusal makersmcp makes in place of its kit is one the kit makes in the words its kit file lists', () => {
-  const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
-  try {
-    for (const [toolName, words, args] of REFUSED_HERE) {
-      const kit = kits.find(entry => entry.tools.some(each => each.name === toolName));
-      const tool = kit.tools.find(each => each.name === toolName);
-      const installed = resolveKit(kit, kitPaths);
-      const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
-      // The argument the row is about, past the address it is made at.
-      const ruled = Object.keys(args).filter(key => tool.params[key]?.rule);
-      const param = ruled.length > 1 ? ruled.find(key => key !== 'url') : ruled[0];
-      assert.ok(param, `${toolName}: no argument of the row has a rule`);
-      const definition = tool.params[param];
-      const value = typeof args[param] === 'string' && args[param].startsWith('@/') ? path.join(folder, args[param].slice(2)) : args[param];
-      const handed = definition.type === 'list' ? value.join(',') : value;
-      let said = '';
-      const check = ONCE_STARTED[definition.rule];
-      if (check) {
-        try {
-          check(installed, handed, { url: SITE, ...args, [param]: value }, folder);
-        } catch (error) {
-          said = error.message;
-        }
-      } else {
-        const member = definition.flag ? definition.flag.slice(2) : param;
-        const run = builtObject(installed, { ...checkedCall(tool, {}, folder, withKit), [member]: handed });
-        assert.equal(run.ran, false, `${toolName} ${JSON.stringify(args)}: the kit took it`);
-        said = run.result.stderr;
-      }
-      assert.ok(said.includes(words), `${toolName} ${JSON.stringify(args)}: the kit said ${JSON.stringify(said.slice(0, 200))}, not "${words}"`);
-    }
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
 // launch-film tries the stand-ins its Chrome gets before easybrandkit reads an address (ready, in its bin/launch-film.js), so
 // it says easybrandkit's refusal of a social profile only from a temp folder it starts Chrome from (LAUNCH_FILM_TEMP). launch-film
 // 0.3 also looks at the Chrome a film renders with before that, so make_launch_film's row gets a script there.
@@ -4418,12 +4650,15 @@ test('a call a kit refuses, or a run that fails, leaves an earlier run in its fo
   const { run } = bench;
   try {
     await refusedAsListed(bench, REFUSALS);
-    // makersmcp refuses each of these as it comes, before any job, as the kit would once it had started.
-    for (const [tool, , args, earlier] of REFUSED_HERE) {
-      const { result, before, after } = await run(tool, args, earlier);
-      const label = `${tool} ${JSON.stringify(args)}`;
+    // The installed kit judges each of these before any job, in its own words, and the folder stays as it was.
+    for (const [toolName, words, args, earlier] of REFUSED_HERE) {
+      const { result, before, after } = await run(toolName, args, earlier);
+      const label = `${toolName} ${JSON.stringify(args)}`;
+      const kit = kits.find(entry => entry.tools.some(item => item.name === toolName));
+      const tool = kit.tools.find(item => item.name === toolName);
       assert.equal(result.isError, true, label);
-      assert.match(text(result), new RegExp(`^MCP error -32602: Input validation error: Invalid arguments for tool ${tool}: (${Object.keys(args).join('|')}): `), label);
+      assert.ok(text(result).startsWith(`## ${tool.title}: not started\n\n`), `${label}: ${text(result)}`);
+      assert.ok(text(result).includes(shownPath(inParameterWords(words, flagWords(kit, tool)))), `${label}: ${text(result)}`);
       assert.deepEqual(after, before, `${label} left the folder as it was`);
     }
 
@@ -4955,18 +5190,14 @@ test('each brand kind\'s marker and files hold every name the installed easybran
 });
 
 // makersmcp names the folder of {host} as launch-film's folderFor in its bin/launch-film.js names its own, for the hosts launch-film
-// takes, and refuses those launch-film refuses before it names a folder (its normaliseUrl, the rule launch-film.url) in words that
-// say so. folderFor and normaliseUrl are not exported, so each is taken from the file's text as it is: a later launch-film that
-// names its folder or reads an address another way fails here instead of passing.
+// takes and for those it refuses before it names a folder, which its own judgement of the call refuses (src/judge.ts). folderFor is
+// not exported, so it is taken from the file's text as it is: a later launch-film that names its folder another way fails here.
 test('the folder makersmcp names for a launch-film address is the one the installed launch-film\'s folderFor names', () => {
   const film = kits.find(kit => kit.kit === 'launch-film');
   const source = readFileSync(path.join(resolveKit(film, kitPaths).dir, 'bin', 'launch-film.js'), 'utf8');
   const found = /^function folderFor\(url, flags\) \{\n[^]*?\n\}$/m.exec(source);
   assert.ok(found, 'folderFor in launch-film\'s bin/launch-film.js, as a function of its own');
   const folderFor = new Function('path', `${found[0]}\nreturn folderFor;`)(path);
-  const reads = /^function normaliseUrl\(raw\) \{\n[^]*?\n\}$/m.exec(source);
-  assert.ok(reads, 'normaliseUrl in launch-film\'s bin/launch-film.js, as a function of its own');
-  const normaliseUrl = new Function(`${reads[0]}\nreturn normaliseUrl;`)();
   const tools = film.tools.filter(entry => entry.out?.name.includes('{host}'));
   assert.deepEqual(tools.map(entry => entry.name), ['make_launch_film', 'plan_launch_film', 'make_launch_stills']);
   const urls = [
@@ -4975,18 +5206,13 @@ test('the folder makersmcp names for a launch-film address is the one the instal
   ];
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-')));
   try {
-    let refused = 0;
     for (const url of urls) {
-      const taken = normaliseUrl(url) !== null;
+      const own = path.basename(folderFor(url, {}));
       for (const entry of tools) {
         const key = Object.keys(entry.params).find(name => entry.params[name].type === 'url' || entry.params[name].type === 'url_or_path');
-        const build = () => buildCommand(entry, { [key]: url }, { baseDir, installed: USED_KITS });
-        if (taken) assert.equal(path.basename(build().folder), path.basename(folderFor(url, {})), `${entry.name} ${url}`);
-        else assert.throws(build, { message: new RegExp(`^${key}: launch-film reads .* as no address: it takes one whose host has a dot`) }, `${entry.name} ${url}`);
+        assert.equal(path.basename(buildCommand(entry, { [key]: url }, { baseDir, installed: USED_KITS }).folder), own, `${entry.name} ${url}`);
       }
-      refused += taken ? 0 : 1;
     }
-    assert.ok(refused >= 3 && refused < urls.length, `${refused} addresses launch-film refuses`);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }

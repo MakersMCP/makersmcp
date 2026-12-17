@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
 import { ArgumentError, MissingFileError, buildCommand, expandHome, type BuiltCommand } from './args.js';
+import { kitRefusal } from './judge.js';
 import {
   NotStartedError,
   type AvailableKit,
@@ -399,6 +400,21 @@ export interface LocalBackendOptions {
   launcher?: string[];
 }
 
+/** The name a package's package.json gives, read once for each folder, or undefined. */
+const packageNames = new Map<string, string | undefined>();
+function packageName(dir: string): string | undefined {
+  if (!packageNames.has(dir)) {
+    let name: string | undefined;
+    try {
+      name = (JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as { name?: unknown }).name as string | undefined;
+    } catch {
+      name = undefined;
+    }
+    packageNames.set(dir, typeof name === 'string' ? name : undefined);
+  }
+  return packageNames.get(dir);
+}
+
 /** Runs kits on this machine, each job a process of its own, saving into baseDir. */
 export class LocalBackend implements KitBackend {
   readonly where = 'local';
@@ -457,6 +473,13 @@ export class LocalBackend implements KitBackend {
       if (busy) throw busyRefusal(new FolderBusyError(busy, (error as MissingFileError).file, true), tool, false);
       if (error instanceof ArgumentError) throw new NotStartedError(error.message);
       throw error;
+    }
+
+    // The installed kit judges the call before any job starts, by its own build(readObject()) in a worker thread (kitRefusal).
+    // A kit whose kit file says so, run from its own package, as a checkout of it is, never a stand-in a test runs in its place.
+    if (command.stdin !== undefined && installed.script && installed.definition.judged && packageName(installed.dir) === installed.definition.package) {
+      const refusal = await kitRefusal(installed.script, installed.definition, tool, JSON.parse(command.stdin) as Record<string, unknown>);
+      if (refusal !== undefined) throw new NotStartedError(refusal);
     }
 
     // The Chrome and ffmpeg a setting names, under each name a kit reads them by. A setting this

@@ -3301,7 +3301,7 @@ const commandLineForm = definition => ({
   params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, mostUnits, mostUnitsUnquoted, mostInFull, rule, ...param }]) => [name, param])),
 });
 /** makersmcp's kits with every tool in the command line form (commandLineForm), for the tests of the caps through a server. */
-const commandLineKits = () => loadKitDefinitions().map(kit => ({ ...kit, input: undefined, paramsSince: undefined, tools: kit.tools.map(commandLineForm) }));
+const commandLineKits = () => loadKitDefinitions().map(kit => ({ ...kit, input: undefined, paramsSince: undefined, judged: undefined, tools: kit.tools.map(commandLineForm) }));
 /** A tool of makersmcp's kits in the command line form, for the tests of the caps, which no bound of the kit's meets first. */
 const capTool = name => commandLineForm(tool(name));
 const alive = pid => {
@@ -12981,12 +12981,6 @@ test('a url whose host has a character other than a to z, 0 to 9, a dot or a hyp
     for (const entry of tools) {
       for (const [url, host] of hosts) {
         const folder = path.join(root, entry.out.name.replace('{host}', host));
-        // launch-film reads an address only of a host of letters, digits, dots and hyphens (its normaliseUrl), so makersmcp
-        // refuses those it would refuse, as launch-film.url says, before it names a folder.
-        if (entry.out.name.startsWith('launch-film-') && !/^[a-z0-9.-]+$/i.test(new URL(url).hostname)) {
-          assert.throws(() => buildCommand(entry, { [address(entry)]: url }, { baseDir: root, installed: USED_KITS }), { message: /^(url|source): launch-film reads .* as no address/ }, `${entry.name} ${url}`);
-          continue;
-        }
         const answer = buildCommand(entry, { [address(entry)]: url }, { baseDir: root, installed: USED_KITS });
         assert.equal(answer.folder, folder, `${entry.name} ${url}`);
         assert.equal(lineOf(answer).out, folder, `${entry.name} ${url}`);
@@ -13216,17 +13210,7 @@ test('a host ends at the colon before its port and goes on past a slash, backsla
       ['a # the [ holds', `https://a[#${long}]`], ['two [ and one ]', `https://a[[/]/${long}`],
     ]) {
       assert.equal(unreadHost(url), undefined, shape);
-      // Where Node's URL then reads no address, easyscreenshotkit refuses it as none (its parseAddress), and so does makersmcp
-      // (easyscreenshotkit.url); where it reads one, the call starts, as before.
-      const parses = (() => {
-        try {
-          return Boolean(new URL(url).hostname);
-        } catch {
-          return false;
-        }
-      })();
-      if (parses) assert.equal(take(url), undefined, shape);
-      else assert.match(take(url), /^url: easyscreenshotkit reads .* as no web address/, shape);
+      assert.equal(take(url), undefined, shape);
     }
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
@@ -15651,81 +15635,6 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     assert.equal(text(result), `## ${tool('take_screenshots').title}: not started\n\n${outPastSaid('easyscreenshotkit', 4097)}`);
     assert.deepEqual(fs.readdirSync(outDir), []);
   });
-});
-
-// A value a check of its kit's own refuses before any work (a kit file's rule, src/rules.ts) starts nothing: the schema refuses it
-// on this machine and hosted, where a job is counted once Start takes it, so the backend never hears of it, in the words buildCommand
-// gives it, which name the parameter and say what the kit takes, and a service's own Start gets them from ruleWords too.
-test('a value a kit\'s own check refuses before any work is refused by the schema on both sides, in buildCommand\'s words, and no job starts', async () => {
-  const kits = loadKitDefinitions();
-  const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: '', version: '' }]));
-  const { ruleWords } = await import('../dist/server.js');
-  const font = 'font: easycaptionkit takes a font family name, like Inter: not empty once the white space and a quote mark at each end are off, with no control character, no character that does not show, like a zero width space, and none of ; { } < >.';
-  const cases = [
-    ['caption_video', { font: 'Open;Sans' }, font],
-    ['caption_video', { font: ' "" ' }, font],
-    ['make_subtitles', { font: 'Inter\u200b' }, font],
-    ['plan_launch_film', { url: 'https://localhost:3000/' }, 'url: launch-film reads `https://localhost:3000/` as no address: it takes one whose host has a dot, written in letters, digits, dots and hyphens once IDNA writes it, like linear.app, or 127.0.0.1 for a site on this machine.'],
-    ['take_screenshots', { url: 'https://acme.com', sizes: ['desktop', 'desktop@2'] }, 'sizes: desktop is given twice.'],
-    ['fit_music', { length: '3601' }, 'length: musicfit takes 1 second to an hour, not `3601`.'],
-  ];
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  try {
-    for (const file of ['v.mp4', 'w.srt', 't.wav']) writeFileSync(path.join(root, file), '');
-    const local = { caption_video: { video: 'v.mp4', words: 'w.srt' }, make_subtitles: { words: 'w.srt' }, fit_music: { track: 't.wav' } };
-    for (const [name, input, said] of cases) {
-      assert.throws(() => buildCommand(tool(name), { ...(local[name] ?? {}), ...input }, { baseDir: root, installed }), { message: said }, name);
-      assert.equal(ruleWords(tool(name), input), said, name);
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-  for (const where of ['local', 'hosted']) {
-    let starts = 0;
-    const backend = backendOf({ where, view: { id: 'job_1', kit: 'easycaptionkit', tool: 'caption_video', title: tool('caption_video').title, status: 'running', exitCode: null, elapsedSeconds: 0 } });
-    const { start } = backend;
-    backend.start = async (...args) => {
-      starts += 1;
-      return start(...args);
-    };
-    await withClient({ backend, definitions: kits, maxToolInputElements: Infinity }, async client => {
-      const file = name => (where === 'local' ? name : `https://acme.com/${name}`);
-      const files = { caption_video: { video: file('v.mp4'), words: file('w.srt') }, make_subtitles: { words: file('w.srt') }, fit_music: { track: file('t.wav') } };
-      for (const [name, input, said] of cases) {
-        const result = await client.callTool({ name, arguments: { ...(files[name] ?? {}), ...input } });
-        assert.equal(result.isError, true, `${where} ${name}`);
-        assert.equal(text(result), `MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${said}`, `${where} ${name}`);
-      }
-      assert.equal(starts, 0, where);
-      const taken = await client.callTool({ name: 'caption_video', arguments: { ...files.caption_video, font: ' "Open Sans" ', wait_seconds: 0 } });
-      assert.notEqual(taken.isError, true, text(taken));
-      assert.equal(starts, 1, where);
-    });
-  }
-});
-
-// ruleWords parses no address written with another scheme than http or https, which makersmcp refuses as no address in its own
-// words, as unreadHost counts the host of one of those alone: ftp://, wss:// or file:// and 60,000 letters of CJK took the URL
-// parser 0.6 s a call. Held by the work, the parses of such an address, none for each rule that reads one (kit lessons 8.17). A
-// rule's words are the kit's: an address launch-film takes for a film.json is refused in buildCommand's words for a file, not as
-// no address, and cues of a number too large to be one are no time, as voiceoverfit says.
-test('ruleWords parses no address of another scheme, and its words are the kit\'s', async () => {
-  const { ruleWords } = await import('../dist/server.js');
-  const letters = cjkRun(60_000);
-  for (const scheme of ['ftp', 'wss', 'file']) {
-    for (const [name, key] of [['make_brand_kit', 'url'], ['make_font_kit', 'url'], ['take_screenshots', 'url'], ['record_demo_video', 'url'], ['check_pwa_screenshots', 'manifest'], ['plan_launch_film', 'url'], ['make_launch_film', 'url'], ['make_launch_stills', 'source']]) {
-      const { error, count } = await parsesOf(letters, () => ruleWords(tool(name), { [key]: `${scheme}://${letters}/` }));
-      assert.equal(error, undefined, `${name} ${scheme}`);
-      assert.equal(count, 0, `${name} ${scheme}: parsed ${count} times`);
-    }
-    const { count } = await parsesOf(letters, () => ruleWords(tool('take_screenshots'), { url: 'https://acme.com', page: [`${scheme}://${letters}/`] }));
-    assert.equal(count, 0, `page ${scheme}`);
-  }
-  // launch-film reads it as a film.json, not as an address of a host without a dot: buildCommand refuses it as a file it cannot download.
-  assert.equal(ruleWords(tool('make_launch_stills'), { source: 'https://localhost/film.json' }), undefined);
-  assert.throws(() => buildCommand(tool('make_launch_stills'), { source: 'https://localhost/film.json' }, { baseDir: os.tmpdir(), installed: USED_KITS }), { message: `source: the kit takes \`https://localhost/film.json\` for a file, not for an address, and cannot download one. ${tool('make_launch_stills').params.source.description}` });
-  assert.equal(ruleWords(tool('fit_voice'), { voice: 'take.wav', cues: `1${'0'.repeat(400)}` }), `cues: voiceoverfit takes a time such as 12, 12.5s, 375f, 1:05 or 1:30:00, not \`1${'0'.repeat(99)}...\`.`);
-  assert.equal(ruleWords(tool('take_screenshots'), { url: 'https://acme.com/\0' }, 'easyscreenshotkit'), 'url: easyscreenshotkit takes no NUL character, as no address, no file\'s name and no option\'s value holds one.');
 });
 
 // The bounds of a folder to save in are held from its path as the kit gets it, before anything looks at it: under confine, where a
