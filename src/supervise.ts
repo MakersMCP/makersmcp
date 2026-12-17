@@ -18,6 +18,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
+import { treeKillCommand } from './started.js';
 
 const GRACE_MS = 1000;
 const POSIX = process.platform !== 'win32';
@@ -30,7 +31,8 @@ let kit: ChildProcess | undefined;
 function stopGroup(signal: NodeJS.Signals): void {
   try {
     if (POSIX) process.kill(-process.pid, signal);
-    else if (kit?.pid) spawnSync('taskkill', ['/pid', String(kit.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    // taskkill by its whole path (started.ts): this process starts in the job's folder, which Windows would look in first.
+    else if (kit?.pid) spawnSync(...treeKillCommand(kit.pid), { stdio: 'ignore', windowsHide: true });
   } catch {
     // Nothing left to stop.
   }

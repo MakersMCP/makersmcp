@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as util from 'node:util';
 import { confinedLinks, placeHolds, placeOf, Places, shownGivenPath, type Place } from './args.js';
+import { launcherProgram, treeKillCommand } from './started.js';
 
 export type JobStatus = 'running' | 'done' | 'failed' | 'canceled';
 
@@ -350,9 +351,17 @@ export class Job extends EventEmitter {
       end('failed', null);
       return;
     }
+    // A launcher's program by its whole path, as the kits' resolver finds it from where the job starts (started.ts), never by
+    // a bare name the system would look up from the job's folder.
+    const launcher = spec.launcher ? launcherProgram(spec.launcher[0]!, spec.env ?? process.env, spec.cwd ?? process.cwd()) : undefined;
+    if (launcher && 'words' in launcher) {
+      this.stderr = `${launcher.words}.`;
+      end('failed', null);
+      return;
+    }
     // The supervisor, which node starts, or a launcher that becomes it.
-    const [command, ...words] = spec.launcher
-      ? [...spec.launcher, spec.script, ...spec.args]
+    const [command, ...words] = spec.launcher && launcher
+      ? [launcher.file, ...spec.launcher.slice(1), spec.script, ...spec.args]
       : [process.execPath, SUPERVISOR, spec.script, ...spec.args];
 
     // Too few file numbers free for the spawn: one that makes the kit's three pipes and then finds no number for its own
@@ -551,7 +560,9 @@ function killTree(child: ChildProcess | undefined, signal: NodeJS.Signals): void
   if (!child?.pid || child.exitCode !== null) return;
   try {
     if (process.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      // taskkill by its whole path (started.ts), never by a bare name the system would look up from this process's folder.
+      const [taskkill, words] = treeKillCommand(child.pid);
+      spawn(taskkill, words, { stdio: 'ignore', windowsHide: true });
     } else {
       process.kill(-child.pid, signal);
     }

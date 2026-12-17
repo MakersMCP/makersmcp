@@ -8,7 +8,7 @@ import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, typ
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
-import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
+import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, pathTooLong, shownGiven, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
@@ -1530,6 +1530,9 @@ export function buildCommand(
           throw new ArgumentError(`${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`);
         }
         value = resolve(name, text);
+        // A path too long for any file is told so, where the system says no more than that it has none there.
+        const tooLong = pathTooLong(value as string);
+        if (tooLong) throw new ArgumentError(`${name}: ${tooLong}, so no file can be there. ${param.description}`);
         if (!existsSync(value as string)) {
           throw new MissingFileError(nothingAt(name, param, shownGivenPath(value as string, baseDir), text, paddedValue(name, param, text, context, asFile)), value as string);
         }

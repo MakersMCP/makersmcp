@@ -17,8 +17,8 @@ import {
 } from './backend.js';
 import { FolderBusyError, JobManager, launcherProblem, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
-import { kitEnvironment, settingProblems, settingsRead, setupReport } from './setup.js';
-import { shownPath } from './quoted.js';
+import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
+import { PATH_MOST, pathTooLong, shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
 export const MAX_FILES = 200;
@@ -59,6 +59,46 @@ function resolved(folder: string): string | undefined {
   }
 }
 
+/** Why the system would not make a folder, in makersmcp's own words, by the error's code, never its raw message. */
+function cannotMake(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === 'EACCES' || code === 'EPERM') return 'makersmcp may not make a folder there';
+  if (code === 'EROFS') return 'the disk it is on takes no writes';
+  if (code === 'ENOSPC' || code === 'EDQUOT') return 'the disk has no room left';
+  if (code === 'ENOTDIR' || code === 'EEXIST') return 'a file stands where it or a folder above it would be';
+  if (code === 'ENAMETOOLONG') return 'its path is longer than the system takes';
+  return `the system would not make it${typeof code === 'string' && /^E[A-Z]+$/.test(code) ? ` (${code})` : ''}`;
+}
+
+/** What a folder reader could not read of what a kit saved: how many entries, and the first, with why. */
+export interface Unread {
+  count: number;
+  first?: { path: string; code: string | undefined };
+}
+
+/** Notes an entry the reader could not read, but for one gone since its folder was read, as a lock file or a work file is. */
+function noteUnread(unread: Unread | undefined, full: string, error: unknown): void {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (!unread || code === 'ENOENT') return;
+  unread.count += 1;
+  unread.first ??= { path: full, code };
+}
+
+/**
+ * What a result says of the entries makersmcp could not read in a folder a kit saved in, in its own words, or nothing: how many,
+ * the first by its path, and why, a path past the bytes a path may have among the reasons, as a folder a kit saved in at 4,087
+ * bytes or more holds such files.
+ */
+export function unreadWords(unread: Unread | undefined): string | undefined {
+  if (!unread?.count || !unread.first) return undefined;
+  const { path: first, code } = unread.first;
+  const why = code === 'ENAMETOOLONG' || pathTooLong(first)
+    ? `its path is ${Buffer.byteLength(first, 'utf8').toLocaleString('en-US')} bytes, longer than the ${PATH_MOST.toLocaleString('en-US')} a path may have`
+    : code === 'EACCES' || code === 'EPERM' ? 'makersmcp may not read it' : `the system would not read it${code ? ` (${code})` : ''}`;
+  const many = unread.count === 1 ? 'an entry' : `${unread.count.toLocaleString('en-US')} entries`;
+  return `makersmcp could not read ${many} of what the kit saved, so the files above may not be all of them: ${shownPath(first)}, as ${why}.`;
+}
+
 /**
  * Visits each file in a folder, a folder's own files in name order before the files in its
  * subfolders, with its path relative to the folder and what the disk says of it, until
@@ -68,7 +108,7 @@ function resolved(folder: string): string | undefined {
  * in: given such a folder, it visits nothing. Gives whether it looked at every entry,
  * which it does not when there are more than MAX_ENTRIES: it stops at the one past them.
  */
-function eachFile(folder: string, within: string | undefined, visit: (relative: string, stat: Stats) => boolean): boolean {
+function eachFile(folder: string, within: string | undefined, visit: (relative: string, stat: Stats) => boolean, unread?: Unread): boolean {
   const root = within === undefined ? undefined : resolved(within);
   if (within !== undefined && root === undefined) return true;
   const queue = [folder];
@@ -82,7 +122,9 @@ function eachFile(folder: string, within: string | undefined, visit: (relative: 
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
+    } catch (error) {
+      // A folder that cannot be read, as one past the bytes a path may have, is noted (unreadWords); one gone is not.
+      noteUnread(unread, dir, error);
       continue;
     }
     const sorted = entries.filter(entry => !skipped(entry.name)).sort((a, b) => a.name.localeCompare(b.name));
@@ -98,8 +140,10 @@ function eachFile(folder: string, within: string | undefined, visit: (relative: 
       try {
         // Not stat: a file swapped for a link since the folder was read is a link here, and left out.
         stat = lstatSync(full);
-      } catch {
-        // Gone since the folder was read, like a lock file or a kit's work file.
+      } catch (error) {
+        // Gone since the folder was read, like a lock file or a kit's work file, or not to be read, as a file whose path is
+        // longer than a path may have, which is noted (unreadWords).
+        noteUnread(unread, full, error);
         continue;
       }
       if (stat.isFile() && !visit(path.relative(folder, full), stat)) return true;
@@ -144,7 +188,7 @@ export function folderStamps(folder: string, within?: string): FolderStamps {
  * folder that leads out of `within`, like one a kit swapped for a link, is not looked in:
  * given such a folder, it lists nothing.
  */
-export function listFiles(folder: string, since?: number, within?: string, before?: FolderStamps): JobFile[] {
+export function listFiles(folder: string, since?: number, within?: string, before?: FolderStamps, unread?: Unread): JobFile[] {
   const files: JobFile[] = [];
   const old = (stat: Stats) => since !== undefined && stat.mtimeMs < since - MTIME_SLACK_MS;
   eachFile(folder, within, (relative, stat) => {
@@ -152,7 +196,7 @@ export function listFiles(folder: string, since?: number, within?: string, befor
     const unchanged = before === undefined ? old(stat) : was !== undefined ? was === stampOf(stat) : !before.complete && old(stat);
     if (!unchanged) files.push({ path: relative, bytes: stat.size });
     return files.length < MAX_FILES;
-  });
+  }, unread);
   return files;
 }
 
@@ -314,6 +358,8 @@ function busyRefusal(error: FolderBusyError, tool: ToolDefinition, movable: bool
 interface Saved {
   files: JobFile[];
   docs: JobDoc[];
+  /** What makersmcp could not read of them (unreadWords). */
+  unread?: string;
 }
 
 const SAVED = new WeakMap<Job, Saved>();
@@ -328,10 +374,10 @@ function keepSaved(job: Job, before: FolderStamps | undefined): void {
     const { spec } = job;
     if (job.status !== 'done' || !spec.folder) return;
     try {
-      SAVED.set(job, {
-        files: listFiles(spec.folder, job.startedAt, spec.within, before),
-        docs: readDocs(spec.folder, spec.docs, spec.within),
-      });
+      const unread: Unread = { count: 0 };
+      const files = listFiles(spec.folder, job.startedAt, spec.within, before, unread);
+      const words = unreadWords(unread);
+      SAVED.set(job, { files, docs: readDocs(spec.folder, spec.docs, spec.within), ...(words ? { unread: words } : {}) });
     } catch {
       // A view then lists the folder as it is (viewJob).
     }
@@ -366,8 +412,11 @@ export function viewJob(job: Job): JobView {
     if (spec.folder) {
       // As the job ended, when LocalBackend started it; a job started elsewhere lists its folder as it is.
       const saved = SAVED.get(job);
-      view.files = saved ? [...saved.files] : listFiles(spec.folder, job.startedAt, spec.within);
+      const unread: Unread = { count: 0 };
+      view.files = saved ? [...saved.files] : listFiles(spec.folder, job.startedAt, spec.within, undefined, unread);
       view.docs = saved ? [...saved.docs] : readDocs(spec.folder, spec.docs, spec.within);
+      const words = saved ? saved.unread : unreadWords(unread);
+      if (words) view.unread = words;
     }
   }
   return view;
@@ -470,18 +519,21 @@ export class LocalBackend implements KitBackend {
     // The Chrome and ffmpeg a setting names, under each name a kit reads them by. A setting this
     // run reads a program from that names no program file, like a folder, would stop the kit, some
     // only after they cleared their folder: the tool does not start, with check_setup's line for it.
-    const env = kitEnvironment(this.env ?? process.env);
-    const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs));
+    // The kits start in baseDir, from whose drive Windows reads a program setting from a drive's root (src/program.ts).
+    const env = kitEnvironment(this.env ?? process.env, PROGRAM_PLACES, this.baseDir);
+    const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs), this.baseDir);
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
-    // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. The system's words for why it
-    // cannot be made name the folder too, so they are written as shownPath writes it.
+    // The folder the kits save in leaves room in it for a folder of a name's most within the bytes a path may have.
+    const length = folderLengthProblem(this.baseDir);
+    if (length) throw new NotStartedError(`Files go to ${shownPath(this.baseDir)}. ${length}`);
+    // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. Why it cannot be made is said in
+    // makersmcp's own words, never the system's raw ones.
     try {
       mkdirSync(this.baseDir, { recursive: true });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
       throw new NotStartedError(
-        `Cannot make ${shownPath(this.baseDir)}, the folder the kits save in: ${shownPath(reason)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
+        `Cannot make ${shownPath(this.baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
       );
     }
 

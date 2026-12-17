@@ -4259,9 +4259,10 @@ const PATH_TEMP = os.tmpdir().includes(path.delimiter)
 test('each kit gets the Chrome, the ffmpeg and the ffprobe check_setup reports under every name a kit reads them by, and check_setup names a setting that leads to no program', { skip: PATH_TEMP }, () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-programs-'));
   try {
+    // Each a program the system would start, as the kits' resolver takes only one of those from PATH (src/program.ts).
     const file = (...parts) => {
       mkdirSync(path.join(dir, ...parts.slice(0, -1)), { recursive: true });
-      writeFileSync(path.join(dir, ...parts), '');
+      writeFileSync(path.join(dir, ...parts), '', { mode: 0o755 });
       return path.join(dir, ...parts);
     };
     const ffmpeg = file('a', 'ffmpeg');

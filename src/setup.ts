@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
-import { shownPath } from './quoted.js';
+import { findProgram, programPath } from './program.js';
+import { NAME_MOST, PATH_MOST, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
 const CHROME_NAMES = [
@@ -118,49 +119,52 @@ function namesFile(value: string | undefined): value is string {
   }
 }
 
-function onPath(name: string, env: Env): string | undefined {
-  const names = process.platform === 'win32' ? [`${name}.exe`, name] : [name];
-  for (const dir of (env['PATH'] ?? '').split(path.delimiter).filter(Boolean)) {
-    for (const candidate of names) {
-      const full = path.join(dir, candidate);
-      if (namesFile(full)) return full;
-    }
-  }
-  return undefined;
-}
-
-/** A bare command name, like ffmpeg, with no folder in it: a kit that spawns it finds it on PATH. */
-function isCommand(value: string): boolean {
-  return !value.includes('/') && !(process.platform === 'win32' && value.includes('\\'));
+/**
+ * The whole path of the program `name` on PATH, as the kits' resolver finds it (src/program.ts): in PATH's absolute folders
+ * alone, never in an empty entry, . or another relative one, which stand for the folder a program starts in, and on Windows
+ * with each extension of PATHEXT. `cwd` is the folder the kits start in, from whose drive Windows reads a folder of PATH from the
+ * root of a drive left unnamed.
+ */
+function onPath(name: string, env: Env, cwd: string): string | undefined {
+  return findProgram(name, { env, cwd }) ?? undefined;
 }
 
 /**
- * The program a setting names, the way a kit spawns it: a path when it names a file, and a
- * bare command name, like ffmpeg, as the program of that name on PATH. Nothing when it names
- * no program file: a folder, like a macOS app bundle, a file that is not there, or a command
- * that is not on PATH.
+ * The program a setting names, as the kits' resolver reads it (programPath): its whole path, the setting's own when it is a whole
+ * path to a file, and for a bare command name, like ffmpeg, the program of that name in PATH's absolute folders; 'relative' for
+ * a path with a folder in it that is not whole, which a kit would read from the folder it starts in and the kits refuse; and
+ * nothing when it names no program file: a folder, like a macOS app bundle, a file that is not there, or a command that is not
+ * on PATH.
  */
-function programOf(value: string | undefined, env: Env): string | undefined {
+function programAt(value: string | undefined, env: Env, cwd: string): string | 'relative' | undefined {
   if (!value) return undefined;
-  if (isCommand(value)) return onPath(value, env);
-  return namesFile(value) ? value : undefined;
+  const at = programPath(value, { env, cwd });
+  if ('relative' in at) return 'relative';
+  if ('missing' in at) return undefined;
+  return namesFile(at.file) ? at.file : undefined;
+}
+
+/** The whole path of the program a setting names (programAt), or nothing for a relative path or no program file. */
+function programOf(value: string | undefined, env: Env, cwd: string): string | undefined {
+  const at = programAt(value, env, cwd);
+  return at === 'relative' ? undefined : at;
 }
 
 /** The program the first of these settings that names one names. */
-function fromEnv(env: Env, names: string[]): string | undefined {
-  return names.map(name => programOf(env[name], env)).find(Boolean);
+function fromEnv(env: Env, names: string[], cwd: string): string | undefined {
+  return names.map(name => programOf(env[name], env, cwd)).find(Boolean);
 }
 
 /** A browser the kits can use: the one a setting names, else one on PATH, else one in its usual places. */
-export function findChrome(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES): string | undefined {
-  return fromEnv(env, CHROME_SETTINGS)
-    ?? CHROME_NAMES.map(name => onPath(name, env)).find(Boolean)
+export function findChrome(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES, cwd: string = process.cwd()): string | undefined {
+  return fromEnv(env, CHROME_SETTINGS, cwd)
+    ?? CHROME_NAMES.map(name => onPath(name, env, cwd)).find(Boolean)
     ?? places.chrome.find(namesFile);
 }
 
 /** The ffmpeg a setting names, else the one on PATH, else one where package managers put it: what check_setup reports. */
-export function findFfmpeg(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES): string | undefined {
-  return fromEnv(env, FFMPEG_SETTINGS) ?? onPath('ffmpeg', env) ?? places.ffmpeg.find(namesFile);
+export function findFfmpeg(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES, cwd: string = process.cwd()): string | undefined {
+  return fromEnv(env, FFMPEG_SETTINGS, cwd) ?? onPath('ffmpeg', env, cwd) ?? places.ffmpeg.find(namesFile);
 }
 
 /** The ffprobe beside an ffmpeg, as it comes with it. */
@@ -174,31 +178,33 @@ function besideOf(ffmpeg: string | undefined): string | undefined {
  * The ffprobe the kits read videos with, which check_setup reports: the one FFPROBE_PATH or
  * LAUNCH_FILM_FFPROBE names, else the one beside the ffmpeg a setting names, else the one on PATH.
  */
-export function findFfprobe(env: Env = process.env): string | undefined {
-  return fromEnv(env, FFPROBE_SETTINGS) ?? besideOf(fromEnv(env, FFMPEG_SETTINGS)) ?? onPath('ffprobe', env);
+export function findFfprobe(env: Env = process.env, cwd: string = process.cwd()): string | undefined {
+  return fromEnv(env, FFPROBE_SETTINGS, cwd) ?? besideOf(fromEnv(env, FFMPEG_SETTINGS, cwd)) ?? onPath('ffprobe', env, cwd);
 }
 
 /**
  * The environment a kit runs with: the one given, with the Chrome, the ffmpeg and the ffprobe
  * check_setup reports under each name a kit reads them by, so every kit runs the program
  * check_setup names. A name that names a program is kept, as the user's choice for the kits
- * that read it: a path to a file as it is, and a bare command name, like ffmpeg, as the
- * program of that name on PATH, which a kit that spawns it runs, and which a kit that looks
- * for a file, like easyscreenshotkit, then finds too. Any other name gets the program a
- * setting names under another of its names, so
+ * that read it, as its whole path: a whole path to a file as it is, and a bare command name,
+ * like ffmpeg, as the program of that name in PATH's absolute folders (src/program.ts), never
+ * a bare name, which a kit would look up from the folder it starts in, where PATH holds . or
+ * an empty entry. Any other name gets the program a setting names under another of its names,
+ * so
  * FFMPEG_PATH, which check_setup tells the user to set, reaches launch-film as
  * LAUNCH_FILM_FFMPEG, with FFPROBE_PATH and LAUNCH_FILM_FFPROBE the ffprobe beside it, and
  * FFPROBE_PATH reaches launch-film as LAUNCH_FILM_FFPROBE. Without such a setting,
  * a name that is not set gets the program found on PATH or in its usual places, which not
- * every kit looks in, while a setting that names no program file, like a folder, is left as
- * the user set it: check_setup names it, and LocalBackend starts no tool that reads a
- * program from it (settingProblems).
+ * every kit looks in, while a setting that names no program file, like a folder, or a path
+ * from no folder in particular, like bin/chromium, is left as the user set it: check_setup
+ * names it, and LocalBackend starts no tool that reads a program from it (settingProblems).
+ * `cwd` is the folder the kits start in.
  */
-export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES): Env {
+export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES, cwd: string = process.cwd()): Env {
   const out: Env = { ...env };
   const give = (names: string[], set: string | undefined, found: string | undefined) => {
     for (const name of names) {
-      const own = programOf(out[name], env);
+      const own = programOf(out[name], env, cwd);
       if (own) {
         out[name] = own;
         continue;
@@ -207,13 +213,13 @@ export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = P
       if (program) out[name] = program;
     }
   };
-  give(CHROME_SETTINGS, fromEnv(env, CHROME_SETTINGS), findChrome(env, places));
-  give(FFMPEG_SETTINGS, fromEnv(env, FFMPEG_SETTINGS), findFfmpeg(env, places));
+  give(CHROME_SETTINGS, fromEnv(env, CHROME_SETTINGS, cwd), findChrome(env, places, cwd));
+  give(FFMPEG_SETTINGS, fromEnv(env, FFMPEG_SETTINGS, cwd), findFfmpeg(env, places, cwd));
   // ffprobe comes with ffmpeg, so a setting for an ffmpeg brings the ffprobe beside it, to each ffprobe name the one
   // beside the ffmpeg its kits run, and a setting for an ffprobe reaches every name.
-  const probe = fromEnv(env, FFPROBE_SETTINGS);
+  const probe = fromEnv(env, FFPROBE_SETTINGS, cwd);
   for (const [name, ffmpegs] of FFPROBE_BESIDE) {
-    give([name], probe ?? besideOf(fromEnv(env, ffmpegs)), besideOf(fromEnv(out, ffmpegs)) ?? onPath('ffprobe', out));
+    give([name], probe ?? besideOf(fromEnv(env, ffmpegs, cwd)), besideOf(fromEnv(out, ffmpegs, cwd)) ?? onPath('ffprobe', out, cwd));
   }
   return out;
 }
@@ -246,15 +252,32 @@ function noProgram(name: string, value: string): string {
 }
 
 /**
- * Why a tool cannot run here, in check_setup's words: for each program it runs, a list of
- * settingsRead, the setting it reads that program from when that one names no program file.
- * `env` is the environment the kits run with (kitEnvironment). Empty when it can run.
+ * check_setup's line for a setting that names a program by a path from no folder in particular, like bin/chromium, which a kit
+ * would read from the folder it starts in and the kits refuse, and a tool's refusal while one does.
  */
-export function settingProblems(env: Env, lists: string[][]): string[] {
+function relativeProgram(name: string, value: string): string {
+  return `${name}: ${shownPath(value)} is a path from no folder in particular, which a kit would read from the folder it starts in, so the kits that read ${name} cannot run it. Give the program's whole path, or its name on PATH.`;
+}
+
+/** check_setup's line for a setting a kit cannot run a program from (programAt), or nothing for one it can. */
+function settingLine(name: string, env: Env, cwd: string): string | undefined {
+  const at = programAt(env[name], env, cwd);
+  if (at === 'relative') return relativeProgram(name, env[name]!);
+  return at ? undefined : noProgram(name, env[name]!);
+}
+
+/**
+ * Why a tool cannot run here, in check_setup's words: for each program it runs, a list of
+ * settingsRead, the setting it reads that program from when that one names no program file, or
+ * names one by a path from no folder in particular. `env` is the environment the kits run with
+ * (kitEnvironment), `cwd` the folder they start in. Empty when it can run.
+ */
+export function settingProblems(env: Env, lists: string[][], cwd: string = process.cwd()): string[] {
   const problems = new Set<string>();
   for (const names of lists) {
     const name = names.find(entry => env[entry]);
-    if (name && !programOf(env[name], env)) problems.add(noProgram(name, env[name]!));
+    const line = name ? settingLine(name, env, cwd) : undefined;
+    if (line) problems.add(line);
   }
   return [...problems];
 }
@@ -288,10 +311,31 @@ function writable(dir: string): boolean {
 }
 
 /**
- * Whether the kits can save in a folder, in words, or nothing when they can. The folder above it
- * that the words name is written as shownPath writes a path, as check_setup writes the folder.
+ * The most bytes of the folder the kits save in, --out or MAKERSMCP_OUT, as a whole path: room in it for a folder of a name's
+ * most, NAME_MOST bytes, within the PATH_MOST bytes a path may have, as each kit's own default folder is made there.
+ */
+export const SAVE_FOLDER_MOST = PATH_MOST - 1 - NAME_MOST;
+
+/** Why the folder the kits save in is too long for them, in words, or nothing: past SAVE_FOLDER_MOST, or with a name past NAME_MOST. */
+export function folderLengthProblem(dir: string): string | undefined {
+  const many = (count: number) => count.toLocaleString('en-US');
+  const fix = 'Set --out or MAKERSMCP_OUT to a folder with a shorter path.';
+  const bytes = Buffer.byteLength(dir, 'utf8');
+  if (bytes > SAVE_FOLDER_MOST) {
+    return `It is ${many(bytes)} bytes as a whole path, more than the ${many(SAVE_FOLDER_MOST)} makersmcp takes for the folder the kits save in, which leaves room in it for a folder of ${NAME_MOST} bytes within the ${many(PATH_MOST)} a path may have. ${fix}`;
+  }
+  const long = dir.split(path.sep).find(name => Buffer.byteLength(name, 'utf8') > NAME_MOST);
+  return long === undefined ? undefined : `It holds a name of ${many(Buffer.byteLength(long, 'utf8'))} bytes, more than the ${NAME_MOST} a disk takes in one name. ${fix}`;
+}
+
+/**
+ * Whether the kits can save in a folder, in words, or nothing when they can: first whether its path is too long for them
+ * (folderLengthProblem), where the system would only say a folder is not there. The folder above it that the words name is
+ * written as shownPath writes a path, as check_setup writes the folder.
  */
 export function folderProblem(dir: string): string | undefined {
+  const length = folderLengthProblem(dir);
+  if (length) return length;
   const fix = 'Set --out or MAKERSMCP_OUT to a folder you can write to.';
   if (existsSync(dir)) {
     if (!statSync(dir).isDirectory()) return `It is a file, not a folder, so no kit can save there. ${fix}`;
@@ -388,11 +432,13 @@ export function setupReport(options: {
   places?: ProgramPlaces;
 }): string {
   const places = options.places ?? PROGRAM_PLACES;
-  const env = kitEnvironment(options.env ?? process.env, places);
+  // The kits start in the folder files go to (LocalBackend), from whose drive Windows reads a folder from a drive's root.
+  const cwd = options.baseDir;
+  const env = kitEnvironment(options.env ?? process.env, places, cwd);
   const launchFilm = options.enabled.has('launch-film');
   const probing = Object.keys(FFPROBE_READ).filter(kit => options.enabled.has(kit));
-  const chrome = findChrome(env, places);
-  const ffmpeg = findFfmpeg(env, places);
+  const chrome = findChrome(env, places, cwd);
+  const ffmpeg = findFfmpeg(env, places, cwd);
   const problem = folderProblem(options.baseDir);
   const lines = [
     `## makersmcp ${options.version}`,
@@ -417,11 +463,12 @@ export function setupReport(options: {
   // that reads it is on.
   const read = (name: string) => !Object.hasOwn(LAUNCH_FILM_SETTINGS, name) || LAUNCH_FILM_SETTINGS[name]!.some(kit => options.enabled.has(kit));
   const unusable = (names: string[]) => names
-    .filter(name => read(name) && env[name] && !programOf(env[name], env))
-    .map(name => noProgram(name, env[name]!));
+    .filter(name => read(name) && env[name])
+    .map(name => settingLine(name, env, cwd))
+    .filter((line): line is string => line !== undefined);
   // launch-film runs its own when the user set it apart.
   const own = (name: string, found: string | undefined) => {
-    const program = fromEnv(env, [name]);
+    const program = fromEnv(env, [name], cwd);
     return launchFilm && program && found && program !== found ? `${shownPath(program)} (${name})` : undefined;
   };
   const ownChrome = own('LAUNCH_FILM_CHROME', chrome);
@@ -437,7 +484,7 @@ export function setupReport(options: {
   );
   // ffprobe, while a kit that reads videos with it is on.
   if (probing.length) {
-    const ffprobe = findFfprobe(env);
+    const ffprobe = findFfprobe(env, cwd);
     const ownFfprobe = own('LAUNCH_FILM_FFPROBE', ffprobe);
     // launch-film reads its logos and screens with it too, and voiceoverfit every voice, a sound file's as a video's.
     const others = probing.filter(kit => kit !== 'launch-film' && kit !== 'voiceoverfit');

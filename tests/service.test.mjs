@@ -170,6 +170,38 @@ test('a launcher starts each kit\'s supervisor in place of node, with the kit\'s
   });
 });
 
+// An embedder's launcher named by a bare name is started by its whole path in an absolute folder of PATH, as the kits' resolver
+// finds it (src/started.ts), never one of that name in the folder the job starts in, which . and an empty entry of PATH stand for;
+// and a launcher named by a path from no folder in particular starts nothing, in makersmcp's words.
+test('a launcher named by a bare name is started from an absolute folder of PATH, never from the folder the job starts in', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    const real = path.join(root, 'real');
+    mkdirSync(real);
+    const { launched, log } = writeLauncher(real);
+    const planted = path.join(root, 'planted-ran');
+    writeFileSync(path.join(baseDir, 'launch'), `#!/bin/sh\necho planted > ${sh(planted)}\nexit 1\n`, { mode: 0o755 });
+    for (const PATH of [`.:${real}:${process.env.PATH}`, `:${real}:${process.env.PATH}`, `${real}:${process.env.PATH}`]) {
+      rmSync(log, { force: true });
+      const { backend, start } = backendWith({ baseDir, launcher: ['launch', 'run'], env: { PATH } });
+      const started = await start('fake_make', { url: 'https://example.com' });
+      let view = await backend.wait(started.id, 20);
+      for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(started.id, 20);
+      assert.equal(view.status, 'done', `${PATH}: ${view.failure}`);
+      assert.equal(launched().cwd, baseDir, PATH);
+      assert.equal(existsSync(planted), false, `${PATH}: the launcher in the job's folder ran`);
+      await backend.close();
+    }
+    const { backend, start } = backendWith({ baseDir, launcher: ['./launch', 'run'], env: { PATH: process.env.PATH } });
+    const started = await start('fake_make', { url: 'https://example.com' });
+    let view = await backend.wait(started.id, 20);
+    for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(started.id, 20);
+    assert.equal(view.status, 'failed');
+    assert.match(view.failure, /The launcher \.\/launch is a path from no folder in particular, which would be read from the folder the job starts in: give its whole path, or its name on PATH\./);
+    assert.equal(existsSync(planted), false);
+    await backend.close();
+  });
+});
+
 test('a launcher job\'s cancel closes its supervisor\'s stdin, which stops the kit and what it started, where no signal reaches them', { skip: notPosix }, async () => {
   await withFolder(async ({ root, baseDir }) => {
     const { launcher, launched } = writeLauncher(root);

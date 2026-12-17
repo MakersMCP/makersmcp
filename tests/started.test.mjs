@@ -1,0 +1,97 @@
+// The programs makersmcp hands a kit or starts itself, each by its whole path, as the kits' canonical resolver finds it
+// (src/program.ts): a bare name in PATH's absolute folders alone, never in an empty entry, . or another relative one, which stand
+// for the folder a program starts in, nor in that folder; a setting that names a program by a whole path taken as it is, by a bare
+// name looked up the same way, and by a path from no folder in particular refused in makersmcp's words. A program of that name put
+// in the folder makersmcp or a kit starts in is never the one handed on or started.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { forgetPrograms } from '../dist/program.js';
+import { kitEnvironment, settingProblems } from '../dist/setup.js';
+import { taskkillFile, treeKillCommand } from '../dist/started.js';
+
+const posix = process.platform === 'win32' && 'the programs here are shell scripts';
+const NO_PLACES = { chrome: [], ffmpeg: [] };
+
+/** A program `name` in `dir` that says it ran. */
+function program(dir, name) {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  return file;
+}
+
+test('a program makersmcp hands a kit, found on PATH or named by a bare name in a setting, is the whole path in an absolute folder of PATH, past ., an empty entry and a relative one, never one in the folder makersmcp runs in', { skip: posix }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  const here = process.cwd();
+  try {
+    const start = path.join(dir, 'start');
+    const real = path.join(dir, 'real');
+    fs.mkdirSync(start);
+    fs.mkdirSync(real);
+    for (const name of ['ffmpeg', 'ffprobe', 'chromium']) {
+      program(start, name);
+      program(real, name);
+    }
+    // makersmcp runs in the folder with the planted programs, which . and an empty entry stand for, and start from dir.
+    process.chdir(start);
+    for (const PATH of [`.:${real}`, `:${real}`, `${real}::`, `../start:${real}`]) {
+      for (const set of [{}, { FFMPEG_PATH: 'ffmpeg', CHROME_PATH: 'chromium' }]) {
+        forgetPrograms();
+        const env = kitEnvironment({ PATH, ...set }, NO_PLACES, start);
+        const label = `${PATH} ${JSON.stringify(set)}`;
+        for (const name of ['FFMPEG_PATH', 'LAUNCH_FILM_FFMPEG']) assert.equal(env[name], path.join(real, 'ffmpeg'), `${label}: ${name}`);
+        for (const name of ['FFPROBE_PATH', 'LAUNCH_FILM_FFPROBE']) assert.equal(env[name], path.join(real, 'ffprobe'), `${label}: ${name}`);
+        if (set.CHROME_PATH) assert.equal(env.CHROME_PATH, path.join(real, 'chromium'), `${label}: CHROME_PATH`);
+        assert.deepEqual(settingProblems(env, [['FFMPEG_PATH'], ['CHROME_PATH']], start), [], label);
+      }
+    }
+  } finally {
+    process.chdir(here);
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a setting that names a program by a path from no folder in particular is left as it is and refused in makersmcp\'s words, so no tool that reads it starts', { skip: posix }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  const here = process.cwd();
+  try {
+    fs.mkdirSync(path.join(dir, 'bin'));
+    program(path.join(dir, 'bin'), 'chromium');
+    process.chdir(dir);
+    for (const value of ['bin/chromium', './bin/chromium', '../' + path.basename(dir) + '/bin/chromium']) {
+      forgetPrograms();
+      const env = kitEnvironment({ PATH: '/usr/bin:/bin', CHROME_PATH: value }, NO_PLACES, dir);
+      assert.equal(env.CHROME_PATH, value, value);
+      assert.deepEqual(settingProblems(env, [['CHROME_PATH']], dir), [
+        `CHROME_PATH: ${value} is a path from no folder in particular, which a kit would read from the folder it starts in, so the kits that read CHROME_PATH cannot run it. Give the program's whole path, or its name on PATH.`,
+      ], value);
+    }
+    // Its whole path is taken.
+    const whole = path.join(dir, 'bin', 'chromium');
+    assert.equal(kitEnvironment({ PATH: '/usr/bin:/bin', CHROME_PATH: whole }, NO_PLACES, dir).CHROME_PATH, whole);
+  } finally {
+    process.chdir(here);
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// taskkill, which stops a job's processes on Windows, is started by its whole path in System32 of %SystemRoot%, whatever the
+// folder a job starts in holds, and so are both of makersmcp's calls of it, the job's and the supervisor's.
+test('taskkill is started by its whole path, from System32 of %SystemRoot%, by the job and by its supervisor', () => {
+  assert.equal(taskkillFile({ SystemRoot: 'C:\\Windows' }), 'C:\\Windows\\System32\\taskkill.exe');
+  assert.equal(taskkillFile({ SYSTEMROOT: 'D:\\WINNT', Path: '.;;C:\\Tools' }), 'D:\\WINNT\\System32\\taskkill.exe');
+  assert.equal(taskkillFile({ windir: 'E:\\Windows' }), 'E:\\Windows\\System32\\taskkill.exe');
+  // A SystemRoot that is not whole, or none, and no taskkill in an absolute folder of PATH: Windows's own place.
+  for (const env of [{ SystemRoot: 'Windows', Path: '.;;tools' }, { Path: '.;' }, {}]) assert.equal(taskkillFile(env), 'C:\\Windows\\System32\\taskkill.exe', JSON.stringify(env));
+  assert.deepEqual(treeKillCommand(123, { SystemRoot: 'C:\\Windows' }), ['C:\\Windows\\System32\\taskkill.exe', ['/pid', '123', '/T', '/F']]);
+  for (const file of ['jobs.js', 'supervise.js']) {
+    const code = readFileSync(new URL(`../dist/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(code, /spawn(Sync)?\(\s*['"]taskkill/, file);
+    assert.match(code, /treeKillCommand\(/, file);
+  }
+});

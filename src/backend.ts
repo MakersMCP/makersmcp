@@ -45,6 +45,8 @@ export interface JobView {
   failure?: string;
   /** Once done: the files it saved, and the kit's notes among them. */
   files?: JobFile[];
+  /** Once done: what makersmcp could not read of what the kit saved, in its own words, as a file whose path is too long. */
+  unread?: string;
   /**
    * The files the call gave the kit, by parameter, as the kit got them, like the steps file
    * of record_demo_video, for a reason that names one (ToolDefinition.refuses).

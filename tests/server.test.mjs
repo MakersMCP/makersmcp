@@ -5909,11 +5909,13 @@ test('a value read as a path that the pattern cannot read once its white space i
     const letters = 'a'.repeat(1_000_000);
     assert.throws(() => textPattern(video.params.cuts).test(letters), RangeError, 'V8 reads the text, so the pattern needs more groups');
     for (const confine of [false, true]) {
-      // A space first fails the pattern at once, so the value is read as a path, which unprintablePath lets through to buildCommand.
+      // A space first fails the pattern at once, so the value is read as a path, which unprintablePath lets through to buildCommand,
+      // and a path that long is told it is longer than any file's path may be.
       for (const cuts of [` ${letters}`, ` ${letters} `]) {
         const label = `confine ${confine}, ${cuts.length} characters`;
         assert.equal(unprintablePath(video, { film: 'film.mp4', cuts }), undefined, label);
-        assert.equal(said(cuts, confine), `cuts: there is nothing at ${path.join(root, cuts)}, and "${cuts}" is not text the kit takes. ${about}`, label);
+        const bytes = Buffer.byteLength(path.join(root, cuts)).toLocaleString('en-US');
+        assert.equal(said(cuts, confine), `cuts: the path is ${bytes} bytes as a whole path, longer than the 4,095 a path may have, so no file can be there. ${about}`, label);
       }
       // One the pattern reads without its white space is told to give the value without it.
       assert.equal(said(' aaa', confine), `cuts: there is nothing at ${path.join(root, ' aaa')}, and " aaa" is not text the kit takes. ${NOTHING_AT_PADDED} ${about}`, `confine ${confine}`);
@@ -5960,9 +5962,13 @@ test('an address of at most 2 MiB on which a filePattern or the addresses patter
         // fake_make's address given as url, and as source after an address of url that the pattern reads and does not match,
         // each refused under the parameter that gives it.
         for (const [tool, input, name] of [[file, { file: address }, 'file'], [file, { file: padded }, 'file'], [make, { url: address }, 'url'], [make, { url: 'https://other.com/x', source: address }, 'source']]) {
+          // The padded value, read as a path, is longer than any file's path may be, and told so first.
+          const words = input[name] === padded
+            ? `file: the path is ${Buffer.byteLength(path.join(root, padded)).toLocaleString('en-US')} bytes as a whole path, longer than the 4,095 a path may have, so no file can be there. ${file.params.file.description}`
+            : howSaid(name);
           assert.throws(
             () => buildCommand(tool, input, { baseDir: root, installed: USED_KITS, confine }),
-            error => error instanceof ArgumentError && error.message === howSaid(name),
+            error => error instanceof ArgumentError && error.message === words,
             `${tool.name} ${name} ${input[name] === padded ? 'padded ' : ''}${label} confine ${confine}`,
           );
         }
@@ -5982,10 +5988,13 @@ test('an address of at most 2 MiB on which a filePattern or the addresses patter
   // Through the server on this machine: the kit's own job starts only for an address the patterns read.
   await withClient({ definitions: kits }, async client => {
     const address = `https://example.com/${'a'.repeat(1_000_000)}`;
-    for (const [tool, input, name] of [[file, { file: address }, 'file'], [file, { file: ` ${address}` }, 'file'], [make, { url: address }, 'url'], [make, { url: 'https://other.com/x', source: address }, 'source']]) {
+    for (const [tool, input, name] of [[file, { file: address }, 'file'], [make, { url: address }, 'url'], [make, { url: 'https://other.com/x', source: address }, 'source']]) {
       const result = await client.callTool({ name: tool.name, arguments: input });
       assert.equal(text(result), `## ${tool.title}: not started\n\n${howSaid(name)}`, `${tool.name} ${name}`);
     }
+    // Padded, it is read as a path, longer than any file's path may be, and told so.
+    const padded = await client.callTool({ name: file.name, arguments: { file: ` ${address}` } });
+    assert.match(text(padded), /^## Fake file: not started\n\nfile: the path is [\d,]+ bytes as a whole path, longer than the 4,095 a path may have, so no file can be there\. /);
     assert.equal(text(await client.callTool({ name: 'list_jobs', arguments: {} })), 'No jobs yet.');
     for (const [tool, input] of [[file, { file: 'https://example.com/aaa' }], [make, { url: 'https://example.com/aaa' }]]) {
       const result = await client.callTool({ name: tool.name, arguments: input });
@@ -8290,13 +8299,13 @@ test('realPath finds what a walk up from the whole path finds, with calls on the
     assert.equal(realPath(deep), path.join(original.realpathSync(at('a', 'b', 'c')), names(64000), 'film.mp4'));
     assert.ok(calls <= 2 * (there + 1), `${calls} calls on the file system`);
     assert.ok(longest <= path.join(at('a', 'b', 'c'), 'a0').length, `a path of ${longest} characters`);
-    // A confined buildCommand reads such a path, given relative to its folder, as a file there is nothing at: two realPath calls,
-    // one for its folder and one for the path, one look at the path down to the name its walk stopped at, and one at the whole path.
+    // A confined buildCommand reads such a path, given relative to its folder, as one longer than any file's path may be: two
+    // realPath calls, one for its folder and one for the path, and one look at the path down to the name its walk stopped at.
     const check = tool('check_video');
     const context = { baseDir, installed: USED_KITS, confine: true };
     calls = 0;
     assert.throws(() => buildCommand(check, { film: path.join('a', 'b', 'c', names(64000), 'film.mp4') }, context),
-      error => error instanceof ArgumentError && error.message.startsWith('film: there is nothing at '));
+      error => error instanceof ArgumentError && error.message.startsWith('film: the path is '));
     assert.ok(calls <= 4 * there + 2, `${calls} calls on the file system`);
   } finally {
     Object.assign(fs, original);
@@ -14758,7 +14767,7 @@ const NAME_SHOWN = NAME_MARKS.map(([, written]) => written).join('-');
 /** A character that makersmcp's own lines write as its escape (quoted.ts PATH_ESCAPED), here as it is, a line feed but between lines. */
 const RAW_IN_LINES = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}\p{Cs}]/u;
 
-test('check_setup and a tool\'s refusal write a base folder that cannot be made, the folder above it and the system\'s words for why with each control, bidi or tag character as its escape', { skip: NO_CONTROL_NAMES }, async () => {
+test('check_setup and a tool\'s refusal write a base folder that cannot be made, the folder above it and makersmcp\'s own words for why, with each control, bidi or tag character as its escape', { skip: NO_CONTROL_NAMES }, async () => {
   const base = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   // A file where a folder on the base folder's path would be, so the base folder cannot be made.
   writeFileSync(path.join(base, `file-${NAME_ODD}`), 'not a folder');
@@ -14769,9 +14778,9 @@ test('check_setup and a tool\'s refusal write a base folder that cannot be made,
       const setup = text(await client.callTool({ name: 'check_setup', arguments: {} }));
       const fix = 'Set --out or MAKERSMCP_OUT to a folder you can write to.';
       assert.ok(setup.split('\n').includes(`Node ${process.versions.node}. Files go to ${shown} (set it with --out or MAKERSMCP_OUT). It does not exist, and it cannot be made in ${above}. ${fix}`), setup);
-      // The system's words name the folder too, like "ENOTDIR: not a directory, mkdir '<folder>'".
+      // Why it cannot be made, in makersmcp's own words, never the system's raw ones.
       const refused = text(await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com' } }));
-      assert.match(refused, new RegExp(`^## Fake make: not started\\n\\nCannot make ${escaped(shown)}, the folder the kits save in: E[A-Z]+: [^\\n]*'${escaped(shown)}'\\. ${escaped(fix)}$`));
+      assert.equal(refused, `## Fake make: not started\n\nCannot make ${shown}, the folder the kits save in: a file stands where it or a folder above it would be. ${fix}`);
       for (const words of [setup, refused]) assert.doesNotMatch(words, RAW_IN_LINES);
     });
   } finally {

@@ -123,7 +123,7 @@ const isText = (value: unknown): value is string => typeof value === 'string';
  */
 export function shownView(view: JobView): JobView {
   const shown: JobView = { ...view };
-  for (const key of ['folder', 'summary', 'failure', 'lastLine'] as const) {
+  for (const key of ['folder', 'summary', 'failure', 'lastLine', 'unread'] as const) {
     if (shown[key] !== undefined && !isText(shown[key])) delete shown[key];
   }
   if (shown.exitCode !== null && !Number.isInteger(shown.exitCode)) shown.exitCode = null;
@@ -557,7 +557,9 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
       : view.folder ? `Folder: ${shownPath(view.folder)}` : '';
     // A job's folder has no link, and one an assistant makes up from a file's leads nowhere.
     const note = view.files.some(file => file.url) ? [LINKS_NOTE] : [];
-    filesPart = [where, listed.join('\n') || 'No files.', ...note].filter(Boolean).join('\n\n');
+    // What makersmcp could not read of the files is its own words, on this machine alone, where its own reader wrote them.
+    const unread = !hosted && view.unread ? [view.unread] : [];
+    filesPart = [where, listed.join('\n') || 'No files.', ...unread, ...note].filter(Boolean).join('\n\n');
   }
 
   // What is left of the budget after the heading, the Next line and the files goes to the

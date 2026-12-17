@@ -16,6 +16,22 @@
 // every other format character as its escape too, but for the byte order mark, which JavaScript
 // takes for white space and a span folds as such. MakersMCP-Server quotes values with codeSpan.
 
+/** The most bytes of a path Linux takes, PATH_MAX counting the NUL that ends one, and of one name in it, as ext4 and APFS count it. */
+export const PATH_MOST = 4095;
+export const NAME_MOST = 255;
+
+/**
+ * Why no file can be at `file`, a whole path, in makersmcp's words, or nothing: a path longer than PATH_MOST bytes, or a name in
+ * it longer than NAME_MOST, which the system takes for no file at all and Node tells as ENAMETOOLONG, never as a file not there.
+ */
+export function pathTooLong(file: string): string | undefined {
+  const many = (count: number) => count.toLocaleString('en-US');
+  const bytes = Buffer.byteLength(file, 'utf8');
+  if (bytes > PATH_MOST) return `the path is ${many(bytes)} bytes as a whole path, longer than the ${many(PATH_MOST)} a path may have`;
+  const long = file.split(/[\\/]/).find(name => Buffer.byteLength(name, 'utf8') > NAME_MOST);
+  return long === undefined ? undefined : `the path holds a name of ${many(Buffer.byteLength(long, 'utf8'))} bytes, longer than the ${NAME_MOST} a disk takes in one name`;
+}
+
 /** Backticks longer than any run of backticks in the text, and at least `minimum`, so the text cannot close them. */
 export function longerBackticks(text: string, minimum: number): string {
   let longest = 0;
