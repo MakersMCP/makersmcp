@@ -1,19 +1,92 @@
-// The paths makersmcp takes are held to what a path may have on Linux, 4,095 bytes, and a name in one to 255, so the kits' own
-// bounds and room hold, and what makersmcp says of a path the system cannot take is its own words, never Node's raw ones nor a
-// wrong cause: the folder the kits save in, --out or MAKERSMCP_OUT, leaves room in it for a folder of 255 bytes, and check_setup
-// says so where it would have said the first job makes it; a folder makersmcp cannot make is told why in its words; a path
-// parameter too long for any file is told so, not that nothing is at it; and a folder a kit saved in whose files' paths are too
+// The paths makersmcp takes are held to what a path may have on Linux, 4,095 bytes, and a name in one to what its disk takes, so the
+// kits' own bounds and room hold, and what makersmcp says of a path the system cannot take is its own words, never Node's raw ones
+// nor a wrong cause: the folder the kits save in, --out or MAKERSMCP_OUT, leaves room in it for a folder of 255 bytes, and
+// check_setup says so where it would have said the first job makes it; a folder makersmcp cannot make is told why in its words; a
+// path parameter too long for any file is told so, not that nothing is at it; and a folder a kit saved in whose files' paths are too
 // long to read is told so, not listed as holding no files.
+//
+// A disk's bound on one name is its own: most of Linux's take 255 bytes, and NTFS takes 255 characters as UTF-16 counts them, on
+// Linux too, so a project folder named with 99 Japanese letters, 297 bytes, works on a Windows disk and is no name on ext4. So a name
+// is refused by its form alone only past 255 such characters, and any other is asked of its disk before a job starts, with nothing
+// made; and never a name of a folder that is there, the one makersmcp starts in among them.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { buildCommand, LocalBackend, loadKitDefinitions } from '../dist/server.js';
 import { folderProblem, SAVE_FOLDER_MOST } from '../dist/setup.js';
 import { listFiles, unreadWords } from '../dist/local-backend.js';
 
 const linux = process.platform !== 'linux' && 'its cases are held on Linux, where a path takes 4,095 bytes';
+const bin = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+const fakekit = fileURLToPath(new URL('./fixtures/fakekit', import.meta.url));
+const kits = loadKitDefinitions();
+const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name === name);
+/** Every kit as a call finds it installed, the kits a tool runs among them; buildCommand starts none. */
+const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: `/kits/${kit.kit}.js`, version: '' }]));
+
+/** What makersmcp says of a name longer than any disk takes, `units` UTF-16 characters, and of one longer than its disk takes, `bytes` bytes. */
+const pastAny = units => `holds a name of ${units} characters, as UTF-16 counts them, more than the 255 any disk takes in one name`;
+const pastDisk = bytes => `holds a name of ${bytes} bytes, longer than its disk takes in one name`;
+
+/**
+ * Names at the edges of what a disk takes, each with what makersmcp says of one still to be made on the disk here, which takes 255
+ * bytes in a name, and on NTFS, which takes 255 characters as UTF-16 counts them, or nothing where the disk takes it: plain letters,
+ * letters of two bytes and of three, and emoji, four bytes and two characters each.
+ */
+const NAMES = [
+  ['n'.repeat(255), undefined, undefined],
+  [`${'\u00e9'.repeat(127)}n`, undefined, undefined],
+  ['\u00e9'.repeat(128), pastDisk(256), undefined],
+  ['\u65e5'.repeat(99), pastDisk(297), undefined],
+  ['\u{1f600}'.repeat(64), pastDisk(256), undefined],
+  ['\u00e9'.repeat(255), pastDisk(510), undefined],
+  [`${'\u{1f600}'.repeat(127)}n`, pastDisk(509), undefined],
+  ['n'.repeat(256), pastAny(256), pastAny(256)],
+  ['\u00e9'.repeat(256), pastAny(256), pastAny(256)],
+  ['\u{1f600}'.repeat(128), pastAny(256), pastAny(256)],
+];
+
+/** Runs `callback` with each function of fs in `stands` in the place of Node's, for every module that reads them. */
+async function withFs(stands, callback) {
+  const original = Object.fromEntries(Object.keys(stands).map(name => [name, fs[name]]));
+  for (const [name, stand] of Object.entries(stands)) fs[name] = stand(original[name]);
+  syncBuiltinESMExports();
+  try {
+    return await callback();
+  } finally {
+    Object.assign(fs, original);
+    syncBuiltinESMExports();
+  }
+}
+
+/** Runs `callback` with lstat answering for a name as it does on NTFS: ENAMETOOLONG past 255 characters as UTF-16 counts them, and nothing there for a shorter one the disk here does not take. */
+const onNtfs = callback => withFs({
+  lstatSync: lstat => function (file, ...rest) {
+    const told = code => Object.assign(new Error(`${code}: lstat '${file}'`), { code });
+    if (path.basename(String(file)).length > 255) throw told('ENAMETOOLONG');
+    try {
+      return lstat.call(this, file, ...rest);
+    } catch (error) {
+      if (error.code !== 'ENAMETOOLONG') throw error;
+      if (rest[0]?.throwIfNoEntry === false) return undefined;
+      throw told('ENOENT');
+    }
+  },
+}, callback);
+
+/** Runs `callback` with the folder `stand` seen at `long` too, a path whose name the disk here does not take, as on a disk that takes it. */
+const asThere = (long, stand, callback) => withFs(Object.fromEntries(
+  ['lstatSync', 'statSync', 'existsSync', 'accessSync', 'readdirSync', 'openSync', 'readlinkSync', 'mkdirSync'].map(name => [name, original => function (file, ...rest) {
+    return original.call(this, file === long || String(file).startsWith(`${long}${path.sep}`) ? `${stand}${String(file).slice(long.length)}` : file, ...rest);
+  }]),
+), callback);
 
 /** Removes `root` with every file in it, entering each folder to remove what it holds, as a file whose whole path is too long is removed only from inside its folder. */
 function removeAll(root) {
@@ -58,8 +131,74 @@ test('the folder the kits save in leaves room in it for a folder of 255 bytes, a
     assert.equal(folderProblem(pathOfBytes(root, SAVE_FOLDER_MOST)), 'It does not exist yet; the first job makes it.');
     const past = pathOfBytes(root, SAVE_FOLDER_MOST + 1);
     assert.equal(folderProblem(past), 'It is 3,840 bytes as a whole path, more than the 3,839 makersmcp takes for the folder the kits save in, which leaves room in it for a folder of 255 bytes within the 4,095 a path may have. Set --out or MAKERSMCP_OUT to a folder with a shorter path.');
-    assert.equal(folderProblem(path.join(root, 'e'.repeat(256))), 'It holds a name of 256 bytes, more than the 255 a disk takes in one name. Set --out or MAKERSMCP_OUT to a folder with a shorter path.');
-    assert.equal(folderProblem(path.join(root, 'é'.repeat(128))), 'It holds a name of 256 bytes, more than the 255 a disk takes in one name. Set --out or MAKERSMCP_OUT to a folder with a shorter path.');
+  } finally {
+    removeAll(root);
+  }
+});
+
+// lstat stops at the first folder that is not there, so a name past it, as in new/<name>, is asked for right under the nearest
+// folder that is.
+test('the folder the kits save in, not there yet, is held to the names its disk takes, by asking the disk, and by its form alone only past 255 characters, in check_setup and --check', { skip: linux }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const said = words => (words === undefined ? 'It does not exist yet; the first job makes it.' : `It ${words}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.`);
+  try {
+    for (const [name, here, ntfs] of NAMES) {
+      for (const dir of [path.join(root, name), path.join(root, 'new', name), path.join(root, name, 'kits')]) {
+        assert.equal(folderProblem(dir), said(here), `here: ${dir.slice(root.length)}`);
+        await onNtfs(() => assert.equal(folderProblem(dir), said(ntfs), `on NTFS: ${dir.slice(root.length)}`));
+      }
+    }
+    for (const name of ['\u00e9'.repeat(128), 'n'.repeat(256)]) {
+      const dir = path.join(root, name);
+      const run = spawnSync(process.execPath, [bin, '--check', '--kits', 'easybrandkit', '--out', dir], { cwd: root, encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+      assert.ok(run.stdout.includes(`Files go to ${dir} (set it with --out or MAKERSMCP_OUT). ${said(NAMES.find(([each]) => each === name)[1])}\n`), run.stdout);
+    }
+    assert.deepEqual(fs.readdirSync(root), [], 'the disk is asked with nothing made');
+  } finally {
+    removeAll(root);
+  }
+});
+
+// What is there, its disk took: a start folder of 99 Japanese letters on NTFS, and one of 300 letters on a disk that takes longer
+// names still, as one FUSE serves can.
+test('a folder that is there is never refused for its names, the one makersmcp starts in among them, while a name given below it is held to its disk', { skip: linux }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const stand = path.join(root, 'stand');
+  fs.mkdirSync(path.join(stand, 'shots'), { recursive: true });
+  fs.writeFileSync(path.join(stand, 'song.wav'), '');
+  try {
+    for (const name of ['\u65e5'.repeat(99), 'n'.repeat(300)]) {
+      const start = path.join(root, name);
+      await asThere(start, stand, () => {
+        assert.equal(folderProblem(start), undefined);
+        assert.equal(folderProblem(path.join(start, 'kits')), 'It does not exist yet; the first job makes it.');
+        const out = (entry, input) => JSON.parse(buildCommand(tool(entry), input, { baseDir: start, installed }).stdin).out;
+        assert.equal(out('take_screenshots', { url: 'https://acme.com' }), path.join(start, 'easyscreenshotkit-acme.com'));
+        for (const out_dir of ['shots', 'new/shots', path.join(start, 'shots'), path.join(start, 'new')]) {
+          assert.equal(out('take_screenshots', { url: 'https://acme.com', out_dir }), path.resolve(start, out_dir), out_dir);
+        }
+        for (const track of ['song.wav', path.join(start, 'song.wav')]) {
+          assert.equal(out('analyze_music', { track }), path.join(start, 'musicfit-song.analysis'), track);
+        }
+        assert.throws(() => out('analyze_music', { track: 'gone.wav' }), { message: /^track: there is nothing at / });
+        for (const [below, here] of NAMES.filter(([, words]) => words !== undefined)) {
+          for (const given of [below, path.join(start, below)]) {
+            assert.throws(() => out('take_screenshots', { url: 'https://acme.com', out_dir: given }), { message: `out_dir: the folder given ${here}. Give a folder with a shorter name.` });
+            assert.throws(() => out('analyze_music', { track: given }), error => error.message.startsWith(`track: the path ${here}, so no file can be there.`));
+          }
+          assert.equal(folderProblem(path.join(start, below)), `It ${here}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.`);
+        }
+      });
+    }
+    // Where that folder is not there yet, a name of it is for the backend to tell, as the folder the kits save in, and no call's.
+    for (const name of ['\u00e9'.repeat(128), 'n'.repeat(256)]) {
+      const baseDir = path.join(root, name);
+      const build = (entry, input) => buildCommand(tool(entry), input, { baseDir, installed });
+      assert.equal(JSON.parse(build('take_screenshots', { url: 'https://acme.com' }).stdin).out, path.join(baseDir, 'easyscreenshotkit-acme.com'));
+      assert.equal(JSON.parse(build('take_screenshots', { url: 'https://acme.com', out_dir: 'shots' }).stdin).out, path.join(baseDir, 'shots'));
+      assert.throws(() => build('analyze_music', { track: 'song.wav' }), { message: /^track: there is nothing at / });
+    }
   } finally {
     removeAll(root);
   }
@@ -67,17 +206,31 @@ test('the folder the kits save in leaves room in it for a folder of 255 bytes, a
 
 test('a call with a folder the kits save in past its bound, or one makersmcp cannot make, starts nothing, in makersmcp\'s own words', { skip: linux }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
-  const definitions = loadKitDefinitions();
-  const kit = definitions.find(entry => entry.kit === 'musicfit');
-  const tool = kit.tools.find(entry => entry.name === 'analyze_music');
   try {
     fs.writeFileSync(path.join(root, 'song.wav'), '');
-    const backend = baseDir => new LocalBackend({ baseDir });
-    const call = baseDir => {
-      const made = backend(baseDir);
-      const available = made.available([kit]).find(entry => entry.definition.kit === 'musicfit');
-      return made.start({ kit: available, tool, input: { track: path.join(root, 'song.wav') } });
+    const call = (baseDir, kit = 'musicfit', name = 'analyze_music', input = { track: path.join(root, 'song.wav') }) => {
+      const backend = new LocalBackend({ baseDir });
+      const available = backend.available(kits).find(entry => entry.definition.kit === kit);
+      return backend.start({ kit: available, tool: tool(name), input });
     };
+    // A name the disk here does not take in the folder the kits save in is told as that folder's, with nothing made, and not as one
+    // of the default folder in it, which an out_dir would move.
+    for (const [name, here] of NAMES.filter(([, words]) => words !== undefined)) {
+      for (const dir of [path.join(root, name), path.join(root, 'new', name)]) {
+        await assert.rejects(call(dir), { message: `Files go to ${dir}. It ${here}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.` });
+      }
+    }
+    // It is told so before anything holds the call to that folder: makersmcp's own bound of the folder a kit saves in, which one of
+    // 4,090 bytes with the default folder in it passes, and the kit's judgement of the call, as launch-film holds each name in the
+    // folder it saves in, where both would have the user give another out_dir.
+    const deep = pathOfBytes(root, 4090);
+    await assert.rejects(call(deep), { message: `Files go to ${deep}. It is 4,090 bytes as a whole path, more than the 3,839 makersmcp takes for the folder the kits save in, which leaves room in it for a folder of 255 bytes within the 4,095 a path may have. Set --out or MAKERSMCP_OUT to a folder with a shorter path.` });
+    const named = path.join(root, 'n'.repeat(256));
+    await assert.rejects(call(named, 'launch-film', 'plan_launch_film', { url: 'https://acme.com' }), { message: `Files go to ${named}. It ${pastAny(256)}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.` });
+    // Where the disk said it takes the name and then does not, the folder is not made, in makersmcp's words too.
+    const untaken = path.join(root, '\u00e9'.repeat(128));
+    await onNtfs(() => assert.rejects(call(untaken), { message: `Cannot make ${untaken}, the folder the kits save in: its path, or a name in it, is longer than the system takes. Set --out or MAKERSMCP_OUT to a folder you can write to.` }));
+    assert.deepEqual(fs.readdirSync(root), ['song.wav']);
     const long = pathOfBytes(root, SAVE_FOLDER_MOST + 1);
     await assert.rejects(call(long), { message: `Files go to ${long}. It is 3,840 bytes as a whole path, more than the 3,839 makersmcp takes for the folder the kits save in, which leaves room in it for a folder of 255 bytes within the 4,095 a path may have. Set --out or MAKERSMCP_OUT to a folder with a shorter path.` });
     const locked = path.join(root, 'locked');
@@ -102,16 +255,114 @@ test('a call with a folder the kits save in past its bound, or one makersmcp can
   }
 });
 
-test('a path parameter too long for any file is told so, where it was told that nothing is at it', { skip: linux }, () => {
+test('a path parameter too long for any file, or with a name its disk does not take, is told so, where it was told that nothing is at it', { skip: linux }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
-  const tool = loadKitDefinitions().find(entry => entry.kit === 'musicfit').tools.find(entry => entry.name === 'analyze_music');
+  const build = track => () => buildCommand(tool('analyze_music'), { track }, { baseDir: root, installed });
   try {
-    const long = pathOfBytes(root, 4096);
-    assert.throws(() => buildCommand(tool, { track: long }, { baseDir: root, installed: new Map() }), error => error.message.startsWith('track: the path is 4,096 bytes as a whole path, longer than the 4,095 a path may have, so no file can be there.'));
-    const name = path.join(root, `${'é'.repeat(128)}.wav`);
-    assert.throws(() => buildCommand(tool, { track: name }, { baseDir: root, installed: new Map() }), error => error.message.startsWith('track: the path holds a name of 260 bytes, longer than the 255 a disk takes in one name, so no file can be there.'));
+    assert.throws(build(pathOfBytes(root, 4096)), error => error.message.startsWith('track: the path is 4,096 bytes as a whole path, longer than the 4,095 a path may have, so no file can be there.'));
     // At the bound, a file that is not there is told so.
-    assert.throws(() => buildCommand(tool, { track: pathOfBytes(root, 4095) }, { baseDir: root, installed: new Map() }), error => /there is nothing at/.test(error.message));
+    assert.throws(build(pathOfBytes(root, 4095)), error => /there is nothing at/.test(error.message));
+    // A name the disk does not take, given from the folder makersmcp starts in or as a whole path, its folder there or not.
+    const told = words => error => (words === undefined ? /^track: there is nothing at / : new RegExp(`^track: the path ${words}, so no file can be there\\. `)).test(error.message);
+    for (const [name, here, ntfs] of NAMES) {
+      for (const track of [name, path.join(root, name), path.join('new', name)]) {
+        assert.throws(build(track), told(here), `here: ${track.replace(root, '')}`);
+        await onNtfs(() => assert.throws(build(track), told(ntfs), `on NTFS: ${track.replace(root, '')}`));
+      }
+    }
+  } finally {
+    removeAll(root);
+  }
+});
+
+/** The arguments of a call of `entry` without an out_dir: its required parameters, a file of the start folder for each that takes one. */
+const callOf = entry => Object.fromEntries(Object.entries(entry.params).filter(([, param]) => param.required).map(([name, param]) => [name,
+  param.type === 'enum' ? param.values[0] : param.type === 'string' ? '30' : param.type.includes('url') ? 'https://acme.com' : name === 'cues' ? '0,3' : 'take.mp4']));
+
+// Every kit saves in the folder makersmcp hands it, so makersmcp holds that folder's names itself for each of them: one its disk
+// does not take starts no job, given or made from a host or a file's name, on this machine and under confine.
+test('a folder to save in with a name its disk does not take starts nothing, for every tool that takes one, and is refused by its form alone only past 255 characters', { skip: linux }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const tools = kits.flatMap(kit => kit.tools).filter(entry => entry.out?.flag);
+  try {
+    fs.writeFileSync(path.join(root, 'take.mp4'), '');
+    assert.equal(tools.length, 18);
+    for (const entry of tools) {
+      for (const confine of [false, true]) {
+        const out = out_dir => JSON.parse(buildCommand(entry, { ...callOf(entry), ...(out_dir === undefined ? {} : { out_dir }) }, { baseDir: root, installed, confine }).stdin).out;
+        const holds = (given, words, where) => {
+          const label = `${entry.name}${confine ? ' under confine' : ''}, ${where}: ${given.replace(root, '')}`;
+          if (words === undefined) assert.equal(out(given), path.resolve(root, given), label);
+          else assert.throws(() => out(given), { message: `out_dir: the folder given ${words}. Give a folder with a shorter name.` }, label);
+        };
+        for (const [name, here, ntfs] of NAMES) {
+          for (const given of [name, path.join(root, name), path.join('new', name), path.join(name, 'film')]) {
+            holds(given, here, 'here');
+            await onNtfs(() => holds(given, ntfs, 'on NTFS'));
+          }
+        }
+      }
+    }
+    assert.deepEqual(fs.readdirSync(root), ['take.mp4'], 'the disk is asked with nothing made');
+  } finally {
+    removeAll(root);
+  }
+});
+
+test('a default folder with a name its disk does not take, made from a file\'s name or a host, starts nothing, and an out_dir moves it', { skip: linux }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const said = (entry, words) => ({ message: `out_dir: the folder ${entry} saves in here ${words}: give out_dir a folder with a shorter name.` });
+  const out = (entry, input) => JSON.parse(buildCommand(tool(entry), input, { baseDir: root, installed }).stdin).out;
+  try {
+    // A track of 253 bytes, which is there, gives musicfit-<name> 258, and one of 250 bytes 255.
+    const [long, fits] = [83, 82].map(letters => '\u65e5'.repeat(letters));
+    for (const name of [long, fits]) fs.writeFileSync(path.join(root, `${name}.wav`), '');
+    const fit = (name, more = {}) => out('fit_music', { track: `${name}.wav`, length: 30, ...more });
+    assert.equal(fit(fits), path.join(root, `musicfit-${fits}`));
+    assert.throws(() => fit(long), said('fit_music', pastDisk(258)));
+    assert.equal(fit(long, { out_dir: 'fit' }), path.join(root, 'fit'));
+    await onNtfs(() => assert.equal(fit(long), path.join(root, `musicfit-${long}`)));
+    // A folder beside the file is asked of the disk that file is on.
+    for (const [name, words] of [[fits, pastDisk(257)], ['\u65e5'.repeat(81), undefined]]) {
+      fs.writeFileSync(path.join(root, `${name}.mp4`), '');
+      const reframe = () => out('reframe_video', { video: `${name}.mp4`, to: ['1:1'] });
+      if (words === undefined) assert.equal(reframe(), path.join(root, `reframekit-${name}`));
+      else assert.throws(reframe, said('reframe_video', words));
+    }
+    // A host is letters, digits, dots and hyphens alone, one byte each, so the folder's name is held by its form: 255 of them start.
+    const host = letters => `${'h'.repeat(63)}.${'h'.repeat(63)}.${'h'.repeat(63)}.${'h'.repeat(letters - 195)}.io`;
+    for (const [entry, prefix, key] of [['make_brand_kit', 'easybrandkit-', 'url'], ['make_font_kit', 'easyfontkit-', 'url'], ['take_screenshots', 'easyscreenshotkit-', 'url'], ['record_demo_video', 'easyscreenshotkit-demo-', 'url'], ['plan_launch_film', 'launch-film-', 'url'], ['make_launch_stills', 'launch-film-', 'source']]) {
+      const call = letters => ({ ...callOf(tool(entry)), [key]: `https://${host(letters)}/` });
+      const most = 255 - prefix.length;
+      assert.equal(out(entry, call(most)), path.join(root, `${prefix}${host(most)}`), entry);
+      const past = async () => assert.throws(() => out(entry, call(most + 1)), said(entry, pastAny(256)), entry);
+      await past();
+      await onNtfs(past);
+      assert.equal(out(entry, { ...call(most + 1), out_dir: 'site' }), path.join(root, 'site'), entry);
+    }
+  } finally {
+    removeAll(root);
+  }
+});
+
+// Where the whole path is what the system does not take, as macOS takes none of 1,024 bytes, the name is not the cause and is not
+// told as one.
+test('a name is not told as too long for its disk where the path is what the system does not take', { skip: linux }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const given = path.join(root, 'n'.repeat(200));
+  const build = () => JSON.parse(buildCommand(tool('take_screenshots'), { url: 'https://acme.com', out_dir: given }, { baseDir: root, installed }).stdin).out;
+  const takes = most => ({
+    lstatSync: lstat => function (file, ...rest) {
+      if (Buffer.byteLength(String(file)) > most) throw Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
+      return lstat.call(this, file, ...rest);
+    },
+  });
+  try {
+    await withFs(takes(Buffer.byteLength(given) - 1), () => assert.equal(build(), given));
+    await withFs({ lstatSync: lstat => function (file, ...rest) {
+      if (Buffer.byteLength(path.basename(String(file))) > 143) throw Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
+      return lstat.call(this, file, ...rest);
+    } }, () => assert.throws(build, { message: `out_dir: the folder given ${pastDisk(200)}. Give a folder with a shorter name.` }, 'eCryptfs takes 143 bytes in a name'));
   } finally {
     removeAll(root);
   }
@@ -133,8 +384,78 @@ test('a folder a kit saved in whose files\' paths are too long to read is told s
     assert.equal(unread.count, 1);
     assert.equal(unreadWords(unread), `makersmcp could not read an entry of what the kit saved, so the files above may not be all of them: ${path.join(folder, 'REPORT.md')}, as its path is 4,100 bytes, longer than the 4,095 a path may have.`);
     assert.equal(unreadWords({ count: 0 }), undefined);
+    // An entry that is there has a name its disk took, however long, so its name is never why it was not read, and where a system
+    // takes no path that long, as macOS takes none of 1,024 bytes, no bound it does not have is named.
+    const said = (first, why) => assert.equal(unreadWords({ count: 1, first }), `makersmcp could not read an entry of what the kit saved, so the files above may not be all of them: ${first.path}, as ${why}.`);
+    said({ path: `/${'n'.repeat(300)}/REPORT.md`, code: 'EACCES' }, 'makersmcp may not read it');
+    said({ path: `/${'n'.repeat(1030)}`, code: 'ENAMETOOLONG' }, 'its path is 1,031 bytes, longer than the system takes');
   } finally {
     process.chdir(here);
     removeAll(root);
+  }
+});
+
+// NTFS by ntfs-3g, as Linux mounts a Windows disk: the folder makersmcp starts in, the one --out names and an out_dir, each of 99
+// Japanese letters and one of Latin, 298 bytes, worked in 0.2.8 and go on working, and so does a file of a name that long.
+const ntfsTools = ['mkntfs', 'ntfs-3g', 'fusermount'].filter(name => spawnSync('which', [name]).status !== 0);
+test('on an NTFS disk makersmcp starts in, saves in and reads from names of 99 Japanese letters, 297 bytes, and refuses one of 256 letters', {
+  skip: linux || (ntfsTools.length > 0 && `${ntfsTools.join(' and ')} not on PATH`),
+  timeout: 180_000,
+}, async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const image = path.join(root, 'ntfs.img');
+  const disk = path.join(root, 'ntfs');
+  const clean = () => fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(disk);
+  fs.writeFileSync(image, '');
+  fs.truncateSync(image, 32 * 1024 * 1024);
+  const formatted = spawnSync('mkntfs', ['-F', '-f', '-Q', image], { encoding: 'utf8' });
+  const mounted = formatted.status === 0 ? spawnSync('ntfs-3g', ['-o', 'no_def_opts,silent', image, disk], { encoding: 'utf8' }) : formatted;
+  if (mounted.status !== 0) {
+    clean();
+    t.skip(`no NTFS disk can be mounted here: ${(mounted.stderr ?? '').trim()}`);
+    return;
+  }
+  try {
+    const wide = '\u65e5'.repeat(99);
+    const start = path.join(disk, `${wide}a`);
+    fs.mkdirSync(start);
+    const { MAKERSMCP_OUT, MAKERSMCP_KITS, MAKERSMCP_KIT_PATHS, ...env } = process.env;
+    const options = ['--kits', 'easybrandkit', '--kit-path', `easybrandkit=${fakekit}`];
+    const checked = (cwd, more = []) => {
+      const run = spawnSync(process.execPath, [bin, '--check', ...options, ...more], { cwd, env, encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+      return /^Node .*Files go to (.*)$/m.exec(run.stdout)[1];
+    };
+    assert.equal(checked(start), `${start} (set it with --out or MAKERSMCP_OUT).`);
+    const save = path.join(disk, `${wide}b`);
+    assert.equal(checked(disk, ['--out', save]), `${save} (set it with --out or MAKERSMCP_OUT). It does not exist yet; the first job makes it.`);
+    assert.equal(checked(disk, ['--out', path.join(disk, '\u65e5'.repeat(256))]), `${path.join(disk, '\u65e5'.repeat(256))} (set it with --out or MAKERSMCP_OUT). It ${pastAny(256)}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.`);
+    for (const [cwd, more, input, folder] of [
+      [start, [], {}, path.join(start, 'easybrandkit-acme.com')],
+      [start, [], { out_dir: `${wide}c` }, path.join(start, `${wide}c`)],
+      [disk, ['--out', save], {}, path.join(save, 'easybrandkit-acme.com')],
+    ]) {
+      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      try {
+        await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, ...options, ...more], cwd, env, stderr: 'ignore' }));
+        const result = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://acme.com', wait_seconds: 60, ...input } });
+        assert.notEqual(result.isError, true, result.content.map(item => item.text).join('\n'));
+        assert.equal(result.structuredContent.status, 'done');
+        assert.equal(result.structuredContent.folder, folder);
+        assert.ok(fs.existsSync(path.join(folder, 'REPORT.md')));
+      } finally {
+        await client.close();
+      }
+    }
+    const track = `${'\u65e5'.repeat(200)}.wav`;
+    fs.writeFileSync(path.join(start, track), '');
+    assert.equal(JSON.parse(buildCommand(tool('analyze_music'), { track }, { baseDir: start, installed }).stdin).track, path.join(start, track));
+    assert.throws(() => buildCommand(tool('take_screenshots'), { url: 'https://acme.com', out_dir: '\u65e5'.repeat(256) }, { baseDir: start, installed }), { message: `out_dir: the folder given ${pastAny(256)}. Give a folder with a shorter name.` });
+  } finally {
+    const off = spawnSync('fusermount', ['-u', disk], { encoding: 'utf8' });
+    // Unmounted, or the test fails saying so, as a disk left mounted would hold its folder.
+    assert.equal(off.status, 0, `the NTFS disk is still mounted at ${disk}: ${off.stderr.trim()}`);
+    clean();
   }
 });

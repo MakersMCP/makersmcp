@@ -1528,24 +1528,6 @@ for (const kit of kits) {
         }, tool.name);
         const refused = await kitRun({ ...object, out: past });
         assert.equal(refused.ran, false, `${tool.name}, a folder of ${tool.out.most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
-        // launch-film holds each name in the path to 255 bytes too, as ext4 and APFS take no longer name (out.mostName): at it the
-        // kit and makersmcp take the folder, of letters of two bytes too, and a byte past it both refuse it.
-        assert.equal(tool.out.mostName, kit.kit === 'launch-film' ? 255 : undefined, `${tool.name}: out.mostName`);
-        if (tool.out.mostName === undefined) continue;
-        for (const letter of ['n', ...(process.platform === 'linux' ? ['\u00e9'] : [])]) {
-          // A name of `bytes` bytes, of the letter, and an n where its bytes leave one over.
-          const size = Buffer.byteLength(letter);
-          const named = bytes => path.join(folder, `${letter.repeat(Math.floor(bytes / size))}${'n'.repeat(bytes % size)}`);
-          const label = `${tool.name}, a name of ${tool.out.mostName} bytes of ${letter}`;
-          assert.equal(checkedCall(tool, { ...input, out_dir: named(tool.out.mostName) }, folder, withKit).out, named(tool.out.mostName), label);
-          const fits = await kitRun({ ...object, out: named(tool.out.mostName) });
-          assert.ok(fits.ran, `${label}: the kit refused it:\n${fits.result.stderr}`);
-          const over = await kitRun({ ...object, out: named(tool.out.mostName + 1) });
-          assert.equal(over.ran, false, `${label} and one more: the kit took it`);
-          assert.throws(() => checkedCall(tool, { ...input, out_dir: named(tool.out.mostName + 1) }, folder, withKit), {
-            message: `out_dir: ${kit.kit} takes at most 255 bytes in each name in the path of the folder it saves in, as a disk takes no longer name, and was given one with a name of 256.`,
-          }, label);
-        }
       }
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -1588,9 +1570,9 @@ test('launch-film: makersmcp counts the address written in full as the kit does,
 });
 
 // most bounds a text, a list or a repeat, a whole number of bytes from 1 to 64 MiB, and mostItems a list or a repeat, a whole number
-// of items from 1 to 10,000, mostUnits a string, mostInFull an address with most, and out.most and out.mostName a folder handed with
-// out.flag, as a kit file loads.
-test('a kit file\'s most, mostItems, mostUnits, mostInFull, out.most and out.mostName are held to their kinds as it loads', () => {
+// of items from 1 to 10,000, mostUnits a string, mostInFull an address with most, and out.most a folder handed with out.flag, as a
+// kit file loads.
+test('a kit file\'s most, mostItems, mostUnits, mostInFull and out.most are held to their kinds as it loads', () => {
   const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
   const loads = (definition, param, fields) => () => {
     const copy = structuredClone(definition);
@@ -1638,11 +1620,6 @@ test('a kit file\'s most, mostItems, mostUnits, mostInFull, out.most and out.mos
   assert.doesNotThrow(outLoads({ most: 64 * 1024 * 1024 }));
   for (const fields of [{ most: 0 }, { most: 1.5 }, { most: '4096' }, { most: 64 * 1024 * 1024 + 1 }, { most: null }, { most: 4096, flag: undefined }]) {
     assert.throws(outLoads(fields), /fake_make: out\.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to 67108864, like 4096, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
-  }
-  // out.mostName bounds each name in that folder's path, a whole number of bytes of UTF-8 from 1 to 4096.
-  assert.doesNotThrow(outLoads({ mostName: 255 }));
-  for (const fields of [{ mostName: 0 }, { mostName: 2.5 }, { mostName: '255' }, { mostName: 4097 }, { mostName: null }, { mostName: 255, flag: undefined }]) {
-    assert.throws(outLoads(fields), /fake_make: out\.mostName is the most bytes of UTF-8 the kit takes in each name in the path of the folder it is handed, a whole number from 1 to 4096, like 255, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
   }
 });
 

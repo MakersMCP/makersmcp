@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
+import { NAME_MOST, nameNotTaken, nameTooLong, nearestThere, PATH_MOST } from './names.js';
 import { findProgram, programPath, wholePath } from './program.js';
-import { NAME_MOST, PATH_MOST, shownPath } from './quoted.js';
+import { shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
 const CHROME_NAMES = [
@@ -319,16 +320,20 @@ function writable(dir: string): boolean {
  */
 export const SAVE_FOLDER_MOST = PATH_MOST - 1 - NAME_MOST;
 
-/** Why the folder the kits save in is too long for them, in words, or nothing: past SAVE_FOLDER_MOST, or with a name past NAME_MOST. */
+/**
+ * Why the folder the kits save in is too long for them, in words, or nothing: past SAVE_FOLDER_MOST, or, where it is not there yet,
+ * with a name still to be made that no disk takes, or that its own does not, which the disk is asked with nothing made. What is there
+ * of it, like the folder makersmcp starts in, has names its disk took.
+ */
 export function folderLengthProblem(dir: string): string | undefined {
   const many = (count: number) => count.toLocaleString('en-US');
-  const fix = 'Set --out or MAKERSMCP_OUT to a folder with a shorter path.';
   const bytes = Buffer.byteLength(dir, 'utf8');
   if (bytes > SAVE_FOLDER_MOST) {
-    return `It is ${many(bytes)} bytes as a whole path, more than the ${many(SAVE_FOLDER_MOST)} makersmcp takes for the folder the kits save in, which leaves room in it for a folder of ${NAME_MOST} bytes within the ${many(PATH_MOST)} a path may have. ${fix}`;
+    return `It is ${many(bytes)} bytes as a whole path, more than the ${many(SAVE_FOLDER_MOST)} makersmcp takes for the folder the kits save in, which leaves room in it for a folder of ${NAME_MOST} bytes within the ${many(PATH_MOST)} a path may have. Set --out or MAKERSMCP_OUT to a folder with a shorter path.`;
   }
-  const long = dir.split(path.sep).find(name => Buffer.byteLength(name, 'utf8') > NAME_MOST);
-  return long === undefined ? undefined : `It holds a name of ${many(Buffer.byteLength(long, 'utf8'))} bytes, more than the ${NAME_MOST} a disk takes in one name. ${fix}`;
+  const there = nearestThere(dir);
+  const long = nameTooLong(dir, there) ?? nameNotTaken(dir, there);
+  return long === undefined ? undefined : `It ${long}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.`;
 }
 
 /**
@@ -344,8 +349,7 @@ export function folderProblem(dir: string): string | undefined {
     if (!statSync(dir).isDirectory()) return `It is a file, not a folder, so no kit can save there. ${fix}`;
     return writable(dir) ? undefined : `It cannot be written to, so no kit can save there. ${fix}`;
   }
-  let above = path.dirname(dir);
-  while (!existsSync(above) && path.dirname(above) !== above) above = path.dirname(above);
+  const above = nearestThere(path.dirname(dir));
   return existsSync(above) && statSync(above).isDirectory() && writable(above)
     ? 'It does not exist yet; the first job makes it.'
     : `It does not exist, and it cannot be made in ${shownPath(above)}. ${fix}`;

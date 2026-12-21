@@ -8,7 +8,8 @@ import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, typ
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
-import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, pathTooLong, shownGiven, shownPath } from './quoted.js';
+import { nameNotTaken, nameTooLong, pathTooLong } from './names.js';
+import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
 // Files a system leaves in any folder a person opens, which nobody misses.
@@ -1530,10 +1531,14 @@ export function buildCommand(
           throw new ArgumentError(`${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`);
         }
         value = resolve(name, text);
-        // A path too long for any file is told so, where the system says no more than that it has none there.
-        const tooLong = pathTooLong(value as string);
-        if (tooLong) throw new ArgumentError(`${name}: ${tooLong}, so no file can be there. ${param.description}`);
+        // A path too long for any file, or with a name its disk takes for none, is told so, where the system says no more than
+        // that it has none there.
+        const noFile = (why: string) => new ArgumentError(`${name}: the path ${why}, so no file can be there. ${param.description}`);
+        const tooLong = pathTooLong(value as string) ?? nameTooLong(value as string, baseDir);
+        if (tooLong) throw noFile(tooLong);
         if (!existsSync(value as string)) {
+          const notTaken = nameNotTaken(value as string, baseDir);
+          if (notTaken) throw noFile(notTaken);
           throw new MissingFileError(nothingAt(name, param, shownGivenPath(value as string, baseDir), text, paddedValue(name, param, text, context, asFile)), value as string);
         }
         // A kit that takes a file here only by a name with one ending, as reframekit takes cuts by .json, would refuse any other.
@@ -1660,23 +1665,23 @@ export function buildCommand(
       if (away) throw new ArgumentError(`out_dir: ${tool.name} takes no out_dir. Leave out_dir out.`);
     } else if (given !== undefined || named !== undefined) {
       // The kit holds the folder's path it is handed to its bound (out.most) before any work, as every kit holds its out to
-      // 4096 bytes, and launch-film each name in it (out.mostName), so one past either, given or the default in baseDir, is
-      // refused here, from the path as the kit gets it, before anything looks at it: under confine too, where resolve walks a
-      // path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is outside.
+      // 4096 bytes, so one past it, given or the default in baseDir, is refused here, from the path as the kit gets it, before
+      // anything looks at it, and so is one with a name longer than any disk takes (nameTooLong): under confine too, where resolve
+      // walks a path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is
+      // outside.
       const wanted = given !== undefined ? resolvedPath(baseDir, given) : path.resolve(baseDir, named!);
       const size = Buffer.byteLength(wanted, 'utf8');
       if (tool.out.most !== undefined && size > tool.out.most) {
         throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, given !== undefined));
       }
-      // A kit that holds each name in that path to a bound (out.mostName), as launch-film holds it to what a disk takes in a name,
-      // counted as it counts it, in bytes of UTF-8 of each name between the separators of the whole path.
-      const mostName = tool.out.mostName;
-      const longName = mostName === undefined ? undefined : wanted.split(path.sep).find(name => Buffer.byteLength(name, 'utf8') > mostName);
-      if (mostName !== undefined && longName !== undefined) {
-        throw new ArgumentError(outNameWords(kitOf(tool, context.installed), tool, mostName, Buffer.byteLength(longName, 'utf8'), given !== undefined));
-      }
+      const tooLong = nameTooLong(wanted, baseDir);
+      if (tooLong) throw new ArgumentError(outNameWords(tool, tooLong, given !== undefined));
       folder = given !== undefined ? resolve('out_dir', given) : wanted;
       if (given === undefined) held(asked, folder);
+      // A name of a folder still to be made that its disk does not take, which the kit would meet once its job had started, is
+      // asked of that disk here, once the folder is held to baseDir.
+      const notTaken = nameNotTaken(folder, baseDir);
+      if (notTaken) throw new ArgumentError(outNameWords(tool, notTaken, given !== undefined));
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
       if (object) object[flagMember(tool.out.flag)] = folder;
       else args.push(tool.out.flag, folder);
@@ -1902,16 +1907,14 @@ function outPastWords(kit: string, tool: ToolDefinition, most: number, size: num
 }
 
 /**
- * The refusal of a call whose folder to save in, as makersmcp hands it to the kit, a whole path, holds a name longer than the kit
- * takes (OutDefinition.mostName), `bytes` bytes of UTF-8: out_dir given, or the default folder, like launch-film-<host> for a host
- * of 244 letters, which an out_dir moves.
+ * The refusal of a call whose folder to save in has a name longer than any disk takes, or than its own does (nameTooLong and
+ * nameNotTaken, whose words `why` are): out_dir given, or the default folder, like launch-film-<host> for a host of 244 letters or
+ * musicfit-<name> for a track with a long one, which an out_dir moves.
  */
-function outNameWords(kit: string, tool: ToolDefinition, most: number, bytes: number, given: boolean): string {
-  const many = (count: number) => count.toLocaleString('en-US');
-  const takes = `out_dir: ${kit} takes at most ${many(most)} bytes in each name in the path of the folder it saves in, as a disk takes no longer name`;
+function outNameWords(tool: ToolDefinition, why: string, given: boolean): string {
   return given
-    ? `${takes}, and was given one with a name of ${many(bytes)}.`
-    : `${takes}, and the folder ${tool.name} saves in here has a name of ${many(bytes)}: give out_dir a folder with shorter names.`;
+    ? `out_dir: the folder given ${why}. Give a folder with a shorter name.`
+    : `out_dir: the folder ${tool.name} saves in here ${why}: give out_dir a folder with a shorter name.`;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */

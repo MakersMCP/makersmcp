@@ -18,7 +18,8 @@ import {
 import { FolderBusyError, JobManager, launcherProblem, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
 import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
-import { PATH_MOST, pathTooLong, shownPath } from './quoted.js';
+import { PATH_MOST } from './names.js';
+import { shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
 export const MAX_FILES = 200;
@@ -66,7 +67,7 @@ function cannotMake(error: unknown): string {
   if (code === 'EROFS') return 'the disk it is on takes no writes';
   if (code === 'ENOSPC' || code === 'EDQUOT') return 'the disk has no room left';
   if (code === 'ENOTDIR' || code === 'EEXIST') return 'a file stands where it or a folder above it would be';
-  if (code === 'ENAMETOOLONG') return 'its path is longer than the system takes';
+  if (code === 'ENAMETOOLONG') return 'its path, or a name in it, is longer than the system takes';
   return `the system would not make it${typeof code === 'string' && /^E[A-Z]+$/.test(code) ? ` (${code})` : ''}`;
 }
 
@@ -92,9 +93,11 @@ function noteUnread(unread: Unread | undefined, full: string, error: unknown): v
 export function unreadWords(unread: Unread | undefined): string | undefined {
   if (!unread?.count || !unread.first) return undefined;
   const { path: first, code } = unread.first;
-  const why = code === 'ENAMETOOLONG' || pathTooLong(first)
-    ? `its path is ${Buffer.byteLength(first, 'utf8').toLocaleString('en-US')} bytes, longer than the ${PATH_MOST.toLocaleString('en-US')} a path may have`
-    : code === 'EACCES' || code === 'EPERM' ? 'makersmcp may not read it' : `the system would not read it${code ? ` (${code})` : ''}`;
+  const bytes = Buffer.byteLength(first, 'utf8');
+  const long = (than: string) => `its path is ${bytes.toLocaleString('en-US')} bytes, longer than the ${than}`;
+  const why = bytes > PATH_MOST ? long(`${PATH_MOST.toLocaleString('en-US')} a path may have`)
+    : code === 'ENAMETOOLONG' ? long('system takes')
+      : code === 'EACCES' || code === 'EPERM' ? 'makersmcp may not read it' : `the system would not read it${code ? ` (${code})` : ''}`;
   const many = unread.count === 1 ? 'an entry' : `${unread.count.toLocaleString('en-US')} entries`;
   return `makersmcp could not read ${many} of what the kit saved, so the files above may not be all of them: ${shownPath(first)}, as ${why}.`;
 }
@@ -491,6 +494,12 @@ export class LocalBackend implements KitBackend {
       throw new NotStartedError(held && !isInstalled(held) ? `${kit.definition.kit} cannot run here: ${held.reason}.` : `${kit.definition.kit} is not installed here.`);
     }
 
+    // The folder the kits save in leaves room in it for a folder of a name's most within the bytes a path may have, and has no name
+    // its disk does not take. It is held before the call, as every kit starts in it whatever the call gives, so neither makersmcp
+    // nor the kit tells a name of it as one of the folder the call saves in, which an out_dir would move.
+    const length = folderLengthProblem(this.baseDir);
+    if (length) throw new NotStartedError(`Files go to ${shownPath(this.baseDir)}. ${length}`);
+
     let command;
     try {
       // A kit the tool runs that cannot run here stops the call in buildCommand, with the reason resolveKit gives (usedKitWords).
@@ -524,9 +533,6 @@ export class LocalBackend implements KitBackend {
     const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs), this.baseDir);
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
-    // The folder the kits save in leaves room in it for a folder of a name's most within the bytes a path may have.
-    const length = folderLengthProblem(this.baseDir);
-    if (length) throw new NotStartedError(`Files go to ${shownPath(this.baseDir)}. ${length}`);
     // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. Why it cannot be made is said in
     // makersmcp's own words, never the system's raw ones.
     try {
