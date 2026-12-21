@@ -22,6 +22,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { buildCommand, LocalBackend, loadKitDefinitions } from '../dist/server.js';
 import { folderProblem, kitEnvironment, SAVE_FOLDER_MOST } from '../dist/setup.js';
+import { ADDRESS_PADDED } from '../dist/args.js';
 import { listFiles, unreadWords } from '../dist/local-backend.js';
 
 const linux = process.platform !== 'linux' && 'its cases are held on Linux, where a path takes 4,095 bytes';
@@ -279,6 +280,51 @@ test('a path parameter too long for any file, or with a name its disk does not t
 /** The arguments of a call of `entry` without an out_dir: its required parameters, a file of the start folder for each that takes one. */
 const callOf = entry => Object.fromEntries(Object.entries(entry.params).filter(([, param]) => param.required).map(([name, param]) => [name,
   param.type === 'enum' ? param.values[0] : param.type === 'string' ? '30' : param.type.includes('url') ? 'https://acme.com' : name === 'cues' ? '0,3' : 'take.mp4']));
+
+// An address is no path: one given where a kit reads a file is told as an address, however long its parts are, as a signed one has a
+// part longer than any name, and not as a file with a name too long nor as one that is not there. One that a parameter of an address
+// or of a text does not take, with white space at its end or of another scheme, is told in that parameter's own words.
+test('an address given where a kit reads a file is told as one, for every parameter that takes a file, and its parts are held to the bound of no name', { skip: linux }, () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const signed = `https://acme.com/v/film.mp4?sig=${'s'.repeat(300)}`;
+  try {
+    fs.writeFileSync(path.join(root, 'take.mp4'), '');
+    const taking = type => kits.flatMap(kit => kit.tools).flatMap(entry => Object.entries(entry.params).filter(([, param]) => param.type === type).map(([name, param]) => [entry, name, param]));
+    const said = (entry, name, value, confine) => {
+      try {
+        buildCommand(entry, { ...callOf(entry), [name]: value }, { baseDir: root, installed, confine });
+        return 'taken';
+      } catch (error) {
+        return error.message;
+      }
+    };
+    assert.equal(taking('path').length, 37);
+    for (const confine of [false, true]) {
+      for (const [entry, name, param] of taking('path')) {
+        for (const value of [signed, 'HTTP://acme.com/film.mp4', ` ${signed}`, `s3://films/${'s'.repeat(300)}.mp4`, `file://${root}/take.mp4`, `https://acme.com/${'s'.repeat(5_000)}`]) {
+          assert.equal(said(entry, name, value, confine), `${name}: the kit cannot read a link. Give a path on this machine. ${param.description}`, `${entry.name}, ${name}: ${value.slice(0, 40)}`);
+        }
+        // No scheme is one letter long, which a disk of Windows is named by.
+        assert.equal(said(entry, name, 'C://film.mp4', confine), `${name}: there is nothing at ${path.join(root, 'C:', 'film.mp4')}`);
+      }
+      for (const [entry, name, param] of taking('url_or_path')) {
+        assert.equal(said(entry, name, `${signed} `, confine), `${name}: there is nothing at ${path.join(root, `${signed} `)}. ${ADDRESS_PADDED} A website's address starts with https://, like https://linear.app.`, entry.name);
+      }
+      for (const [entry, name, param] of taking('text_or_path')) {
+        assert.equal(said(entry, name, signed, confine), `${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`, entry.name);
+        const other = `s3://films/${'s'.repeat(300)}.json`;
+        assert.match(said(entry, name, other, confine), new RegExp(`^${name}: there is nothing at .*, and "s3://films/`), entry.name);
+      }
+    }
+    // A file at a path written as an address is, is read as any other.
+    const file = path.join(root, 'https:', 'acme.com', 'film.mp4');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+    assert.equal(JSON.parse(buildCommand(tool('analyze_music'), { track: 'https://acme.com/film.mp4' }, { baseDir: root, installed }).stdin).track, file);
+  } finally {
+    removeAll(root);
+  }
+});
 
 // Every kit saves in the folder makersmcp hands it, so makersmcp holds that folder's names itself for each of them: one its disk
 // does not take starts no job, given or made from a host or a file's name, on this machine and under confine.

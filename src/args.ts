@@ -948,6 +948,13 @@ function repeatLongerThanMost(items: readonly unknown[], flag: string | undefine
 }
 
 /**
+ * A text written as an address, a signed link, s3:// or file:// alike, with white space before it or none. It is no path, so where a
+ * file is read its parts are held to the bound of no name: a signed link has one longer than any name may be. No scheme is one letter
+ * long, as the name of a disk of Windows is.
+ */
+const ADDRESS_LIKE = /^\s*[a-z][a-z0-9+.-]+:\/\//i;
+
+/**
  * Whether the kit gets a parameter's value as a path: every value of a path, and a value of a
  * url_or_path or a text_or_path that is no link, or no text the parameter takes as it is. A text
  * on which the pattern runs V8's stack out, as the cuts pattern did on one of about 3 million
@@ -1531,13 +1538,17 @@ export function buildCommand(
           throw new ArgumentError(`${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`);
         }
         value = resolve(name, text);
+        const address = ADDRESS_LIKE.test(text);
+        if (address && param.type === 'path' && !existsSync(value as string)) {
+          throw new ArgumentError(`${name}: the kit cannot read a link. Give a path on this machine. ${param.description}`);
+        }
         // A path too long for any file, or with a name its disk takes for none, is told so, where the system says no more than
         // that it has none there.
         const noFile = (why: string) => new ArgumentError(`${name}: the path ${why}, so no file can be there. ${param.description}`);
-        const tooLong = pathTooLong(value as string) ?? nameTooLong(value as string, baseDir);
+        const tooLong = pathTooLong(value as string) ?? (address ? undefined : nameTooLong(value as string, baseDir));
         if (tooLong) throw noFile(tooLong);
         if (!existsSync(value as string)) {
-          const notTaken = nameNotTaken(value as string, baseDir);
+          const notTaken = address ? undefined : nameNotTaken(value as string, baseDir);
           if (notTaken) throw noFile(notTaken);
           throw new MissingFileError(nothingAt(name, param, shownGivenPath(value as string, baseDir), text, paddedValue(name, param, text, context, asFile)), value as string);
         }
