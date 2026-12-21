@@ -4,7 +4,9 @@
     "makersmcp": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.8"]
+      "args": ["-y", "makersmcp@0.2.8"],
+      "cwd": "${PLUGIN_DATA}",
+      "env": { "MAKERSMCP_OUT": "~/makersmcp" }
     }
   }
 }

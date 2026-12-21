@@ -133,7 +133,7 @@ mcp_servers:
 
 ### Other clients
 
-Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.8`.
+Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.8`. One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`.
 
 ### Run it from source
 

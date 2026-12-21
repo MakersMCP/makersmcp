@@ -51,6 +51,27 @@ test('the MCP configs and the README run the release in package.json', () => {
   assert.doesNotMatch(readme, /npx -y makersmcp(?!@)/, 'every npx in the README pins the version');
 });
 
+// A client that follows Agent Plugins v1, as Hermes does, reads mcp.json, and starts a server whose entry gives no cwd in the
+// plugin's own folder. That is a checkout of this repository, which npx takes for the package the command asks for, as its
+// package.json has that name and that version, so npx runs the bin the checkout does not hold and stops with "makersmcp: not
+// found". So the entry gives the data folder such a client makes for the plugin, where npx gets the package. What the kits
+// make would land in there, out of the user's sight, so the entry has them save in ~/makersmcp: the client hands the ~ on as
+// it stands, and makersmcp reads it as the home folder. tests/plugin.test.mjs runs mcp.json so, with that cwd and without it.
+test('mcp.json, which a client that follows Agent Plugins v1 reads, starts makersmcp in the plugin\'s data folder and has the kits save in ~/makersmcp, and the configs of the other clients give neither', () => {
+  assert.deepEqual(read('mcp.json'), {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
+    mcpServers: {
+      makersmcp: { type: 'stdio', command: 'npx', args: ['-y', `makersmcp@${version}`], cwd: '${PLUGIN_DATA}', env: { MAKERSMCP_OUT: '~/makersmcp' } },
+    },
+  });
+  // .mcp.json is Claude Code's and Codex's, and gemini-extension.json Gemini CLI's: neither is of that format.
+  for (const file of ['.mcp.json', 'gemini-extension.json']) {
+    assert.deepEqual(read(file).mcpServers, { makersmcp: { command: 'npx', args: ['-y', `makersmcp@${version}`] } }, file);
+  }
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(readme.includes(' One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`.'), 'the README says where a plugin\'s files go');
+});
+
 test('server.json, which the MCP Registry gets, names only settings makersmcp reads, none secret or needed, and the hosted endpoint', () => {
   const server = read('server.json');
   // The registry takes a description of at most 100 characters.
