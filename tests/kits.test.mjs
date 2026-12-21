@@ -1483,10 +1483,11 @@ function folderOfBytes(base, bytes) {
 
 // Every kit holds the path of the folder it is handed to save in to 4096 bytes before any work (its PATH_MOST), so each tool that
 // hands one (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes
-// the folder, past it the kit and makersmcp refuse it. A launch-film run that has easybrandkit make the brand, a plan or a film
-// given no brand and stills of a website, holds the folder shorter still, as it holds the brand/ it hands easybrandkit to the 4095
-// bytes a path may have on Linux (its FOLDER_MOST), in the run's part folder at its longest name (its src/out.js PART_NAME_MOST),
-// and its judgement of the call refuses one that leaves no room for them before any job.
+// the folder, past it the kit and makersmcp refuse it. Linux takes no path past 4095 bytes, so makersmcp, which asks the system,
+// refuses one at the bound too. A launch-film run that has easybrandkit make the brand, a plan or a film given no brand and stills
+// of a website, holds the folder shorter still, as it holds the brand/ it hands easybrandkit to the 4095 bytes a path may have on
+// Linux (its FOLDER_MOST), in the run's part folder at its longest name (its src/out.js PART_NAME_MOST), and its judgement of the
+// call refuses one that leaves no room for them before any job.
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
   const dry = Object.hasOwn(DRY_RUNS, kit.kit);
@@ -1504,10 +1505,14 @@ for (const kit of kits) {
         const input = Object.hasOwn(tool.params, 'brand') ? { brand: 'K' } : {};
         const at = folderOfBytes(folder, tool.out.most);
         const past = folderOfBytes(folder, tool.out.most + 1);
-        const object = checkedCall(tool, { ...input, out_dir: at }, folder);
-        assert.equal(object.out, at, tool.name);
+        const fitting = folderOfBytes(folder, 4095);
+        const object = checkedCall(tool, { ...input, out_dir: fitting }, folder);
+        assert.equal(object.out, fitting, tool.name);
+        assert.throws(() => checkedCall(tool, { ...input, out_dir: at }, folder), {
+          message: 'out_dir: the folder given is 4,096 bytes as a whole path, longer than the system takes. Give a folder with a shorter path.',
+        }, tool.name);
         const brandPart = kit.kit === 'launch-film' && tool.uses !== undefined && input.brand === undefined;
-        const taken = await kitRun(object);
+        const taken = await kitRun({ ...object, out: at });
         if (brandPart) {
           assert.equal(taken.ran, false, `${tool.name}: launch-film took a folder that leaves no room for its part folder`);
           assert.match(taken.result.stderr, /so the brand\/ in the run's part folder there, which launch-film hands easybrandkit, can be \d+, longer than the 4095 a path may have on Linux, as easybrandkit takes it: give a shorter --out$/, tool.name);

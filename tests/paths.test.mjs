@@ -343,7 +343,8 @@ test('a folder to save in with a name its disk does not take starts nothing, for
           else assert.throws(() => out(given), { message: `out_dir: the folder given ${words}. Give a folder with a shorter name.` }, label);
         };
         for (const [name, here, ntfs] of NAMES) {
-          for (const given of [name, path.join(root, name), path.join('new', name), path.join(name, 'film')]) {
+          // The last is a folder all the same, however like a web address it is written: only a file a kit reads is told as one.
+          for (const given of [name, path.join(root, name), path.join('new', name), path.join(name, 'film'), `https://acme.com/${name}`]) {
             holds(given, here, 'here');
             await onNtfs(() => holds(given, ntfs, 'on NTFS'));
           }
@@ -392,24 +393,63 @@ test('a default folder with a name its disk does not take, made from a file\'s n
   }
 });
 
-// Where the whole path is what the system does not take, as macOS takes none of 1,024 bytes, the name is not the cause and is not
-// told as one.
-test('a name is not told as too long for its disk where the path is what the system does not take', { skip: linux }, async () => {
+// The system says of a whole path longer than it takes, as macOS says of one of 1,024 bytes, what it says of a name longer than its
+// disk takes, so the whole path is asked first, and a long path is never told as a name too long, whatever the names in it. What a
+// run makes in the folder it saves in is the kit's to count, as it asks the system about its own names once its job has started,
+// before any work: its bound of that folder (out.most) leaves room for the longest name a run can meet there, which few runs do.
+test('a whole path longer than the system takes, as macOS takes none of 1,024 bytes, is told as its path, never as a name in it', { skip: linux }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
-  const given = path.join(root, 'n'.repeat(200));
-  const build = () => JSON.parse(buildCommand(tool('take_screenshots'), { url: 'https://acme.com', out_dir: given }, { baseDir: root, installed }).stdin).out;
-  const takes = most => ({
+  const shots = tool('take_screenshots');
+  const out = (input, entry = shots) => JSON.parse(buildCommand(entry, { url: 'https://acme.com', ...input }, { baseDir: root, installed }).stdin).out;
+  // lstat as a system answers that takes `most` bytes of a whole path and `names` bytes of a name in it.
+  const takes = (most, names, callback) => withFs({
     lstatSync: lstat => function (file, ...rest) {
-      if (Buffer.byteLength(String(file)) > most) throw Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
+      const text = String(file);
+      if (Buffer.byteLength(text) > most || text.split(path.sep).some(name => Buffer.byteLength(name) > names)) throw Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
       return lstat.call(this, file, ...rest);
     },
-  });
+  }, callback);
+  const past = bytes => `is ${bytes.toLocaleString('en-US')} bytes as a whole path, longer than the system takes`;
+  // The nearest folder that is there, with an even and an odd number of bytes in its path.
+  const bases = ['two', 'four'].map(name => path.join(root, name));
+  const track = given => buildCommand(tool('analyze_music'), { track: given }, { baseDir: root, installed });
+  const taken = given => {
+    assert.equal(out({ out_dir: given }), given);
+    assert.throws(() => track(given), error => error.message.startsWith('track: there is nothing at '));
+  };
+  const refused = given => {
+    const said = past(Buffer.byteLength(given));
+    assert.throws(() => out({ out_dir: given }), { message: `out_dir: the folder given ${said}. Give a folder with a shorter path.` });
+    assert.throws(() => track(given), error => error.message.startsWith(`track: the path ${said}, so no file can be there. `));
+    assert.equal(folderProblem(given), `It ${said}. Set --out or MAKERSMCP_OUT to a folder with a shorter path.`);
+  };
   try {
-    await withFs(takes(Buffer.byteLength(given) - 1), () => assert.equal(build(), given));
-    await withFs({ lstatSync: lstat => function (file, ...rest) {
-      if (Buffer.byteLength(path.basename(String(file))) > 143) throw Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
-      return lstat.call(this, file, ...rest);
-    } }, () => assert.throws(build, { message: `out_dir: the folder given ${pastDisk(200)}. Give a folder with a shorter name.` }, 'eCryptfs takes 143 bytes in a name'));
+    for (const base of bases) {
+      fs.mkdirSync(base);
+      // To the byte, on the system here, which takes 4,095, and on one as macOS.
+      taken(pathOfBytes(base, 4095));
+      await takes(1023, 255, () => {
+        taken(pathOfBytes(base, 1023));
+        assert.equal(folderProblem(pathOfBytes(base, 1023)), 'It does not exist yet; the first job makes it.');
+        refused(pathOfBytes(base, 1024));
+      });
+    }
+    await takes(1023, 255, async () => {
+      // A name this disk does not take in a path this system does not take, and in one it does.
+      refused(path.join(root, '\u65e5'.repeat(99), pathOfBytes('/', 900)));
+      assert.throws(() => out({ out_dir: '\u65e5'.repeat(99) }), { message: `out_dir: the folder given ${pastDisk(297)}. Give a folder with a shorter name.` });
+      // The default folder, which an out_dir moves.
+      const deep = pathOfBytes(root, 1000);
+      assert.throws(() => buildCommand(shots, { url: 'https://acme.com' }, { baseDir: deep, installed }), { message: `out_dir: the folder take_screenshots saves in here ${past(1000 + '/easyscreenshotkit-acme.com'.length)}: give out_dir a folder with a shorter path.` });
+      // A kit whose bound of that folder leaves 542 bytes, as reframekit's does.
+      const most = pathOfBytes(root, 1023);
+      assert.equal(out({ out_dir: most }, { ...shots, out: { ...shots.out, most: 4095 - 542 } }), most);
+    });
+    // eCryptfs takes 143 bytes in a name.
+    await takes(4095, 143, () => {
+      assert.equal(out({ out_dir: 'n'.repeat(143) }), path.join(root, 'n'.repeat(143)));
+      assert.throws(() => out({ out_dir: 'n'.repeat(144) }), { message: `out_dir: the folder given ${pastDisk(144)}. Give a folder with a shorter name.` });
+    });
   } finally {
     removeAll(root);
   }

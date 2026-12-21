@@ -1,11 +1,11 @@
 // How long a path and a name in it may be, in makersmcp's words, where Node says ENAMETOOLONG or no more than that nothing is there.
 //
-// Linux takes a path of 4,095 bytes, PATH_MAX counting the NUL that ends one. How long a name may be is for the disk it is on to say:
-// most of Linux's take 255 bytes, eCryptfs 143, and NTFS 255 characters as UTF-16 counts them, on Linux too, so a folder named with
-// 99 Japanese letters, 297 bytes, is one on a Windows disk and none on ext4. No disk takes more than 255 such characters, so a name
-// past them is refused by its form, before anything looks at it (nameTooLong), and one within them that not every disk takes is asked
-// of its own before a job starts (nameNotTaken). Only a name still to be made or looked for is held so: a folder that is there has
-// names its disk took, the one makersmcp starts in among them.
+// Linux takes a path of 4,095 bytes, PATH_MAX counting the NUL that ends one, and macOS one of 1,023. How long a name may be is for the
+// disk it is on to say: most of Linux's take 255 bytes, eCryptfs 143, and NTFS 255 characters as UTF-16 counts them, on Linux too, so a
+// folder named with 99 Japanese letters, 297 bytes, is one on a Windows disk and none on ext4. No disk takes more than 255 such
+// characters, so a name past them is refused by its form, before anything looks at it (nameTooLong), and what not every system or disk
+// takes is asked of its own before a job starts, the whole path and then each name (pastDisk). Only a name still to be made or looked
+// for is held so: a folder that is there has names its disk took, the one makersmcp starts in among them.
 import { existsSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 
@@ -13,16 +13,23 @@ import path from 'node:path';
 export const PATH_MOST = 4095;
 /** The most characters of a name any disk takes, as UTF-16 counts them, and the most bytes most of Linux's take. */
 export const NAME_MOST = 255;
-/** The most bytes of a name every disk takes, eCryptfs's most: a name within them is asked of none. */
+/** The most bytes of a whole path every system takes, macOS's most, and of a name every disk takes, eCryptfs's: what is within them is asked of none. */
+const PATH_LEAST = 1023;
 const NAME_LEAST = 143;
+
+/** What is too long in a path: why, in words that follow what the path is called, and whether its whole path or a name in it is to be shorter. */
+export interface TooLong {
+  why: string;
+  shorter: 'path' | 'name';
+}
 
 const many = (count: number) => count.toLocaleString('en-US');
 const bytesOf = (text: string) => Buffer.byteLength(text, 'utf8');
 
-/** Why no file can be at `file`, a whole path, for its length, in words that follow what it is called, or nothing. */
-export function pathTooLong(file: string): string | undefined {
+/** Whether `file`, a whole path, is longer than any path Linux takes, by its form alone. */
+export function pathTooLong(file: string): TooLong | undefined {
   const bytes = bytesOf(file);
-  return bytes > PATH_MOST ? `is ${many(bytes)} bytes as a whole path, longer than the ${many(PATH_MOST)} a path may have` : undefined;
+  return bytes > PATH_MOST ? { why: `is ${many(bytes)} bytes as a whole path, longer than the ${many(PATH_MOST)} a path may have`, shorter: 'path' } : undefined;
 }
 
 /** The names of `file`, a whole path, past those it shares with the folder `along` from the root down, in order. */
@@ -50,13 +57,12 @@ export function nearestThere(file: string): string {
 }
 
 /**
- * Why no disk takes a name of `file`, a whole path, by its form alone, in words that follow what the path is called, or nothing. The
- * names `file` shares with `along`, the folder makersmcp starts in or the nearest one that is there, are not the call's and are not
- * held.
+ * Whether `file`, a whole path, holds a name no disk takes, by its form alone. The names it shares with `along`, the folder makersmcp
+ * starts in or the nearest one that is there, are not the call's and are not held.
  */
-export function nameTooLong(file: string, along: string): string | undefined {
+export function nameTooLong(file: string, along: string): TooLong | undefined {
   const long = namesPast(file, along).find(name => name.length > NAME_MOST);
-  return long === undefined ? undefined : `holds a name of ${many(long.length)} characters, as UTF-16 counts them, more than the ${NAME_MOST} any disk takes in one name`;
+  return long === undefined ? undefined : { why: `holds a name of ${many(long.length)} characters, as UTF-16 counts them, more than the ${NAME_MOST} any disk takes in one name`, shorter: 'name' };
 }
 
 /** Whether the system says a path is too long for it, or a name in it for its disk. */
@@ -70,28 +76,26 @@ function tooLongAt(file: string): boolean {
 }
 
 /**
- * Whether the disk of the folder `there` takes no name as long as `name`. lstat asks it, with nothing made: the system answers
- * ENAMETOOLONG where a mkdir would. It answers so too where the path is what it does not take, as macOS takes none of 1,024 bytes, and
- * then a path as long of names of one dot, `there` itself, gets the same answer: the name is not why.
+ * Whether the system takes no path as long as `file`, or the disk it would be on no name in it, as they say themselves: lstat
+ * answers ENAMETOOLONG where a mkdir or an open would, with nothing made. It answers the same for both, so the whole path is asked
+ * first, as a path as long but of names of one dot, which stand for the nearest folder that is there, and a long path is never told
+ * as a name too long. Then each name of `file` that is not there yet and that not every disk takes (NAME_LEAST) is asked for right
+ * under that folder, as lstat of the whole path stops at the first folder that is not there and looks at no name after it. The names
+ * `file` shares with `along` are not the call's and are not held (nameTooLong). What a kit makes in a folder it saves in is not
+ * counted: the kit asks about its own names before any work, and its bound of the folder (out.most) leaves more than they take.
  */
-function notTaken(there: string, name: string): boolean {
-  const at = path.join(there, name);
-  return tooLongAt(at) && !tooLongAt(`${there}${`${path.sep}.`.repeat(Math.ceil((bytesOf(at) - bytesOf(there)) / 2))}`);
-}
-
-/**
- * Why the disk `file`, a whole path, would be on takes no file or folder of a name in it, in words that follow what the path is
- * called, or nothing. Each name of `file` that is not there yet and that not every disk takes (NAME_LEAST) is asked for right under
- * the nearest folder that is there, as lstat of the whole path stops at the first folder that is not and looks at no name after it.
- * The names `file` shares with `along` are not the call's and are not held (nameTooLong).
- */
-export function nameNotTaken(file: string, along: string): string | undefined {
+export function pastDisk(file: string, along: string): TooLong | undefined {
   const long = (names: string[]) => names.filter(name => bytesOf(name) > NAME_LEAST);
   const own = long(namesPast(file, along));
-  if (!own.length) return undefined;
+  const bytes = bytesOf(file);
+  if (!own.length && bytes <= PATH_LEAST) return undefined;
   const there = nearestThere(file);
+  const more = bytes - bytesOf(there);
+  if (bytes > PATH_LEAST && tooLongAt(`${there}${`${path.sep}.`.repeat(more >> 1)}${path.sep.repeat(more % 2)}`)) {
+    return { why: `is ${many(bytes)} bytes as a whole path, longer than the system takes`, shorter: 'path' };
+  }
   const missing = long(namesPast(file, there));
   // Both are the last names of the path, so the fewer of them are those of the call that are not there.
-  const name = (missing.length < own.length ? missing : own).find(each => notTaken(there, each));
-  return name === undefined ? undefined : `holds a name of ${many(bytesOf(name))} bytes, longer than its disk takes in one name`;
+  const name = (missing.length < own.length ? missing : own).find(each => tooLongAt(path.join(there, each)));
+  return name === undefined ? undefined : { why: `holds a name of ${many(bytesOf(name))} bytes, longer than its disk takes in one name`, shorter: 'name' };
 }

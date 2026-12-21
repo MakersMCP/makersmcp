@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
-import { NAME_MOST, nameNotTaken, nameTooLong, nearestThere, PATH_MOST } from './names.js';
+import { NAME_MOST, nameTooLong, nearestThere, pastDisk, PATH_MOST } from './names.js';
 import { findProgram, programPath, wholePath } from './program.js';
 import { shownPath } from './quoted.js';
 import { inWords } from './texts.js';
@@ -347,8 +347,8 @@ export function folderLengthProblem(dir: string): string | undefined {
     return `It is ${many(bytes)} bytes as a whole path, more than the ${many(SAVE_FOLDER_MOST)} makersmcp takes for the folder the kits save in, which leaves room in it for a folder of ${NAME_MOST} bytes within the ${many(PATH_MOST)} a path may have. Set --out or MAKERSMCP_OUT to a folder with a shorter path.`;
   }
   const there = nearestThere(dir);
-  const long = nameTooLong(dir, there) ?? nameNotTaken(dir, there);
-  return long === undefined ? undefined : `It ${long}. Set --out or MAKERSMCP_OUT to a folder with a shorter name.`;
+  const long = nameTooLong(dir, there) ?? pastDisk(dir, there);
+  return long === undefined ? undefined : `It ${long.why}. Set --out or MAKERSMCP_OUT to a folder with a shorter ${long.shorter}.`;
 }
 
 /**
