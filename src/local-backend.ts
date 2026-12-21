@@ -433,7 +433,8 @@ export interface LocalBackendOptions {
   /**
    * The environment kits run with. Default: this process's. A service can keep its own secrets
    * from them. Each kit gets the Chrome, ffmpeg and ffprobe a setting in it names under every
-   * name a kit reads them by (setup.ts kitEnvironment).
+   * name a kit reads them by, and a relative temp folder as a whole path from the folder this
+   * process runs in (setup.ts kitEnvironment).
    */
   env?: NodeJS.ProcessEnv;
   /**

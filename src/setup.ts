@@ -108,6 +108,9 @@ const REFUSE_READERS: ReadonlyArray<{ kit: string; file: string[]; read: string 
 /** The addresses of a long MAKERSMCP_REFUSE_ADDRESSES that check_setup writes out, before the count of the rest. */
 const REFUSE_SHOWN = 10;
 
+/** The settings that name the temp folder, as Node's os.tmpdir() reads them. */
+const TEMP_SETTINGS = ['TMPDIR', 'TMP', 'TEMP'];
+
 type Env = NodeJS.ProcessEnv;
 
 /** Whether a setting names a file, as a program has to be: a folder, like a macOS app bundle, is none. */
@@ -200,7 +203,8 @@ export function findFfprobe(env: Env = process.env, cwd: string = process.cwd())
  * from no folder in particular, like bin/chromium, is left as the user set it: check_setup
  * names it, and LocalBackend starts no tool that reads a program from it (settingProblems).
  * Its PATH holds PATH's absolute folders alone, and /usr/bin and /bin off Windows where none is
- * left (wholePath). `cwd` is the folder the kits start in.
+ * left (wholePath), and its temp folder is a whole path (TEMP_SETTINGS). `cwd` is the folder the
+ * kits start in.
  */
 export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES, cwd: string = process.cwd()): Env {
   const out: Env = { ...env };
@@ -222,6 +226,17 @@ export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = P
   const probe = fromEnv(env, FFPROBE_SETTINGS, cwd);
   for (const [name, ffmpegs] of FFPROBE_BESIDE) {
     give([name], probe ?? besideOf(fromEnv(env, ffmpegs, cwd)), besideOf(fromEnv(out, ffmpegs, cwd)) ?? onPath('ffprobe', out, cwd));
+  }
+  // A kit starts in `cwd`, so a temp folder given from no folder in particular, as TMPDIR=./tmp, which os.tmpdir() and the programs a
+  // kit starts read, would name another one there: it is made whole from the folder makersmcp runs in, where it was given.
+  for (const name of TEMP_SETTINGS) {
+    const dir = out[name];
+    if (!dir || path.isAbsolute(dir)) continue;
+    try {
+      out[name] = path.resolve(dir);
+    } catch {
+      // The folder makersmcp runs in is gone, and the temp folder with it.
+    }
   }
   // The PATH a kit gets holds PATH's absolute folders alone, as the kits hand the programs they start (wholePath), so a kit and
   // every program it starts by a bare name, as a browser's wrapper script starts readlink, find none in the folder they start in.

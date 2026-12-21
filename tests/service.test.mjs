@@ -216,6 +216,24 @@ test('a launcher named by a bare name is started from an absolute folder of PATH
   });
 });
 
+// A kit starts in the folder it saves in, so a temp folder given from no folder in particular, as TMPDIR=./tmp, is made whole from the
+// folder makersmcp runs in before a job gets it (kitEnvironment), and one that is whole stays as it is.
+test('a temp folder given from no folder in particular reaches a job as a whole path from the folder makersmcp runs in', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    const told = path.join(root, 'temp-told');
+    const launch = path.join(root, 'templog');
+    writeFileSync(launch, `#!/bin/sh\nprintf '%s\\n' "$TMPDIR" "$TMP" "$TEMP" > ${sh(told)}\nshift\nexec ${sh(process.execPath)} ${sh(supervisor)} "$@"\n`, { mode: 0o755 });
+    const { backend, start } = backendWith({ baseDir, launcher: [launch, 'run'], env: { PATH: process.env.PATH, TMPDIR: './tmp', TMP: 'other', TEMP: '/var/tmp/' } });
+    const started = await start('fake_make', { url: 'https://example.com' });
+    let view = await backend.wait(started.id, 20);
+    for (let waits = 1; waits < 6 && view.status === 'running'; waits++) view = await backend.wait(started.id, 20);
+    assert.equal(view.status, 'done', view.failure);
+    assert.notEqual(process.cwd(), baseDir);
+    assert.deepEqual(readFileSync(told, 'utf8').trimEnd().split('\n'), [path.join(process.cwd(), 'tmp'), path.join(process.cwd(), 'other'), '/var/tmp/']);
+    await backend.close();
+  });
+});
+
 test('a launcher job\'s cancel closes its supervisor\'s stdin, which stops the kit and what it started, where no signal reaches them', { skip: notPosix }, async () => {
   await withFolder(async ({ root, baseDir }) => {
     const { launcher, launched } = writeLauncher(root);

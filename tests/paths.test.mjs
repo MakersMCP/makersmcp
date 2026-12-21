@@ -8,7 +8,8 @@
 // A disk's bound on one name is its own: most of Linux's take 255 bytes, and NTFS takes 255 characters as UTF-16 counts them, on
 // Linux too, so a project folder named with 99 Japanese letters, 297 bytes, works on a Windows disk and is no name on ext4. So a name
 // is refused by its form alone only past 255 such characters, and any other is asked of its disk before a job starts, with nothing
-// made; and never a name of a folder that is there, the one makersmcp starts in among them.
+// made; and never a name of a folder that is there, the one makersmcp starts in among them. And a kit starts in the folder the kits
+// save in, so a temp folder given from no folder in particular reaches it whole.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { buildCommand, LocalBackend, loadKitDefinitions } from '../dist/server.js';
-import { folderProblem, SAVE_FOLDER_MOST } from '../dist/setup.js';
+import { folderProblem, kitEnvironment, SAVE_FOLDER_MOST } from '../dist/setup.js';
 import { listFiles, unreadWords } from '../dist/local-backend.js';
 
 const linux = process.platform !== 'linux' && 'its cases are held on Linux, where a path takes 4,095 bytes';
@@ -457,5 +458,30 @@ test('on an NTFS disk makersmcp starts in, saves in and reads from names of 99 J
     // Unmounted, or the test fails saying so, as a disk left mounted would hold its folder.
     assert.equal(off.status, 0, `the NTFS disk is still mounted at ${disk}: ${off.stderr.trim()}`);
     clean();
+  }
+});
+
+// A kit starts in the folder the kits save in, so a temp folder given from no folder in particular, as TMPDIR=./tmp, would name
+// another one there than where makersmcp starts, or none: the environment a kit gets holds it whole.
+test('a temp folder given from no folder in particular is made whole in the environment a kit gets, from the folder makersmcp runs in', () => {
+  const places = { chrome: [], ffmpeg: [] };
+  const elsewhere = path.resolve('/save');
+  for (const name of ['TMPDIR', 'TMP', 'TEMP']) {
+    const given = value => kitEnvironment({ PATH: process.env.PATH, [name]: value }, places, elsewhere)[name];
+    for (const value of ['./tmp', 'tmp', '../tmp', '.', 'a folder/tmp/']) assert.equal(given(value), path.resolve(value), `${name}=${value}`);
+    for (const value of [path.resolve('/var/tmp'), `${path.resolve('/var/tmp')}${path.sep}`, '', undefined]) assert.equal(given(value), value, `${name}=${value}`);
+  }
+  assert.equal(Object.hasOwn(kitEnvironment({ PATH: process.env.PATH }, places, elsewhere), 'TMPDIR'), false);
+});
+
+test('where the folder makersmcp runs in is gone, a temp folder given from it stays as it is, and the environment is made all the same', { skip: linux }, () => {
+  const here = process.cwd();
+  const gone = fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-'));
+  try {
+    process.chdir(gone);
+    fs.rmdirSync(gone);
+    assert.equal(kitEnvironment({ PATH: '/usr/bin:/bin', TMPDIR: './tmp' }, { chrome: [], ffmpeg: [] }, '/').TMPDIR, './tmp');
+  } finally {
+    process.chdir(here);
   }
 });
