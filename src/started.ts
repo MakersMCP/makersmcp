@@ -33,8 +33,8 @@ export function treeKillCommand(pid: number, env: Env = process.env): [string, s
 
 /**
  * A launcher's program, the first word of LocalBackendOptions.launcher, by its whole path, as the job starts it from `cwd` with
- * `env`: a whole path as it is, a bare name as the resolver finds it in PATH's absolute folders, and else the words that refuse
- * it, for a path from no folder in particular or a name found in no absolute folder of PATH.
+ * `env`: a whole path as path.resolve leaves it, a bare name as the resolver finds it in PATH's absolute folders, and else the
+ * words that refuse it, for a path from no folder in particular or a name found in no absolute folder of PATH.
  */
 export function launcherProgram(name: string, env: Env, cwd: string): { file: string } | { words: string } {
   const at = programPath(name, { env, cwd });

@@ -126,19 +126,20 @@ function namesFile(value: string | undefined): value is string {
 /**
  * The whole path of the program `name` on PATH, as the kits' resolver finds it (src/program.ts): in PATH's absolute folders
  * alone, never in an empty entry, . or another relative one, which stand for the folder a program starts in, and on Windows
- * with each extension of PATHEXT. `cwd` is the folder the kits start in, from whose drive Windows reads a folder of PATH from the
- * root of a drive left unnamed.
+ * with .com and .exe after it alone, as Node.js starts a .bat or a .cmd only through a shell. With no PATH set at all, off
+ * Windows, it is looked for in /usr/bin and /bin, as the system does. `cwd` is the folder the kits start in, from whose drive
+ * Windows reads a folder of PATH from the root of a drive left unnamed.
  */
 function onPath(name: string, env: Env, cwd: string): string | undefined {
   return findProgram(name, { env, cwd }) ?? undefined;
 }
 
 /**
- * The program a setting names, as the kits' resolver reads it (programPath): its whole path, the setting's own when it is a whole
- * path to a file, and for a bare command name, like ffmpeg, the program of that name in PATH's absolute folders; 'relative' for
- * a path with a folder in it that is not whole, which a kit would read from the folder it starts in and the kits refuse; and
- * nothing when it names no program file: a folder, like a macOS app bundle, a file that is not there, or a command that is not
- * on PATH.
+ * The program a setting names, as the kits' resolver reads it (programPath): its whole path, the setting's own as path.resolve
+ * leaves it when it is a whole path to a file, and for a bare command name, like ffmpeg, the program of that name in PATH's
+ * absolute folders; 'relative' for a path with a folder in it that is not whole, which a kit would read from the folder it starts
+ * in and the kits refuse; and nothing when it names no program file: a folder, like a macOS app bundle, a file that is not there,
+ * or a command that is not on PATH.
  */
 function programAt(value: string | undefined, env: Env, cwd: string): string | 'relative' | undefined {
   if (!value) return undefined;
@@ -190,12 +191,11 @@ export function findFfprobe(env: Env = process.env, cwd: string = process.cwd())
  * The environment a kit runs with: the one given, with the Chrome, the ffmpeg and the ffprobe
  * check_setup reports under each name a kit reads them by, so every kit runs the program
  * check_setup names. A name that names a program is kept, as the user's choice for the kits
- * that read it, as its whole path: a whole path to a file as it is, and a bare command name,
- * like ffmpeg, as the program of that name in PATH's absolute folders (src/program.ts), never
- * a bare name, which a kit would look up from the folder it starts in, where PATH holds . or
- * an empty entry. Any other name gets the program a setting names under another of its names,
- * so
- * FFMPEG_PATH, which check_setup tells the user to set, reaches launch-film as
+ * that read it, as its whole path: a whole path to a file as path.resolve leaves it, and a bare
+ * command name, like ffmpeg, as the program of that name in PATH's absolute folders
+ * (src/program.ts), never a bare name, which a kit would look up from the folder it starts in,
+ * where PATH holds . or an empty entry. Any other name gets the program a setting names under
+ * another of its names, so FFMPEG_PATH, which check_setup tells the user to set, reaches launch-film as
  * LAUNCH_FILM_FFMPEG, with FFPROBE_PATH and LAUNCH_FILM_FFPROBE the ffprobe beside it, and
  * FFPROBE_PATH reaches launch-film as LAUNCH_FILM_FFPROBE. Without such a setting,
  * a name that is not set gets the program found on PATH or in its usual places, which not

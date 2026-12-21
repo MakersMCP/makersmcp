@@ -1,8 +1,8 @@
 // The programs makersmcp hands a kit or starts itself, each by its whole path, as the kits' canonical resolver finds it
 // (src/program.ts): a bare name in PATH's absolute folders alone, never in an empty entry, . or another relative one, which stand
-// for the folder a program starts in, nor in that folder; a setting that names a program by a whole path taken as it is, by a bare
-// name looked up the same way, and by a path from no folder in particular refused in makersmcp's words. A program of that name put
-// in the folder makersmcp or a kit starts in is never the one handed on or started.
+// for the folder a program starts in, nor in that folder; a setting that names a program by a whole path taken as path.resolve
+// leaves it, by a bare name looked up the same way, and by a path from no folder in particular refused in makersmcp's words. A
+// program of that name put in the folder makersmcp or a kit starts in is never the one handed on or started.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { forgetPrograms } from '../dist/program.js';
 import { kitEnvironment, settingProblems } from '../dist/setup.js';
-import { taskkillFile, treeKillCommand } from '../dist/started.js';
+import { launcherProgram, taskkillFile, treeKillCommand } from '../dist/started.js';
 
 const posix = process.platform === 'win32' && 'the programs here are shell scripts';
 const NO_PLACES = { chrome: [], ffmpeg: [] };
@@ -75,6 +75,46 @@ test('a setting that names a program by a path from no folder in particular is l
     assert.equal(kitEnvironment({ PATH: '/usr/bin:/bin', CHROME_PATH: whole }, NO_PLACES, dir).CHROME_PATH, whole);
   } finally {
     process.chdir(here);
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The system finds no file by the first two of these, nor by the last, while every released kit read a setting as path.resolve
+// leaves it, and so found the program, and the ffprobe beside an ffmpeg, by each.
+test('a whole path in a setting, or of a launcher, is read as path.resolve leaves it, so one with a slash at its end, or through a folder that is not there, names its file', { skip: posix }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  try {
+    const at = name => path.join(dir, name);
+    for (const name of ['chromium', 'ffmpeg', 'ffprobe']) program(dir, name);
+    for (const written of [file => `${file}/`, file => `${file}/.`, file => `/${file}`, file => `${path.dirname(file)}/./${path.basename(file)}`, file => `${path.dirname(file)}/none/../${path.basename(file)}`]) {
+      forgetPrograms();
+      const given = { PATH: '', CHROME_PATH: written(at('chromium')), FFMPEG_PATH: written(at('ffmpeg')) };
+      const env = kitEnvironment(given, NO_PLACES, dir);
+      const label = JSON.stringify(given);
+      for (const name of ['CHROME_PATH', 'LAUNCH_FILM_CHROME']) assert.equal(env[name], at('chromium'), `${label}: ${name}`);
+      for (const name of ['FFMPEG_PATH', 'LAUNCH_FILM_FFMPEG']) assert.equal(env[name], at('ffmpeg'), `${label}: ${name}`);
+      for (const name of ['FFPROBE_PATH', 'LAUNCH_FILM_FFPROBE']) assert.equal(env[name], at('ffprobe'), `${label}: ${name}`);
+      for (const read of [given, env]) assert.deepEqual(settingProblems(read, [['CHROME_PATH'], ['FFMPEG_PATH']], dir), [], label);
+      assert.deepEqual(launcherProgram(written(at('chromium')), { PATH: '' }, dir), { file: at('chromium') }, label);
+    }
+  } finally {
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A program started by its bare name with no PATH at all was found in the system's own folders, as sh is.
+test('with no PATH set at all a program is found in the system\'s own folders, /usr/bin and /bin, and with a PATH set to nothing in none', { skip: posix }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  try {
+    forgetPrograms();
+    const sh = ['/usr/bin/sh', '/bin/sh'].find(file => fs.existsSync(file));
+    assert.equal(kitEnvironment({ CHROME_PATH: 'sh' }, NO_PLACES, dir).CHROME_PATH, sh);
+    assert.deepEqual(launcherProgram('sh', {}, dir), { file: sh });
+    assert.equal(kitEnvironment({ PATH: '', CHROME_PATH: 'sh' }, NO_PLACES, dir).CHROME_PATH, 'sh');
+    assert.deepEqual(launcherProgram('sh', { PATH: '' }, dir), { words: 'The launcher sh is in no absolute folder of PATH, the only folders makersmcp looks in for it: give its whole path' });
+  } finally {
     forgetPrograms();
     fs.rmSync(dir, { recursive: true, force: true });
   }
