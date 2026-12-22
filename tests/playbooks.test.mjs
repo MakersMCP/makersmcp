@@ -9,7 +9,7 @@
 // tool, results) has tests of its own below.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -3223,11 +3223,11 @@ test('a tool MakersMCP-Server holds back is not listed and no text names it, whi
     assert.ok(made.structuredContent.next.endsWith(`Give the user the frames/sheet.jpg link from the list below: two stills a clip. ${unwatched}`), made.structuredContent.next);
     // analyze_music, whose music topic is not offered, points at troubleshooting, which lists its errors then.
     session.backend.view = (request, id) => ({ id, kit: 'musicfit', tool: 'analyze_music', title: 'Read a track', status: 'failed', exitCode: 1, elapsedSeconds: 2,
-      failure: 'musicfit: Cannot read in/x.mp3: it is not a kind of file ffmpeg reads, or it is cut short or damaged' });
+      failure: 'musicfit: Cannot read in/x.mp3: it is not a kind of file musicfit reads, or it is cut short or damaged. It reads WAV and MP3: turn any other into one of them first' });
     const analyzed = await session.client.callTool({ name: 'analyze_music', arguments: { track: 'https://example.com/x.mp3' } });
     assert.equal(analyzed.structuredContent.next, "The troubleshooting playbook (makersmcp_playbook) lists this tool's errors and their fixes.");
     const troubleshooting = text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['troubleshooting'] } }));
-    assert.match(troubleshooting, /- `analyze_music`: "Cannot read <file>:" and why, as "it is not a kind of file ffmpeg reads, or it is cut short or damaged"/);
+    assert.match(troubleshooting, /- `analyze_music`: "Cannot read <file>:" and why, as "it is not a kind of file musicfit reads, or it is cut short or damaged"/);
     // FIT.md's flags of fit_music read as its parameters, from the whole kit file, and the topics say no tool fits a track now.
     session.backend.view = (request, id) => ({ id, kit: 'musicfit', tool: 'analyze_music', title: 'Read a music track', status: 'done', exitCode: 0, elapsedSeconds: 2,
       folder: 'musicfit-track', files: [{ path: 'FIT.md', bytes: 400, url: 'https://x/FIT.md' }], expiresAt: 1800000000,
@@ -4644,22 +4644,24 @@ test('checks and music say how check_video judges the cuts of a track with no st
   }
 });
 
-// musicfit 0.2.3 refuses a track, a voice or a video it cannot read with a reason that says why (unread.js, video.js unread and
-// probe, audio.js decode and unreadSound): cut short or damaged, empty, no kind of file ffmpeg reads, an ID3v2 tag at its start,
-// no size for its picture, no sound read, no sound stream or no picture found, a video that reads as a still picture, or ffmpeg's
-// own words after the file's name. A failed fit_music or analyze_music job's Next line sends the agent to the music topic, and
-// with fit_music held back to troubleshooting, so each reason, as the installed musicfit's own code words it, meets a line there
-// that says what to ask the user for, on both sides, through the quote of its own fix where it has one; no topic quotes what
-// 0.2.2 said in their place, which says more of the file than ffmpeg found ("has no audio stream", "has no picture to lay the
-// music under", "is a still picture, not a video") or names no file (ffmpeg's bare "Could not write header"); and hosted, the
-// bound on a job's sound says what it counts, as MakersMCP-Api counts it, with no reason of memory that 0.2.3 no longer bears out
-// for a video's own sound.
+// musicfit refuses a track, a voice or a video it cannot read with a reason that says why (media.js tell, unread.js, video.js
+// unread and probe, audio.js decode and unreadSound): since 0.3.2, by the file's own first bytes, a list of other files or streams,
+// as a playlist is, whatever its name ends in, and no kind of file it reads; cut short or damaged, empty, an ID3v2 tag before an
+// MP4 or a DSF, no size for its picture, no sound read, no sound stream or no picture found, a video that reads as a still
+// picture, or ffmpeg's own words after the file's name. A failed fit_music or analyze_music job's Next line sends the agent to the
+// music topic, and with fit_music held back to troubleshooting, so each reason, as the installed musicfit's own code words it,
+// meets a line there that says what to ask the user for, on both sides, through the quote of its own fix where it has one; no
+// topic quotes what 0.2.2 said in their place, which says more of the file than ffmpeg found ("has no audio stream", "has no
+// picture to lay the music under", "is a still picture, not a video") or names no file (ffmpeg's bare "Could not write header");
+// and hosted, the bound on a job's sound says what it counts, as MakersMCP-Api counts it, with no reason of memory that 0.2.3 no
+// longer bears out for a video's own sound.
 test('music gives each reason musicfit gives for a file it cannot read a line on both sides, troubleshooting does for analyze_music while fit_music is held back, and no topic quotes what musicfit 0.2.2 said in their place', async () => {
   const definition = loadKitDefinitions().find(kit => kit.kit === 'musicfit');
   const { dir } = resolveKit(definition);
   const lib = name => createRequire(path.join(dir, 'package.json'))(`./skills/musicfit/scripts/lib/${name}.js`);
   const source = name => readFileSync(path.join(dir, 'skills', 'musicfit', 'scripts', 'lib', `${name}.js`), 'utf8');
-  const { indexError, refusedByBoxes, unknown, noData } = lib('unread');
+  const { indexError, refusedByBoxes, noData } = lib('unread');
+  const { tell } = lib('media');
   const { unreadSound } = lib('audio');
   const { unread, pastEnd, PAST } = lib('video');
   const file = path.join(LOCAL_DIR, 'in', 'cut.mp4');
@@ -4668,6 +4670,7 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   const noDataFound = '[in#0 @ 0x55d1] EBML header parsing failed\nError opening input: Invalid data found when processing input\n';
   // The start of the line of the music topic a reason meets.
   const read = '- "Cannot read <file>:" and why, as "it is cut short or damaged" or ffmpeg\'s own words: ';
+  const list = '- "musicfit reads sound and video files: give it the recording itself": ';
   const none = '- "The track is silent", ';
   const picture = '- "ffmpeg finds no picture in <video>" or ';
   // ffmpeg's line for an MP4 with no index it can read, which the file's boxes then tell to be a picture.
@@ -4681,19 +4684,49 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     ['video', 'throw new Error(`${name} reads as a still picture, not a video`)'],
     ['video', '`Cannot read ${file}: it is cut short or damaged, so ffmpeg finds no frames in it`'],
     ['video', '`Cannot read ${file}: it is cut short or damaged (ffmpeg could read ${frames} ${frames === 1 ? "frame" : "frames"}, ${seconds.toFixed(2)} s'],
-    ['video', '`Cannot read ${file}: it is empty`'],
     ['fit', '`The voice runs ${timeline ? pastEnd(over) : `${over.toFixed(2)} s`} past the end and was cut there.`'],
   ]) assert.ok(source(name).includes(words), `${name}.js no longer says ${words}`);
+  // What the installed musicfit says of a file that holds `bytes`, told by them alone before ffmpeg opens it.
+  const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-music-'));
+  const told = bytes => {
+    writeFileSync(path.join(root, 'cut.mp4'), bytes);
+    try {
+      return `read as ${tell(file, path.join(root, 'cut.mp4')).format}`;
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const kinds = {};
+  try {
+    for (const [name, bytes] of Object.entries({
+      hls: '#EXTM3U\n#EXTINF:3,\nother.mp3\n',
+      concat: "ffconcat version 1.0\nfile 'other.mp3'\n",
+      dash: '<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"></MPD>\n',
+      sdp: 'v=0\nc=IN IP4 127.0.0.1\nm=audio 5004 RTP/AVP 0\n',
+      other: 'no sound here',
+      dsf: Buffer.concat([Buffer.from('ID3\x04\0\0\0\0\0\0DSD ', 'latin1'), Buffer.from([28, 0, 0, 0, 0, 0, 0, 0]), Buffer.alloc(64)]),
+      empty: '',
+    })) kinds[name] = told(bytes);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
   // Each reason as the installed musicfit makes it, from those lines and the file's boxes, with the line it meets and the quote
   // there that holds it: its own fix's, or else "Cannot read <file>:", whose fix is a whole copy.
+  const recording = 'musicfit reads sound and video files: give it the recording itself';
   const sound = [
+    [kinds.hls, list, recording],
+    [kinds.concat, list, recording],
+    [kinds.dash, list, recording],
+    [kinds.sdp, list, recording],
+    [kinds.other, read, 'it is cut short or damaged'],
+    [kinds.dsf, read, 'it starts with an ID3v2 tag'],
+    [kinds.empty, read, 'Cannot read <file>:'],
     [indexError(file).message, read, 'it is cut short or damaged'],
     [`Cannot read ${file}: it is cut short or damaged (ffmpeg could read 2.50 s of its sound)`, read, 'it is cut short or damaged'],
-    [unknown(file).message, read, 'it is cut short or damaged'],
+    [noData(file).message, read, 'it is cut short or damaged'],
     [refusedByBoxes(file, { index: 'whole', tagged: true }).message, read, 'it starts with an ID3v2 tag'],
-    [noData(file, { tagged: true }).message, read, 'it starts with an ID3v2 tag'],
-    [unreadSound(file, noDataFound, { tagged: true }).message, read, 'it starts with an ID3v2 tag'],
     [unreadSound(file, noDataFound, {}).message, read, 'it is cut short or damaged'],
+    [unreadSound(file, '[matroska,webm @ 0x55d1] File ended prematurely\n', {}).message, read, 'it is cut short or damaged'],
     [unreadSound(file, ownWords, {}).message, read, 'Cannot read <file>:'],
     [`ffmpeg reads no sound in ${file}`, none, 'ffmpeg reads no sound in <file>'],
     [unreadSound(file, "Stream map '0:a:0' matches no streams.\n", {}).message, none, 'ffmpeg finds no sound stream in <file>'],
@@ -4703,28 +4736,31 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     [unread(file, '[matroska,webm @ 0x55d1] File ended prematurely\n', {}).message, read, 'it is cut short or damaged'],
     [`Cannot read ${file}: it is cut short or damaged, so ffmpeg finds no frames in it`, read, 'it is cut short or damaged'],
     [`Cannot read ${file}: it is cut short or damaged (ffmpeg could read 12 frames, 0.40 s of the 2.00 s it says it holds)`, read, 'it is cut short or damaged'],
-    [`Cannot read ${file}: it is empty`, read, 'Cannot read <file>:'],
     [unread(file, noDataFound, {}).message, read, 'it is cut short or damaged'],
-    [unread(file, noDataFound, { tagged: true }).message, read, 'it starts with an ID3v2 tag'],
-    [unread(file, "Input #0, mpegts, from 'cut.ts':\n  Duration: 00:00:01.00, start: 1.400000, bitrate: 2 kb/s\n  Stream #0:0[0x100]: Video: h264 ([27][0][0][0] / 0x001B), none, 90k tbr, 90k tbn\n", {}).message, read, 'ffmpeg finds no size for its picture'],
+    [unread(file, '[mp4 @ 0x55d1] dimensions not set\n', {}).message, read, 'ffmpeg finds no size for its picture'],
     [unread(file, ownWords, {}).message, read, 'Cannot read <file>:'],
     [unread(file, "Stream map '0:V:0' matches no streams.\n", {}).message, picture, 'ffmpeg finds no picture in <video>'],
     [unread(file, moov, { mp4: true, picture: true }).message, picture, '<video> reads as a still picture'],
     [`${path.basename(file)} reads as a still picture, not a video`, picture, '<video> reads as a still picture'],
   ];
   // The reasons are the kit's own, each of the kind the test means.
-  const words = list => list.map(([said]) => said.replace(file, '<file>').replace(path.basename(file), '<name>').replace(/: give a (?:whole )?copy[^]*$/, ''));
+  const words = reasons => reasons.map(([said]) => said.replace(file, '<file>').replace(path.basename(file), '<name>').replace(/: give a (?:whole )?copy[^]*$/, '').replace(/ It reads WAV, [^]* first$/, ''));
   const unreadable = 'Cannot read <file>: it is not a kind of file ffmpeg reads, or it is cut short or damaged';
-  const tagged = 'Cannot read <file>: it starts with an ID3v2 tag, which ffmpeg 9 does not read past in many kinds of file, or it is not a kind of file ffmpeg reads, or it is cut short or damaged';
   assert.deepEqual(words(sound), [
+    `Cannot read <file>: it is an HLS playlist, a list of other files for ffmpeg to open, and ${recording}`,
+    `Cannot read <file>: it is an ffconcat list, a list of other files for ffmpeg to open, and ${recording}`,
+    `Cannot read <file>: it is a DASH manifest, a list of other files for ffmpeg to open, and ${recording}`,
+    `Cannot read <file>: it is an SDP description, which has ffmpeg wait for a stream from the network, and ${recording}`,
+    'Cannot read <file>: it is not a kind of file musicfit reads, or it is cut short or damaged.',
+    'Cannot read <file>: it starts with an ID3v2 tag, and ffmpeg reads no DSF behind one',
+    'Cannot read <file>: it is empty',
     'Cannot read <file>: it is cut short or damaged, so ffmpeg finds no index in it',
     'Cannot read <file>: it is cut short or damaged (ffmpeg could read 2.50 s of its sound)',
     unreadable,
     'Cannot read <file>: it starts with an ID3v2 tag, and ffmpeg can read an MP4, a MOV or an M4A behind one from the wrong place, or not at all',
-    tagged,
-    tagged,
     unreadable,
-    'Cannot read <file>: ffmpeg: Invalid argument',
+    'Cannot read <file>: it is cut short or damaged',
+    'Cannot read <file>: ffmpeg: "Invalid argument"',
     'ffmpeg reads no sound in <file>',
     'ffmpeg finds no sound stream in <file>',
     'ffmpeg finds no sound stream in <file>',
@@ -4733,11 +4769,9 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     'Cannot read <file>: it is cut short or damaged',
     'Cannot read <file>: it is cut short or damaged, so ffmpeg finds no frames in it',
     'Cannot read <file>: it is cut short or damaged (ffmpeg could read 12 frames, 0.40 s of the 2.00 s it says it holds)',
-    'Cannot read <file>: it is empty',
     unreadable,
-    tagged,
     'Cannot read <file>: ffmpeg finds no size for its picture',
-    'Cannot read <file>: ffmpeg: Invalid argument',
+    'Cannot read <file>: ffmpeg: "Invalid argument"',
     'ffmpeg finds no picture in <name> to lay the music under',
     '<name> reads as a still picture, not a video',
     '<name> reads as a still picture, not a video',
@@ -4762,25 +4796,19 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     // sound or no picture, or only a still one, so the topic names no one shape and says when to ask for a whole copy.
     assert.ok(music.includes('\n- A file cut short or damaged can also read as another file than it is: when its length, its sound or its picture is not what the user said, ask for a whole copy.\n'), side);
     assert.doesNotMatch(music, /can also read as a shorter one, or one with no sound/, side);
-    // Behind two or more ID3v2 tags ffmpeg 4.4 and 8 can take a file for another kind and go on, where ffmpeg 9, which the hosted
-    // service runs, refuses it with the tag named: the user's own machine may run either. A video taken so can read as another
-    // length than its own, which a refusal then gives as the length to use, so the user is asked whether it is that long first.
-    const twoTags = '\n- A file behind two or more ID3v2 tags can be taken for another kind: a video can then read as another length than its own and be refused with that length to use, so before you give `length` the seconds a refusal gives, ask the user whether the video is that long. When it is not, or when the video\'s own sound, the track or the voice reads as none though the user says it has sound, ask for a copy without the tags.\n';
-    assert.equal(music.includes(twoTags), !options.where, side);
-    // ffmpeg prints a video's tags among its own lines, so a key or a value that holds a line break can read as one of them, on
-    // every ffmpeg: a whole video refused as cut short or damaged, or as one musicfit made, or fitted with none of its own sound.
-    // Such a tag reaches a hosted job too, so that line is on both sides. A line break in the video's name or in a folder on its
-    // path would do the same, but on the user's own machine makersmcp refuses a track, a voice or a video whose path holds one
-    // before the kit starts (args.ts unprintablePath), as its own lines write it as its escape. It reads the path as the call gives
-    // it, not as read from the folder makersmcp saves in, so the line speaks of the path given; and as a line break at the path's
-    // end leaves every name whole, it asks for the path without it first, and for a rename only where a name holds it. Hosted, a
-    // file argument holds no whitespace, and a download is named with letters, digits, underscores, dots and hyphens alone
-    // (MakersMCP-Api helpers/kits/fetch-input.js fileNameOf).
-    const tags = '\n- A video whose tags hold a line break can read as cut short or damaged, as one musicfit made or as one with no sound of its own: when the user says otherwise, ask for a copy without its tags.\n';
-    const names = '- A track, a voice or a video given by a path that holds a line break is refused before musicfit starts, with "<param>: the path holds a line break or a control character": give the path without it, and when the name of the file or of a folder on the path holds it, ask the user to rename that one or copy the file to a path without it.\n';
-    assert.ok(music.includes(tags), side);
+    // Up to 0.3.1 a file behind two or more ID3v2 tags could be taken for another kind, and a line break in a video's tag for one
+    // of ffmpeg's own lines. 0.3.2 passes the tags by their own lengths and tells a line of ffmpeg's by its color, so no line
+    // speaks of either. Nor does one say that any file ffmpeg reads will do: musicfit reads the kinds it names in its refusal.
+    assert.doesNotMatch(music, /two or more ID3v2 tags|tags hold a line break|any file ffmpeg reads/, side);
+    assert.ok(music.includes("\n- The track: any common sound file, a video's sound too. "), side);
+    // On the user's own machine makersmcp refuses a track, a voice or a video whose path holds a line break before the kit starts
+    // (args.ts unprintablePath), as its own lines write it as its escape. It reads the path as the call gives it, not as read from
+    // the folder makersmcp saves in, so the line speaks of the path given; and as a line break at the path's end leaves every name
+    // whole, it asks for the path without it first, and for a rename only where a name holds it. Hosted, a file argument holds no
+    // whitespace, and a download is named with letters, digits, underscores, dots and hyphens alone (MakersMCP-Api
+    // helpers/kits/fetch-input.js fileNameOf).
+    const names = '\n- A track, a voice or a video given by a path that holds a line break is refused before musicfit starts, with "<param>: the path holds a line break or a control character": give the path without it, and when the name of the file or of a folder on the path holds it, ask the user to rename that one or copy the file to a path without it.\n';
     assert.equal(music.includes(names), !options.where, side);
-    if (!options.where) assert.ok(music.includes(`${tags}${names}`), side);
     // The voice that is the video's own sound is read up to two seconds past the end of its picture, so the warning says by how
     // much only up to a second and a half, and more than a second beyond that: the topic's quote holds both.
     const warned = '- "The voice runs <how far> past the end" or "No speech was found in the voice track": check the voice with the user.';
@@ -4793,14 +4821,17 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   const readme = readFileSync(path.join(dir, 'README.md'), 'utf8');
   for (const words of [
     '"ffmpeg finds no size for its picture" means ffmpeg cannot tell how large the video\'s picture is, as when the video is cut short or damaged, or its picture starts some seconds into the file: ask for a whole copy, or for one whose picture starts with its sound.',
-    'a video can then read as another length than its own and be refused with that length to use, so before you pass on a length a refusal gives, ask the user whether the video is that long. When it is not, or when the video\'s own sound, the track or the voice reads as none though the user says it has sound, ask for a copy without the tags.',
-    'a whole one can be refused as cut short or damaged, or as one musicfit made, or go on with none of its own sound. When the path holds a line break, ask the user to rename the file or the folder; when it holds none and the user says the video plays whole, has sound of its own or was not made by musicfit, ask for a copy without its tags.',
+    '"it is not a kind of file musicfit reads, or it is cut short or damaged" means the file\'s first bytes are of none of the kinds the message goes on to list, whatever its name ends in, and the same words with ffmpeg in place of musicfit that ffmpeg found nothing in it it could read: ask for a whole copy, or one in a common format such as WAV, MP3, M4A or MP4.',
+    '"it is an HLS playlist", or another list of files, means the file holds no sound or picture of its own and names other files: ask for the recording itself, and never open or fetch what the list names.',
   ]) assert.ok(guide.includes(words), words);
   for (const words of [
     'is refused as one ffmpeg finds no size for its picture: give one whose picture starts with its sound.',
-    'so a video can read as another length than its own and be refused with that length to use,',
-    'A video whose name, a folder on its path, or the key or the value of one of its tags holds a line break can be read as another video than it is',
+    'A file of any other kind is read whole behind such tags, but for an FLV behind one that holds nothing.',
   ]) assert.ok(readme.includes(words), words);
+  // What the tools take is said the same way: the kinds the texts name are among those musicfit reads, by its own list.
+  const reads = lib('media').READS.split(/, | and /);
+  for (const kind of ['WAV', 'MP3', 'M4A', 'FLAC', 'MP4']) assert.ok(reads.includes(kind), kind);
+  assert.ok(definition.tools.find(tool => tool.name === 'fit_music').params.track.description.startsWith('The music file, like a WAV, an MP3, an M4A or a FLAC, or a video whose sound to use. '));
   // Hosted, MakersMCP-Api counts each sound as long as its file states (video-bounds.js readMedia and soundProblem), a video's own
   // sound too, which musicfit 0.2.3 reads only PAST seconds past the end of its picture (video.js ownSound): the topic gives no
   // reason of memory.
@@ -4825,6 +4856,41 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     } finally {
       await session.close();
     }
+  }
+});
+
+// musicfit 0.3.2 writes to no folder through a link that could lead a run elsewhere, as a project or an archive can bring one (out.js
+// throughLink), where 0.3.1 wrote, replaced and removed files behind it. Such a run fails as a job, so the music topic says what to
+// give on the user's own machine, and nothing hosted, where no call gives a folder.
+test('music says what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed musicfit refuses it, on the user\'s own machine alone', async () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'musicfit');
+  const out = path.join(resolveKit(definition).dir, 'skills', 'musicfit', 'scripts', 'lib', 'out.js');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-music-')));
+  try {
+    for (const name of ['base', 'base/fits', 'elsewhere']) mkdirSync(path.join(root, name));
+    symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'base', 'link'));
+    symlinkSync('fits', path.join(root, 'base', 'inside'));
+    // What the kit says of a folder, run in base/, in a call's own words: --out is out_dir there.
+    const said = folder => {
+      const code = 'try { require(process.argv[1]).writable(process.argv[2]); } catch (error) { process.stdout.write(error.message); }';
+      const run = spawnSync(process.execPath, ['-e', code, out, folder], { cwd: path.join(root, 'base'), encoding: 'utf8' });
+      assert.equal(run.stderr, '');
+      return inParameterWords(run.stdout, flagWords(definition));
+    };
+    const through = said('link');
+    const below = said('link/fit');
+    assert.equal(through, 'Cannot write to link: it is a link, and musicfit writes to no folder through one: give the folder itself as out_dir');
+    assert.equal(below, 'Cannot write to link/fit: link, on its way, is a link that leads out of the folder musicfit runs in: give the folder itself as out_dir');
+    assert.deepEqual([said('fits'), said('inside/fit'), said(path.join(root, 'elsewhere', 'fit'))], ['', '', '']);
+    const line = '- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder itself, not a link to it.';
+    const [first, second] = doubleQuoted(line);
+    assert.ok(quotedPattern(first).test(through) && quotedPattern(second).test(below));
+    for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+      const wrong = sections(await readTopics(options, ['music'])).find(section => section.heading === 'When something goes wrong').text.split('\n');
+      assert.deepEqual(wrong.filter(entry => /\ba link\b/.test(entry)), options.where ? [] : [line], JSON.stringify(options));
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

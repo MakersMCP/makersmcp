@@ -15,7 +15,7 @@ order: 70
 ## Decide first
 
 - The video's length to a frame, its frame rate and the moment for the drop.
-- The track: any file ffmpeg reads, a video's sound too. No tool here makes music, so when the user has none, say so and ask for one. An instrumental a little longer than the video fits best: seams follow bars and can cut a sung line, and the tempo and pitch never change.
+- The track: any common sound file, a video's sound too. No tool here makes music, so when the user has none, say so and ask for one. An instrumental a little longer than the video fits best: seams follow bars and can cut a sung line, and the tempo and pitch never change.
 - The video's own sound, when the track goes under it as `video`: `video_sound` keep for sound effects, voice for speech, drop for music of its own. A video with more than a faint room tone is refused until it is given, so ask the user what that sound is when it is not known.
 - Never call a track cleared for use: musicfit does not check rights.
 <!-- with make_launch_film, plan_launch_film -->
@@ -186,13 +186,11 @@ A failed `fit_music` or `analyze_music` job gives its reason:
 - "The track is silent", "The track has no whole bar of music", "ffmpeg reads no sound in <file>" or "ffmpeg finds no sound stream in <file>": ask the user for another file.
 - "ffmpeg finds no picture in <video>" or "<video> reads as a still picture": ask for the video, or a whole copy.
 - "Cannot read <file>:" and why, as "it is cut short or damaged" or ffmpeg's own words: ask the user for a whole copy of that file, or one in a common format such as WAV, MP3 or MP4, one without the tag for "it starts with an ID3v2 tag", and one whose picture starts with its sound for "ffmpeg finds no size for its picture".
+- "musicfit reads sound and video files: give it the recording itself": the file only names other files or streams, as a playlist does. Ask for the recording, and never open or fetch what it names.
 - A file cut short or damaged can also read as another file than it is: when its length, its sound or its picture is not what the user said, ask for a whole copy.
 <!-- local -->
-- A file behind two or more ID3v2 tags can be taken for another kind: a video can then read as another length than its own and be refused with that length to use, so before you give `length` the seconds a refusal gives, ask the user whether the video is that long. When it is not, or when the video's own sound, the track or the voice reads as none though the user says it has sound, ask for a copy without the tags.
-<!-- end -->
-- A video whose tags hold a line break can read as cut short or damaged, as one musicfit made or as one with no sound of its own: when the user says otherwise, ask for a copy without its tags.
-<!-- local -->
 - A track, a voice or a video given by a path that holds a line break is refused before musicfit starts, with "<param>: the path holds a line break or a control character": give the path without it, and when the name of the file or of a folder on the path holds it, ask the user to rename that one or copy the file to a path without it.
+- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder itself, not a link to it.
 <!-- end -->
 - "<video> has sound of its own for <time> of its <length> s, so say what becomes of it with video_sound": ask the user whether it is effects, speech or music, and give `video_sound`.
 - "and length is <length> s: give length <seconds>": give `length` those seconds.
