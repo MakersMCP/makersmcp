@@ -63,7 +63,7 @@ make_brand_kit {"url": "https://linear.app", "facts": true}
 - `BRAND.md`: the colors with where the site uses each, the heading and body fonts, "Words on the page" (the title, the description, the headings and the button labels), each logo with its background and size, the store assets, links and notes.
 - `brand.json`, the same for tools, and `_brand.yml`, the name, logo, colors and fonts for Quarto and Shiny.
 - `card.png`, the whole kit on one picture, {fact:easybrandkit.card_size}. `screen-01.png`, the first screen at 2x, {fact:easybrandkit.screen_size}.
-- `logo-01.png` and on: each logo cut on its real background, with no transparency, at least {fact:easybrandkit.logo_min_side} px on its short side, header logos first. `logo-01.svg` and the like: the same logo as a vector with no background, when the page draws it as SVG.
+- `logo-01.png` and on: each logo cut on its real background, with no transparency, at least {fact:easybrandkit.logo_min_side} px on its short side, header logos first. `logo-01.svg` and the like: the same logo as a vector with no background, when the page draws it as plain SVG.
 - `appstore-icon.png`, `appstore-shot-01.png`, `googleplay-icon.png` and the like for apps, and `x-profile.jpg` and the like for profiles.
 - With `facts`: `FACTS.md`, also in the result, each claim quoted with its page; `facts.json` for tools; `pages/home.md` and a file like it for each other page read, its text without the menu and the footer.
 

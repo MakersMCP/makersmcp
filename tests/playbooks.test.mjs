@@ -5969,13 +5969,18 @@ function answersEach(kit, corpus, read, lines) {
 }
 
 // easybrandkit 0.5.1 saves a logo the page draws as SVG with its PNG alone where a vector that holds nothing but a drawing would be
-// another picture, as where a part of it comes from an address, and a note names the PNG and says why.
+// another picture, as where a part of it comes from an address, and a note names the PNG and says why. So the topic promises
+// a vector for a logo drawn as plain SVG alone.
 test('brand says what to do with a logo easybrandkit saves without a vector, in the words of its note', async () => {
   const definitions = loadKitDefinitions();
   const code = packageCode(definitions);
   const fix = "use that logo's PNG.";
   const read = { local: await readTopics({}, ['brand']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['brand']) };
   answersEach('easybrandkit', corpusOf([...code.shared, ...code.kits.easybrandkit], definitions), read, [[['has no vector beside it'], { local: fix, hosted: fix }]]);
+  for (const [side, topic] of Object.entries(read)) {
+    const line = topic.split('\n').find(each => each.includes('`logo-01.svg` and the like'));
+    assert.ok(line.endsWith(' `logo-01.svg` and the like: the same logo as a vector with no background, when the page draws it as plain SVG.'), `${side}: ${line}`);
+  }
 });
 
 // easybrandkit 0.4.3 opens an address it was not given only on port 80 or 443 of the public internet, and never one of this
