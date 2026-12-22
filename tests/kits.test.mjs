@@ -1455,8 +1455,7 @@ Error.prepareStackTrace = (error, frames) => String(frames.length);`;
 });
 
 /**
- * A folder's path of exactly `bytes` bytes below `base`, in names of at most 251 bytes, as no disk takes a longer name, which
- * need not be there.
+ * A folder's path of exactly `bytes` bytes below `base`, in names of at most 251 bytes, which need not be there.
  */
 function folderOfBytes(base, bytes) {
   let folder = base;

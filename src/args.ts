@@ -1677,7 +1677,7 @@ export function buildCommand(
     } else if (given !== undefined || named !== undefined) {
       // The kit holds the folder's path it is handed to its bound (out.most) before any work, as it leaves room for what a run
       // makes there, so one past it, given or the default in baseDir, is refused here, from the path as the kit gets it, before
-      // anything looks at it, and so is one with a name longer than any disk takes (nameTooLong): under confine too, where resolve
+      // anything looks at it, and so is one with a name longer than a disk takes (nameTooLong): under confine too, where resolve
       // walks a path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is
       // outside.
       const wanted = given !== undefined ? resolvedPath(baseDir, given) : path.resolve(baseDir, named!);
@@ -1918,7 +1918,7 @@ function outPastWords(kit: string, tool: ToolDefinition, most: number, size: num
 }
 
 /**
- * The refusal of a call whose folder to save in has a name longer than any disk takes, or than its own does, or a whole path longer
+ * The refusal of a call whose folder to save in has a name longer than a disk takes, or than its own does, or a whole path longer
  * than the system takes (nameTooLong and pastDisk): out_dir given, or the default folder, like launch-film-<host> for a host of 244
  * letters or musicfit-<name> for a track with a long one, which an out_dir moves.
  */

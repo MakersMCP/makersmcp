@@ -2,18 +2,18 @@
 //
 // Linux takes a path of 4,095 bytes, PATH_MAX counting the NUL that ends one, and macOS one of 1,023. How long a name may be is for the
 // disk it is on to say: most of Linux's take 255 bytes, eCryptfs 143, and NTFS 255 characters as UTF-16 counts them, on Linux too, so a
-// folder named with 99 Japanese letters, 297 bytes, is one on a Windows disk and none on ext4. No disk takes more than 255 such
-// characters, so a name past them is refused by its form, before anything looks at it (nameTooLong), and what not every system or disk
-// takes is asked of its own before a job starts, the whole path and then each name (pastDisk). Only a name still to be made or looked
-// for is held so: a folder that is there has names its disk took, the one makersmcp starts in among them.
+// folder named with 99 Japanese letters, 297 bytes, is one on a Windows disk and none on ext4. A name of more than 255 such characters
+// is refused by its form, as the kits refuse it, before anything looks at it (nameTooLong), and what not every system or disk takes is
+// asked of its own before a job starts, the whole path and then each name (pastDisk). Only a name still to be made or looked for is
+// held so: a folder that is there has names its disk took, the one makersmcp starts in among them.
 import { existsSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 
 /** The most bytes of a path Linux takes. */
 export const PATH_MOST = 4095;
-/** The most characters of a name any disk takes, as UTF-16 counts them, and the most bytes most of Linux's take. */
+/** The most characters of a name makersmcp and the kits take, as UTF-16 counts them, NTFS's most, and the most bytes most of Linux's disks take. */
 export const NAME_MOST = 255;
-/** The most bytes of a whole path every system takes, macOS's most, and of a name every disk takes, eCryptfs's: what is within them is asked of none. */
+/** The bytes of a whole path, macOS's most, and of a name, eCryptfs's most, within which no system and no disk is asked. */
 const PATH_LEAST = 1023;
 const NAME_LEAST = 143;
 
@@ -57,12 +57,12 @@ export function nearestThere(file: string): string {
 }
 
 /**
- * Whether `file`, a whole path, holds a name no disk takes, by its form alone. The names it shares with `along`, the folder makersmcp
+ * Whether `file`, a whole path, holds a name longer than a disk takes, by its form alone. The names it shares with `along`, the folder makersmcp
  * starts in or the nearest one that is there, are not the call's and are not held.
  */
 export function nameTooLong(file: string, along: string): TooLong | undefined {
   const long = namesPast(file, along).find(name => name.length > NAME_MOST);
-  return long === undefined ? undefined : { why: `holds a name of ${many(long.length)} characters, as UTF-16 counts them, more than the ${NAME_MOST} any disk takes in one name`, shorter: 'name' };
+  return long === undefined ? undefined : { why: `holds a name of ${many(long.length)} characters, as UTF-16 counts them, more than the ${NAME_MOST} a disk takes in one name`, shorter: 'name' };
 }
 
 /** Whether the system says a path is too long for it, or a name in it for its disk. */

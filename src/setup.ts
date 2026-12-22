@@ -343,7 +343,7 @@ export const SAVE_FOLDER_MOST = PATH_MOST - 1 - NAME_MOST;
 
 /**
  * Why the folder the kits save in is too long for them, in words, or nothing: past SAVE_FOLDER_MOST, or, where it is not there yet,
- * with a name still to be made that no disk takes, or that its own does not, which the disk is asked with nothing made. What is there
+ * with a name still to be made longer than a disk takes, or than its own does, which the disk is asked with nothing made. What is there
  * of it, like the folder makersmcp starts in, has names its disk took.
  */
 export function folderLengthProblem(dir: string): string | undefined {

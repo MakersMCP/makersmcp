@@ -33,8 +33,8 @@ const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name ===
 /** Every kit as a call finds it installed, the kits a tool runs among them; buildCommand starts none. */
 const installed = new Map(kits.map(kit => [kit.kit, { definition: kit, dir: '', script: `/kits/${kit.kit}.js`, version: '' }]));
 
-/** What makersmcp says of a name longer than any disk takes, `units` UTF-16 characters, and of one longer than its disk takes, `bytes` bytes. */
-const pastAny = units => `holds a name of ${units} characters, as UTF-16 counts them, more than the 255 any disk takes in one name`;
+/** What makersmcp says of a name longer than a disk takes, `units` UTF-16 characters, and of one longer than its disk takes, `bytes` bytes. */
+const pastAny = units => `holds a name of ${units} characters, as UTF-16 counts them, more than the 255 a disk takes in one name`;
 const pastDisk = bytes => `holds a name of ${bytes} bytes, longer than its disk takes in one name`;
 
 /**
