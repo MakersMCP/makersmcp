@@ -29,9 +29,9 @@ test('the lockfile\'s root carries the version in package.json', () => {
 });
 
 test('the MCP configs and the README run the release in package.json', () => {
-  for (const file of ['mcp.json', '.mcp.json', 'gemini-extension.json']) {
+  for (const [file, asked] of [['mcp.json', `makersmcp-server@npm:makersmcp@${version}`], ['.mcp.json', `makersmcp@${version}`], ['gemini-extension.json', `makersmcp@${version}`]]) {
     assert.deepEqual(read(file).mcpServers.makersmcp.command, 'npx', file);
-    assert.deepEqual(read(file).mcpServers.makersmcp.args, ['-y', `makersmcp@${version}`], file);
+    assert.deepEqual(read(file).mcpServers.makersmcp.args, ['-y', asked], file);
   }
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   // The plugin installs name the plugin of this repository's marketplace, makersmcp@makersmcp, which is no version.
@@ -51,17 +51,19 @@ test('the MCP configs and the README run the release in package.json', () => {
   assert.doesNotMatch(readme, /npx -y makersmcp(?!@)/, 'every npx in the README pins the version');
 });
 
-// A client that follows Agent Plugins v1, as Hermes does, reads mcp.json, and starts a server whose entry gives no cwd in the
-// plugin's own folder. That is a checkout of this repository, which npx takes for the package the command asks for, as its
-// package.json has that name and that version, so npx runs the bin the checkout does not hold and stops with "makersmcp: not
-// found". So the entry gives the data folder such a client makes for the plugin, where npx gets the package. What the kits
-// make would land in there, out of the user's sight, so the entry has them save in ~/makersmcp: the client hands the ~ on as
-// it stands, and makersmcp reads it as the home folder. tests/plugin.test.mjs runs mcp.json so, with that cwd and without it.
-test('mcp.json, which a client that follows Agent Plugins v1 reads, starts makersmcp in the plugin\'s data folder and has the kits save in ~/makersmcp, and the configs of the other clients give neither', () => {
+// A client that takes plugins in the Agent Plugins format, as Hermes, Cursor and VS Code do, reads mcp.json. One that follows its
+// specification starts a server whose entry gives no cwd in the plugin's own folder, a checkout of this repository, which npx
+// takes for the package asked for by its name, as its package.json has that name and that version, so npx runs the bin the
+// checkout does not hold and stops with "makersmcp: not found". So the entry asks for the package by an alias, which npx finds in
+// no folder and gets from npm, whichever folder the client starts it in. No cwd does as much: Cursor fills neither ${PLUGIN_ROOT}
+// nor ${PLUGIN_DATA}, VS Code the first alone, and a cwd left as it is written stops npx before it starts. What the kits make
+// would land in the plugin's folder, out of the user's sight, so the entry has them save in ~/makersmcp: the client hands the ~ on
+// as it stands, and makersmcp reads it as the home folder. tests/plugin.test.mjs runs mcp.json so, in both folders.
+test('mcp.json, which a client that takes plugins in the Agent Plugins format reads, asks npx for makersmcp by an alias, gives no folder a client would fill in and has the kits save in ~/makersmcp, and the configs of the other clients give neither', () => {
   assert.deepEqual(read('mcp.json'), {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
     mcpServers: {
-      makersmcp: { type: 'stdio', command: 'npx', args: ['-y', `makersmcp@${version}`], cwd: '${PLUGIN_DATA}', env: { MAKERSMCP_OUT: '~/makersmcp' } },
+      makersmcp: { type: 'stdio', command: 'npx', args: ['-y', `makersmcp-server@npm:makersmcp@${version}`], env: { MAKERSMCP_OUT: '~/makersmcp' } },
     },
   });
   // .mcp.json is Claude Code's and Codex's, and gemini-extension.json Gemini CLI's: neither is of that format.

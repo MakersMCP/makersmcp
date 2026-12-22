@@ -1,10 +1,12 @@
-// makersmcp started from this repository by a client that follows Agent Plugins v1, as Hermes does, by the root mcp.json
-// (agent-plugins.org/specification, 7.2.1 and 9.1): the client fills ${PLUGIN_ROOT} and ${PLUGIN_DATA} in args, in env values
-// and in cwd, never in command, makes the data folder before it starts anything, and starts a server whose entry gives no cwd
-// in the plugin's own folder. That folder is a checkout of makersmcp, with no dist/ and no node_modules/, and its package.json
-// has the name and the version the command asks npx for, so npx takes the folder for that package, asks no registry and runs
-// the bin the folder does not hold. The npx here is the one on PATH, and its registry is one on this machine, which serves
-// what package.json's files names of this tree, dist/ as npm test has just built it, so nothing goes out to the network.
+// makersmcp started from this repository by a client that takes plugins in the Agent Plugins format, by the root mcp.json. A
+// client that follows its specification, as Hermes does, starts a server whose entry gives no cwd in the plugin's own folder
+// (agent-plugins.org/specification, 7.2.1), and another in the folder the user has open. The plugin's folder is a checkout of
+// makersmcp, with no dist/ and no node_modules/, whose package.json has the package's name and version, so npx asked for
+// makersmcp there takes the folder for it, asks no registry and runs the bin the folder does not hold. So mcp.json asks for the
+// package by an alias, makersmcp-server, which is no folder's name, and npx gets it in either place. It gives no cwd, as Cursor
+// and VS Code do not fill ${PLUGIN_DATA}, the folder the format has for one. The npx here is the one on PATH, and its registry
+// is one on this machine, which serves what package.json's files names of this tree, dist/ as npm test has just built it, so
+// nothing goes out to the network.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -38,20 +40,9 @@ function onPath(program) {
 const programs = { node: process.execPath, npx: onPath('npx'), sh: '/bin/sh' };
 const skip = process.platform === 'win32' ? 'npx is npx.cmd there, which starts through a shell' : !programs.npx ? 'npx is not on PATH' : false;
 
-/** What such a client starts for a server's entry of mcp.json, with its two folders filled in as the specification says. */
-function pluginStart({ command, args = [], env = {}, cwd = '.' }, folders) {
-  const filled = value => value.replace(/\$\{(PLUGIN_ROOT|PLUGIN_DATA)\}/g, (_, folder) => folders[folder]);
-  return {
-    command,
-    args: args.map(filled),
-    env: Object.fromEntries(Object.entries(env).map(([setting, value]) => [setting, filled(value)])),
-    cwd: path.resolve(folders.PLUGIN_ROOT, filled(cwd)),
-  };
-}
-
 /**
- * A home folder, a client's folder with the plugin's checkout and its data folder in it, and the registry, for `check`, which
- * gets the entry of mcp.json, how the client starts an entry, and the addresses the registry was asked for.
+ * A home folder, a client's folder with the plugin's checkout in it, a folder the user has open, and the registry, for `check`,
+ * which gets the entry of mcp.json, how a client starts an entry in a folder, and the addresses the registry was asked for.
  */
 async function withPlugin(check) {
   const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-plugin-')));
@@ -79,10 +70,11 @@ async function withPlugin(check) {
     for (const [program, file] of Object.entries(programs)) symlinkSync(file, path.join(programFolder, program));
     const home = folder('home');
     // npx looks for the project it runs in from its folder up. TMPDIR may be inside this checkout, as .t/ is, so the empty
-    // node_modules/ ends that look in the client's folder, as nothing above a client's data folder is a checkout of makersmcp.
+    // node_modules/ ends that look above the user's folder, as nothing above it is a checkout of makersmcp.
     folder('client', 'node_modules');
-    const folders = { PLUGIN_ROOT: folder('client', 'plugins', name), PLUGIN_DATA: folder('client', 'data', name) };
-    for (const file of ['package.json', 'package-lock.json', 'plugin.json', 'mcp.json']) copyFileSync(path.join(root, file), path.join(folders.PLUGIN_ROOT, file));
+    const checkout = folder('client', 'plugins', name);
+    const open = folder('client', 'open');
+    for (const file of ['package.json', 'package-lock.json', 'plugin.json', 'mcp.json']) copyFileSync(path.join(root, file), path.join(checkout, file));
     const cache = folder('npm', 'cache');
     symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'npm', 'node_modules'));
     await new Promise(resolve => registry.listen(0, '127.0.0.1', resolve));
@@ -102,12 +94,9 @@ async function withPlugin(check) {
     const packed = spawnSync('tar', ['-czf', path.join(dir, 'pack', 'package.tgz'), '-C', path.join(dir, 'pack'), 'package'], { encoding: 'utf8' });
     assert.equal(packed.status, 0, packed.stderr);
     tarball = readFileSync(path.join(dir, 'pack', 'package.tgz'));
-    const entry = JSON.parse(readFileSync(path.join(folders.PLUGIN_ROOT, 'mcp.json'), 'utf8')).mcpServers[name];
-    const start = given => {
-      const started = pluginStart(given, folders);
-      return { ...started, env: { ...env, MAKERSMCP_KIT_PATHS: `easybrandkit=${fakekit}`, ...started.env } };
-    };
-    await check({ entry, start, asked, home, folders });
+    const entry = JSON.parse(readFileSync(path.join(checkout, 'mcp.json'), 'utf8')).mcpServers[name];
+    const start = (given, cwd) => ({ command: given.command, args: given.args, cwd, env: { ...env, MAKERSMCP_KIT_PATHS: `easybrandkit=${fakekit}`, ...given.env } });
+    await check({ entry, start, asked, home, checkout, open });
   } finally {
     registry.closeAllConnections();
     registry.close();
@@ -117,13 +106,16 @@ async function withPlugin(check) {
 
 const INITIALIZE = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'plugin-test', version: '1' } } };
 
-// Each of the two took 1 to 5 s here with npm 9, 10, 11 and 12 on a loaded machine (2026-12-22). The bound only ends a run
-// that hangs, so it is far above that.
+// Each start took 1 to 5 s here with npm 9, 10, 11 and 12 on a loaded machine (2026-12-22). The bound only ends a run that hangs,
+// so it is far above that.
 const PATIENCE = { timeout: 300_000 };
 
-test('a client that follows Agent Plugins v1 starts makersmcp by mcp.json from a checkout with no dist/, and the kits save in ~/makersmcp, made with the first job', { skip }, async () => {
-  await withPlugin(async ({ entry, start, asked, home, folders }) => {
-    const { command, args, cwd, env } = start(entry);
+for (const [place, at] of [['the plugin\'s own folder, a checkout with no dist/', 'checkout'], ['the folder the user has open', 'open']]) test(`a client that takes plugins in the Agent Plugins format starts makersmcp by mcp.json in ${place}, and the kits save in ~/makersmcp, made with the first job`, { skip }, async () => {
+  await withPlugin(async ({ entry, start, asked, home, checkout, open }) => {
+    // Nothing a client would have to fill in, and no folder it would have to make.
+    assert.deepEqual(Object.keys(entry).sort(), ['args', 'command', 'env', 'type']);
+    assert.doesNotMatch(JSON.stringify(entry), /\$\{/);
+    const { command, args, cwd, env } = start(entry, { checkout, open }[at]);
     const client = new Client({ name: 'plugin-test', version: '1.0.0' });
     let stderr = '';
     try {
@@ -142,20 +134,20 @@ test('a client that follows Agent Plugins v1 starts makersmcp by mcp.json from a
       assert.equal(result.structuredContent?.status, 'done', text(result));
       assert.equal(result.structuredContent.folder, path.join(out, 'easybrandkit-example.com'));
       assert.ok(existsSync(path.join(out, 'easybrandkit-example.com', 'REPORT.md')));
-      // Nothing of a job goes into the client's own folders, no folder named ~ among it.
-      assert.deepEqual(readdirSync(folders.PLUGIN_DATA), []);
-      assert.deepEqual(readdirSync(folders.PLUGIN_ROOT).sort(), ['mcp.json', 'package-lock.json', 'package.json', 'plugin.json']);
+      // Nothing of a job goes into the plugin's folder or the user's, no folder named ~ among it.
+      assert.deepEqual(readdirSync(open), []);
+      assert.deepEqual(readdirSync(checkout).sort(), ['mcp.json', 'package-lock.json', 'package.json', 'plugin.json']);
     } finally {
       await client.close();
     }
   });
 });
 
-test('with no cwd in mcp.json the same client starts it in the plugin\'s own folder, which npx takes for the package asked for, so it stops with "makersmcp: not found" and answers nothing', { skip }, async () => {
-  await withPlugin(async ({ entry, start, asked, folders }) => {
-    const { cwd: left, ...without } = entry;
-    const { command, args, cwd, env } = start(without);
-    assert.equal(cwd, folders.PLUGIN_ROOT);
+test('asked for makersmcp by its own name in the plugin\'s own folder, npx takes that folder for the package, so it stops with "makersmcp: not found" and answers nothing', { skip }, async () => {
+  await withPlugin(async ({ entry, start, asked, checkout }) => {
+    const own = entry.args.map(arg => arg.replace(/^makersmcp-server@npm:/, ''));
+    assert.deepEqual(own, ['-y', `${name}@${version}`]);
+    const { command, args, cwd, env } = start({ ...entry, args: own }, checkout);
     const child = spawn(command, args, { cwd, env, stdio: 'pipe', ...PATIENCE, killSignal: 'SIGKILL' });
     let stdout = '';
     let stderr = '';
