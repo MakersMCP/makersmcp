@@ -5593,14 +5593,16 @@ const oneOfEachKit = calls => kits.flatMap(kit => {
   const call = calls.find(([name]) => saves.includes(name));
   return call ? [[call[0], call[1], kit.kit]] : [];
 });
+/** The kits oneOfEachKit gives a call for, sorted: without a site none that saves files only with Chrome, as easyscreenshotkit's check of a manifest saves none. */
+const kitsSaving = site => kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit'].includes(kit)).sort();
 
 // Where files go can be a link the user made, as ~/makersmcp or MAKERSMCP_OUT to a folder on another disk, or lie below one, and so can
 // an out_dir. The kits refuse a link at the folder's own name, and one a project brings that leads out of the folder they run in, and
-// none of those, so every tool of every kit saves here as in any folder, twice: in a results folder that is a link, by the folder names
-// a call gives from it or none, and in one below a link, with each out_dir below another. The files a result lists are those in the
-// folder it names, opened by that path, and lie where the link leads, which is still the link it was. The tools that start Chrome run
-// with MAKERSMCP_SLOW=1, against a local site.
-test('a results folder that is a link or lies below one, and an out_dir below one, take the files of every tool\'s job, which its result lists and which open there', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+// none of those, so they save here as in any folder: every tool in a results folder that is a link, by the folder names a call gives
+// from it or none, and a tool of each kit in one below a link, with its out_dir below another. The files a result lists are those in
+// the folder it names, opened by that path, and lie where the link leads, which is still the link it was. The tools that start Chrome
+// run with MAKERSMCP_SLOW=1, against a local site.
+test('a results folder that is a link takes the files of every tool\'s job, and one below a link, with an out_dir below another, those of every kit, which each result lists and which open there', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
   const c = 'acme';
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
   const at = (...parts) => path.join(root, ...parts);
@@ -5616,12 +5618,12 @@ test('a results folder that is a link or lies below one, and an out_dir below on
       await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
     }
     const address = site && `http://127.0.0.1:${site.address().port}/`;
-    for (const [setup, baseDir, given] of [
-      ['a link', at('makersmcp'), args => args],
-      ['below a link', at('makersmcp', 'below'), args => (args.out_dir === undefined ? args : { ...args, out_dir: at('films', args.out_dir) })],
+    for (const [setup, baseDir, called] of [
+      ['a link', at('makersmcp'), calls => calls],
+      ['below a link', at('makersmcp', 'below'), calls => oneOfEachKit(calls).map(([name, args, kit]) => [name, { ...args, out_dir: at('films', kit) }])],
     ]) {
       mkdirSync(baseDir, { recursive: true });
-      const calls = canaryCalls(c, baseDir, address, address);
+      const calls = called(canaryCalls(c, baseDir, address, address));
       const server = createMcpServer({ backend: judging(new LocalBackend({ baseDir, kitPaths })) });
       const client = new Client({ name: 'test-client', version: '1.0.0' });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -5632,7 +5634,7 @@ test('a results folder that is a link or lies below one, and an out_dir below on
       try {
         for (const [name, args] of calls) {
           const label = `${name}, the results folder ${setup}`;
-          const result = await ended(client, { name, arguments: given(args) });
+          const result = await ended(client, { name, arguments: args });
           assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
           tools.add(name);
           if (!kits.flatMap(kit => kit.tools).find(tool => tool.name === name).out) continue;
@@ -5644,9 +5646,13 @@ test('a results folder that is a link or lies below one, and an out_dir below on
         await client.close();
         await server.close();
       }
-      const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).sort();
-      assert.deepEqual([...tools].sort(), site ? everyTool : everyTool.filter(name => !CANARY_CHROME_TOOLS.has(name)));
       t.diagnostic(`the results folder ${setup}: ${tools.size} tools, ${opened} files opened`);
+      if (baseDir === at('makersmcp')) {
+        const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).sort();
+        assert.deepEqual([...tools].sort(), site ? everyTool : everyTool.filter(name => !CANARY_CHROME_TOOLS.has(name)));
+      } else {
+        assert.deepEqual(kits.filter(kit => kit.tools.some(tool => tools.has(tool.name))).map(kit => kit.kit).sort(), kitsSaving(site));
+      }
     }
     for (const [link, to] of Object.entries(links)) assert.ok(lstatSync(link).isSymbolicLink() && realpathSync(link) === to, link);
   } finally {
@@ -5694,8 +5700,7 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
       } finally {
         await client.close();
       }
-      // easyscreenshotkit's one tool without Chrome, its check of a manifest, saves no file.
-      assert.deepEqual(calls.map(([, , kit]) => kit).sort(), kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit'].includes(kit)).sort(), setup);
+      assert.deepEqual(calls.map(([, , kit]) => kit).sort(), kitsSaving(site), setup);
       assert.ok(lstatSync(link).isSymbolicLink() && realpathSync(link) === real, link);
     }
   } finally {
