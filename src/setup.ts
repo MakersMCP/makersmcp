@@ -5,7 +5,7 @@ import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
 import { NAME_MOST, nameTooLong, nearestThere, pastDisk, PATH_MOST } from './names.js';
-import { findProgram, programPath, wholePath } from './program.js';
+import { findProgram, forgetPrograms, programPath, wholePath } from './program.js';
 import { shownPath } from './quoted.js';
 import { asWritten } from './started.js';
 import { inWords } from './texts.js';
@@ -209,6 +209,10 @@ export function findFfprobe(env: Env = process.env, cwd: string = process.cwd())
  * kits start in.
  */
 export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = PROGRAM_PLACES, cwd: string = process.cwd()): Env {
+  // The resolver keeps what it found for a run, as a kit's process is one run, while makersmcp's goes on through many jobs. Each job
+  // and each check_setup makes its environment here once, at a stretch, so each looks anew and uses one answer, an ffmpeg or a
+  // browser removed or replaced meanwhile is found where it is now, and a job already begun keeps the paths it was given.
+  forgetPrograms();
   const out: Env = { ...env };
   const give = (names: string[], set: string | undefined, found: string | undefined) => {
     for (const name of names) {

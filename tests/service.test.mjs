@@ -782,6 +782,64 @@ if (require.main === module) {
   });
 });
 
+// One makersmcp runs jobs side by side and each looks for its programs as it starts, so what a later one finds, or no longer finds,
+// is not what one already begun runs.
+test('each of the jobs side by side runs the ffmpeg that was on PATH as it started, whatever a later one finds', { skip: notPosix }, async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    // paramskit with a run that waits for a file beside its folder and then runs the ffmpeg it was given, which says where it is.
+    const kit = path.join(root, 'ffmpegkit');
+    mkdirSync(kit);
+    writeFileSync(path.join(kit, 'package.json'), readFileSync(path.join(paramskitDir, 'package.json')));
+    writeFileSync(path.join(kit, 'params.js'), `const fs = require('fs');
+const { out } = JSON.parse(fs.readFileSync(0, 'utf8'));
+fs.mkdirSync(out, { recursive: true });
+const run = () => {
+  if (!fs.existsSync(out + '.go')) return setTimeout(run, 50);
+  fs.writeFileSync(out + '/PARAMS.json', JSON.stringify([process.env.FFMPEG_PATH, require('child_process').execFileSync(process.env.FFMPEG_PATH, { encoding: 'utf8' })]));
+};
+run();
+`);
+    const [early, late] = ['a', 'b'].map(name => path.join(root, name));
+    const place = folder => {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(path.join(folder, 'ffmpeg'), `#!/bin/sh\necho ${path.basename(folder)}\n`, { mode: 0o755 });
+    };
+    place(late);
+    const backend = new LocalBackend({ baseDir, kitPaths: { paramskit: kit }, env: { PATH: `${early}:${late}`, HOME: root } });
+    const [installed] = backend.available([{ ...paramsDefinition, needs: ['ffmpeg'] }]).filter(isAvailable);
+    const begun = [];
+    const start = async name => {
+      writeFileSync(path.join(baseDir, `${name}.wav`), 'RIFF');
+      begun.push((await backend.start({ kit: installed, tool: installed.definition.tools[0], input: { source: `${name}.wav` } })).id);
+    };
+    const shows = folder => assert.ok(backend.setupReport({ version: '0', enabled: new Set(['paramskit']) }).includes(`ffmpeg: ${path.join(folder, 'ffmpeg')}`), folder);
+    try {
+      await start('one');
+      shows(late);
+      place(early);
+      await start('two');
+      shows(early);
+      // The first job's ffmpeg is still there and the second's goes, so the third finds the first's again.
+      const moved = path.join(root, 'moved');
+      fs.renameSync(path.join(early, 'ffmpeg'), moved);
+      await start('three');
+      shows(late);
+      fs.renameSync(moved, path.join(early, 'ffmpeg'));
+      const ran = [];
+      for (const [at, name] of ['one', 'two', 'three'].entries()) {
+        writeFileSync(path.join(baseDir, `paramskit-${name}.go`), '');
+        const view = await endedJob(backend, begun[at]);
+        assert.equal(view.status, 'done', `${name}: ${view.failure}`);
+        ran.push(JSON.parse(readFileSync(path.join(baseDir, `paramskit-${name}`, 'PARAMS.json'), 'utf8')));
+      }
+      assert.deepEqual(ran, [[path.join(late, 'ffmpeg'), 'b\n'], [path.join(early, 'ffmpeg'), 'a\n'], [path.join(late, 'ffmpeg'), 'b\n']]);
+    } finally {
+      await Promise.all(begun.map(id => backend.cancel(id)));
+      await backend.close();
+    }
+  });
+});
+
 test('a params call identical to a running job\'s is told that job is its own, and one with other words is not', { skip: notPosix }, async () => {
   await withFolder(async ({ baseDir }) => {
     writeFileSync(path.join(baseDir, 'slow.wav'), 'RIFF');

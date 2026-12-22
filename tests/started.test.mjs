@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { forgetPrograms } from '../dist/program.js';
-import { kitEnvironment, settingProblems } from '../dist/setup.js';
+import { kitEnvironment, settingProblems, setupReport } from '../dist/setup.js';
 import { launcherProgram, taskkillFile, treeKillCommand } from '../dist/started.js';
 
 const posix = process.platform === 'win32' && 'the programs here are shell scripts';
@@ -51,6 +51,67 @@ test('a program makersmcp hands a kit, found on PATH or named by a bare name in 
     }
   } finally {
     process.chdir(here);
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// makersmcp's process lives as long as its client, through many jobs, while the resolver keeps what it found for its run
+// (findProgram): an ffmpeg or a browser removed or replaced while an editor is open is looked for again with the next job.
+for (const [what, names, given, line] of [
+  ['ffmpeg and ffprobe', ['ffmpeg', 'ffprobe'], { FFMPEG_PATH: 'ffmpeg', LAUNCH_FILM_FFMPEG: 'ffmpeg', FFPROBE_PATH: 'ffprobe', LAUNCH_FILM_FFPROBE: 'ffprobe' }, 'ffmpeg: '],
+  ['the browser', ['chromium'], { CHROME_PATH: 'chromium', LAUNCH_FILM_CHROME: 'chromium' }, 'Chrome: '],
+]) {
+  test(`makersmcp looks for ${what} on PATH anew for each job and each check_setup, so one removed or put in an earlier folder while makersmcp runs is found where it is now`, { skip: posix }, () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+    const [early, late] = ['a', 'b'].map(name => path.join(dir, name));
+    const place = folder => names.forEach(name => program(folder, name));
+    const look = set => kitEnvironment({ PATH: `${early}:${late}`, ...set }, NO_PLACES, dir);
+    const holds = (env, folder, label) => {
+      for (const [setting, name] of Object.entries(given)) assert.equal(env[setting], path.join(folder, name), `${label}: ${setting}`);
+      assert.deepEqual(settingProblems(env, Object.keys(given).map(setting => [setting]), dir), [], label);
+      const report = setupReport({ version: '0', baseDir: dir, kits: [], enabled: new Set(), env: { PATH: `${early}:${late}` }, places: NO_PLACES });
+      assert.ok(report.includes(`${line}${path.join(folder, names[0])}\n`) || report.endsWith(`${line}${path.join(folder, names[0])}`), `${label}: ${report}`);
+      assert.ok(!report.includes('is no program file'), `${label}: ${report}`);
+    };
+    try {
+      for (const folder of [early, late]) {
+        fs.mkdirSync(folder);
+        place(folder);
+      }
+      forgetPrograms();
+      const first = look();
+      holds(first, early, 'both there');
+      // Named by a bare name in the settings too, as a client's configuration may.
+      holds(look(given), early, 'both there, named in the settings');
+      names.forEach(name => fs.rmSync(path.join(early, name)));
+      holds(look(), late, 'removed from the first folder');
+      holds(look(given), late, 'removed from the first folder, named in the settings');
+      place(early);
+      holds(look(), early, 'put back in the first folder');
+      // What a job was given stays what it was, whatever a later one found.
+      for (const [setting, name] of Object.entries(given)) assert.equal(first[setting], path.join(early, name), setting);
+    } finally {
+      forgetPrograms();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('makersmcp looks for a launcher named by a bare name anew for each job', { skip: posix }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  try {
+    const [early, late] = ['a', 'b'].map(name => path.join(dir, name));
+    for (const folder of [early, late]) {
+      fs.mkdirSync(folder);
+      program(folder, 'run');
+    }
+    const env = { PATH: `${early}:${late}` };
+    forgetPrograms();
+    assert.deepEqual(launcherProgram('run', env, dir), { file: path.join(early, 'run') });
+    fs.rmSync(path.join(early, 'run'));
+    assert.deepEqual(launcherProgram('run', env, dir), { file: path.join(late, 'run') });
+  } finally {
     forgetPrograms();
     fs.rmSync(dir, { recursive: true, force: true });
   }

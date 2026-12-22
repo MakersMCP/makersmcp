@@ -6,7 +6,7 @@
  */
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { findProgram, programPath } from './program.js';
+import { findProgram, forgetPrograms, programPath } from './program.js';
 import { shownPath } from './quoted.js';
 
 type Env = Record<string, string | undefined>;
@@ -55,6 +55,8 @@ export function asWritten(value: string): string | undefined {
  * name found in no absolute folder of PATH.
  */
 export function launcherProgram(name: string, env: Env, cwd: string): { file: string } | { words: string } {
+  // Looked for anew for each job, as the programs its kit runs are (kitEnvironment).
+  forgetPrograms();
   const at = programPath(name, { env, cwd });
   if ('file' in at) return { file: asWritten(name) ?? at.file };
   if ('relative' in at) {
