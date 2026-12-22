@@ -113,6 +113,7 @@ Each error as the result shows it, then the fix.
 <!-- local -->
 - "<folder> is not empty and holds no earlier font kit. Pick another folder with out_dir.": the folder holds other files, and the kit never mixes into them. Give another `out_dir`.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
+- "took the place of" or "is not there any more", of a folder: the jobs-and-files topic.
 - A run puts its kit in place of an earlier one only once the new kit is whole: one that fails, is refused or is canceled leaves the folder as it was.
 <!-- end -->
 

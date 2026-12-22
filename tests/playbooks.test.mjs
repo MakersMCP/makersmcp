@@ -6498,6 +6498,23 @@ test('captions answers easycaptionkit 0.1.6\'s stop for a Chrome profile that ca
   assert.deepEqual([read.local.includes(hosted), read.hosted.includes(hosted)], [false, true]);
 });
 
+// In easycaptionkit 0.2.2 the run itself hands Chrome the page the captions are drawn from, with its fonts and pictures. A Chrome that
+// does not take it stops caption_video with Chrome's own code, and one that has not shown it in 30 seconds with that. The kit's words
+// name no way on, as they do for a Chrome that cannot start or was killed, and ffmpeg's libass draws without Chrome. Hosted libass is
+// no parameter, so nothing there says it.
+test('captions says what to do where Chrome does not take the page the captions are drawn from, on this machine', async () => {
+  const definitions = loadKitDefinitions();
+  const corpus = corpusOf(packageCode(definitions).kits.easycaptionkit, definitions);
+  const line = '- "the captions page did not load", with Chrome\'s own code or "within 30 s": Chrome did not take the page it draws the captions from; call `caption_video` with `libass` true, which draws them without Chrome.';
+  const [quote] = doubleQuoted(line).map(quotedPattern);
+  for (const said of ['the captions page did not load (<code>)', 'the captions page did not load within 30 s']) {
+    assert.ok(knownError(said, corpus), `the kit does not say "${said}"`);
+    assert.match(said, quote);
+  }
+  assert.ok((await readTopics({}, ['captions'])).split('\n').includes(line), 'the local topic');
+  assert.ok(!(await readTopics({ where: 'hosted', limits: LIMITS }, ['captions'])).includes('captions page'), 'the hosted topic');
+});
+
 // MakersMCP-Api refuses at Kits/Start, and in the worker's check before a kit runs, an address a kit's browser would open on
 // update.googleapis.com, where Chrome's own reports go, in any spelling a browser reads as that host (its 2d0b4cc, live
 // since 2026-12-06, helpers/kits/steps-visits.js REPORTS_HOST_TEXT): after an argument's name, or
@@ -6712,9 +6729,10 @@ test('the reframe and captions topics give the arguments for the parameters FORM
 // write in, took it away or put something else at its name, the run moves and removes nothing through that name and fails. Each kit says
 // so in words of its own, and any tool that saves can, so one line of jobs-and-files quotes what they share and says what to do, as the
 // kits' own guides do: tell the user, leave what is there to them, and give a folder nobody else writes in. A hosted job's folder is its
-// own, so nothing there says it. The voiceover topic, which quotes voiceoverfit's words whole, points to that line. jobs-and-files also
-// said that a killed run's hidden folder goes with the next run there, where most kits leave one for 15 or 30 minutes first, as it can
-// be a run's that works on another machine.
+// own, so nothing there says it. A failed job's Next line leads to its kit's topic: those of voiceoverfit, easycaptionkit, easyfontkit
+// and musicfit lead on to that line, and the others, which have no room for it, leave it to the kit's words. jobs-and-files also said
+// that a killed run's hidden folder goes with the next run there, where most kits leave one for 15 or 30 minutes first, as it can be a
+// run's that works on another machine.
 test('jobs-and-files says locally what to do when something else took the place of a run\'s hidden folder, in a line that holds each kit\'s own words, and that a later run removes a killed one\'s', async () => {
   const definitions = loadKitDefinitions();
   const code = packageCode(definitions);
@@ -6723,6 +6741,7 @@ test('jobs-and-files says locally what to do when something else took the place 
     ['easybrandkit', 'Some files of the earlier kit could not be put back: the hidden folder they are in is not there any more.'],
     ['easycaptionkit', 'something else took the place of the folder <folder> meanwhile, and nothing was moved or removed through it'],
     ['easycaptionkit', 'the folder <folder> is not there any more'],
+    ['easycaptionkit', 'something else took the place of the file <file> meanwhile'],
     ['easyfontkit', 'something else took the place of the folder <folder> meanwhile, and nothing was moved or removed through it'],
     ['easyfontkit', 'the folder <folder> is not there any more'],
     ['easyscreenshotkit', 'Nothing was saved in <folder>: the folder this run builds its files in is not there any more, or another stands in its place'],
@@ -6738,7 +6757,7 @@ test('jobs-and-files says locally what to do when something else took the place 
     ['voiceoverfit', '<the folder voiceoverfit runs in> was moved or removed, or another came in its place, while the run worked'],
     ['voiceoverfit', "The run stopped: <folder>, <musicfit's folder>, was moved, or another folder came in its place, while the run worked"],
   ];
-  const line = '- "took the place of", "came in its place", "came in the place of", "was moved or removed" or "is not there any more", of a folder a run works in: another program or person writes in it. The run moved and removed nothing there. Tell the user, leave what is there now to them, and run again with an `out_dir` where nobody else writes.';
+  const line = '- "took the place of", "came in its place", "came in the place of", "was moved or removed" or "is not there any more", of a run\'s folder or file: another program or person writes there. The run moved and removed nothing there. Tell the user, leave what is there now to them, and run again with an `out_dir` where nobody else writes.';
   const quotes = doubleQuoted(line).map(quotedPattern);
   assert.equal(quotes.length, 5);
   for (const [kit, said] of SAID) {
@@ -6749,13 +6768,25 @@ test('jobs-and-files says locally what to do when something else took the place 
   const listing = sections(local).find(section => section.heading === 'Listing, cancelling and running several jobs').text.split('\n');
   assert.ok(listing.includes(line), 'the local topic');
   assert.ok(listing.some(each => each.endsWith(' A kit killed before it could tidy up can leave a hidden folder there, which a later run there removes.')), 'a killed run\'s folder');
-  const voice = await readTopics({}, ['voiceover']);
-  const pointer = '- "came in its place", "came in the place of" or "was moved or removed", of a folder: the jobs-and-files topic.';
-  assert.ok(voice.split('\n').includes(pointer), 'the voiceover topic');
-  for (const [, said] of SAID.filter(([kit]) => kit === 'voiceoverfit')) assert.ok(doubleQuoted(pointer).map(quotedPattern).some(quote => quote.test(said)), `the voiceover topic does not hold "${said}"`);
+  // musicfit has words of its own for a file that is not the run's in its hidden folder, which say nothing of what to do.
+  const came = 'a file that is not this run\'s came to its hidden folder';
+  assert.ok(knownError(came, corpusOf(code.kits.musicfit, definitions)), `musicfit does not say "${came}"`);
+  const POINTERS = {
+    voiceover: ['voiceoverfit', '- "came in its place", "came in the place of" or "was moved or removed", of a folder: the jobs-and-files topic.'],
+    captions: ['easycaptionkit', '- "took the place of" or "is not there any more", of a folder or a file: the jobs-and-files topic.'],
+    fonts: ['easyfontkit', '- "took the place of" or "is not there any more", of a folder: the jobs-and-files topic.'],
+    music: ['musicfit', '- "took the place of" or "is not there any more", of a folder: the jobs-and-files topic. "came to its hidden folder", of a file: another program or person writes there too, so run again with an `out_dir` where nobody else writes.'],
+  };
+  for (const [topic, [kit, pointer]] of Object.entries(POINTERS)) {
+    assert.ok((await readTopics({}, [topic])).split('\n').includes(pointer), `the ${topic} topic`);
+    const held = doubleQuoted(pointer).map(quotedPattern);
+    const says = SAID.filter(([each]) => each === kit).map(([, said]) => said);
+    assert.ok(says.length > 0, kit);
+    for (const said of kit === 'musicfit' ? [...says, came] : says) assert.ok(held.some(quote => quote.test(said)), `the ${topic} topic does not hold "${said}"`);
+  }
   for (const limits of [LIMITS, SERVER_LIMITS]) {
-    const hosted = await readTopics({ where: 'hosted', limits }, ['jobs-and-files', 'voiceover']);
-    assert.ok(!hosted.includes('hidden folder'), JSON.stringify(limits));
+    const hosted = await readTopics({ where: 'hosted', limits }, ['jobs-and-files', ...Object.keys(POINTERS)]);
+    assert.ok(!hosted.includes('hidden folder') && !hosted.includes('"took the place of"'), JSON.stringify(limits));
   }
 });
 

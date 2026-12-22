@@ -148,6 +148,7 @@ A failed job gives its reason, and the folder is as it was:
 - "holds words fixed by hand": the folder's words.json has fixes this run would lose. Give that words.json as `words`, or caption into another folder.
 - "Pick another out_dir" at the end of a refusal: the folder holds a file of one of the kit's names that it did not write, or changed since; give another folder.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
+- "took the place of" or "is not there any more", of a folder or a file: the jobs-and-files topic.
 <!-- end -->
 <!-- hosted -->
 - "<param> is <size>: caption_video here takes a video of at most 2560x1440 pixels (or 1440x2560)" or "<tool> here takes a picture in 4:2:0 of 8 or 10 bits alone": ask the user for a smaller copy in H.264 or HEVC.
@@ -165,6 +166,7 @@ A failed job gives its reason, and the folder is as it was:
 <!-- local -->
 - "easycaptionkit needs Chrome", "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe": the troubleshooting topic. With no Chrome that starts, `libass` can draw the captions without it, from a font kit's WOFF2 files only with an ffmpeg whose FreeType reads them.
 - "Chrome's profile could not be made in": the temp folder took no profile for the browser, as when it is full or cannot be written; have the user free room there or set TMPDIR in this server's entry, or call `caption_video` with `libass` true.
+- "the captions page did not load", with Chrome's own code or "within 30 s": Chrome did not take the page it draws the captions from; call `caption_video` with `libass` true, which draws them without Chrome.
 - "This ffmpeg's libass cannot use" or "libass cannot be given" with `libass` and `fonts`: that font file is one the font kit gives for the weight and style captions.ass sets letters in, and libass cannot use it or is not given it, so the run stopped before it drew, also where the file is for letters the captions do not hold, as the file for another script of a family split by unicode-range. Ask the user for another file of the font, such as a TTF or OTF file, or, where the file is WOFF2 and this ffmpeg's FreeType reads no WOFF2, for an ffmpeg whose FreeType does, in FFMPEG_PATH; where Chrome starts, call `caption_video` again without `libass`. "ffmpeg failed when asked whether libass can use the font files": tell the user how that ffmpeg ended.
 <!-- end -->
 

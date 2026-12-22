@@ -191,6 +191,7 @@ A failed `fit_music` or `analyze_music` job gives its reason:
 <!-- local -->
 - A track, a voice or a video given by a path that holds a line break is refused before musicfit starts, with "<param>: the path holds a line break or a control character": give the path without it, and when the name of the file or of a folder on the path holds it, ask the user to rename that one or copy the file to a path without it.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
+- "took the place of" or "is not there any more", of a folder: the jobs-and-files topic. "came to its hidden folder", of a file: another program or person writes there too, so run again with an `out_dir` where nobody else writes.
 <!-- end -->
 - "<video> has sound of its own for <time> of its <length> s, so say what becomes of it with video_sound": ask the user whether it is effects, speech or music, and give `video_sound`.
 - "and length is <length> s: give length <seconds>": give `length` those seconds.
