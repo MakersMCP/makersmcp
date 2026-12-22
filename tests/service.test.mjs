@@ -13,7 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { LocalBackend, createMcpServer, isAvailable, judgesRunning, listFiles, readDocs } from '../dist/server.js';
+import { JobManager, LocalBackend, createMcpServer, isAvailable, judgesRunning, listFiles, readDocs } from '../dist/server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
@@ -172,7 +172,9 @@ test('a launcher starts each kit\'s supervisor in place of node, with the kit\'s
 
 // An embedder's launcher named by a bare name is started by its whole path in an absolute folder of PATH, as the kits' resolver
 // finds it (src/started.ts), never one of that name in the folder the job starts in, which . and an empty entry of PATH stand for;
-// and a launcher named by a path from no folder in particular starts nothing, in makersmcp's words.
+// and a launcher named by a path from no folder in particular starts nothing, in makersmcp's words. A LocalBackend's job has a PATH of
+// absolute folders alone (wholePath), and one a service starts itself through JobManager the PATH the service gives, so there only the
+// whole path keeps the system from the folder the job starts in.
 test('a launcher named by a bare name is started from an absolute folder of PATH, never from the folder the job starts in', { skip: notPosix }, async () => {
   await withFolder(async ({ root, baseDir }) => {
     const real = path.join(root, 'real');
@@ -190,6 +192,15 @@ test('a launcher named by a bare name is started from an absolute folder of PATH
       assert.equal(launched().cwd, baseDir, PATH);
       assert.equal(existsSync(planted), false, `${PATH}: the launcher in the job's folder ran`);
       await backend.close();
+    }
+    for (const PATH of [`.:${real}:${process.env.PATH}`, `:${real}:${process.env.PATH}`]) {
+      rmSync(log, { force: true });
+      const jobs = new JobManager();
+      const job = jobs.start({ kit: 'fakekit', tool: 'fake_make', title: 'Fake make', script: fakeScript, args: ['https://example.com'], cwd: baseDir, launcher: ['launch', 'run'], env: { PATH } });
+      for (let waits = 0; waits < 6 && job.status === 'running'; waits++) await job.wait(20_000);
+      assert.equal(existsSync(planted), false, `${PATH}: the launcher in the folder of a job of JobManager's ran`);
+      assert.equal(job.status, 'done', `${PATH}: ${job.stderr}`);
+      assert.equal(launched().cwd, baseDir, PATH);
     }
     // The job's own PATH, as the launcher and the kit get it, holds no ., empty or relative entry (wholePath).
     const told = path.join(root, 'path-told');

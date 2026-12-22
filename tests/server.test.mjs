@@ -330,6 +330,32 @@ test('a job\'s result leaves out a path or a text of its view that is of another
   assert.equal(jobResult({ ...view, status: 'running', exitCode: null }).content[0].text.split('\n\n')[1], 'Job ID: job_1');
 });
 
+// An entry makersmcp could not read in the folder a kit saved in is told under the files it lists, so a list that may not be whole
+// never reads as one. The line is makersmcp's own, from its own reader on this machine: a hosted service's view is the JSON it
+// sent, so such a line in it is shown to no client as makersmcp's.
+test('a job whose folder holds one makersmcp may not read says so under its files, and a hosted service\'s view with such a line shows none', { skip: LISTS_FOLDER_AT_MODE_ZERO && 'this process lists a folder it made at mode 0' }, async () => {
+  await withClient({}, async (client, outDir) => {
+    const folder = path.join(outDir, 'fakekit-example.com');
+    const locked = path.join(folder, 'locked');
+    mkdirSync(locked, { recursive: true });
+    fs.chmodSync(locked, 0o000);
+    try {
+      const result = await ranToEnd(client, 'fake_make', { url: 'https://example.com' });
+      assert.equal(result.structuredContent.status, 'done', text(result));
+      const unread = `makersmcp could not read an entry of what the kit saved, so the files above may not be all of them: ${locked}, as makersmcp may not read it.`;
+      const files = result.structuredContent.files.map(file => `- ${file.path} (${file.bytes} B)`).join('\n');
+      assert.ok(text(result).includes(`\n\nFolder: ${folder}\n\n${files}\n\n${unread}\n\n### REPORT.md\n`), text(result));
+      const view = { id: 'job_1', kit: 'fakekit', tool: 'fake_make', title: 'Fake make', status: 'done', exitCode: 0, elapsedSeconds: 1, files: [{ path: 'REPORT.md', bytes: 1, url: 'https://files.example.com/REPORT.md' }], unread };
+      await withClient({ backend: backendOf({ where: 'hosted', view }) }, async hosted => {
+        const shown = text(await hosted.callTool({ name: 'fake_make', arguments: { url: 'https://example.com' } }));
+        assert.ok(shown.includes('- REPORT.md (1 B): https://files.example.com/REPORT.md') && !shown.includes('could not read'), shown);
+      });
+    } finally {
+      fs.chmodSync(locked, 0o700);
+    }
+  });
+});
+
 test('out_dir puts the folder where the agent asks', async () => {
   await withClient({}, async (client, outDir) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'mine/brand' } });

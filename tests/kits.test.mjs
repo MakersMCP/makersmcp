@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import threads from 'node:worker_threads';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
@@ -1108,6 +1109,35 @@ test('only the judgement\'s own port carries the answer, a refusal with no words
     const pair = judgedStandIn(folder, 'pair', { build: `throw new Error('a'.repeat(${REFUSAL_MOST - 1}) + '\\u{1F600}' + 'b'.repeat(10));` });
     assert.equal(await kitRefusal(pair.script, pair.kit, NO_TOOL, {}, NO_HURRY), `${'a'.repeat(REFUSAL_MOST - 1)}...`);
   } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The worker's answer has one key, and a message of any other form is no answer: the call is refused as one that could not be judged,
+// never taken for one the kit takes. No code of a kit's reaches the judgement's port, so here the message is put on it as it is made.
+test('an answer to a judgement with more than one key, none, or a value of another type refuses the call as unjudged', { timeout: 60_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  const { MessageChannel } = threads;
+  try {
+    const { script, kit } = judgedStandIn(folder, 'answers', { build: 'for (;;) {}' });
+    for (const [answer, ended] of [
+      [{ taken: true }, 'taken'],
+      ...[{ taken: true, more: 1 }, { taken: true, refused: 'no' }, {}, { taken: 1 }, { refused: 7 }, { refused: ' ' }, { other: true }, [true], 'taken', null].map(each => [each, 'message']),
+    ]) {
+      threads.MessageChannel = function () {
+        const ports = new MessageChannel();
+        ports.port2.postMessage(answer);
+        return ports;
+      };
+      syncBuiltinESMExports();
+      let why;
+      const said = await kitRefusal(script, kit, NO_TOOL, {}, { ...NO_HURRY, ended: each => { why = each; } });
+      assert.deepEqual([said, why], [ended === 'taken' ? undefined : unjudgedWords('answers'), ended], JSON.stringify(answer));
+    }
+  } finally {
+    threads.MessageChannel = MessageChannel;
+    syncBuiltinESMExports();
+    assert.ok(await judgesGone());
     rmSync(folder, { recursive: true, force: true });
   }
 });
