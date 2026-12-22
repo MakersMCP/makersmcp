@@ -2895,6 +2895,26 @@ test('hosted, jobs-and-files quotes every error a failed link gives, as tests/fi
   }
 });
 
+// MakersMCP-Api holds a job to the room on the disk of the machine it runs on (helpers/kits/worker-job.js leavesRoom): it stops one whose
+// files leave too little, and refuses to copy in an earlier job's files that would. The hosted topic on jobs and files quotes both, with
+// what to do, and nothing of either shows on the user's own machine, where no such limit is.
+test('hosted, jobs-and-files says what to do when a job\'s files leave too little room on the machine it runs on, or an earlier job\'s do not fit there, in MakersMCP-Api\'s words', async () => {
+  const errors = readJson(path.join(here, 'fixtures', 'hosted-errors.json')).errors.filter(entry => /too little room on the machine/.test(entry.text));
+  assert.equal(errors.length, 2);
+  const local = await readTopics({}, ['jobs-and-files']);
+  for (const limits of [LIMITS, SERVER_LIMITS]) {
+    const lines = (await readTopics({ where: 'hosted', limits }, ['jobs-and-files'])).split('\n');
+    for (const [quote, then] of [
+      ['The job was stopped because its files left too little room on the machine it ran on.', ' Ask for less in one job, such as fewer sizes, pages or clips, or start it again in a few minutes.'],
+      ["Job <job_id>'s files do not fit here right now", ': start the later job again in a few minutes, while that job\'s files are still kept.'],
+    ]) {
+      assert.equal(errors.filter(entry => entry.text.startsWith(quote)).length, 1, quote);
+      assert.deepEqual(lines.filter(line => line.includes(`"${quote}"`)).map(line => line.endsWith(`"${quote}"${then}`)), [true], `${JSON.stringify(limits)}: ${quote}`);
+      assert.ok(!local.includes(quote), quote);
+    }
+  }
+});
+
 test('a result lists take_screenshots\' own pages, NN-<page>-<size>.png in its writes, before its manifest screenshots', () => {
   const tool = loadKitDefinitions().flatMap(kit => kit.tools).find(entry => entry.name === 'take_screenshots');
   const files = ['pwa/manifest-screenshots.json', 'pwa/screenshots/wide-01.png', '01-home-desktop.png', 'SCREENSHOTS.md', '02-pricing-mobile.png', 'manifest.json', 'sheet.png']

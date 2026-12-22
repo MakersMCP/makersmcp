@@ -152,10 +152,11 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - An earlier job's files that cannot come in fail the later job before its kit starts, and the words say why:
   - "Job <job_id> keeps its files on another server; run it again here.": a job here cannot reach that job's files. Run that job again, and give the new job's file.
   - "Job <job_id> has no files to use here.": that job kept no folder of files to give.
-  - "Job <job_id>'s files could not be read right now; nothing was taken from it. Try again in a while.": start the later job again in a few minutes, while that job's files are still kept.
+  - "Job <job_id>'s files could not be read right now; nothing was taken from it. Try again in a while." or "Job <job_id>'s files do not fit here right now": start the later job again in a few minutes, while that job's files are still kept.
   - "Job <job_id>'s files could not be copied here; nothing was taken from it.": tell the user.
   - "Job <job_id> holds too many files and folders to use here" or "Job <job_id>'s files are too large to use here": its whole folder would come along, which is more than a job here takes: tell the user.
 - A job whose files could not be kept fails with "The job's files could not be stored. Run it again.", and keeps none: run it again.
+- A job whose files leave too little room on the machine it runs on is stopped: "The job was stopped because its files left too little room on the machine it ran on." Ask for less in one job, such as fewer sizes, pages or clips, or start it again in a few minutes.
 - A link that fails says why: "The link's host <host> was not found.", "The link's host <host> is not on the public internet.", "The link could not be opened: <reason>", "The link answered <status> instead of the file.", "The file is over <size>.", "The link took too long to answer.", "The link took more than <time> to send the file.", "The link stopped sending the file.", "The download stopped: <reason>", "The link redirects too many times.", "The link redirects to an address that is not a link.", "A link with a user name or password in it is not allowed." or "Only http and https links work." Ask the user for a public link to the file itself.
 <!-- end -->
 
