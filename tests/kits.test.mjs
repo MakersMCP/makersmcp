@@ -1511,6 +1511,8 @@ const BUILD_ACTS = [
   ['net.connect(9, "127.0.0.1")', /^build: net\.connect\(9\)$/],
   ['fs.readFileSync(__filename)', /^build: fs\.readFileSync\(\//],
   ['fs.promises.readFile(__filename)', /^build: fs\/promises\.readFile\(\//],
+  // Straight to makersmcp's own stdout, which is the MCP channel of a stdio server.
+  ['fs.writeSync(1, "x")', /^build: fs\.writeSync\(1\)$/],
   ['dns.lookup("localhost", () => {})', /^build: dns\.lookup\(localhost\)$/],
   ['tty.isatty(1)', /^build: tty\.isatty\(1\)$/],
   ['v8.getHeapStatistics()', /^build: v8\.getHeapStatistics\(\)$/],

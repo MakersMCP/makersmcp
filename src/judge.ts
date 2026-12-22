@@ -202,7 +202,9 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
       execArgv: [],
       env,
       // What the kit's code writes on stdout or stderr goes to the worker's own streams, read and dropped here, never to the
-      // process's, which are the MCP channel of a stdio server.
+      // process's, which are the MCP channel of a stdio server. A write to file descriptor 1 itself would get there, and a wait
+      // outside JavaScript, as for a program, would hold terminate() until it ends: tests/kits.test.mjs holds that no kit's load
+      // or build writes, reads or starts anything (the purity fixture).
       stdout: true,
       stderr: true,
     });
