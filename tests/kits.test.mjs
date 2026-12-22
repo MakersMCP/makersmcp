@@ -5707,8 +5707,8 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
 // A link in the results folder that leads out of it is another thing, as a project or an archive can bring one and a run would write,
 // and replace files, wherever it leads. The kits that keep to that refuse such an out_dir, or one below it, before any work: the video
 // given here has no sound, which ffmpeg finds as they read it, and which they say where the folder is no such link. Nothing is made
-// where the link leads. Every other kit writes there, so one that takes the rule in a later release fails the last part here, as its
-// topic needs the line on it then: give out_dir the folder the link leads to.
+// where the link leads, and the topic the result sends to says what to give instead. Every other kit writes there, so one that takes
+// the rule in a later release fails the last part here until its tools are in this list.
 const REFUSE_LINKS_OUT = new Map([
   ['fit_music', [{ track: 'no-sound.mp4', length: '6' }, 'ffmpeg finds no sound stream in ']],
   ['analyze_music', [{ track: 'no-sound.mp4' }, 'ffmpeg finds no sound stream in ']],
@@ -5749,6 +5749,8 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
         assert.equal(result.structuredContent?.status, 'failed', `${name}, ${out_dir}: ${text(result)}`);
         assert.ok(text(result).includes(words), `${name}, ${out_dir}: ${text(result)}`);
         assert.deepEqual(readdirSync(elsewhere), [], `${name}, ${out_dir}`);
+        const [, topic] = /The (\S+) playbook \(makersmcp_playbook\) lists this tool's errors and their fixes\./.exec(result.structuredContent.next);
+        assert.match(text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [topic] } })), /: give `out_dir` the folder the link leads to\./, topic);
       }
     }
     const refuse = new Set([...REFUSE_LINKS_OUT.keys()].map(kitOf));

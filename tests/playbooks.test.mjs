@@ -4882,7 +4882,7 @@ test('music says what to give for an out_dir that is a link, or lies below one t
     assert.equal(through, 'Cannot write to link: it is a link, and musicfit writes to no folder through one: give the folder itself as out_dir');
     assert.equal(below, 'Cannot write to link/fit: link, on its way, is a link that leads out of the folder musicfit runs in: give the folder itself as out_dir');
     assert.deepEqual([said('fits'), said('inside/fit'), said(path.join(root, 'elsewhere', 'fit'))], ['', '', '']);
-    const line = '- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder itself, not a link to it.';
+    const line = '- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder the link leads to.';
     const [first, second] = doubleQuoted(line);
     assert.ok(quotedPattern(first).test(through) && quotedPattern(second).test(below));
     for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {

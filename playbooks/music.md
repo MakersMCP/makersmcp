@@ -190,7 +190,7 @@ A failed `fit_music` or `analyze_music` job gives its reason:
 - A file cut short or damaged can also read as another file than it is: when its length, its sound or its picture is not what the user said, ask for a whole copy.
 <!-- local -->
 - A track, a voice or a video given by a path that holds a line break is refused before musicfit starts, with "<param>: the path holds a line break or a control character": give the path without it, and when the name of the file or of a folder on the path holds it, ask the user to rename that one or copy the file to a path without it.
-- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder itself, not a link to it.
+- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder the link leads to.
 <!-- end -->
 - "<video> has sound of its own for <time> of its <length> s, so say what becomes of it with video_sound": ask the user whether it is effects, speech or music, and give `video_sound`.
 - "and length is <length> s: give length <seconds>": give `length` those seconds.
