@@ -5964,6 +5964,16 @@ function answersEach(kit, corpus, read, lines) {
   }
 }
 
+// easybrandkit 0.5.1 saves a logo the page draws as SVG with its PNG alone where a vector that holds nothing but a drawing would be
+// another picture, as where a part of it comes from an address, and a note names the PNG and says why.
+test('brand says what to do with a logo easybrandkit saves without a vector, in the words of its note', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const fix = "use that logo's PNG.";
+  const read = { local: await readTopics({}, ['brand']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['brand']) };
+  answersEach('easybrandkit', corpusOf([...code.shared, ...code.kits.easybrandkit], definitions), read, [[['has no vector beside it'], { local: fix, hosted: fix }]]);
+});
+
 // easybrandkit 0.4.3 opens an address it was not given only on port 80 or 443 of the public internet, and never one of this
 // machine or of its networks, and sends every request of its browser through a proxy of its own on 127.0.0.1, which it stops
 // a run for when the browser goes past it or cannot reach it. Its last lines and notes say so, and make_brand_kit's failed Next

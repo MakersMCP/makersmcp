@@ -171,6 +171,7 @@ Notes in a finished result:
   For this machine on another port or name, after the user's local site: show `card.png`; if wrong, offer `url` under that name on the port given, else have it all served on one port and name.
 <!-- end -->
 - "was read in its place": nothing to fix.
+- "has no vector beside it": use that logo's PNG.
 - A note that starts "Did not read" names a fact page left out. With "the site's robots.txt asks tools not to read it", `FACTS.md` holds nothing from that page. With "too little of the run's time was left to read it", run again with a longer `timeout_seconds`.
 
 ## Files
