@@ -71,6 +71,24 @@ function cannotMake(error: unknown): string {
   return `the system would not make it${typeof code === 'string' && /^E[A-Z]+$/.test(code) ? ` (${code})` : ''}`;
 }
 
+/**
+ * Makes `dir`, with each folder above it that is not there. The first of them is made by itself: where the system answers ENOENT for a
+ * folder in one that is there, as it does in /proc, Node's recursive mkdir asks for the one above, is told that it is there, and asks
+ * again for good.
+ */
+function makeFolder(dir: string): void {
+  const there = nearestThere(dir);
+  if (there !== dir) {
+    try {
+      mkdirSync(path.join(there, path.relative(there, dir).split(path.sep)[0]!));
+    } catch (error) {
+      // One another process made meanwhile, or a link that leads nowhere, is left to the call below.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  mkdirSync(dir, { recursive: true });
+}
+
 /** What a folder reader could not read of what a kit saved: how many entries, and the first, with why. */
 export interface Unread {
   count: number;
@@ -569,7 +587,7 @@ export class LocalBackend implements KitBackend {
     // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. Why it cannot be made is said in
     // makersmcp's own words, never the system's raw ones.
     try {
-      mkdirSync(this.baseDir, { recursive: true });
+      makeFolder(this.baseDir);
     } catch (error) {
       throw new NotStartedError(
         `Cannot make ${shownPath(this.baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,

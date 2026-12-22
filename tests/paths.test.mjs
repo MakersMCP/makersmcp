@@ -257,6 +257,22 @@ test('a call with a folder the kits save in past its bound, or one makersmcp can
   }
 });
 
+// In /proc the system answers ENOENT for a folder in one that is there, for which Node's recursive mkdir asks again for good, in 22 and
+// 24 alike, with the event loop held. So the call is made in a process of its own, whose end after 30 s only fails the test.
+test('a folder the kits save in that the system makes nowhere, as one in /proc, is refused and holds nothing', { skip: linux }, () => {
+  const server = new URL('../dist/server.js', import.meta.url).href;
+  for (const dir of ['/proc/makersmcp-none', '/proc/makersmcp-none/out']) {
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      const { LocalBackend, loadKitDefinitions } = await import(${JSON.stringify(server)});
+      const backend = new LocalBackend({ baseDir: ${JSON.stringify(dir)}, kitPaths: { easybrandkit: ${JSON.stringify(fakekit)} } });
+      const kit = backend.available(loadKitDefinitions()).find(entry => entry.definition.kit === 'easybrandkit');
+      const tool = kit.definition.tools.find(entry => entry.name === 'make_brand_kit');
+      process.stdout.write(await backend.start({ kit, tool, input: { url: 'https://acme.com' } }).then(() => 'started', error => error.message));
+    `], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.stdout, `Cannot make ${dir}, the folder the kits save in: the system would not make it (ENOENT). Set --out or MAKERSMCP_OUT to a folder you can write to.`, `${run.signal ?? run.status} ${run.stderr}`);
+  }
+});
+
 test('a path parameter too long for any file, or with a name its disk does not take, is told so, where it was told that nothing is at it', { skip: linux }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
   const build = track => () => buildCommand(tool('analyze_music'), { track }, { baseDir: root, installed });
