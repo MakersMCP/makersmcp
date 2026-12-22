@@ -60,7 +60,7 @@ Read the result before anything else: its first line says what happened, and the
 ## Failed jobs
 
 <!-- local -->
-- A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too.
+- A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too, unless its reason names files that could not go back: tell the user where those are.
 - "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more, and if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.
 <!-- end -->
 <!-- hosted -->

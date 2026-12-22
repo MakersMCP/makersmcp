@@ -6750,3 +6750,36 @@ test('jobs-and-files says locally what to do when something else took the place 
     assert.ok(!hosted.includes('hidden folder'), JSON.stringify(limits));
   }
 });
+
+// A run moves the files it replaces aside and its own in at its end, and puts everything back where that fails. Where a file cannot go
+// back, as one another program holds open, or as the folder it lies in lost its name, the kit's reason says which files and where they
+// are, so the folder is not as it was. The failed Next line of six tools said right under such a reason that it is, and so did
+// troubleshooting. Both leave it to the reason now, and troubleshooting says to tell the user where the files are.
+test('no text says the folder of a failed run is as it was where the kit\'s reason says that files could not go back', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const LEFT = {
+    easybrandkit: ['Some files of the earlier kit could not be put back; they are in <folder>.'],
+    easyfontkit: ["some of <the earlier kit's> files could not be moved back", "are in the folder that had that name. Once it has it again, the next run that saves a kit there puts back what was there before."],
+    easyscreenshotkit: ['Some of the earlier files could not be put back: they are in <folder>.', "Some of this run's files could not be taken out again: <files>."],
+    'launch-film': ['Some of the earlier files could not be put back; they are in <folder>.', 'These new files could not be taken out again: <files>.'],
+  };
+  for (const [kit, said] of Object.entries(LEFT)) for (const words of said) assert.ok(knownError(words, corpusOf(code.kits[kit], definitions)), `${kit} does not say "${words}"`);
+  const promised = definitions.flatMap(kit => kit.tools.flatMap(tool => (tool.next?.failed ?? []).filter(line => line.includes('{folder} as it was')).map(line => ({ kit, tool, line }))));
+  assert.deepEqual(promised.map(({ tool }) => tool.name).sort(), ['make_brand_kit', 'make_font_kit', 'make_launch_film', 'plan_launch_film', 'record_demo_video', 'take_screenshots']);
+  for (const { kit, tool, line } of promised) {
+    assert.ok(line.startsWith('Unless its reason says otherwise, a run that fails leaves {folder} as it was'), `${tool.name}: ${line}`);
+    for (const words of LEFT[kit.kit]) {
+      const view = { ...fakeView(tool, kit, 'failed', 'job1', 'local'), failure: words };
+      const session = await connect({ definitions, view: () => view });
+      try {
+        const answer = text(await session.client.callTool({ name: tool.name, arguments: argumentsFor(session.tools.find(entry => entry.name === tool.name).inputSchema) }));
+        assert.ok(answer.includes(words) && answer.includes(`Unless its reason says otherwise, a run that fails leaves ${view.folder} as it was`), answer);
+      } finally {
+        await session.close();
+      }
+    }
+  }
+  const trouble = (await readTopics({}, ['troubleshooting'])).split('\n');
+  assert.ok(trouble.includes('- A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too, unless its reason names files that could not go back: tell the user where those are.'));
+});

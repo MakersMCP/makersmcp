@@ -61,7 +61,7 @@
           "A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never opens, in any spelling: tell the user.",
           "A url refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a run with that address as url, made only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
           "The kit names an address a site led to by its first 200 characters, so before you give one that long as url, ask the user for it whole.",
-          "A run that fails leaves {folder} as it was, earlier screenshots there too."
+          "Unless its reason says otherwise, a run that fails leaves {folder} as it was, earlier screenshots there too."
         ]
       },
       "hostedNext": {
@@ -123,7 +123,7 @@
           "A url refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a demo with that address as url, recorded only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
           "The kit names an address a site led to by its first 200 characters, so before you give one that long as url or in a visit, ask the user for it whole.",
           "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
-          "A run that fails leaves {folder} as it was, an earlier demo there too."
+          "Unless its reason says otherwise, a run that fails leaves {folder} as it was, an earlier demo there too."
         ]
       },
       "hostedNext": {

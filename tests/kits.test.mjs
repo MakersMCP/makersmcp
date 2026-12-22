@@ -6098,7 +6098,7 @@ test('launch-film, from a temp folder it starts Chrome from, refuses a social pr
     assert.match(text(planned.result), /Planned \d+ clips in the \w+ look/);
     assert.deepEqual(planned.after, planned.before, 'the failed film left its folder as it was');
     for (const file of ['film.json', 'words.json', 'film.mp4', 'film.timeline.json']) assert.equal(readFileSync(path.join(folder, file), 'utf8'), EARLIER.film[file], file);
-    assert.ok(planned.next.includes(`A run that fails leaves ${folder} as it was: an earlier plan, brand/ and film there are as they were.`), planned.next);
+    assert.ok(planned.next.includes(`Unless its reason says otherwise, a run that fails leaves ${folder} as it was: an earlier plan, brand/ and film there are as they were.`), planned.next);
   } finally {
     await bench.close();
   }

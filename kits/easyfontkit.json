@@ -41,7 +41,7 @@
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
-          "A run that fails leaves {folder} as it was, an earlier font kit there too."
+          "Unless its reason says otherwise, a run that fails leaves {folder} as it was, an earlier font kit there too."
         ]
       },
       "hostedNext": {

@@ -106,7 +106,7 @@
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
-          "A run that fails leaves {folder} as it was: an earlier plan, brand/ and film there are as they were."
+          "Unless its reason says otherwise, a run that fails leaves {folder} as it was: an earlier plan, brand/ and film there are as they were."
         ]
       },
       "hostedNext": {
@@ -179,7 +179,7 @@
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
-          "A run that fails leaves {folder} as it was: an earlier plan and its brand/ there are as they were."
+          "Unless its reason says otherwise, a run that fails leaves {folder} as it was: an earlier plan and its brand/ there are as they were."
         ]
       },
       "hostedNext": {
