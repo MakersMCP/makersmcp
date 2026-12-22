@@ -1610,7 +1610,10 @@ test('the README and docs/kits.md give the bounds of a folder to save in as the 
   const most = (kit, tool) => kits.find(entry => entry.kit === kit).tools.find(entry => entry.name === tool).out.most;
   const reframe = most('reframekit', 'reframe_video');
   const text = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
-  assert.ok(text('README.md').includes(`like ${reframe.toLocaleString('en-US')} bytes for reframekit and ${most('easyfontkit', 'make_font_kit').toLocaleString('en-US')} for easyfontkit`));
+  const film = most('launch-film', 'make_launch_film');
+  assert.deepEqual([most('launch-film', 'plan_launch_film'), most('launch-film', 'make_launch_stills')], [film, film]);
+  const examples = `like ${reframe.toLocaleString('en-US')} bytes for reframekit, ${film.toLocaleString('en-US')} for launch-film's film, plan and stills of a website and ${most('easyfontkit', 'make_font_kit').toLocaleString('en-US')} for easyfontkit, so a longer one starts nothing too`;
+  assert.ok(text('README.md').includes(examples), examples);
   assert.ok(text('docs/kits.md').includes(`like ${reframe} for reframekit's reframe_video`));
 });
 
