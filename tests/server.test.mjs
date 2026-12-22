@@ -9857,13 +9857,14 @@ test('a link whose target is not UTF-8 is told as launch-film\'s copy reads the 
 
 // A brand folder whose real path is longer than the system takes, 4,096 bytes on Linux, lists, stats and reads by a shorter path
 // through links, so it is no folder that cannot be read either: launch-film's copy cannot start from it, as the system finds no
-// real path for it, and the run stops before it replaces anything, so the call starts as in 0.2.4. Here 30 folders of names of
-// about 135 bytes, each made through a link to the one above it, so every path given stays short and the 30 links are fewer than
-// the 40 the system follows on one path.
+// real path for it, and the run stops before it replaces anything, so the call starts as in 0.2.4. Here 18 folders of names of
+// about 225 bytes, each made through a link to the one above it, so every path given stays short. Linux follows 40 links on one
+// path and counts those it followed again where it breaks a walk off and starts over, as when another process renames a folder
+// meanwhile: with 30 links the system told ELOOP of such a path now and then on a busy machine, and with 20 or fewer it cannot.
 test('a brand folder whose real path is longer than the system takes, reached through links, starts as in 0.2.4', { skip: process.platform !== 'linux' && 'the longest path is 4,096 bytes on Linux' }, () => {
   // A real folder, so the names below make its real path longer than 4,096 bytes whatever link TMPDIR goes through.
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const levels = 30;
+  const levels = 18;
   const names = Array.from({ length: levels }, (_, i) => `${String(i + 1).padStart(2, '0')}${'a'.repeat(Math.ceil((4100 - baseDir.length) / levels) - 3)}`);
   // The folder above the i-th one, through the link to it.
   const above = i => (i === 0 ? baseDir : path.join(baseDir, `s${i}`));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -8,6 +8,10 @@ import { LocalBackend, codeSpan as entryCodeSpan, isAvailable, loadKitDefinition
 import { unknownArgumentsText } from '../dist/input.js';
 import { codeSpan, fenceHead, fenceTail, fenced, inFence, oneLine, shownPath, spanText } from '../dist/quoted.js';
 import { DOC_NOTE, FAILURE_NOTE, RESULT_BUDGET, SITE_NOTE, SUMMARY_NOTE, jobResult } from '../dist/results.js';
+
+// The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
+// real path.
+process.env.TMPDIR = realpathSync(os.tmpdir());
 
 // What a kit printed and the notes it wrote can hold anything a site or a file it read holds:
 // easybrandkit takes a brand's name from og:site_name, line breaks and all, into its summary and
