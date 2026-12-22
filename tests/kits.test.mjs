@@ -5932,7 +5932,7 @@ const REFUSE_LINKS_OUT = new Map([
   ['take_screenshots', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['record_demo_video', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
 ]);
-test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit but launch-film before it writes anything, in words that name out_dir', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit but launch-film before it writes anything, in words that name out_dir, and so is a folder next to a file behind that link', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
   const c = 'acme';
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
   const at = (...parts) => path.join(root, ...parts);
@@ -5994,6 +5994,23 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
       assert.ok(text(own).includes(heard), `${name}: ${text(own)}`);
     }
     openedIn(await ended(client, { name: plan[0], arguments: { ...plan[1], out_dir: 'shared/launch-film' } }), elsewhere, 'plan_launch_film, an out_dir below the link');
+    // With no out_dir, a tool that saves next to the file it is given gets the same answer where that file lies behind the link, and
+    // the jobs-and-files topic, which says what folder such a call saves in, says so.
+    const files = ['no-sound.mp4', 'silent.wav', 'late.srt'];
+    for (const name of files) fs.copyFileSync(at('files', name), path.join(elsewhere, name));
+    const before = readdirSync(elsewhere).sort();
+    const nextTo = kits.filter(kit => kit.kit !== 'launch-film').flatMap(kit => kit.tools.filter(tool => tool.out?.name.startsWith('{dir:')).map(tool => [tool.name, kit.kit]));
+    assert.ok(nextTo.length > 0);
+    for (const [name, kit] of nextTo) {
+      const behind = Object.fromEntries(Object.entries(REFUSE_LINKS_OUT.get(name)[0]).map(([key, value]) => [key, files.includes(value) ? `shared/${value}` : value]));
+      const result = await ended(client, { name, arguments: behind });
+      assert.equal(result.structuredContent?.status, 'failed', `${name}, no out_dir: ${text(result)}`);
+      assert.ok(text(result).includes(`: ${shared}, on its way, is a link that leads out of the folder ${kit} runs in: give the folder by its real path as out_dir`), `${name}, no out_dir: ${text(result)}`);
+      assert.ok(!text(result).includes('--out'), `${name}, no out_dir: ${text(result)}`);
+      assert.deepEqual(readdirSync(elsewhere).sort(), before, `${name}, no out_dir`);
+    }
+    const jobs = text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['jobs-and-files'] } }));
+    assert.ok(jobs.includes(`most kits refuse one next to a file given through a link in ${baseDir} that leads out of it: give another \`out_dir\`, or the folder the link leads to if the user means that one.`), 'the jobs-and-files topic');
   } finally {
     await client?.close();
     await server?.close();
