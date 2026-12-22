@@ -1204,26 +1204,71 @@ test('a judgement writes nothing on the process\'s stdout or stderr, whatever th
   }
 });
 
+/**
+ * A kit under `folder` that takes a call with `take` and else says as its refusal what it finds of the settings as it judges, and the
+ * settings of a process that has makersmcp judge it: a key, and NODE_OPTIONS and NODE_PATH, by which alone its two modules are found.
+ * Its hook of Node's loader notes which settings a thread was started with.
+ */
+function settingsStandIn(folder) {
+  const { script, kit } = judgedStandIn(folder, 'settings', {
+    top: "const found = [require('by-a-hook'), require('by-node-path')].join(' and ');",
+    build: "if (record.take) return record; throw new Error(`${Object.keys(process.env).length} settings, ${process.env.MAKERSMCP_TEST_KEY} read, a module ${found}, the thread given ${globalThis.given}`);",
+  });
+  const [store, packages, hook] = ['store.cjs', 'packages', 'hook.cjs'].map(name => path.join(folder, name));
+  mkdirSync(path.join(packages, 'by-node-path'), { recursive: true });
+  writeFileSync(store, "module.exports = 'by a hook';\n");
+  writeFileSync(path.join(packages, 'by-node-path', 'index.js'), "module.exports = 'by NODE_PATH';\n");
+  writeFileSync(hook, `globalThis.given = Object.keys(process.env).sort().join(' and ');\nconst Module = require('node:module');\nconst find = Module._resolveFilename;\nModule._resolveFilename = function (request, ...rest) { return request === 'by-a-hook' ? ${JSON.stringify(store)} : find.call(this, request, ...rest); };\n`);
+  return { script, kit, env: { ...process.env, MAKERSMCP_TEST_KEY: 'a key', NODE_PATH: packages, NODE_OPTIONS: `--require ${JSON.stringify(hook)}` } };
+}
+
 // A kit's code finds none of the process's settings as it judges, which in a service's hold its keys. Its thread is given two of them,
 // NODE_OPTIONS and NODE_PATH, which Node's own loader reads as the thread starts, so a kit whose modules only a hook of the loader
 // finds, as Yarn's PnP hooks it, is judged as any other; the kit's code finds those two no more than the rest.
 test('a kit\'s code finds none of the process\'s settings as it judges, while its modules are found by a hook of Node\'s loader or by NODE_PATH as in its own run', { timeout: 60_000 }, () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
-    const { script, kit } = judgedStandIn(folder, 'settings', {
-      top: "const found = [require('by-a-hook'), require('by-node-path')].join(' and ');",
-      build: "throw new Error(`${Object.keys(process.env).length} settings, ${process.env.MAKERSMCP_TEST_KEY} read, a module ${found}, the thread given ${globalThis.given}`);",
-    });
-    const [store, packages, hook] = ['store.cjs', 'packages', 'hook.cjs'].map(name => path.join(folder, name));
-    mkdirSync(path.join(packages, 'by-node-path'), { recursive: true });
-    writeFileSync(store, "module.exports = 'by a hook';\n");
-    writeFileSync(path.join(packages, 'by-node-path', 'index.js'), "module.exports = 'by NODE_PATH';\n");
-    writeFileSync(hook, `globalThis.given = Object.keys(process.env).sort().join(' and ');\nconst Module = require('node:module');\nconst find = Module._resolveFilename;\nModule._resolveFilename = function (request, ...rest) { return request === 'by-a-hook' ? ${JSON.stringify(store)} : find.call(this, request, ...rest); };\n`);
+    const { script, kit, env } = settingsStandIn(folder);
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
       const { kitRefusal } = await import(${JSON.stringify(new URL('../dist/judge.js', import.meta.url).href)});
       process.stdout.write(await kitRefusal(${JSON.stringify(script)}, ${JSON.stringify(kit)}, { name: 'fake_make', params: {} }, {}, ${JSON.stringify(NO_HURRY)}));
-    `], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, MAKERSMCP_TEST_KEY: 'a key', NODE_PATH: packages, NODE_OPTIONS: `--require ${JSON.stringify(hook)}` } });
+    `], { encoding: 'utf8', timeout: 30_000, env });
     assert.equal(run.stdout, '0 settings, undefined read, a module by a hook and by NODE_PATH, the thread given NODE_OPTIONS and NODE_PATH', run.stderr);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Node 22.0 to 22.4 refuse a thread a given NODE_OPTIONS that holds an option for the whole process, though makersmcp itself runs with
+// it (tests/fixtures/node-22-4-worker.cjs), so the thread is started once more there with no settings given, and Node hands it a copy of
+// all of them. A call is judged then as on any other Node, the kit's modules are found the same way and its code finds no setting
+// either. The answer comes over the port the refused start was given, which that start had not handed over. A second refusal, or one
+// for another reason, refuses the call as before, and nothing more is started.
+test('a call is judged where Node refuses the judge\'s thread the NODE_OPTIONS makersmcp runs with, as 22.0 to 22.4 do, and the kit\'s code finds no setting then either', { timeout: 60_000 }, () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const { script, kit, env } = settingsStandIn(folder);
+    const run = spawnSync(process.execPath, ['--require', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'node-22-4-worker.cjs'), '--input-type=module', '-e', `
+      const { kitRefusal } = await import(${JSON.stringify(new URL('../dist/judge.js', import.meta.url).href)});
+      const judged = [];
+      for (const [line, refuse] of [[{}, []], [{ take: true }, []], [{}, [undefined, 'ERR_WORKER_INVALID_EXEC_ARGV']], [{}, ['ERR_WORKER_INIT_FAILED']]]) {
+        globalThis.threadStarts.length = 0;
+        globalThis.refuseStarts = refuse;
+        const said = await kitRefusal(${JSON.stringify(script)}, ${JSON.stringify(kit)}, { name: 'fake_make', params: {} }, line, ${JSON.stringify(NO_HURRY)});
+        judged.push([said, [...globalThis.threadStarts]]);
+      }
+      process.stdout.write(JSON.stringify([judged, Object.keys(process.env).sort().join(' and ')]));
+    `], { encoding: 'utf8', timeout: 30_000, env: { ...env, NODE_OPTIONS: `--openssl-legacy-provider ${env.NODE_OPTIONS}` } });
+    assert.equal(run.status, 0, run.stderr);
+    const [judged, settings] = JSON.parse(run.stdout);
+    const refused = { given: ['NODE_OPTIONS', 'NODE_PATH'], refused: 'ERR_WORKER_INVALID_EXEC_ARGV' };
+    assert.ok(settings.includes('MAKERSMCP_TEST_KEY'));
+    assert.deepEqual(judged, [
+      [`0 settings, undefined read, a module by a hook and by NODE_PATH, the thread given ${settings}`, [refused, { given: 'none' }]],
+      [null, [refused, { given: 'none' }]],
+      [unjudgedWords('settings'), [refused, { given: 'none', refused: 'ERR_WORKER_INVALID_EXEC_ARGV' }]],
+      [unjudgedWords('settings'), [{ given: ['NODE_OPTIONS', 'NODE_PATH'], refused: 'ERR_WORKER_INIT_FAILED' }]],
+    ]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

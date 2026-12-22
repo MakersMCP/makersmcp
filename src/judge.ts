@@ -193,22 +193,32 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
     };
     const unjudged = (why: JudgementEnd) => end(unjudgedWords(kit.kit), why);
     const before = process.memoryUsage.rss();
+    const start = (env?: Record<string, string | undefined>) => new Worker(new URL('./judge-worker.js', import.meta.url), {
+      workerData: { script, line: JSON.stringify(line), port: port2, most: REFUSAL_MOST },
+      transferList: [port2],
+      resourceLimits: LIMITS,
+      // A plain Node, as a kit's own run is: no option of makersmcp's own process, as one that reads its code from the command
+      // line, which no worker can start with.
+      execArgv: [],
+      env,
+      // What the kit's code writes on stdout or stderr goes to the worker's own streams, read and dropped here, never to the
+      // process's, which are the MCP channel of a stdio server.
+      stdout: true,
+      stderr: true,
+    });
     try {
-      worker = new Worker(new URL('./judge-worker.js', import.meta.url), {
-        workerData: { script, line: JSON.stringify(line), port: port2, most: REFUSAL_MOST },
-        transferList: [port2],
-        resourceLimits: LIMITS,
-        // A plain Node, as a kit's own run is: no option of makersmcp's own process, as one that reads its code from the command
-        // line, which no worker can start with.
-        execArgv: [],
+      try {
         // None of this process's settings, which in a service's hold its keys: Node's loader has its two as the thread starts, and
         // the worker takes them out before any code of the kit's runs.
-        env: Object.fromEntries(LOADER_SETTINGS.flatMap(name => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))),
-        // What the kit's code writes on stdout or stderr goes to the worker's own streams, read and dropped here, never to the
-        // process's, which are the MCP channel of a stdio server.
-        stdout: true,
-        stderr: true,
-      });
+        worker = start(Object.fromEntries(LOADER_SETTINGS.flatMap(name => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))));
+      } catch (error) {
+        // Node 22.0 to 22.4 refuse a thread a given NODE_OPTIONS that holds an option for the whole process, as --use-openssl-ca,
+        // though this process runs with it; 22.5 and later take the process's own. They refuse it before anything is handed over,
+        // port2 too. With no settings given, Node hands the thread a copy of all of them and takes its NODE_OPTIONS as it stands, so
+        // it is started once more so, and the worker takes each of them out the same way.
+        if (!isRecord(error) || error.code !== 'ERR_WORKER_INVALID_EXEC_ARGV') throw error;
+        worker = start();
+      }
     } catch {
       port1.close();
       port2.close();
