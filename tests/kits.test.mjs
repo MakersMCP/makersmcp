@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
-import { impureWords, JUDGE_GONE_MS, unloadedWords, wordlessWords } from '../dist/judge.js';
+import { impureWords, JUDGE_GONE_MS, JUDGE_MEMORY_MOST, unloadedWords, wordlessWords } from '../dist/judge.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
@@ -41,7 +41,8 @@ const member = (built, name) => Object.hasOwn(lineOf(built), name);
 const escapeRegExp = words => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasFfmpeg = ['ffmpeg', 'ffprobe'].every(name => spawnSync(name, ['-version'], { stdio: 'ignore' }).status === 0);
 
-// makersmcp gives a kit 2 s to judge a call (JUDGE_MS), past which the call goes on to its job here and a service's Start refuses it.
+// makersmcp gives a kit 2 s to judge a call (JUDGE_MS), past which the call goes on to its job here, once the judgement's worker is
+// gone, and a service's Start refuses it.
 // A judgement took about 0.2 s here, the longest of 300 0.7 s, at a load of 110 on 24 processors, and two in a whole run at that
 // load ran past the 2 s (2026-12-22). So a test of what a kit says of a call before any job gives each judgement a minute, by
 // kitRefusal's options or a backend's own, and no pass rests on how much else a machine has to do.
@@ -1209,6 +1210,22 @@ test('kitRefusal judges only a kit whose kit file says judged, run from its own 
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+// The README says what a judgement may take and what each end of it does, with the bounds the code has, and docs/kits.md when a call
+// goes on without one: a judgement out of its time refuses nothing here only once its worker has ended.
+test('the README and docs/kits.md give the bounds of a judgement as the code has them, and say when one out of its time refuses the call', () => {
+  const [readme, doc] = ['README.md', 'docs/kits.md'].map(name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
+  const [time, gone] = [JUDGE_MS, JUDGE_GONE_MS].map(ms => `${ms / 1000} seconds`);
+  for (const words of [
+    `at most ${JUDGES_AT_ONCE} at once and the rest waiting`,
+    `${time} to answer, counted from its own start, and ended once the process's resident memory has grown by ${JUDGE_MEMORY_MOST / 2 ** 20} MiB since it began`,
+    `cut at ${REFUSAL_MOST.toLocaleString('en-US')} characters`,
+    `One that only runs out of its ${time}, as on a slow machine or a cold disk, refuses nothing on your own machine once its worker has ended: the call starts its job`,
+    `A worker that has not ended within ${gone} more, as one the system holds in a read of a disk that does not answer, refuses the call there too, in makersmcp's words, so no job starts beside it.`,
+    `On the hosted MakersMCP, where such a job would count as one of yours, a judgement that runs out of its ${time} refuses the call in those words as well.`,
+  ]) assert.ok(readme.includes(words), `README: ${words}`);
+  assert.ok(doc.includes(`a judgement that runs out of its ${time} lets the call go on to its job on your own machine, once its worker has ended`), 'docs/kits.md');
 });
 
 // Judgements past JUDGES_AT_ONCE wait for one to end, and each one's time counts from its own start. Eight times as many calls come
