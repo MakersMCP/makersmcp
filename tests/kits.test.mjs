@@ -5482,10 +5482,11 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
 // Loaded in each node process of a job through NODE_OPTIONS, as the canary test writes it to a file: each program started through
 // any of child_process's ways, as a line in the file CANARY_SPAWNS names, with its program, its arguments when they are the kit's own
 // start, and whether its arguments, but for a whole path given to ffmpeg or ffprobe, or its environment hold the canary in the
-// file CANARY_WORDS names. It sees every program the supervisor and the kit start, where /proc read every 50 ms can miss one that
-// ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns). launch-film hands ffmpeg a picture past 1023 bytes
-// as ./name in the picture's own folder, ffmpeg started there by its own whole path (its src/ffmpeg.js PICTURE_PATH_MOST), as
-// ffmpeg 4.4 to 8 cut a longer path; no path of the calls here is that long, which the test holds, so such a name is still noted.
+// file CANARY_WORDS names, and whether such a path does. It sees every program the supervisor and the kit start, where /proc read
+// every 50 ms can miss one that ends sooner, as fc-match (voiceoverfit's test/musicfit.test.js canarySpawns). launch-film hands
+// ffmpeg a picture past 1023 bytes as ./name in the picture's own folder, ffmpeg started there by its own whole path (its
+// src/ffmpeg.js PICTURE_PATH_MOST), as ffmpeg 4.4 to 8 cut a longer path; no path of the calls here is that long, which the test
+// holds, so such a name is still noted.
 function canarySpawns() {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -5498,10 +5499,11 @@ function canarySpawns() {
       const options = (Array.isArray(rest[0]) ? rest[1] : rest[0]) || {};
       const program = path.basename(String(file));
       const held = [file, ...args].map(String).filter(arg => arg.includes(canary));
-      const argv = held.length > 0 && !(/^ff(?:mpeg|probe)$/.test(program) && held.every(arg => path.isAbsolute(arg.replace(/^file:/, ''))));
+      const whole = held.length > 0 && /^ff(?:mpeg|probe)$/.test(program) && held.every(arg => path.isAbsolute(arg.replace(/^file:/, '')));
+      const argv = held.length > 0 && !whole;
       const env = Object.entries(options.env || process.env).some(([key, value]) => `${key}=${value}`.includes(canary));
       const node = program === path.basename(process.execPath) ? args.map(String) : undefined;
-      fs.appendFileSync(process.env.CANARY_SPAWNS, `${JSON.stringify({ pid: process.pid, name, program, argv, env, ...(node && !held.length ? { node } : {}) })}\n`);
+      fs.appendFileSync(process.env.CANARY_SPAWNS, `${JSON.stringify({ pid: process.pid, name, program, argv, whole, env, ...(node && !held.length ? { node } : {}) })}\n`);
       return original.call(this, file, ...rest);
     };
   }
@@ -5564,20 +5566,26 @@ function canaryCalls(c, dir, site, named) {
       ['make_brand_kit', { url: `${site}${c}/`, stores: false, out_dir: `brand-${c}` }, 'chrome'],
       ['make_font_kit', { url: `${site}${c}/`, files: false, out_dir: `fonts-${c}` }, 'chrome'],
       ['take_screenshots', { url: `${site}${c}/`, pages: 1, sizes: ['desktop'], page: [`/${c}/more`], out_dir: `shots-${c}` }, 'chrome'],
-      ['record_demo_video', { url: `${site}${c}/`, steps: `demo-${c}.yaml`, gif: false, out_dir: `demo-${c}` }, 'chrome'],
+      ['record_demo_video', { url: `${site}${c}/`, steps: `demo-${c}.yaml`, out_dir: `demo-${c}` }, 'chrome'],
       ['make_launch_stills', { source: `film-${c}/film.json`, for: ['og'] }, 'chrome'],
       // launch-film runs easybrandkit on the site, handing it the address on its stdin, for a plan, and for the film in one go.
       ['plan_launch_film', { url: `${site}${c}/`, out_dir: `site-film-${c}` }, 'chrome'],
       ['make_launch_film', { url: `${site}${c}/`, seconds: 20, out_dir: `whole-film-${c}` }, 'chrome'],
       ['render_launch_film', { film: `render-${c}/film.json` }, 'chrome'],
       // A demo given no out_dir saves in a folder named from the host, here a name under localhost that holds the canary, which
-      // reaches ffmpeg as part of the whole path of each file it writes there: the exception easyscreenshotkit's demo has.
+      // reached ffmpeg as part of the whole path of each file it wrote there up to easyscreenshotkit 0.2.0.
       ['record_demo_video', { url: `${named}${c}/`, pages: 1, gif: false }, 'chrome'],
       ['caption_video', { video: film, words: `words-${c}.srt`, out_dir: `drawn-${c}` }, 'chrome'],
     );
   }
   return calls;
 }
+
+/**
+ * The kits no whole path of whose files stands on a command line. easyscreenshotkit starts ffmpeg in the folder a demo's files are
+ * made in and names each file alone, since 0.2.1 (its scripts/lib/ffmpeg.js nameFor).
+ */
+const NO_WHOLE_PATHS = new Set(['easyscreenshotkit']);
 
 /** The page every address of the local site gives, for the calls of canaryCalls that start Chrome. */
 const canaryPage = c => (request, response) => {
@@ -5591,10 +5599,10 @@ const canaryPage = c => (request, response) => {
 // starts, as the preload notes each start, a short one too: the supervisor, the kit and each program it starts, through a launcher
 // and confined as a service runs a job, every kit started as `node <script> --params -` alone. Each kit's exception is spelled out:
 // the whole paths of the files it reads and writes on ffmpeg's and ffprobe's command lines (I3), its output folder's among them,
-// whose name holds the canary where the call gives it, and for easyscreenshotkit's demo the folder it is named from the host,
-// which holds no canary here as the local site is 127.0.0.1; Chrome's profile is under TMPDIR, which holds no canary, and no page's
-// address reaches Chrome's command line. launch-film's exception holds whole paths, or ./name in the picture's own folder for a
-// picture past 1023 bytes, which it hands ffmpeg started in that folder, as ffmpeg 4.4 to 8 cut a longer path (its
+// whose name holds the canary where the call gives it. The kits of NO_WHOLE_PATHS have no such exception: neither the folder a call
+// gives nor the one a demo is named from its host stands there. Chrome's profile is under TMPDIR, which holds no canary, and no
+// page's address reaches Chrome's command line. launch-film's exception holds whole paths, or ./name in the picture's own folder
+// for a picture past 1023 bytes, which it hands ffmpeg started in that folder, as ffmpeg 4.4 to 8 cut a longer path (its
 // src/ffmpeg.js); no path of the calls here comes near that length, which the test holds, so it takes whole paths alone. The
 // Chrome tools run with MAKERSMCP_SLOW=1, against a local site.
 test('no value from outside a call stands on any command line or in any environment while a job of any tool runs, but whole paths on ffmpeg\'s and ffprobe\'s, or ./name in a picture\'s own folder for a picture past 1023 bytes', { skip: (process.platform !== 'linux' && 'it reads /proc') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
@@ -5618,6 +5626,8 @@ test('no value from outside a call stands on any command line or in any environm
   }
   const wrong = new Set();
   const seen = { looks: 0, ffmpeg: 0, tolerated: 0, longest: 0 };
+  // Whether the kit whose job runs may name its files to ffmpeg and ffprobe by whole paths.
+  let paths = true;
   const look = () => {
     seen.looks += 1;
     for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
@@ -5638,7 +5648,7 @@ test('no value from outside a call stands on any command line or in any environm
       for (const value of environment) if (value.includes(c)) wrong.add(`${pid} (${program}) has the canary in its environment, ${value.split('=')[0]}`);
       for (const [at, word] of argv.entries()) {
         if (!word.includes(c)) continue;
-        if (/^ff(?:mpeg|probe)$/.test(program) && path.isAbsolute(word.replace(/^file:/, ''))) {
+        if (paths && /^ff(?:mpeg|probe)$/.test(program) && path.isAbsolute(word.replace(/^file:/, ''))) {
           seen.tolerated += 1;
           // Read as latin1, a character for each byte.
           seen.longest = Math.max(seen.longest, word.replace(/^file:/, '').length);
@@ -5683,14 +5693,17 @@ test('no value from outside a call stands on any command line or in any environm
     for (const [name, args] of calls) {
       const kit = kits.find(entry => entry.tools.some(tool => tool.name === name));
       const before = readFileSync(spawns, 'utf8').length;
+      paths = !NO_WHOLE_PATHS.has(kit.kit);
       const result = await ended(client, { name, arguments: args });
       look();
       assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
       // The supervisor started the kit with its script and --params - alone, the call on its stdin.
       const started = readFileSync(spawns, 'utf8').slice(before).split('\n').filter(Boolean).map(line => JSON.parse(line));
       assert.ok(started.some(entry => entry.node && entry.node.join(' ') === `${scripts.get(kit.kit)} --params -`), `${name}: the kit was started as ${scripts.get(kit.kit)} --params - alone: ${JSON.stringify(started.filter(entry => entry.node))}`);
+      if (!paths) for (const entry of started.filter(each => each.whole)) wrong.add(`${entry.program}, started for ${name}, holds the canary in a whole path`);
       tools.add(name);
     }
+    paths = true;
     clearInterval(sampler);
     look();
     t.diagnostic(`${tools.size} tools, ${seen.looks} looks at /proc, ${seen.ffmpeg} sightings of ffmpeg or ffprobe, ${seen.tolerated} of the canary in a whole path there, the longest ${seen.longest} bytes`);
