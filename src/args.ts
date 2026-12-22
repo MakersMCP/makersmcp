@@ -3459,9 +3459,10 @@ type KitMarker = { own: Set<string>; listed: Set<string> } | { problem: string; 
  * path as `shown` writes it: the folder holds no kit, or its marker cannot be read or is larger
  * than makersmcp reads (`unread`), which may still be a kit's and list any name; one that reads
  * on past its size throws PastSizeError (markerText). `own` holds the marker, `files` and each name
- * the marker lists that does not start with a dot, as easybrandkit takes no such name for an
- * earlier kit's file and so never replaces one, and `listed` every name the marker lists.
- * The marker is held (Hold) before it is looked at.
+ * the marker lists that the kit gives a file (`names`, as the kit writes them), or, of a kind without
+ * `names`, that does not start with a dot, as easybrandkit takes no other for an earlier kit's file
+ * and so never replaces one, and `listed` every name the marker lists. A name on which `names` runs
+ * V8's stack out refuses the call (namedBy). The marker is held (Hold) before it is looked at.
  */
 function kitMarker(dir: string, kind: ReplacedFolder, shown: (file: string) => string, hold: Hold): KitMarker {
   const markerFile = listedMarker(dir, kind.marker);
@@ -3492,7 +3493,19 @@ function kitMarker(dir: string, kind: ReplacedFolder, shown: (file: string) => s
   } else if (!existsSync(markerFile)) {
     return unread;
   }
-  return { own: new Set([kind.marker, ...(kind.files ?? []), ...listed.filter(name => !name.startsWith('.'))]), listed: new Set(listed) };
+  const names = kind.names === undefined ? undefined : ownNames(kind.names, true);
+  const ours = listed.filter(name => !name.startsWith('.') && (names === undefined || namedBy(names, name, () => shown(path.join(dir, name)))));
+  return { own: new Set([kind.marker, ...(kind.files ?? []), ...ours]), listed: new Set(listed) };
+}
+
+/** Whether a kit's `names` hold a name: one on which the pattern runs V8's stack out may be one the kit writes, so the call is refused in makersmcp's words, with the file as `file` gives it. */
+function namedBy(names: RegExp, name: string, file: () => string): boolean {
+  try {
+    return names.test(name);
+  } catch (error) {
+    if (error instanceof RangeError) throw new ArgumentError(unreadReplacedWords(file()));
+    throw error;
+  }
 }
 
 /**
@@ -3612,10 +3625,11 @@ function byFolded(names: Iterable<string>): Map<string, string> {
  * by that name in other letters holds none of its own.
  * A file, or a link to one or to nothing, in the folder's place stops the kit too, and so
  * does what the copy leaves out (leftOut), but for a kit's own file, which the kit replaces:
- * a name the marker lists that starts with a dot is none (kitMarker). In a folder that holds
- * no kit only what the copy leaves out does: such a kit makes no kit among other files, but
- * takes the copy for an empty folder when the copy leaves out all the folder holds. A
- * folder or a marker that cannot be read may hold or list any name. A path longer than the
+ * a name the marker lists that starts with a dot, or that the kit gives none of its files, is
+ * none (kitMarker). In a folder that holds no kit only what the copy leaves out does: such a
+ * kit makes no kit among other files, but takes the copy for an empty folder when the copy
+ * leaves out all the folder holds. A folder or a marker that cannot be read may hold or list
+ * any name. A path longer than the
  * system takes, or with a name longer than its disk takes, is nothing there: the kit stops on
  * it on its own, as it gets the same path. A link there whose way holds such a name is a link
  * to nothing (noFolderAt), as the kit gets a path it takes and finds no folder only once its
@@ -3644,15 +3658,6 @@ function namedLikeOwn(dir: string, kind: ReplacedFolder, shown: (file: string) =
   const places = new Map([...own].flatMap(file => file.split('/').slice(0, -1)
     .map((_, i, parts) => parts.slice(0, i + 1).join('/'))).map(place => [folded(place), place]));
   const names = ownNames(kind.names);
-  // A name on which the pattern runs V8's stack out may be one the kit writes, so the call is refused in makersmcp's words.
-  const namedSo = (full: string, name: string) => {
-    try {
-      return names.test(name);
-    } catch (error) {
-      if (error instanceof RangeError) throw new ArgumentError(unreadReplacedWords(shown(full)));
-      throw error;
-    }
-  };
   const found: string[] = [];
   let elsewhere: string | undefined;
   // The entries told of here already, which leftOut passes over, as it does a kit's own file that is no folder.
@@ -3682,7 +3687,7 @@ function namedLikeOwn(dir: string, kind: ReplacedFolder, shown: (file: string) =
           ? `${shown(full)} is ${what} where the kit keeps its ${place} folder`
           : `${shown(full)} is ${entry.isDirectory() ? '' : `${what} `}${like}`;
         told.add(name);
-      } else if (written.has(key) || (!relative && namedSo(full, folded(entry.name)))) {
+      } else if (written.has(key) || (!relative && namedBy(names, folded(entry.name), () => shown(full)))) {
         if (!own.has(name) || entry.isDirectory()) {
           found.push(entry.isDirectory() ? `${name}/` : name);
           told.add(name);
@@ -3699,7 +3704,13 @@ function namedLikeOwn(dir: string, kind: ReplacedFolder, shown: (file: string) =
     return `${shown(typeof failed === 'string' ? failed : dir)} cannot be read`;
   }
   const like = byFolded(own);
-  const why = [found.length ? `${shown(dir)} holds ${namesInWords(found.map(name => namedLike(name, like)))}, which its ${kind.marker} does not list` : undefined, elsewhere, leftOut(dir, shown, hold, told, own)];
+  // One the marker lists all the same is named like a file of the kit's, and not as the kit writes it.
+  const [listed, others] = [found.filter(name => marker.listed.has(name)), found.filter(name => !marker.listed.has(name))];
+  const why = [
+    others.length ? `${shown(dir)} holds ${namesInWords(others.map(name => namedLike(name, like)))}, which its ${kind.marker} does not list` : undefined,
+    listed.length ? `${shown(dir)} holds ${namesInWords(listed.map(name => `${name} (${UNNAMED})`))}` : undefined,
+    elsewhere, leftOut(dir, shown, hold, told, own),
+  ];
   return why.filter(Boolean).join(', and ') || undefined;
 }
 
@@ -3752,6 +3763,9 @@ const MISNAMED = 'a name that is not valid Unicode';
 
 /** A name a marker lists that starts with a dot, in words (kitMarker). */
 const DOTTED = 'a name that starts with a dot, which no kit takes for its own even when listed';
+
+/** A name a marker lists that is none of the names the kit gives its files, in words (kitMarker). */
+const UNNAMED = 'a name the kit gives none of its files, so not its own even when listed';
 
 /** A link the copy leaves out as one to a folder of its trail, in words (leftOutAs). */
 const LINK_BACK = 'a link the copy reads as one to a folder that holds it';
@@ -3964,6 +3978,7 @@ function sameBytes(file: string, copy: string, size: number, compared: { bytes: 
  * file only such a value names is no kit's own, so it is not lost with the folder. By name
  * only, the last part of each path as path.basename gives it, the way kitFiles takes it, so a
  * marker cannot name a file elsewhere, and on Linux and macOS a backslash is part of a name.
+ * Of these, kitFiles takes only the names a kit gives its files, as kitMarker does.
  */
 export function listedIn(marker: unknown, where: string): string[] {
   let found: unknown[] = [marker];
@@ -4006,7 +4021,8 @@ interface NotOwn {
  * copy leaves it out only the kit's own files in it are not among them.
  * A name of RUN_NAME, which the copy leaves out, and an entry its name does not lead to
  * (misnamed) never come back. Such an entry, and one whose name the marker lists (`listed`)
- * but that starts with a dot, which no kit takes for its own, are in `told` with what they are.
+ * but no kit takes for its own, as it starts with a dot or is none of the kind's `names`, are in
+ * `told` with what they are.
  * A folder more than MOST_DEPTH levels below `dir`, through a link too, throws TooDeepError,
  * and the MOST_FOLDERS-th folder looked through below it, through links too, TooManyError. A
  * folder met again, through a link or as a folder, throws TwiceError: each is looked through
@@ -4071,7 +4087,7 @@ function notOwn(dir: string, own: Set<string>, listed: Set<string>, copy?: Copy)
       } else if (entry.isSymbolicLink() && back !== undefined && followed(full) && kept()) {
         walk(name, full, inCopy, inner, depth + 1, true);
       } else if (!relative && listed.has(name)) {
-        found.told.push(`${name} (${DOTTED})`);
+        found.told.push(`${name} (${name.startsWith('.') ? DOTTED : UNNAMED})`);
       } else {
         found.others.push(name);
       }

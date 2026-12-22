@@ -2351,7 +2351,7 @@ test('what launch-film\'s tools take for a brand kit\'s own files, easybrandkit 
   const order = /^const SOURCE_ORDER = \[([^\]]*)\];$/m.exec(code);
   assert.ok(order, 'easybrandkit has no SOURCE_ORDER any more: see which listings and profiles it saves pictures of');
   const types = [...order[1].matchAll(/"([a-z]+)"/g)].map(match => match[1]);
-  const ownName = new RegExp(`^(?:(?:logo|screen)-\\d+\\.png|logo-\\d+\\.svg|card\\.png|(?:${types.join('|')})-(?:icon|profile|shot-\\d+)\\.(?:png|jpg|webp))$`);
+  const ownName = new RegExp(`^(?:(?:logo|screen)-\\d{2}\\.png|logo-\\d{2}\\.svg|card\\.png|(?:${types.join('|')})-(?:icon|profile|shot-\\d{2})\\.(?:png|jpg|webp))$`);
   const tools = kits.find(kit => kit.kit === 'launch-film').tools.filter(tool => tool.out?.replaces?.brand);
   assert.deepEqual(tools.map(tool => tool.name), ['make_launch_film', 'plan_launch_film', 'make_launch_stills']);
   // A kit as easybrandkit writes one: a file at each place its brand.json lists them.
@@ -2386,11 +2386,15 @@ test('what launch-film\'s tools take for a brand kit\'s own files, easybrandkit 
       writeFileSync(path.join(brand, 'our-notes.md'), '# Our notes\n');
       // For an App Store page, launch-film may delete all of brand/.
       assert.throws(call(store), /film\/brand holds our-notes\.md, which its brand\.json does not list/, tool.name);
-      // For a website, easybrandkit makes the kit again in it and keeps the note.
+      // A logo of the user's own, which they had brand.json list, is no file of the kit's either.
+      writeFileSync(path.join(brand, 'acme.png'), 'theirs');
+      writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ ...marker, logos: [...marker.logos, { file: 'acme.png' }] }));
+      assert.throws(call(store), /film\/brand holds our-notes\.md, which its brand\.json does not list, and [^,]*film\/brand holds acme\.png \(a name the kit gives none of its files, so not its own even when listed\)\./, tool.name);
+      // For a website, easybrandkit makes the kit again in it and keeps the note and that logo.
       assert.ok(member(call('https://acme.com')(), 'out'), tool.name);
-      // easybrandkit, making a kit again in that folder, deletes every one of the kit's files and keeps the note.
+      // easybrandkit, making a kit again in that folder, deletes every one of the kit's files and keeps the two.
       prepareDir(brand);
-      assert.deepEqual(readdirSync(brand), ['our-notes.md'], tool.name);
+      assert.deepEqual(readdirSync(brand), ['acme.png', 'our-notes.md'], tool.name);
     } finally {
       rmSync(baseDir, { recursive: true, force: true });
     }
@@ -3264,9 +3268,9 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     const brand = path.join(baseDir, 'film', 'brand');
     mkdirSync(brand, { recursive: true });
     // A file only the marker's list makes a kit's own, which a marker read for no names would leave as one the run would lose.
-    writeFileSync(path.join(brand, 'mark.png'), '');
+    writeFileSync(path.join(brand, 'logo-01.png'), '');
     const marker = path.join(brand, 'brand.json');
-    const json = JSON.stringify({ version: 1, logos: [{ file: 'mark.png' }] });
+    const json = JSON.stringify({ version: 1, logos: [{ file: 'logo-01.png' }] });
     const sized = bytes => writeFileSync(marker, `${json}${' '.repeat(bytes - json.length)}`);
     const call = url => () => buildCommand(tool, { url, out_dir: 'film' }, { baseDir, installed: USED_KITS });
     const urls = ['https://acme.com', 'https://apps.apple.com/us/app/acme/id1234567890'];
@@ -3308,12 +3312,12 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
     // A marker that lists more than 10,000 names, at one place or over several, is not looked through, as a kit lists a few dozen and
     // telling a million names from the folder's files took seconds: it counts as one makersmcp cannot read, for a website and for an
     // App Store page. 10,000 are read, and a key given again lets go of what it listed before, as JSON.parse does.
-    const names = count => Array.from({ length: count }, (_, i) => ({ file: i === 0 ? 'mark.png' : `n-${i}.png` }));
+    const names = count => Array.from({ length: count }, (_, i) => ({ file: i === 0 ? 'logo-01.png' : `n-${i}.png` }));
     for (const [listing, read] of [
       [{ version: 1, logos: names(10000) }, true],
       [{ version: 1, logos: names(10001) }, false],
       [{ version: 1, logos: names(5000), screenshots: names(5001) }, false],
-      [{ version: 1, card: { file: 'mark.png' }, stores: [{ assets: names(10001) }] }, false],
+      [{ version: 1, card: { file: 'logo-01.png' }, stores: [{ assets: names(10001) }] }, false],
     ]) {
       writeFileSync(marker, JSON.stringify(listing));
       for (const url of urls) {
@@ -3321,7 +3325,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
         else assert.throws(call(url), { message: new RegExp(`, and ${escapeRegExp(marker)} lists more than 10,000 names, too many for makersmcp to read\\. Give another out_dir, or move those files first\\.$`) }, `${url} ${Object.keys(listing)}`);
       }
     }
-    writeFileSync(marker, `{"version":1,"logos":${JSON.stringify(names(10001))},"logos":[{"file":"mark.png"}]}`);
+    writeFileSync(marker, `{"version":1,"logos":${JSON.stringify(names(10001))},"logos":[{"file":"logo-01.png"}]}`);
     for (const url of urls) assert.ok(member(call(url)(), 'out'), url);
     // The marker's own bound holds for any kit file: one that gives none is read up to 1 MB, as before.
     const bare = structuredClone(tool);
@@ -6115,14 +6119,19 @@ test('a file the call gives that a demo run writes over in its folder, like a st
 const easybrandkitLib = () => path.join(resolveKit(kits.find(kit => kit.kit === 'easybrandkit'), kitPaths).dir, 'skills', 'easybrandkit', 'scripts', 'lib');
 
 // makersmcp takes a file of an earlier brand kit for the kit's own, which a run replaces, by the places each brand kind's lists name
-// in its marker (listedIn in src/args.ts), and easybrandkit by its kitFiles in lib/folder.js. kitFiles is not exported, so it is
-// taken from the file's text as it is: a later easybrandkit that reads its kit another way fails here instead of passing.
+// in its marker (listedIn in src/args.ts) and the names the kind gives (kitMarker), and easybrandkit by its kitFiles in
+// lib/folder.js, which takes only the names of LISTED there since 0.5.1. Neither is exported, so both are taken from the file's text
+// as they are: a later easybrandkit that reads its kit another way fails here instead of passing. The places are held with every
+// name that starts with no dot taken too, as most of the markers name files no kit gives.
 test('the names a brand.json lists for makersmcp are those the installed easybrandkit\'s kitFiles takes for an earlier kit\'s', async () => {
   const { listedIn } = await import('../dist/args.js');
+  const { ownNames } = await import('../dist/patterns.js');
   const source = readFileSync(path.join(easybrandkitLib(), 'folder.js'), 'utf8');
   const found = /^function kitFiles\(kit\) \{\n[^]*?\n\}$/m.exec(source);
   assert.ok(found, 'kitFiles in easybrandkit\'s lib/folder.js, as a function of its own');
-  const kitFiles = new Function('path', `${found[0]}\nreturn kitFiles;`)(path);
+  const names = /^const LISTED = \/(.*)\/;$/m.exec(source);
+  assert.ok(names, 'LISTED in easybrandkit\'s lib/folder.js, a pattern on a line of its own');
+  const kitFiles = (marker, taken) => new Function('path', 'LISTED', `${found[0]}\nreturn kitFiles;`)(path, taken)(marker).sort();
   const markers = [
     { version: 1, logos: [{ file: 'logo-01.png', svg: 'logo-01.svg' }, { file: 'logo-02.png' }], screenshots: [{ file: 'screen-01.png' }], card: { file: 'card.png' }, stores: [{ type: 'appstore', assets: [{ file: 'appstore-icon.png' }, { file: 'appstore-shot-01.jpg' }] }] },
     { logos: { file: 'logo-01.png', svg: 'logo-01.svg' }, screenshots: { file: 'screen-01.png' }, stores: { assets: { file: 'icon.png' } } },
@@ -6136,17 +6145,19 @@ test('the names a brand.json lists for makersmcp are those the installed easybra
     { logos: null, screenshots: false, card: null, stores: 0 },
     { logos: 'logo.png', card: 'card.png', stores: 'store', screenshots: 5 },
     { card: { file: 'card.png', svg: 'card.svg' }, logos: [{ svg: 'only.svg' }], stores: [{ assets: { file: 'one.png' } }] },
+    { logos: [{ file: 'acme.png', svg: 'Logo-01.svg' }, { file: 'logo-1.png' }, { file: 'logo-100.png' }, { file: 'old/logo-02.png' }], stores: [{ assets: [{ file: 'x-shot-1.jpg' }, { file: 'x-shot-01.jpg' }, { file: 'tiktok-icon.png' }] }] },
     'brand.json', 7,
   ];
   for (const definition of kits) {
     for (const tool of definition.tools) {
       for (const [name, kind] of Object.entries(tool.out?.replaces ?? {})) {
         if (kind.marker !== 'brand.json') continue;
+        assert.equal(`^(?:${kind.names})$`, names[1], `${tool.name}, ${name}: names is LISTED of easybrandkit`);
         for (const marker of markers) {
-          const listed = kind.lists.flatMap(where => listedIn(marker, where)).filter(file => !file.startsWith('.')).sort();
-          // kitFiles gives an empty name for a value of / alone, which names no file in a folder.
-          const taken = kitFiles(marker).filter(Boolean).sort();
-          assert.deepEqual(listed, taken, `${tool.name}, ${name}: ${JSON.stringify(marker)}`);
+          const listed = kind.lists.flatMap(where => listedIn(marker, where)).sort();
+          for (const taken of [/^[^.]/, ownNames(kind.names, true)]) {
+            assert.deepEqual(listed.filter(file => taken.test(file)), kitFiles(marker, taken), `${tool.name}, ${name}: ${JSON.stringify(marker)}`);
+          }
         }
       }
     }

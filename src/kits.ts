@@ -274,8 +274,10 @@ export interface ReplacedFolder {
    * each file of each store's assets. A step marked [] is read as a list item by item or as
    * one value, as easybrandkit's [].concat reads it; the marker and every other step are read
    * as one object, so a list there names nothing. Each name is the last part of its path, as
-   * path.basename gives it, and one that starts with a dot is no kit's own: easybrandkit reads
-   * an earlier kit's files from its marker the same way (kitFiles in its lib/folder.js).
+   * path.basename gives it, and one that starts with a dot is no kit's own, nor, where the kind
+   * gives `names`, is one that is none of them: easybrandkit reads an earlier kit's files from its
+   * marker the same way (kitFiles in its lib/folder.js), and since 0.5.1 takes a file listed under
+   * a name no kit gives for the user's own.
    */
   lists?: string[];
   /**
@@ -301,7 +303,7 @@ export interface ReplacedFolder {
   addresses?: ReplacedFor;
   /**
    * The other names a kit writes in such a folder, as a regular expression matched in
-   * full, like logo-\d+\.png. Making the folder again where it is, the kit replaces a file
+   * full, like logo-\d{2}\.png. Making the folder again where it is, the kit replaces a file
    * with such a name even when the marker does not list it, and on a disk that ignores
    * letter case one with such a name in other letters or with a character the disk leaves
    * out, so makersmcp matches these names, the marker and `files` that way too.

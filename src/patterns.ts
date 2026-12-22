@@ -57,9 +57,12 @@ export function nameEnd(end: string): RegExp {
   return new RegExp(`(?:${end})$`);
 }
 
-/** The other names a kit writes in a folder it makes again where it is (ReplacedFolder.names), matched in full in any letter case; with none, one that matches nothing. */
-export function ownNames(names: string | undefined): RegExp {
-  return new RegExp(`^(?:${names ?? '(?!)'})$`, 'i');
+/**
+ * The other names a kit writes in a folder it makes again where it is (ReplacedFolder.names), matched in full, in any letter case or,
+ * with `exact`, as the kit writes them; with none, one that matches nothing.
+ */
+export function ownNames(names: string | undefined, exact = false): RegExp {
+  return new RegExp(`^(?:${names ?? '(?!)'})$`, exact ? '' : 'i');
 }
 
 /** Where a kit's definition gives a pattern: a parameter's pattern, filePattern or the end of a file beside, and the addresses or names of a folder it replaces. */

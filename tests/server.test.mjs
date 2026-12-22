@@ -8869,15 +8869,15 @@ test('a brand.json names a kit\'s own file only by a string at a place its kit f
       writeFileSync(path.join(baseDir, file), body);
     };
     write('kit/brand.json', JSON.stringify({ version: 1, name: 'Acme', logos: [{ file: 'logo-01.png' }] }));
-    const earlier = (dir, kit) => {
+    const earlier = (dir, kit, file = 'notes.md') => {
       write(`${dir}/brand/brand.json`, JSON.stringify({ version: 1, name: 'Acme', ...kit }));
       write(`${dir}/brand/logo-01.png`);
-      write(`${dir}/brand/notes.md`);
+      write(`${dir}/brand/${file}`);
     };
     earlier('listed', { logos: [{ file: ['logo-01.png', 'notes.md'] }] });
     earlier('object', { logos: [{ file: 'logo-01.png' }, { file: { name: 'notes.md' } }] });
     earlier('number', { logos: [{ file: 'logo-01.png', svg: 7 }], card: { file: ['notes.md'] } });
-    earlier('stores', { logos: [{ file: 'logo-01.png', svg: ['notes.md'] }], stores: [{ assets: [{ file: 'notes.md' }] }] });
+    earlier('stores', { logos: [{ file: 'logo-01.png', svg: ['x-icon.png'] }], stores: [{ assets: [{ file: 'x-icon.png' }] }] }, 'x-icon.png');
     const context = { baseDir, installed: USED_KITS };
     const call = input => buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', ...input }, context);
     assert.throws(() => call({ brand: 'kit', out_dir: 'listed' }), /listed\/brand holds logo-01\.png and notes\.md, which its brand\.json does not list and the copy would not bring back\./);
@@ -8906,18 +8906,18 @@ test('a brand.json names a kit\'s own file through a list only where easybrandki
       writeFileSync(path.join(baseDir, file), body);
     };
     write('kit/brand.json', JSON.stringify({ version: 1, name: 'Acme', logos: [{ file: 'logo-01.png' }] }));
-    const earlier = (dir, kit) => {
+    const earlier = (dir, file, kit) => {
       write(`${dir}/brand/brand.json`, JSON.stringify({ version: 1, name: 'Acme', ...kit }));
       write(`${dir}/brand/logo-01.png`);
-      write(`${dir}/brand/notes.md`);
+      write(`${dir}/brand/${file}`);
     };
-    earlier('cards', { logos: [{ file: 'logo-01.png' }], card: [{ file: 'notes.md' }] });
-    earlier('logos', { logos: [{ file: 'logo-01.png' }, { file: 'notes.md' }] });
-    earlier('logo', { logos: { file: 'logo-01.png' }, card: { file: 'notes.md' } });
+    earlier('cards', 'card.png', { logos: [{ file: 'logo-01.png' }], card: [{ file: 'card.png' }] });
+    earlier('logos', 'logo-02.png', { logos: [{ file: 'logo-01.png' }, { file: 'logo-02.png' }] });
+    earlier('logo', 'card.png', { logos: { file: 'logo-01.png' }, card: { file: 'card.png' } });
     const context = { baseDir, installed: USED_KITS };
     const call = input => buildCommand(tool('plan_launch_film'), { url: 'https://acme.com', ...input }, context);
-    assert.throws(() => call({ brand: 'kit', out_dir: 'cards' }), /cards\/brand holds notes\.md, which its brand\.json does not list and the copy would not bring back\./);
-    assert.throws(() => call({ url: STORE, out_dir: 'cards' }), /cards\/brand holds notes\.md, which its brand\.json does not list\./);
+    assert.throws(() => call({ brand: 'kit', out_dir: 'cards' }), /cards\/brand holds card\.png, which its brand\.json does not list and the copy would not bring back\./);
+    assert.throws(() => call({ url: STORE, out_dir: 'cards' }), /cards\/brand holds card\.png, which its brand\.json does not list\./);
     // A list of logos and one logo each name a kit's own file, and so does a card that is one object.
     for (const out_dir of ['logos', 'logo']) {
       assert.ok(member(call({ brand: 'kit', out_dir }), 'brand'), out_dir);
@@ -9392,7 +9392,7 @@ test('from a website, a file named like a kit\'s own but for a character that do
     // Letters folded the way Unicode folds them: the capital sharp s is ss, as the sharp s is.
     put('sharp/brand/brand.json', JSON.stringify({ version: 1, logos: [{ file: 'glass.png' }] }));
     put('sharp/brand/GLA\u1e9e.png');
-    assert.throws(() => call({ out_dir: 'sharp' }), /sharp\/brand holds GLA\u1e9e\.png \(named like glass\.png in other letters\), which its brand\.json does not list/u);
+    assert.throws(() => call({ out_dir: 'sharp' }, planNaming('glass\\.png')), /sharp\/brand holds GLA\u1e9e\.png \(named like glass\.png in other letters\), which its brand\.json does not list/u);
   });
 });
 
@@ -11247,6 +11247,14 @@ test('given a kit, a link whose target has .. after another link brings back wha
   }
 });
 
+/** plan_launch_film of a launch-film whose brand kits may also hold a file named as `pattern` says, by the kit's own hand. */
+function planNaming(pattern) {
+  const definition = structuredClone(loadKitDefinitions().find(kit => kit.kit === 'launch-film'));
+  for (const entry of definition.tools) if (entry.out?.replaces?.brand) entry.out.replaces.brand.names += `|${pattern}`;
+  validateKitDefinition(definition);
+  return definition.tools.find(entry => entry.name === 'plan_launch_film');
+}
+
 /** Adds `file` to the logos the brand.json of `dir`/brand lists. */
 function listInBrand(baseDir, dir, file) {
   const marker = path.join(baseDir, dir, 'brand', 'brand.json');
@@ -11290,14 +11298,16 @@ test('a name that is not valid Unicode is no kit\'s own whatever brand.json list
       // Told once, as what the copy leaves out, and not also as a name like a kit's own.
       assert.equal(website.split('f\ufffd.md').length, 2, dir);
       assert.throws(() => call({ brand: `${dir}/brand`, out_dir: dir }), new RegExp(`with a copy of it, and ${brand} holds ${named}, which the copy the kit puts in the folder's place leaves out\\. ${then}`), dir);
-      assert.throws(() => call({ brand: 'kit', out_dir: dir }), new RegExp(`with a copy of ${literally(at('kit'))}, deleting what is there, and ${brand} holds ${named}, which the copy would not bring back\\. ${then}`), dir);
-      assert.throws(() => call({ url: STORE, out_dir: dir }), new RegExp(`for an App Store page, deleting what is there, and ${brand} holds ${named}\\. ${then}`), dir);
+      // Beside a file by the very name listed, a kind without names, where that one is the kit's own.
+      const plan = dir === 'listed-twice' ? unnamedPlan() : undefined;
+      assert.throws(() => call({ brand: 'kit', out_dir: dir }, plan), new RegExp(`with a copy of ${literally(at('kit'))}, deleting what is there, and ${brand} holds ${named}, which the copy would not bring back\\. ${then}`), dir);
+      assert.throws(() => call({ url: STORE, out_dir: dir }, plan), new RegExp(`for an App Store page, deleting what is there, and ${brand} holds ${named}\\. ${then}`), dir);
     }
-    // Listed and named as the listing writes it, the file is the kit's own, which each of them replaces.
+    // Listed and named as the listing writes it, the file is the kit's own in a kind without names, and each of them replaces it.
     kitIn('written/brand', { 'f\ufffd.md': 'ours' });
     listInBrand(baseDir, 'written', 'f\ufffd.md');
     for (const input of [{ out_dir: 'written' }, { brand: 'kit', out_dir: 'written' }, { url: STORE, out_dir: 'written' }]) {
-      assert.ok(member(call(input), 'out'), JSON.stringify(input));
+      assert.ok(member(call(input, unnamedPlan()), 'out'), JSON.stringify(input));
     }
   });
 });
@@ -11338,6 +11348,36 @@ test('a name brand.json lists that starts with a dot is no kit\'s own: from a we
   });
 });
 
+// Since 0.5.1 easybrandkit takes a file an earlier brand.json lists for the kit's only under a name it gives one itself, like
+// logo-01.png (LISTED in its lib/folder.js), so a file of the user's that a brand.json made or changed by hand lists stays in a kit
+// made again where it is. launch-film deletes it with the rest of brand/ for a kit given or an App Store page.
+test('a file brand.json lists under a name no kit gives is the user\'s: from a website it stays and the tool starts, and from another kit or for an App Store page the refusal says what it is', () => {
+  withBrandFolders(({ baseDir, call }) => {
+    const { kitIn } = addBrandFolders(baseDir);
+    const brand = dir => path.join(baseDir, dir, 'brand');
+    const then = 'Give another out_dir, or move those files first.';
+    const theirs = names => names.map(name => `${name} (a name the kit gives none of its files, so not its own even when listed)`).join(' and ');
+    kitIn('hand/brand', { 'acme.png': 'ours', 'logo-1.png': 'ours' });
+    for (const name of ['acme.png', 'logo-1.png', 'logo-07.png']) listInBrand(baseDir, 'hand', name);
+    writeFileSync(path.join(brand('hand'), 'logo-07.png'), 'the kit\'s');
+    assert.ok(member(call({ out_dir: 'hand' }), 'out'));
+    for (const name of ['make_launch_film', 'plan_launch_film']) {
+      assert.throws(() => call({ brand: 'kit', out_dir: 'hand' }, tool(name)), {
+        message: `${name} replaces the brand folder in ${path.join(baseDir, 'hand')} with a copy of ${path.join(baseDir, 'kit')}, deleting what is there, and ${brand('hand')} holds ${theirs(['acme.png', 'logo-1.png'])}, which the copy would not bring back. ${then}`,
+      }, name);
+      assert.ok(refusal(() => call({ url: STORE, out_dir: 'hand' }, tool(name))).endsWith(`for an App Store page, deleting what is there, and ${brand('hand')} holds ${theirs(['acme.png', 'logo-1.png'])}. ${then}`), name);
+    }
+    // Given itself, brand/ comes back whole, and so do its files from a kit that holds the same ones.
+    assert.ok(member(call({ brand: 'hand/brand', out_dir: 'hand' }), 'brand'));
+    kitIn('same', { 'acme.png': 'ours', 'logo-1.png': 'ours' });
+    assert.ok(member(call({ brand: 'same', out_dir: 'hand' }), 'brand'));
+    // One in other letters is no kit's either, and a disk that ignores letter case takes it for one a kit writes.
+    kitIn('letters/brand', { 'Logo-07.png': 'ours' });
+    listInBrand(baseDir, 'letters', 'Logo-07.png');
+    assert.ok(refusal(() => call({ out_dir: 'letters' })).endsWith(`any file named like one in any letter case, and ${brand('letters')} holds ${theirs(['Logo-07.png'])}. ${then}`));
+  });
+});
+
 // On Linux and macOS a backslash is part of a name, and a path's last part is its name even after a slash at its end.
 test('brand.json names a kit\'s own file by the last part of its path as path.basename gives it, the way easybrandkit takes it', { skip: process.platform === 'win32' && 'a backslash parts a path on Windows, which makes no fifo' }, () => {
   withBrandFolders(({ baseDir, call }) => {
@@ -11350,12 +11390,15 @@ test('brand.json names a kit\'s own file by the last part of its path as path.ba
     rmSync(at('slash', 'brand', 'notes.md'));
     assert.equal(spawnSync('mkfifo', [at('slash', 'brand', 'notes.md')]).status, 0, 'mkfifo');
     assert.throws(() => call({ out_dir: 'slash' }), new RegExp(`${literally(at('slash', 'brand'))} holds notes\\.md \\(a pipe\\), which the copy the kit puts in the folder's place leaves out\\.`));
-    // The file named so is the kit's own, and so is one listed with a slash at its end.
+    // The file named so is the kit's own in a kind without names, and so is one listed with a slash at its end or below a folder.
     kitIn('slash-own/brand', { 'old\\notes.md': 'ours' });
     listInBrand(baseDir, 'slash-own', 'old\\notes.md');
-    kitIn('trailing/brand', { 'notes.md': 'ours' });
-    listInBrand(baseDir, 'trailing', 'notes.md/');
-    for (const dir of ['slash-own', 'trailing']) assert.ok(member(call({ brand: 'kit', out_dir: dir }), 'brand'), dir);
+    kitIn('trailing/brand', { 'logo-07.png': 'ours' });
+    listInBrand(baseDir, 'trailing', 'logo-07.png/');
+    kitIn('below/brand', { 'logo-07.png': 'ours' });
+    listInBrand(baseDir, 'below', 'old/logo-07.png');
+    assert.ok(member(call({ brand: 'kit', out_dir: 'slash-own' }, unnamedPlan()), 'brand'));
+    for (const dir of ['trailing', 'below']) assert.ok(member(call({ brand: 'kit', out_dir: dir }), 'brand'), dir);
   });
 });
 
@@ -11460,8 +11503,8 @@ test('from a website, a folder named like a kit\'s own file is looked through as
     assert.throws(() => call({ out_dir: 'pipe' }, unnamed), { message: leaves('pipe', 'sub/p (a pipe)') });
     assert.throws(() => call({ out_dir: 'nowhere' }, unnamed), { message: leaves('nowhere', 'sub/gone (a link that leads nowhere)') });
     assert.throws(() => call({ out_dir: 'files' }, unnamed), { message: leaves('files', 'BRAND.md/p (a pipe)') });
-    // A kind with names refuses such a folder itself, in the same words as before.
-    assert.throws(() => call({ out_dir: 'pipe' }), { message: stopped('pipe', `${at('pipe', 'brand')} holds sub/, which its brand.json does not list`) });
+    // A kind with names refuses the call for the pipe too, as sub is none of the names the kit gives its files.
+    assert.throws(() => call({ out_dir: 'pipe' }), { message: leaves('pipe', 'sub/p (a pipe)') });
     for (const levels of [64, 65]) {
       listing(`levels${levels}`);
       mkdirSync(at(`levels${levels}`, 'brand', 'sub', ...Array(levels - 1).fill('c')), { recursive: true });
@@ -11491,6 +11534,10 @@ test('from a website, a folder named like a kit\'s own file is looked through as
     listing('dangling');
     symlinkSync('nothing-here', at('dangling', 'brand', 'sub'));
     for (const dir of ['plain', 'piped', 'dangling']) assert.ok(member(call({ out_dir: dir }, unnamed), 'out'), dir);
+    // In a kind with names the kit replaces neither, as it gives no file that name, so the copy would leave them out.
+    assert.ok(member(call({ out_dir: 'plain' }), 'out'));
+    assert.throws(() => call({ out_dir: 'piped' }), { message: leaves('piped', 'sub (a pipe)') });
+    assert.throws(() => call({ out_dir: 'dangling' }), { message: leaves('dangling', 'sub (a link that leads nowhere)') });
     // A brand.json that lists pages, the folder where the kit keeps its pages, as a logo's file: what the copy leaves out in that
     // folder stops either kind.
     listing('pages', 'pages');
@@ -13983,10 +14030,10 @@ test('a refusal writes each format character of a path or a value a call gave as
       assert.equal(refusal(() => buildCommand(film, { url: 'https://example.com', brand, out_dir: 'u\u200b' }, context)),
         `make_launch_film replaces the brand folder in ${at('u')} with a copy of ${at('link')}, deleting what is there, and ${at('link')} is that same folder under another name. Give brand as ${at('u')}${sep}brand${as} to use it where it is.`);
     }
-    brandIn('v', { 'brand.json': '{"version":1}', 'logo-1.png': 'x' });
+    brandIn('v', { 'brand.json': '{"version":1}', 'logo-01.png': 'x' });
     mkdirSync(path.join(baseDir, 'v\u200b', 'brand', 'pages\u200b'));
     assert.equal(refusal(() => buildCommand(film, { url: 'https://example.com', out_dir: 'v\u200b' }, context)),
-      `make_launch_film makes the brand folder in ${at('v')} again, which replaces a kit's own files there and any file named like one in any letter case, and ${at('v')}${sep}brand holds logo-1.png, which its brand.json does not list, and ${at('v')}${sep}brand${sep}pages\u200b is named like the kit's pages folder with a character that does not show, which a disk that ignores letter case takes for that one. Give another out_dir, or move those files first.`);
+      `make_launch_film makes the brand folder in ${at('v')} again, which replaces a kit's own files there and any file named like one in any letter case, and ${at('v')}${sep}brand holds logo-01.png, which its brand.json does not list, and ${at('v')}${sep}brand${sep}pages\u200b is named like the kit's pages folder with a character that does not show, which a disk that ignores letter case takes for that one. Give another out_dir, or move those files first.`);
     // A folder the kit would copy that is inside the one it deletes.
     brandIn('k', { 'brand.json': '{"version":1}' });
     mkdirSync(path.join(baseDir, 'k\u200b', 'brand', 'sub'));
@@ -14055,7 +14102,7 @@ test('a refusal writes each format character of a path or a value a call gave as
     // so it stops the kit from either page, beside a file with a name the kit writes.
     const makes = (name, why) => `make_launch_film makes the brand folder in ${at(name)} again, which replaces a kit's own files there and any file named like one in any letter case, and ${why}. Give another out_dir, or move those files first.`;
     for (const [name, to] of [['nowhere', 'nothing-here.json'], ['itself', 'brand.json']]) {
-      brandIn(name, { 'logo-1.png': 'x' });
+      brandIn(name, { 'logo-01.png': 'x' });
       symlinkSync(to, path.join(baseDir, `${name}\u200b`, 'brand', 'brand.json'));
       const why = `${at(name)}${sep}brand${sep}brand.json cannot be read`;
       assert.equal(refusal(() => buildCommand(film, { url: 'https://example.com', out_dir: `${name}\u200b` }, context)), makes(name, why), name);
@@ -14072,11 +14119,11 @@ test('a refusal writes each format character of a path or a value a call gave as
       brandIn(name, { 'brand.json': '{"version":1}' });
       mkdirSync(path.join(baseDir, `${name}\u200b`, 'brand', 'pages'));
     }
-    brandIn('sealed', { 'brand.json': '{"version":1}', 'logo-1.png': 'x' });
+    brandIn('sealed', { 'brand.json': '{"version":1}', 'logo-01.png': 'x' });
     // A brand folder that can be listed but not searched, as at mode 600, where no name in it can be looked at or opened: its
     // listing tells that it holds brand.json, or a name a disk that ignores letter case takes for that.
-    brandIn('searchless', { 'brand.json': '{"version":1}', 'logo-1.png': 'x' });
-    brandIn('cased', { 'Brand.json': '{"version":1}', 'logo-1.png': 'x' });
+    brandIn('searchless', { 'brand.json': '{"version":1}', 'logo-01.png': 'x' });
+    brandIn('cased', { 'Brand.json': '{"version":1}', 'logo-01.png': 'x' });
     const unsearched = new Set(['searchless', 'cased'].flatMap(name => ['brand.json', 'Brand.json'].map(file => path.join(baseDir, `${name}\u200b`, 'brand', file))));
     const original = { lstatSync: fs.lstatSync, readdirSync: fs.readdirSync, openSync: fs.openSync, existsSync: fs.existsSync };
     const denied = (call, file, named = true) => Object.assign(new Error(`EACCES: permission denied, ${call} '${file}'`), { code: 'EACCES' }, named ? { path: file } : {});
@@ -15175,7 +15222,8 @@ test('a refusal says how a name that reads as a kit\'s own or listed one is writ
     mkdirSync(path.join(baseDir, 'kit'));
     writeFileSync(path.join(baseDir, 'kit', 'brand.json'), marker);
     const context = { baseDir, installed: USED_KITS };
-    const call = input => buildCommand(tool('plan_launch_film'), input, context);
+    const plan = planNaming('caf\u00e9\\.png');
+    const call = input => buildCommand(plan, input, context);
     const twins = [
       ['space', 'logo-01.png\u200b', 'logo-01.png', 'with a character that does not show'],
       ['hyphen', 'logo-0\u00ad1.png', 'logo-01.png', 'with a character that does not show'],

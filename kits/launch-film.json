@@ -64,7 +64,7 @@
             "markerMost": 16777216,
             "files": ["BRAND.md", "_brand.yml", "FACTS.md", "facts.json", "pages/home.md", "pages/given.md", "pages/pricing.md", "pages/customers.md", "pages/security.md", "pages/integrations.md", "pages/about.md"],
             "lists": ["logos[].file", "logos[].svg", "screenshots[].file", "card.file", "stores[].assets[].file"],
-            "names": "(?:logo|screen)-\\d+\\.png|logo-\\d+\\.svg|card\\.png|(?:appstore|googleplay|x|youtube|linkedin|threads|pinterest)-(?:icon|profile|shot-\\d+)\\.(?:png|jpg|webp)",
+            "names": "logo-\\d{2}\\.(?:png|svg)|screen-\\d{2}\\.png|card\\.png|(?:appstore|googleplay|x|youtube|linkedin|threads|pinterest)-(?:icon|profile|shot-\\d{2})\\.(?:png|jpg|webp)",
             "from": "brand",
             "addresses": { "about": "an App Store page", "pattern": "https?://(?:[^/?#]*@)?(?:apps|itunes)\\.apple\\.com(?::\\d+)?/(?:[^?#]*/)?id\\d{5}.*" }
           }
@@ -141,7 +141,7 @@
             "markerMost": 16777216,
             "files": ["BRAND.md", "_brand.yml", "FACTS.md", "facts.json", "pages/home.md", "pages/given.md", "pages/pricing.md", "pages/customers.md", "pages/security.md", "pages/integrations.md", "pages/about.md"],
             "lists": ["logos[].file", "logos[].svg", "screenshots[].file", "card.file", "stores[].assets[].file"],
-            "names": "(?:logo|screen)-\\d+\\.png|logo-\\d+\\.svg|card\\.png|(?:appstore|googleplay|x|youtube|linkedin|threads|pinterest)-(?:icon|profile|shot-\\d+)\\.(?:png|jpg|webp)",
+            "names": "logo-\\d{2}\\.(?:png|svg)|screen-\\d{2}\\.png|card\\.png|(?:appstore|googleplay|x|youtube|linkedin|threads|pinterest)-(?:icon|profile|shot-\\d{2})\\.(?:png|jpg|webp)",
             "from": "brand",
             "addresses": { "about": "an App Store page", "pattern": "https?://(?:[^/?#]*@)?(?:apps|itunes)\\.apple\\.com(?::\\d+)?/(?:[^?#]*/)?id\\d{5}.*" }
           }
@@ -250,7 +250,7 @@
             "markerMost": 16777216,
             "files": ["BRAND.md", "_brand.yml", "FACTS.md", "facts.json", "pages/home.md", "pages/given.md", "pages/pricing.md", "pages/customers.md", "pages/security.md", "pages/integrations.md", "pages/about.md"],
             "lists": ["logos[].file", "logos[].svg", "screenshots[].file", "card.file", "stores[].assets[].file"],
-            "names": "(?:logo|screen)-\\d+\\.png|logo-\\d+\\.svg|card\\.png|(?:appstore|googleplay|x|youtube|linkedin|threads|pinterest)-(?:icon|profile|shot-\\d+)\\.(?:png|jpg|webp)",
+            "names": "logo-\\d{2}\\.(?:png|svg)|screen-\\d{2}\\.png|card\\.png|(?:appstore|googleplay|x|youtube|linkedin|threads|pinterest)-(?:icon|profile|shot-\\d{2})\\.(?:png|jpg|webp)",
             "addresses": { "about": "an App Store page", "pattern": "https?://(?:[^/?#]*@)?(?:apps|itunes)\\.apple\\.com(?::\\d+)?/(?:[^?#]*/)?id\\d{5}.*" }
           }
         }
