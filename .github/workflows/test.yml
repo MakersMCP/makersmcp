@@ -14,17 +14,18 @@ jobs:
       matrix:
         node: [22, 24]
     runs-on: ubuntu-latest
-    # The longest of late took 6 minutes. GitHub's own limit is 6 hours. The step below that asks Ubuntu's servers took 11 of
-    # one run's 16, where it takes half a minute, so it has 10 of its own.
-    timeout-minutes: 20
+    # GitHub's own limit is 6 hours. The longest of late took 6 minutes without the step that installs ffmpeg, which may take 30.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      # The kits' refusals and checks run ffmpeg, which the runner does not have.
+      # The kits' refusals and checks run ffmpeg, which the runner does not have. Ubuntu's servers give it in half a minute as a
+      # rule, but were slow enough for 11 or 12 minutes three times, and for 23 and 30 in easyscreenshotkit's runs, where the step
+      # ended well each time.
       - name: Install ffmpeg
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1
       - run: npm test

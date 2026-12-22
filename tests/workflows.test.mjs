@@ -42,8 +42,8 @@ function nodes(text) {
 const minutes = text => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(text)?.[1]);
 
 // The step that installs ffmpeg, which the runner does not have and the kits' refusals and checks run, and prints its version, in
-// 10 minutes at most: Ubuntu's servers held one run in it for 11, where it takes half a minute.
-const FFMPEG = '      - name: Install ffmpeg\n        timeout-minutes: 10\n        run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1\n';
+// 30 minutes at most: Ubuntu's servers give it in half a minute as a rule, but once took all but 17 seconds of the 30, and it ended well.
+const FFMPEG = '      - name: Install ffmpeg\n        timeout-minutes: 30\n        run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1\n';
 
 /** Neither file has a step or a job that runs on a condition, or one that goes on when it fails. */
 function noGates(name, text) {
@@ -55,7 +55,7 @@ test('test.yml tests on Node.js 22, the lowest package.json takes, and 24, on ev
   assert.match(text, /\non:\n(?: {2}#.*\n)* {2}push:\n {4}branches: \["\*\*"\]\n {2}pull_request:\n/);
   assert.deepEqual(jobs(text), ['test']);
   const tests = job(text, 'test');
-  assert.equal(minutes(tests), 20);
+  assert.equal(minutes(tests), 45);
   assert.deepEqual(nodes(tests), ['22', '24']);
   assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.node, '>=22');
   const ffmpeg = tests.indexOf(FFMPEG);
@@ -71,7 +71,7 @@ test('publish.yml runs the whole suite with its slow part on Node.js 22 and 24, 
   assert.deepEqual(jobs(text), ['test', 'publish']);
   const tests = job(text, 'test');
   const publish = job(text, 'publish');
-  assert.deepEqual([minutes(tests), minutes(publish)], [30, 15]);
+  assert.deepEqual([minutes(tests), minutes(publish)], [45, 15]);
   assert.deepEqual(nodes(tests), ['22', '24']);
   // The slow part needs ffmpeg and starts Chrome, whose sandbox the step before it lets start.
   const ffmpeg = tests.indexOf(FFMPEG);
