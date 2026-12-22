@@ -6721,6 +6721,8 @@ test('jobs-and-files says locally what to do when something else took the place 
   const SAID = [
     ['easybrandkit', 'Something else took the place of the hidden folder the new kit was made in, so no kit was saved.'],
     ['easybrandkit', 'Some files of the earlier kit could not be put back: the hidden folder they are in is not there any more.'],
+    ['easycaptionkit', 'something else took the place of the folder <folder> meanwhile, and nothing was moved or removed through it'],
+    ['easycaptionkit', 'the folder <folder> is not there any more'],
     ['easyfontkit', 'something else took the place of the folder <folder> meanwhile, and nothing was moved or removed through it'],
     ['easyfontkit', 'the folder <folder> is not there any more'],
     ['easyscreenshotkit', 'Nothing was saved in <folder>: the folder this run builds its files in is not there any more, or another stands in its place'],
