@@ -29,7 +29,10 @@ export type ParamType =
 
 /** A file a kit reads next to a file it is given or that file names (ParamDefinition.beside). */
 export interface BesideFile {
-  /** Its name in that file's folder, like steps.json, or with `end`, what follows that file's own name once `end` is taken off. */
+  /**
+   * Its name in that file's folder, like steps.json, or with `end`, what follows that file's own name once `end` is taken off, or
+   * with `folder`, ../ and its name one folder up, like ../cues.json.
+   */
   name: string;
   /** A regular expression for what the kit takes off the end of that file's own name, like \.[^./\\]+ for its extension. */
   end?: string;
@@ -40,6 +43,12 @@ export interface BesideFile {
   endOnly?: boolean;
   /** A place of the parameter's `reads`, like music: the file is next to each file named there, not next to the file given. */
   of?: string;
+  /**
+   * With a `name` one folder up, and there alone, the name of the folder the kit reads it next to, like music: it reads the file for
+   * each file in a folder of that name, so for one given or named there and for such a folder given with its files, and for no other,
+   * as voiceoverfit reads the cues.json of the fit a track in its music/ belongs to (lib/voice-check.js fitAbove).
+   */
+  folder?: string;
   /**
    * True where the kit reads the file only as a regular file and passes over anything else there, a device, a fifo, a socket or
    * a file that reads on past its size, as it passes over a file that is not there, as launch-film 0.3.5 reads the timeline beside
@@ -576,17 +585,27 @@ function staysInside(relative: string): boolean {
   return Boolean(relative) && !path.isAbsolute(relative) && !relative.split(/[\\/]/).includes('..');
 }
 
+/** Whether `name` is the name of one file or folder: a text with no slash or backslash that is no . or .. */
+function isOneName(name: unknown): name is string {
+  return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name);
+}
+
 /**
  * Whether `entry` names a file next to another as `beside` takes one (BesideFile): a name with no slash
  * or backslash, so it stays in that file's folder, and that is no . or .. when it stands alone, at most
  * an `end` that is a regular expression, with an `endOnly` that is true or false, an `of` that is a
- * place of the parameter's `reads`, and a `regularOnly` that is true or false.
+ * place of the parameter's `reads`, and a `regularOnly` that is true or false. With a `folder`, the name
+ * of one, it is ../ and such a name that stands alone, one folder up and no further.
  */
 function besideEntry(entry: unknown, reads: string[] | undefined): boolean {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return false;
-  const { name, end, endOnly, of, regularOnly, ...rest } = entry as Record<string, unknown>;
-  if (Object.keys(rest).length || typeof name !== 'string' || !name || /[\\/]/.test(name)) return false;
-  if (end === undefined ? name === '.' || name === '..' || endOnly !== undefined : !isPattern(end)) return false;
+  const { name, end, endOnly, of, folder, regularOnly, ...rest } = entry as Record<string, unknown>;
+  if (Object.keys(rest).length || typeof name !== 'string') return false;
+  if (folder !== undefined) {
+    if (!isOneName(folder) || !name.startsWith('../') || !isOneName(name.slice(3)) || end !== undefined || endOnly !== undefined) return false;
+  } else if (end === undefined ? !isOneName(name) || endOnly !== undefined : !name || /[\\/]/.test(name) || !isPattern(end)) {
+    return false;
+  }
   if (endOnly !== undefined && typeof endOnly !== 'boolean') return false;
   if (regularOnly !== undefined && typeof regularOnly !== 'boolean') return false;
   return of === undefined || (typeof of === 'string' && Boolean(reads?.includes(of)));
@@ -1016,7 +1035,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       if (param.beside !== undefined) {
         if (!FILE_TYPES.has(param.type)) fail(`${tool.name}.${name}: only a parameter that takes a file reads files beside it`);
         if (!(Array.isArray(param.beside) && param.beside.length && param.beside.every(entry => besideEntry(entry, param.reads)))) {
-          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads, and regularOnly true or false, like { "name": "steps.json" }`);
+          fail(`${tool.name}.${name}: beside lists the files the kit reads next to a file, each an object with a name that stays in its folder, and at most an end, a regular expression, with endOnly true or false, and an of, a place of reads, and regularOnly true or false, like { "name": "steps.json" }, or ../ and a name with folder, the name of the folder it is next to, like { "name": "../cues.json", "folder": "music" }`);
         }
         for (const { end } of param.beside) {
           if (end !== undefined) runsEach(`${tool.name}.${name}`, 'end', end);

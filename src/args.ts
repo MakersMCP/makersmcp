@@ -2274,18 +2274,26 @@ function namedIn(file: string, param: ParamDefinition, confined = false): Array<
  * folder `file` is in: those for `place` of the parameter's `reads`, or with no place, those for the
  * file given, each with whether it is to be looked at as a file on a disk (refuseNotOnDisk), which one
  * the kit reads only as a regular file, passing over anything else, is not (BesideFile.regularOnly).
- * Only a regular file has them, so a folder given, or a file named that is not there, has
- * none: `stats` is what stat gave for `file` (refuseNotOnDisk), undefined when it is not there.
+ * Only a regular file has them, so a folder given, or a file named that is not there, has none, but for a
+ * folder given with the name of an entry's `folder`, as the kit reads that entry for the files in it too:
+ * `stats` is what stat gave for `file` (refuseNotOnDisk), undefined when it is not there.
  * Undefined when an `end` runs V8's stack out on the file's name, as makersmcp then cannot tell which
  * file the kit reads next to it, which the caller refuses.
  */
 function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[] | undefined, place?: string): Array<{ file: string; onDisk: boolean }> | undefined {
   const entries = (beside ?? []).filter(entry => entry.of === place);
-  if (!entries.length || !stats?.isFile()) return [];
-  const folder = path.dirname(file);
+  const isFile = stats?.isFile() === true;
+  if (!entries.length || (!isFile && !stats?.isDirectory())) return [];
+  const folder = isFile ? path.dirname(file) : file;
   const own = path.basename(file);
   const files: Array<{ file: string; onDisk: boolean }> = [];
   for (const entry of entries) {
+    if (entry.folder !== undefined) {
+      // A name one folder up, which the kit reads only next to a folder of this name (BesideFile.folder).
+      if (path.basename(folder) === entry.folder) files.push({ file: path.join(folder, entry.name), onDisk: entry.regularOnly !== true });
+      continue;
+    }
+    if (!isFile) continue;
     const start = entry.end === undefined ? '' : endTakenOff(entry.end, own, entry.endOnly === true);
     if (start === undefined) return undefined;
     // A file the kit reads only next to one whose name the end matches (endOnly), and this one's does not.

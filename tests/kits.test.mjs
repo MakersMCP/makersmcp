@@ -2731,12 +2731,19 @@ test('a file a parameter\'s beside names next to a file given or named that read
       // regularOnly is true or false.
       [video => { video.beside = [{ name: 'steps.json', regularOnly: 'yes' }]; }, words],
       [video => { video.beside = [{ name: 'steps.json', regularOnly: 1 }]; }, words],
+      // A name one folder up goes with folder, the name of the one it is next to, stands alone after its ../, and goes no further up.
+      ...[
+        { name: 'cues.json', folder: 'music' }, { name: '../cues.json', folder: '' }, { name: '../cues.json', folder: '..' },
+        { name: '../cues.json', folder: 'a/music' }, { name: '../cues.json', folder: 1 }, { name: '../', folder: 'music' }, { name: '../..', folder: 'music' },
+        { name: '../../cues.json', folder: 'music' }, { name: '../a/cues.json', folder: 'music' }, { name: '..\\cues.json', folder: 'music' },
+        { name: '/cues.json', folder: 'music' }, { name: '../cues.json', folder: 'music', end: '\\.wav' }, { name: '../cues.json', folder: 'music', endOnly: true },
+      ].map(entry => [video => { video.beside = [entry]; }, words]),
       [(video, params) => { params.pad.beside = [{ name: 'steps.json' }]; }, /only a parameter that takes a file reads files beside it/],
     ]) {
       const broken = structuredClone(reframekit);
       const { params } = broken.tools.find(entry => entry.name === 'reframe_video');
       change(params.video, params);
-      assert.throws(() => validateKitDefinition(broken), problem);
+      assert.throws(() => validateKitDefinition(broken), problem, JSON.stringify(params.video.beside));
     }
   } finally {
     fs.openSync = openSync;
@@ -2770,7 +2777,7 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
     'check_video.film': [{ end: '\\.[mM][pP]4', name: '.timeline.json', regularOnly: true }],
   });
   const others = kits.filter(entry => entry !== kit).flatMap(entry => entry.tools.flatMap(tool => Object.values(tool.params).flatMap(param => (param.beside ?? []).map(({ name, regularOnly }) => `${entry.kit} ${name} ${regularOnly}`))));
-  assert.deepEqual([...new Set(others)].sort(), ['reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
+  assert.deepEqual([...new Set(others)].sort(), ['reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit ../cues.json true', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   try {
     const film = path.join(baseDir, 'film.mp4');
@@ -2995,6 +3002,7 @@ test('the files the kit files name beside a file and in a folder given are read 
   // The reports voiceoverfit tells a track of its own by, a fit's cues.json and a clean's clean.json, each only as a regular file:
   // beside the voice of every tool and each line file of a folder, and by fitMix beside the video of a fit, given or the one its cues
   // name. A video named by its base name or beside a film's timeline lies in the cues file's folder, one at source.videoAt anywhere.
+  // For each of these files in a folder named music, a fit's own for its music, it reads that fit's cues.json too, one folder up.
   const [checks, fits, cleans, errors] = ['voice-check.js', 'voice-fit.js', 'voice-clean.js', 'errors.js'].map(file => read('voiceoverfit', `skills/voiceoverfit/scripts/lib/${file}`));
   for (const [text, line] of [
     [checks, 'for (const [report, kind] of [["cues.json", "fit"], ["clean.json", "clean"]]) {'],
@@ -3008,8 +3016,13 @@ test('the files the kit files name beside a file and in a folder given are read 
     [fits, '  for (const f of files) await primeSums(f);'],
     [fits, 'const mixOf = videoInfo ? fitMix(videoFile, videoInfo) : null;'],
     [errors, 'const was = notFile(fs.statSync(file));'],
+    [checks, '  if (path.basename(dir) !== "music") return null;'],
+    [checks, '  const fit = read(path.join(path.dirname(dir), "cues.json"));'],
+    [checks, '  const above = fitAbove(file);'],
+    [cleans, '  const sat = madeOn(file, info);'],
+    [fits, '    const sat = madeOn(files[i], info);'],
   ]) assert.ok(text.includes(line), line);
-  const reports = [{ name: 'cues.json', regularOnly: true }, { name: 'clean.json', regularOnly: true }];
+  const reports = [{ name: 'cues.json', regularOnly: true }, { name: 'clean.json', regularOnly: true }, { name: '../cues.json', folder: 'music', regularOnly: true }];
   for (const name of ['fit_voice', 'clean_voice', 'check_voice']) assert.deepEqual(tool(name).params.voice.beside, reports, name);
   assert.deepEqual(tool('fit_voice').params.voice.inFolder, ['cues.json', 'clean.json']);
   assert.deepEqual(tool('fit_voice').params.video.beside, reports);
@@ -3920,6 +3933,66 @@ test('under confine a report voiceoverfit reads beside a voice or a video, or in
   } finally {
     fs.openSync = openSync;
     syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A fit keeps musicfit's files in a folder named music, and voiceoverfit tells such a file by the fit's cues.json, one folder up
+// (lib/voice-check.js fitAbove), for each file it takes from a folder of that name. So a link out there refuses the call under
+// confine as one beside the file does, while next to a folder of any other name the kit reads no such file and makersmcp looks at
+// none. A file right in a confined folder that is itself named music has it outside, where the kit would look, so it is refused.
+test('under confine the cues.json voiceoverfit reads one folder above a folder named music, and above no other, is held to the folder too', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-')));
+  const [baseDir, outside] = ['base', 'outside'].map(name => path.join(root, name));
+  const at = (...names) => path.join(baseDir, ...names);
+  const build = (name, input, options = {}) => buildCommand(kit.tools.find(entry => entry.name === name), input, { baseDir, installed: USED_KITS, confine: true, ...options });
+  try {
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, 'cues.json'), '{}');
+    for (const folder of ['music', 'song']) {
+      for (const [file, body = 'x'] of [
+        ['fit/mix.wav'], ['lines/01.wav'], ['film/mix.mp4'], ['clips/v.mp4'], ['demo/demo.mp4'],
+        ['demo/steps.json', JSON.stringify({ kind: 'demo', steps: [{ start: 0, note: 'Open it.' }], video: { file: 'demo.mp4' } })],
+      ]) {
+        const [dir, name] = file.split('/');
+        mkdirSync(at(dir, folder), { recursive: true });
+        writeFileSync(at(dir, folder, name), body);
+      }
+      mkdirSync(at('earlier'), { recursive: true });
+      writeFileSync(at('earlier', `${folder}.json`), JSON.stringify({ voiceoverfit: '0.2.6', kind: 'fit', cues: [0], source: { videoAt: `../clips/${folder}/v.mp4` } }));
+      writeFileSync(at('take.wav'), 'x');
+      for (const [name, input, param, dir] of [
+        ['check_voice', { voice: `fit/${folder}/mix.wav` }, 'voice', 'fit'],
+        ['clean_voice', { voice: `fit/${folder}/mix.wav` }, 'voice', 'fit'],
+        ['fit_voice', { voice: `fit/${folder}/mix.wav`, cues: '0' }, 'voice', 'fit'],
+        ['fit_voice', { voice: `lines/${folder}`, cues: '0' }, 'voice', 'lines'],
+        ['fit_voice', { voice: 'take.wav', cues: '0', video: `film/${folder}/mix.mp4` }, 'video', 'film'],
+        ['fit_voice', { voice: 'take.wav', cues: `demo/${folder}/steps.json` }, 'cues', 'demo'],
+        ['fit_voice', { voice: 'take.wav', cues: `earlier/${folder}.json` }, 'cues', 'clips'],
+      ]) {
+        const label = `${name} ${JSON.stringify(input)}`;
+        const file = at(dir, 'cues.json');
+        const read = folder === 'music';
+        // There or not it is one of the files the job reads, which the running jobs are held against, where the kit reads it.
+        assert.equal(build(name, input).reads.includes(file), read, label);
+        symlinkSync(path.join(outside, 'cues.json'), file);
+        if (read) assert.throws(() => build(name, input), { message: `${param}: ${file} is outside ${baseDir}, the only folder this server reads from` }, label);
+        else assert.ok(!build(name, input).reads.includes(file), label);
+        assert.equal(build(name, input, { confine: false }).reads.includes(file), read, label);
+        rmSync(file);
+        // One that is there itself, and one the kit passes over.
+        for (const make of [() => writeFileSync(file, '{}'), () => mkdirSync(file)]) {
+          make();
+          assert.equal(build(name, input).reads.includes(file), read, label);
+          rmSync(file, { recursive: true });
+        }
+      }
+      const own = { voice: 'mix.wav' };
+      if (folder === 'music') assert.throws(() => build('check_voice', own, { baseDir: at('fit', folder) }), { message: `voice: ${at('fit', 'cues.json')} is outside ${at('fit', folder)}, the only folder this server reads from` });
+      else assert.ok(build('check_voice', own, { baseDir: at('fit', folder) }).stdin);
+    }
+  } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
