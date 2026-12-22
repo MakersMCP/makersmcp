@@ -137,9 +137,11 @@ For a launch film, it copies the film's timeline beside the result as captioned.
 A failed job gives its reason, and the folder is as it was:
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "Every word starts after the video ends": the words are another video's, or their times are in milliseconds. Ask for the right file.
+- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names. For "it starts with an ID3v2 tag" ask for a copy without the tag.
 <!-- local -->
 - "holds words fixed by hand": the folder's words.json has fixes this run would lose. Give that words.json as `words`, or caption into another folder.
 - "Pick another out_dir" at the end of a refusal: the folder holds a file of one of the kit's names that it did not write, or changed since; give another folder.
+- "it is a link, and easycaptionkit writes to no folder through one" or "is a link that leads out of the folder easycaptionkit runs in": give `out_dir` the folder the link leads to.
 <!-- end -->
 <!-- hosted -->
 - "<param> is <size>: caption_video here takes a video of at most 2560x1440 pixels (or 1440x2560)" or "<tool> here takes a picture in 4:2:0 of 8 or 10 bits alone": ask the user for a smaller copy in H.264 or HEVC.

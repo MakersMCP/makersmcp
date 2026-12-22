@@ -4859,14 +4859,14 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   }
 });
 
-// musicfit 0.3.2 and voiceoverfit 0.2.6 write to no folder through a link that could lead a run elsewhere, as a project or an archive
-// can bring one (out.js throughLink), where the releases before wrote, replaced and removed files behind it. Such a run fails as a
-// job, so the music and the voiceover topics say what to give on the user's own machine, and nothing hosted, where no call gives a
-// folder.
-test('music and voiceover say what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kits refuse it, on the user\'s own machine alone', async () => {
-  for (const [kit, topic] of [['musicfit', 'music'], ['voiceoverfit', 'voiceover']]) {
+// musicfit 0.3.2, voiceoverfit 0.2.6 and easycaptionkit 0.2.1 write to no folder through a link that could lead a run elsewhere, as a
+// project or an archive can bring one (writable, in out.js or caption.js), where the releases before wrote, replaced and removed files
+// behind it. Such a run fails as a job, so their topics say what to give on the user's own machine, and nothing hosted, where no call
+// gives a folder.
+test('music, voiceover and captions say what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kits refuse it, on the user\'s own machine alone', async () => {
+  for (const [kit, topic, file] of [['musicfit', 'music', 'out.js'], ['voiceoverfit', 'voiceover', 'out.js'], ['easycaptionkit', 'captions', 'caption.js']]) {
     const definition = loadKitDefinitions().find(entry => entry.kit === kit);
-    const out = path.join(resolveKit(definition).dir, 'skills', kit, 'scripts', 'lib', 'out.js');
+    const out = path.join(resolveKit(definition).dir, 'skills', kit, 'scripts', 'lib', file);
     const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
     try {
       for (const name of ['base', 'base/fits', 'elsewhere']) mkdirSync(path.join(root, name));
@@ -4895,6 +4895,48 @@ test('music and voiceover say what to give for an out_dir that is a link, or lie
       rmSync(root, { recursive: true, force: true });
     }
   }
+});
+
+// easycaptionkit 0.2.1 tells what a video is by its own first bytes too (media.js tell), and refuses a list of other files or streams, a
+// file of no kind it reads and an MP4 or a MOV behind an ID3v2 tag in words of its own, where 0.2.0 had ffprobe and ffmpeg open what
+// such a list names. The captions topic says what to ask for, on both sides, and no text of its tools says that any file will do.
+test('captions says what to ask for when a video is a list of other files, of no kind easycaptionkit reads or behind a tag, as the installed easycaptionkit refuses them', async () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'easycaptionkit');
+  const { tell, READS } = createRequire(path.join(resolveKit(definition).dir, 'package.json'))('./skills/easycaptionkit/scripts/lib/media.js');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-captions-')));
+  const video = path.join(root, 'film.mp4');
+  const told = bytes => {
+    writeFileSync(video, bytes);
+    try {
+      tell(video);
+      return 'read';
+    } catch (error) {
+      return error.message.replace(`Cannot read ${video}: `, '');
+    }
+  };
+  let lists;
+  let other;
+  let tagged;
+  try {
+    lists = ['#EXTM3U\n#EXTINF:3,\nother.mp4\n', "ffconcat version 1.0\nfile 'other.mp4'\n", '<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"></MPD>\n', 'v=0\nc=IN IP4 127.0.0.1\nm=video 5004 RTP/AVP 96\n'].map(told);
+    other = told('no video here');
+    tagged = told(Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 10]), Buffer.alloc(10), Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(4), Buffer.from('mp42isom'), Buffer.alloc(100)]));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.equal(other, `it is not a kind of video easycaptionkit reads, or it is cut short or damaged. It reads ${READS}: turn any other into an MP4 first`);
+  const line = '- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names. For "it starts with an ID3v2 tag" ask for a copy without the tag.';
+  const [itself, first, tag] = doubleQuoted(line).map(quotedPattern);
+  for (const [i, kind] of ['an HLS playlist', 'an ffconcat list', 'a DASH manifest', 'an SDP description'].entries()) {
+    assert.ok(lists[i].startsWith(`it is ${kind}`) && itself.test(lists[i]), lists[i]);
+  }
+  assert.ok(first.test(other) && tag.test(tagged) && tagged.endsWith(': give a copy of it without the tag'), tagged);
+  for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+    const topic = await readTopics(options, ['captions']);
+    assert.ok(sections(topic).find(section => section.heading === 'When something goes wrong').text.split('\n').includes(line), JSON.stringify(options));
+    assert.doesNotMatch(topic, /any file ffmpeg reads/);
+  }
+  assert.ok(definition.tools.find(tool => tool.name === 'caption_video').params.video.description.startsWith('The video to caption, in any common format, like film.mp4. '));
 });
 
 // reframekit 0.2.2 tells what a video is by its own first bytes (media.js tell), so a list of other files or streams, as a playlist

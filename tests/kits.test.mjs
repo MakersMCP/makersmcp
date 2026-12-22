@@ -1331,12 +1331,7 @@ test('a kit file\'s judged is true or false, for a kit whose input is params', (
 // own watch of the load (src/judge-worker.ts) lets by too. A kit whose build is not pure yet is held to the acts it does, apart, until
 // its release: makersmcp's copy of the fixture notes those and lets them go on, so what the build does after one is watched too and
 // each call ends as here. Its judgement runs in the worker meanwhile, held to the worker's time and memory.
-const IMPURE = {
-  // easycaptionkit 0.2.0's build asks whether the folder it runs in is there (startRefusal in its lib/paths.js), which the kit's run
-  // alone can tell. In a judgement that is makersmcp's own folder, and no worker starts in one that is gone, so LocalBackend leaves
-  // such a folder first (leaveGoneFolder), and the answer refuses nothing.
-  easycaptionkit: ['process.cwd()'],
-};
+const IMPURE = {};
 const HARNESS = fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url));
 /**
  * The purity fixture's report on `script` over `corpus`, a list of { object } and { argv }, run in a process of its own, with its
@@ -5711,16 +5706,18 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
 
 // A link in the results folder that leads out of it is another thing, as a project or an archive can bring one and a run would write,
 // and replace files, wherever it leads. The kits that keep to that refuse such an out_dir, or one below it, before any work: the video
-// given to musicfit has no sound and the take given to voiceoverfit is silent, which each finds as ffmpeg reads the file for it, and
-// says where the folder is no such link, a check of the take as a check that ends well. Nothing is made where the link leads, and the
-// topic the result sends to says what to give instead. Every other kit writes there, so one that takes the rule in a later release
-// fails the last part here until its tools are in this list.
+// given to musicfit has no sound, the take given to voiceoverfit is silent and the words given to easycaptionkit start after the video
+// ends, which each finds as it reads the files, and says where the folder is no such link, a check of the take as a check that ends
+// well. Nothing is made where the link leads, and the topic the result sends to says what to give instead. Every other kit writes
+// there, so one that takes the rule in a later release fails the last part here until its tools are in this list.
 const REFUSE_LINKS_OUT = new Map([
   ['fit_music', [{ track: 'no-sound.mp4', length: '6' }, 'ffmpeg finds no sound stream in ']],
   ['analyze_music', [{ track: 'no-sound.mp4' }, 'ffmpeg finds no sound stream in ']],
   ['fit_voice', [{ voice: 'silent.wav', cues: '0,4' }, ' holds no voice: it is silent']],
   ['clean_voice', [{ voice: 'silent.wav' }, ' holds no voice: it is silent']],
   ['check_voice', [{ voice: 'silent.wav' }, 'No voice was found', 'done']],
+  ['caption_video', [{ video: 'no-sound.mp4', words: 'late.srt' }, 'Every word starts after the video ends']],
+  ['make_subtitles', [{ video: 'no-sound.mp4', words: 'late.srt' }, 'Every word starts after the video ends']],
 ]);
 test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by the kits that write behind none before any work, in words that name out_dir', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
   const c = 'acme';
@@ -5747,6 +5744,7 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
       const made = spawnSync('ffmpeg', ['-v', 'error', ...args], { timeout: 120_000 });
       assert.equal(made.status, 0, String(made.stderr));
     }
+    writeFileSync(path.join(baseDir, 'late.srt'), '1\n00:00:07,000 --> 00:00:08,000\nHello there\n');
     server = createMcpServer({ backend: judging(new LocalBackend({ baseDir, kitPaths })) });
     client = new Client({ name: 'test-client', version: '1.0.0' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
