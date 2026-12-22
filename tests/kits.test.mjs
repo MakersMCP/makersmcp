@@ -10,12 +10,12 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
-import { impureWords, unloadedWords, wordlessWords } from '../dist/judge.js';
+import { impureWords, JUDGE_GONE_MS, unloadedWords, wordlessWords } from '../dist/judge.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
@@ -41,15 +41,14 @@ const member = (built, name) => Object.hasOwn(lineOf(built), name);
 const escapeRegExp = words => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasFfmpeg = ['ffmpeg', 'ffprobe'].every(name => spawnSync(name, ['-version'], { stdio: 'ignore' }).status === 0);
 
-// makersmcp gives a kit 2 s to judge a call (JUDGE_MS), and past them says to try the call again in a moment. Here a judgement took
-// about 0.2 s, the longest of 300 0.7 s, at a load of 110 on 24 processors, and two in a whole run at that load ran past the 2 s
-// (2026-12-22). So a test of a kit's own words gives kitRefusal a minute, and makes a call through a server again while makersmcp
-// says so, up to 20 times, and no pass rests on how much else a machine has to do.
+// makersmcp gives a kit 2 s to judge a call (JUDGE_MS), past which the call goes on to its job here and a service's Start refuses it.
+// A judgement took about 0.2 s here, the longest of 300 0.7 s, at a load of 110 on 24 processors, and two in a whole run at that
+// load ran past the 2 s (2026-12-22). So a test of what a kit says of a call before any job gives each judgement a minute, by
+// kitRefusal's options or a backend's own, and no pass rests on how much else a machine has to do.
 const NO_HURRY = { ms: 60_000 };
-async function called(client, request) {
-  let result = await client.callTool(request);
-  for (let calls = 1; calls < 20 && text(result).includes('makersmcp is temporarily unable to check these parameters with '); calls++) result = await client.callTool(request);
-  return result;
+function judging(backend, judgement = NO_HURRY) {
+  Object.assign(backend.judgement, judgement);
+  return backend;
 }
 
 // A test waits for a real kit's job to its end, calling wait_for_job again while the job runs, so no pass rests on how fast this
@@ -58,7 +57,7 @@ async function called(client, request) {
 // longest such test, the reframe and caption tools', took about 14 s, and a call of it ran past 60 s while six other suites
 // ran at a load average of 42 (2026-12-11).
 async function ended(client, request) {
-  let result = await called(client, { ...request, arguments: { ...request.arguments, wait_seconds: 40 } });
+  let result = await client.callTool({ ...request, arguments: { ...request.arguments, wait_seconds: 40 } });
   for (let calls = 0; calls < 15 && result.structuredContent?.status === 'running'; calls++) {
     result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: result.structuredContent.job_id, wait_seconds: 40 } });
   }
@@ -825,7 +824,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
     assert.ok(installed.script, `${name} cannot run here: ${installed.reason}`);
     const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
     const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
-    const backend = new LocalBackend({ baseDir: folder, kitPaths });
+    const backend = judging(new LocalBackend({ baseDir: folder, kitPaths }));
     const server = createMcpServer({ kits: [name], outDir: folder, backend });
     const client = new Client({ name: 'test-client', version: '1.0.0' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -892,7 +891,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         if (said === undefined || Object.entries(others).some(([each, given]) => given === '' || (['number', 'integer'].includes(tool.params[each]?.type) && typeof given === 'string'))) continue;
         // This machine's path: the call through LocalBackend, with the values checkedCall gives its required parameters, as files
         // that are there, starts nothing and says the same words.
-        const result = await called(client, { name: toolName, arguments: { ...requiredArguments(tool, folder), ...others, [param]: value, wait_seconds: 0 } });
+        const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), ...others, [param]: value, wait_seconds: 0 } });
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${key}: on this machine`);
       }
     } finally {
@@ -970,7 +969,7 @@ const QUOTED = {
 test('a value a kit quotes in its refusal reaches no client with a control, a format character or one that does not show as it is, on the hosted path and on this machine\'s', async () => {
   assert.deepEqual(Object.keys(QUOTED).sort(), kits.map(kit => kit.kit).sort());
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
-  const backend = new LocalBackend({ baseDir: folder, kitPaths });
+  const backend = judging(new LocalBackend({ baseDir: folder, kitPaths }));
   const server = createMcpServer({ kits: Object.keys(QUOTED), outDir: folder, backend });
   const client = new Client({ name: 'test-client', version: '1.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -996,7 +995,7 @@ test('a value a kit quotes in its refusal reaches no client with a control, a fo
         assert.doesNotMatch(said, RAW, `${label}: ${JSON.stringify(said)}`);
         assert.equal(said, shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${label}: word for word once escaped`);
         // This machine's path, through LocalBackend: the same words after the heading.
-        const result = await called(client, { name: toolName, arguments: { ...requiredArguments(tool, folder), [param]: value, wait_seconds: 0 } });
+        const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), [param]: value, wait_seconds: 0 } });
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${label}: on this machine`);
       }
     }
@@ -1028,39 +1027,86 @@ async function judgesGone() {
   return judgesRunning() === 0;
 }
 
-// A kit's judgement that does not end in its time, or ends with its worker gone, fills the worker's heap or grows the process past
-// the memory bound, refuses the call in makersmcp's own words, by that bound and not another, and its worker is ended: a build that
-// never returns holds no event loop of makersmcp's and leaves no thread, one that ends its thread is told before its time, one that
-// fills its heap is ended by the heap's limit well inside a memory bound of 1 GiB, and one that holds 1.5 GiB of Buffers, which no
-// limit of a worker holds, by the memory bound before its time. Each but the first has at least 10 s, where the slowest took 1.9 s
-// on four cores with other work on them (2026-12-22), and the first ends before the time a judgement has with none given.
-test('a judgement past its time, its heap or its memory, or whose worker ends, refuses the call in makersmcp\'s words by that bound, and leaves no worker', { timeout: 90_000 }, async () => {
+// A kit's judgement that ends with its worker gone, fills the worker's heap or grows the process past the memory bound refuses the
+// call in makersmcp's own words, by that bound and not another, on this machine as with hosted, and one that does not end in its time
+// alone only with hosted: here the call goes on, with no word, once its worker is gone. Each worker is ended: a build that never
+// returns holds no event loop of makersmcp's and leaves no thread, one that ends its thread is told before its time, one that fills
+// its heap is ended by the heap's limit well inside a memory bound of 1 GiB, and one that holds 1.5 GiB of Buffers, which no limit of
+// a worker holds, by the memory bound before its time. Each but the first has at least 10 s, where the slowest took 1.9 s on four
+// cores with other work on them (2026-12-22), and the first ends before the time a judgement has with none given.
+test('a judgement past its heap or its memory, or whose worker ends, refuses the call in makersmcp\'s words by that bound, one past its time alone only with hosted, and none leaves a worker', { timeout: 180_000 }, async () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
-    for (const [name, build, options, bound] of [
-      ['forever', 'for (;;) {}', { ms: 300 }, 'time'],
-      ['exits', 'process.exit(3);', { ms: 10_000 }, 'exit'],
-      ['unsettled', 'return new Promise(() => {});', { ms: 10_000 }, 'unsettled'],
-      ['heap', 'const kept = []; for (;;) kept.push(new Array(1_000_000).fill(kept.length));', { ms: 60_000, memory: 2 ** 30 }, 'heap'],
-      ['buffers', 'const kept = []; for (let i = 0; i < 24; i++) kept.push(Buffer.alloc(64 * 2 ** 20, 1)); for (;;) {}', { ms: 10_000 }, 'memory'],
-    ]) {
-      const { script, kit } = judgedStandIn(folder, name, { build });
-      let ticks = 0;
-      const tick = setInterval(() => { ticks += 1; }, 20);
-      let why;
-      const started = Date.now();
-      const said = await kitRefusal(script, kit, NO_TOOL, {}, { ...options, ended: each => { why = each; } });
-      const took = Date.now() - started;
-      clearInterval(tick);
-      assert.equal(said, unjudgedWords(name), name);
-      assert.equal(why, bound, `${name} ended by ${why} after ${took} ms`);
-      if (bound === 'time') assert.ok(took < JUDGE_MS, `${name} took ${took} ms`);
-      assert.ok(ticks > 0, `${name}: the event loop was held`);
-      assert.ok(await judgesGone(), `${name}: its worker is still there`);
+    for (const where of ['local', 'hosted']) {
+      for (const [name, build, options, bound] of [
+        ['forever', 'for (;;) {}', { ms: 300 }, 'time'],
+        ['exits', 'process.exit(3);', { ms: 10_000 }, 'exit'],
+        ['unsettled', 'return new Promise(() => {});', { ms: 10_000 }, 'unsettled'],
+        ['heap', 'const kept = []; for (;;) kept.push(new Array(1_000_000).fill(kept.length));', { ms: 60_000, memory: 2 ** 30 }, 'heap'],
+        ['buffers', 'const kept = []; for (let i = 0; i < 24; i++) kept.push(Buffer.alloc(64 * 2 ** 20, 1)); for (;;) {}', { ms: 10_000 }, 'memory'],
+      ]) {
+        const label = `${name}, ${where}`;
+        const { script, kit } = judgedStandIn(folder, name, { build });
+        let ticks = 0;
+        const tick = setInterval(() => { ticks += 1; }, 20);
+        let why;
+        const started = Date.now();
+        const said = await kitRefusal(script, kit, NO_TOOL, {}, { ...options, where, ended: each => { why = each; } });
+        const took = Date.now() - started;
+        const left = judgesRunning();
+        clearInterval(tick);
+        assert.equal(why, bound, `${label} ended by ${why} after ${took} ms`);
+        if (bound === 'time' && where === 'local') {
+          assert.equal(said, undefined, label);
+          assert.equal(left, 0, `${label}: the call went on beside its worker`);
+        } else {
+          assert.equal(said, unjudgedWords(name), label);
+        }
+        if (bound === 'time') assert.ok(took < JUDGE_MS, `${label} took ${took} ms`);
+        assert.ok(ticks > 0, `${label}: the event loop was held`);
+        assert.ok(await judgesGone(), `${label}: its worker is still there`);
+      }
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+// A thread the system holds, as in a read of a disk that does not answer, ends only once the system lets it go. A call whose
+// judgement ran out of its time waits for that for JUDGE_GONE_MS and no longer, and is then refused, so no job starts beside the
+// thread and no call waits for good. The thread waits here for a process of its own, which ends as the test says, and the two times
+// are those of node:test's mock timers, so nothing here rests on how fast this machine is.
+test('a judgement past its time whose worker the system holds refuses the call here too, once it has waited for it', { timeout: 60_000 }, async () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  const [held, gone] = ['held', 'gone'].map(name => path.join(folder, name));
+  const waits = `const fs = require('fs'); setInterval(() => { if (fs.existsSync(${JSON.stringify(gone)})) process.exit(); }, 20); setTimeout(() => process.exit(), 50_000);`;
+  const { script, kit } = judgedStandIn(folder, 'stuck', {
+    build: `require('node:fs').writeFileSync(${JSON.stringify(held)}, ''); require('node:child_process').spawnSync(process.execPath, ['-e', ${JSON.stringify(waits)}]);`,
+  });
+  /** Lets this process's events run for 100 ms of the clock, which the mock timers leave alone. */
+  const beat = () => new Promise(resolve => {
+    const each = setInterval(() => { clearInterval(each); resolve(); }, 100);
+  });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let answer = 'none yet';
+    let why;
+    const judged = kitRefusal(script, kit, NO_TOOL, {}, { ended: each => { why = each; } }).then(said => { answer = said; });
+    while (!existsSync(held)) await beat();
+    mock.timers.tick(JUDGE_MS);
+    await beat();
+    mock.timers.tick(JUDGE_GONE_MS - 1);
+    await beat();
+    assert.deepEqual([answer, why, judgesRunning()], ['none yet', undefined, 1]);
+    mock.timers.tick(1);
+    await judged;
+    assert.deepEqual([answer, why, judgesRunning()], [unjudgedWords('stuck'), 'time', 1]);
+  } finally {
+    mock.timers.reset();
+    writeFileSync(gone, '');
+  }
+  assert.ok(await judgesGone());
+  rmSync(folder, { recursive: true, force: true });
 });
 
 // The answer comes on the judgement's own port, which no code of the kit's can reach: a module that posts on parentPort as it
@@ -1138,7 +1184,7 @@ test('a judgement writes nothing on the process\'s stdout or stderr, whatever th
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
       const { kitRefusal } = await import(${JSON.stringify(judge)});
       const tool = { name: 'fake_make', params: {} };
-      const said = [await kitRefusal(${JSON.stringify(loud.script)}, ${JSON.stringify(loud.kit)}, tool, {}, ${JSON.stringify(NO_HURRY)}), await kitRefusal(${JSON.stringify(hung.script)}, ${JSON.stringify(hung.kit)}, tool, {}, { ms: 300 })];
+      const said = [await kitRefusal(${JSON.stringify(loud.script)}, ${JSON.stringify(loud.kit)}, tool, {}, ${JSON.stringify(NO_HURRY)}), await kitRefusal(${JSON.stringify(hung.script)}, ${JSON.stringify(hung.kit)}, tool, {}, ${JSON.stringify(NO_HURRY)})];
       process.stdout.write('DONE ' + JSON.stringify(said) + '\\n');
     `], { encoding: 'utf8', timeout: 30_000 });
     assert.equal(run.stdout, `DONE ${JSON.stringify(['the loud kit refuses this', unjudgedWords('hung')])}\n`);
@@ -1167,8 +1213,8 @@ test('kitRefusal judges only a kit whose kit file says judged, run from its own 
 
 // Judgements past JUDGES_AT_ONCE wait for one to end, and each one's time counts from its own start. Eight times as many calls come
 // at once, each of a build that sleeps for 900 ms and says when more than JUDGES_AT_ONCE have a file in the folder they share, its
-// own among them. The last start 6.3 s after the first or later, past the 6 s each has, so a time counted from the call would refuse
-// them. A sleep takes no processor, so the test asks no more of a machine than a worker's start within the 5.1 s left, which took
+// own among them. The last start 6.3 s after the first or later, past the 6 s each has, so a time counted from the call would leave
+// them unjudged. A sleep takes no processor, so the test asks no more of a machine than a worker's start within the 5.1 s left, which took
 // about 0.9 s here on four cores with other work on them (2026-12-22). A build that kept a processor busy for 600 ms, with 1.2 s
 // each, failed on four cores, as GitHub's runners have.
 test('judgements past those at once wait for one to end, each with its own time', { timeout: 120_000 }, async () => {
@@ -4617,7 +4663,7 @@ test('a tool that reads a program from a setting that names no program file does
   const PATH = `${bin}${path.delimiter}${process.env.PATH ?? ''}`;
   // A tool that starts: its job is there, and it is stopped at once.
   const starts = async (client, tool, args) => {
-    const result = await called(client, { name: tool, arguments: { ...args, wait_seconds: 0 } });
+    const result = await client.callTool({ name: tool, arguments: { ...args, wait_seconds: 0 } });
     assert.ok(result.structuredContent?.job_id, `${tool} started: ${text(result)}`);
     await client.callTool({ name: 'cancel_job', arguments: { job_id: result.structuredContent.job_id } });
   };
@@ -4696,7 +4742,7 @@ test('a tool that reads a program from a setting that names no program file does
     assert.equal(styles.structuredContent?.status, 'done', text(styles));
     // A tool that runs fewer programs than its kit is not stopped by the others' settings: take_screenshots runs no ffmpeg,
     // and launch_film_guide no program at all.
-    const shots = await called(noFfmpeg, { name: 'take_screenshots', arguments: { url: 'http://127.0.0.1:9/', out_dir: 'shots', wait_seconds: 0 } });
+    const shots = await noFfmpeg.callTool({ name: 'take_screenshots', arguments: { url: 'http://127.0.0.1:9/', out_dir: 'shots', wait_seconds: 0 } });
     assert.ok(shots.structuredContent?.job_id, text(shots));
     await noFfmpeg.callTool({ name: 'cancel_job', arguments: { job_id: shots.structuredContent.job_id } });
     const guide = await ended(noFfmpeg, { name: 'launch_film_guide', arguments: { topic: 'looks' } });
@@ -4974,9 +5020,10 @@ test('every refusal a kit file lists has a call here that the kit refuses with i
 /**
  * Folders that hold an earlier run, and calls in them through a LocalBackend whose launcher gives the kits no browser and the
  * ffmpeg a row names. run(tool, args, earlier, ffmpeg) gives the result, the call with each @/ path in its folder, the folder's
- * files before and after it, its Next line and the folder; close() ends the sessions and removes the folders.
+ * files before and after it, its Next line and the folder; close() ends the sessions and removes the folders. Each judgement of a
+ * call may take what `judgement` says.
  */
-async function refusalBench() {
+async function refusalBench(judgement = NO_HURRY) {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refused-'));
   // No browser for the kits, which the launcher sets: each kit that gets past its own checks fails as it starts one.
   const env = { ...process.env };
@@ -5006,7 +5053,7 @@ async function refusalBench() {
       const refusals = ffmpeg === 'a refusal setting that does not parse' ? { MAKERSMCP_REFUSE_ADDRESSES: 'not-an-address' } : {};
       // Fewer open files than voiceoverfit needs to keep a folder's 40 line files open beside its work, by a shell's ulimit.
       const few = ffmpeg === 'few open files' ? ['/bin/sh', '-c', 'ulimit -n 48 && exec "$@"', 'sh'] : [];
-      const backend = new LocalBackend({ baseDir, kitPaths, env, launcher: [...few, ...launcherWith({ ...noBrowser(baseDir), ...chrome, ...program, ...refusals })] });
+      const backend = judging(new LocalBackend({ baseDir, kitPaths, env, launcher: [...few, ...launcherWith({ ...noBrowser(baseDir), ...chrome, ...program, ...refusals })] }), judgement);
       const server = createMcpServer({ backend });
       const client = new Client({ name: 'test-client', version: '1.0.0' });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -5097,6 +5144,30 @@ test('a call a kit refuses, or a run that fails, leaves an earlier run in its fo
   }
 });
 
+// A judgement that ran out of its time lets the call go on to its job, so what the judgement would have refused is refused by the
+// kit's own run, which asks the same build before it touches its folder: each refusal a kit file lists that the judgement makes, and
+// a value of each kit's. Each judgement gets 1 ms here, in which no worker starts, let alone answers.
+test('each kit refuses a call itself where its judgement ran out of its time, and leaves an earlier run in its folder as it was', { skip: process.platform === 'win32' && 'its launcher needs /usr/bin/env' }, async () => {
+  const bench = await refusalBench({ ms: 1 });
+  try {
+    await refusedAsListed(bench, REFUSED_HERE);
+    for (const [name, [toolName, param, value]] of Object.entries(QUOTED)) {
+      const kit = kits.find(entry => entry.kit === name);
+      const tool = kit.tools.find(entry => entry.name === toolName);
+      const installed = resolveKit(kit, kitPaths);
+      const { result, before, after } = await bench.run(toolName, { ...requiredArguments(tool, bench.baseDir), [param]: value }, { 'notes.txt': 'an earlier run' });
+      const label = `${toolName}.${param} ${JSON.stringify(value)}`;
+      assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
+      const line = checkedCall(tool, { [param]: value }, bench.baseDir, new Map([...USED_KITS, [name, installed]]));
+      const words = inParameterWords(kitsOwn(installed, line), flagWords(kit, tool));
+      assert.ok(text(result).includes(words), `${label} is not refused with "${words}": ${text(result)}`);
+      assert.deepEqual(after, before, `${label} left the folder as it was`);
+    }
+  } finally {
+    await bench.close();
+  }
+});
+
 /** A take of seven seconds that voiceoverfit reads as three lines of speech with a pause after each, made with ffmpeg. */
 function voiceTake(file) {
   const tone = '(sin(2*PI*180*t)+0.5*sin(2*PI*360*t)+0.3*sin(2*PI*720*t))*0.3*lt(mod(t,2),1.2)*(0.6+0.4*sin(2*PI*4*t))';
@@ -5166,7 +5237,7 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
       const before = filesIn(folder);
       rmSync(`${gate}.ready`, { force: true });
       rmSync(`${gate}.go`, { force: true });
-      const started = await called(client, { name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out`, wait_seconds: 0 } });
+      const started = await client.callTool({ name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out`, wait_seconds: 0 } });
       const id = started.structuredContent?.job_id;
       assert.ok(id, text(started));
       // The run waits at the gate once its hidden folder in the folder above is its own; a job that ended first never got there.

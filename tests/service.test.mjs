@@ -4,7 +4,7 @@
 // sends, the way the system refuses them (EPERM).
 import assert from 'node:assert/strict';
 import { ChildProcess, spawn, spawnSync } from 'node:child_process';
-import fs, { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { LocalBackend, createMcpServer, isAvailable, listFiles, readDocs } from '../dist/server.js';
+import { LocalBackend, createMcpServer, isAvailable, judgesRunning, listFiles, readDocs } from '../dist/server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
@@ -720,25 +720,49 @@ test('a params job\'s cancel stops the kit and what it started, through a launch
   });
 });
 
+/**
+ * paramskit in `dir` with a judgement of its own, as `definition`, its kit file, then says (judged): `judgement` is what its build does
+ * with the call, `object`, before it takes it. Its run asks the same build first, as each kit's does, and then clears the folder of
+ * an earlier run and saves one file there.
+ */
+function judgedParamskit(dir, judgement) {
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, 'package.json'), readFileSync(path.join(paramskitDir, 'package.json')));
+  writeFileSync(path.join(dir, 'params.js'), `const fs = require('fs');
+const { isMainThread } = require('worker_threads');
+const build = object => { ${judgement} return object; };
+module.exports = { readObject: object => object, build };
+if (require.main === module) {
+  let out;
+  try {
+    ({ out } = build(JSON.parse(fs.readFileSync(0, 'utf8'))));
+  } catch (error) {
+    process.stderr.write('paramskit: ' + error.message + '\\n');
+    process.exit(2);
+  }
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(out + '/PARAMS.json', '{}');
+}
+`);
+  return { definition: { ...paramsDefinition, judged: true }, kitPaths: { paramskit: dir } };
+}
+/** A judgement that refuses a count makersmcp takes. */
+const TOO_MANY_WORDS = '--count takes at most 3 here';
+const TOO_MANY = `if (object.count > 3) throw new Error('${TOO_MANY_WORDS}');`;
+/** A backend that gives each judgement a minute, so no test of what a kit says of a call before any job rests on this machine's speed. */
+function unhurried(backend) {
+  backend.judgement.ms = 60_000;
+  return backend;
+}
+
 // An agent's project folder is removed, or removed and cloned again, while makersmcp runs in it. Node starts no worker thread in a
 // process whose own folder the system gives no path of, as one that is gone ("ENOENT: no such file or directory, uv_cwd") or one of
 // more than 4,095 bytes, and a kit judges each call in one (src/judge.ts).
 test('a call is judged and run where the folder makersmcp runs in was removed, or removed and made again, while it runs, or has a path longer than the system takes', { skip: notPosix }, async () => {
   await withFolder(async ({ root }) => {
     const before = process.cwd();
-    // paramskit with a judgement of its own, which refuses a count makersmcp takes, and a run that saves one file.
-    const kit = path.join(root, 'judgedkit');
-    mkdirSync(kit);
-    writeFileSync(path.join(kit, 'package.json'), readFileSync(path.join(paramskitDir, 'package.json')));
-    writeFileSync(path.join(kit, 'params.js'), `const build = object => { if (object.count > 3) throw new Error('--count takes at most 3 here'); return object; };
-module.exports = { readObject: object => object, build };
-if (require.main === module) {
-  const fs = require('fs');
-  const { out } = build(JSON.parse(fs.readFileSync(0, 'utf8')));
-  fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(out + '/PARAMS.json', '{}');
-}
-`);
+    const { definition, kitPaths: judgedPaths } = judgedParamskit(path.join(root, 'judgedkit'), TOO_MANY);
     const source = path.join(root, 'take.wav');
     writeFileSync(source, 'RIFF');
     const project = path.join(root, 'project');
@@ -764,11 +788,11 @@ if (require.main === module) {
       // makersmcp reads its folder's path as it starts, and Node gives that path on, whatever became of the folder.
       assert.equal(path.basename(process.cwd()), 'project');
       try {
-        const backend = new LocalBackend({ baseDir, kitPaths: { paramskit: kit } });
-        const [installed] = backend.available([{ ...paramsDefinition, judged: true }]).filter(isAvailable);
+        const backend = unhurried(new LocalBackend({ baseDir, kitPaths: judgedPaths }));
+        const [installed] = backend.available([definition]).filter(isAvailable);
         const start = count => backend.start({ kit: installed, tool: installed.definition.tools[0], input: { source, count } });
         leaves();
-        await assert.rejects(start(4), { message: 'count takes at most 3 here' }, label);
+        await assert.rejects(start(4), { message: TOO_MANY_WORDS.slice(2) }, label);
         const view = await endedJob(backend, (await start(3)).id);
         assert.equal(view.status, 'done', `${label}: ${view.failure}`);
         assert.ok(existsSync(path.join(baseDir, 'paramskit-take', 'PARAMS.json')), label);
@@ -779,6 +803,35 @@ if (require.main === module) {
         spawnSync('rm', ['-rf', project]);
       }
     }
+  });
+});
+
+// A kit has 2 s to judge a call here (JUDGE_MS), which a slow machine, a cold disk or many calls at once can take before the kit has
+// answered. A judgement that ran out of its time alone says nothing of the call, so the call goes on, its worker's thread gone first,
+// and its kit judges it again in its own run before it changes anything, as every kit did before makersmcp asked it.
+test('a judgement that runs out of its time lets the call go on to its job, with its worker gone, and the kit refuses a bad call itself, an earlier run in its folder left as it was', async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    // Its judgement never ends in makersmcp's worker thread, and ends at once in the kit's own run.
+    const { definition, kitPaths: judgedPaths } = judgedParamskit(path.join(root, 'slowkit'), `if (!isMainThread) for (;;); ${TOO_MANY}`);
+    const backend = new LocalBackend({ baseDir, kitPaths: judgedPaths });
+    const [kit] = backend.available([definition]).filter(isAvailable);
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    const folder = path.join(baseDir, 'paramskit-take');
+    mkdirSync(folder);
+    writeFileSync(path.join(folder, 'earlier.txt'), 'an earlier run');
+    const run = async count => {
+      assert.ok(await until(() => judgesRunning() === 0), 'a worker of an earlier judgement is still there');
+      const { id } = await backend.start({ kit, tool: kit.definition.tools[0], input: { source: 'take.wav', count } });
+      assert.equal(judgesRunning(), 0, 'the job started beside its judgement\'s worker');
+      return endedJob(backend, id);
+    };
+    const refused = await run(4);
+    assert.equal(refused.status, 'failed');
+    assert.ok(refused.failure.includes(TOO_MANY_WORDS), refused.failure);
+    assert.deepEqual(readdirSync(folder), ['earlier.txt']);
+    const taken = await run(3);
+    assert.equal(taken.status, 'done', taken.failure);
+    assert.deepEqual(readdirSync(folder), ['PARAMS.json']);
   });
 });
 

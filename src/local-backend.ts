@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
 import { ArgumentError, MissingFileError, buildCommand, expandHome, type BuiltCommand } from './args.js';
-import { kitRefusal } from './judge.js';
+import { kitRefusal, type JudgementOptions } from './judge.js';
 import {
   NotStartedError,
   type AvailableKit,
@@ -485,6 +485,8 @@ export class LocalBackend implements KitBackend {
   private readonly env?: NodeJS.ProcessEnv;
   private readonly confine: boolean;
   private readonly launcher?: string[];
+  /** What each judgement of a call may take (kitRefusal): makersmcp's own bounds, but where a test gives others. */
+  private readonly judgement: JudgementOptions = {};
   private kits: Array<InstalledKit | MissingKit> = [];
   private readonly installed = new Map<string, InstalledKit>();
 
@@ -541,9 +543,10 @@ export class LocalBackend implements KitBackend {
 
     // The installed kit judges the call before any job starts, by its own build(readObject()) in a worker thread (kitRefusal),
     // which judges a kit whose kit file says so, run from its own package, as a checkout of it is, never a stand-in in its place.
+    // Where that ran out of its time alone, the call goes on, as the kit's own run judges it again before any work.
     if (command.stdin !== undefined && installed.script) {
       leaveGoneFolder(this.baseDir);
-      const refusal = await kitRefusal(installed.script, installed.definition, tool, JSON.parse(command.stdin) as Record<string, unknown>);
+      const refusal = await kitRefusal(installed.script, installed.definition, tool, JSON.parse(command.stdin) as Record<string, unknown>, this.judgement);
       if (refusal !== undefined) throw new NotStartedError(refusal);
     }
 

@@ -5,9 +5,12 @@
  * as a failed job's words are, cut at REFUSAL_MOST and with every character that acts on a terminal, turns a line or does not
  * show as its escape (judgedWords). makersmcp's own checks, the bounds of a value and its own forms, as an address and a
  * film.json's ending, come first, in buildCommand, so no value past them reaches a kit's parse. A judgement that ends past its
- * time or its memory, or with its worker gone, refuses the call in makersmcp's own words, so a slow pattern in a kit holds no event
- * loop, and so does a kit whose module acts or changes the process as it loads, which the worker watches (judge-worker.ts).
- * LocalBackend asks it before each job; a service's own Start asks it through kitRefusal, which makersmcp exports.
+ * memory, or with its worker gone, refuses the call in makersmcp's own words, and so does a kit whose module acts or changes the
+ * process as it loads, which the worker watches (judge-worker.ts). One that ran out of its time alone, as on a slow machine or a cold
+ * disk, says nothing of the call: on this machine the call goes on to its job, once the worker's thread is gone, as the kit judges
+ * it again in its own run before any work, while a service's Start refuses it, as a job there counts as one of the user's. Either
+ * way a slow pattern in a kit holds no event loop. LocalBackend asks it before each job; a service's own Start asks it through
+ * kitRefusal, which makersmcp exports.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,6 +21,12 @@ import { flagWords, inParameterWords } from './texts.js';
 
 /** How long a kit has to judge a call, in milliseconds, counted from when its own judgement starts, after any wait for one. */
 export const JUDGE_MS = 2000;
+
+/**
+ * How long a call that goes on past its judgement's time waits for the judgement's worker to end, in milliseconds. Its thread ends at
+ * once, unless the system holds it, as in a read of a disk that does not answer; past this the call is refused.
+ */
+export const JUDGE_GONE_MS = 10_000;
 
 /** The most judgements at once: a call past them waits for one to end before its own starts. */
 export const JUDGES_AT_ONCE = 8;
@@ -37,10 +46,10 @@ export const REFUSAL_MOST = 4096;
 /** The resources a kit's judgement may take: a heap and a stack far past what a call's parameters need. */
 const LIMITS = { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32, codeRangeSizeMb: 64, stackSizeMb: 4 };
 
-/** Why a judgement ended, as `ended` is told: the kit's answer, or makersmcp's reason to give its own words. */
+/** Why a judgement ended, as `ended` is told: the kit's answer, or why there is none, as its time, which lets a call go on here. */
 export type JudgementEnd = 'taken' | 'refused' | 'wordless' | 'unloaded' | 'impure' | 'unsettled' | 'time' | 'memory' | 'heap' | 'error' | 'exit' | 'message' | 'start';
 
-/** makersmcp's own words for a judgement that did not end with the kit's answer: past its time or memory, or its worker gone. */
+/** makersmcp's own words for a judgement that did not end with the kit's answer: past its memory, or its time with hosted, or its worker gone. */
 export function unjudgedWords(kit: string): string {
   return `makersmcp is temporarily unable to check these parameters with ${kit}, so nothing was started: try the call again in a moment.`;
 }
@@ -123,16 +132,20 @@ export interface JudgementOptions {
   ms?: number;
   /** The most the process's resident set may grow while it runs, in bytes, JUDGE_MEMORY_MOST unless given. */
   memory?: number;
-  /** 'hosted' for a service's Start, whose tools take no out_dir, so a kit's --out stays as it wrote it there, as in a failed job's words. */
+  /**
+   * 'hosted' for a service's Start, whose tools take no out_dir, so a kit's --out stays as it wrote it there, as in a failed job's
+   * words, and whose jobs count as the user's, so a judgement past its time refuses the call there. 'local' unless given.
+   */
   where?: 'local' | 'hosted';
   /** Told why the judgement ended, for a service's logs and the tests. */
   ended?: (why: JudgementEnd) => void;
 }
 
 /**
- * The refusal of a call by the installed kit, or undefined where the kit takes it, and where it is not judged: a kit whose kit file
- * does not say judged, or whose script is no part of a package of the kit file's own name, as a stand-in a test or a kit path gives
- * in its place. A caller runs buildCommand first, which makes makersmcp's own checks, and gives `line` as the object of the line
+ * The refusal of a call by the installed kit, or undefined where the kit takes it, and, but with `where` hosted, where the
+ * judgement's time alone ran out, its worker's thread gone by then. A kit whose kit file does not say judged, or whose script is no
+ * part of a package of the kit file's own name, as a stand-in a test or a kit path gives in its place, is not judged, and the answer
+ * is undefined too. A caller runs buildCommand first, which makes makersmcp's own checks, and gives `line` as the object of the line
  * buildCommand writes on the kit's stdin; `script` is the kit's main script as resolveKit finds it. The worker requires it, never
  * as main, and gets the line as JSON text; the judgement waits for one of JUDGES_AT_ONCE, and is ended at its time, counted from
  * its own start, or past its memory. It never throws, and a refusal is never empty text.
@@ -155,6 +168,7 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
     const { port1, port2 } = new MessageChannel();
     let worker: Worker | undefined;
     let ended = false;
+    let late = false;
     let timer: NodeJS.Timeout | undefined;
     let watch: NodeJS.Timeout | undefined;
     const end = (words: string | undefined, why: JudgementEnd) => {
@@ -198,7 +212,17 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
     });
     worker.stdout.resume();
     worker.stderr.resume();
-    timer = setTimeout(() => unjudged('time'), options.ms ?? JUDGE_MS);
+    timer = setTimeout(() => {
+      if (options.where === 'hosted') {
+        unjudged('time');
+        return;
+      }
+      // The call goes on once the worker's thread is gone (exit, below), so no job starts beside it. Its memory is watched until then,
+      // and an answer the kit gave meanwhile is taken.
+      late = true;
+      timer = setTimeout(() => unjudged('time'), JUDGE_GONE_MS);
+      void worker!.terminate();
+    }, options.ms ?? JUDGE_MS);
     watch = setInterval(() => {
       if (process.memoryUsage.rss() - before > (options.memory ?? JUDGE_MEMORY_MOST)) unjudged('memory');
     }, MEMORY_EVERY_MS);
@@ -215,6 +239,9 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
       else unjudged('message');
     });
     worker.on('error', (error: unknown) => unjudged(isRecord(error) && error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'heap' : 'error'));
-    worker.on('exit', () => unjudged('exit'));
+    worker.on('exit', () => {
+      if (late) end(undefined, 'time');
+      else unjudged('exit');
+    });
   });
 }
