@@ -74,11 +74,12 @@ test('mcp.json, which a client that takes plugins in the Agent Plugins format re
   assert.ok(readme.includes(' One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`.'), 'the README says where a plugin\'s files go');
 });
 
-// The policy every kit's repository has, said of makersmcp. Its commands name the tag latest, which npx asks npm for anew at each
+// The policy every kit's repository has, said of makersmcp, with the address makersmcp.com gives beside the button, which GitHub
+// shows only while the repository takes reports in private. Its commands name the tag latest, which npx asks npm for anew at each
 // start, where it runs an older copy it cached for a name alone.
 test('SECURITY.md asks for a report in private and says where fixes go, with commands that get this package\'s latest release', () => {
   const policy = readFileSync(new URL('../SECURITY.md', import.meta.url), 'utf8');
-  assert.match(policy, /^# Security\n\nPlease report a security problem privately, not in a public issue\. Open the Security tab of this repository and choose "Report a vulnerability"\.\n\n/);
+  assert.match(policy, /^# Security\n\nPlease report a security problem privately, not in a public issue\. Open the Security tab of this repository and choose "Report a vulnerability", or write to support@makersmcp\.com\.\n\n/);
   const { name, bin } = read('package.json');
   assert.deepEqual([...policy.matchAll(/`([^`]+)`/g)].map(match => match[1]), [`npx -y ${name}@latest`, `npm install -g ${name}@latest`]);
   // npx runs the bin of a package's own name, and a global install gives that command.
