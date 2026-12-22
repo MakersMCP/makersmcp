@@ -1053,14 +1053,15 @@ test('a judgement past its heap or its memory, or whose worker ends, refuses the
 
 // A thread the system holds, as in a read of a disk that does not answer, ends only once the system lets it go. A call whose
 // judgement ran out of its time waits for that for JUDGE_GONE_MS and no longer, and is then refused, so no job starts beside the
-// thread and no call waits for good. The thread waits here for a process of its own, which ends as the test says, and the two times
-// are those of node:test's mock timers, so nothing here rests on how fast this machine is.
+// thread and no call waits for good. The thread waits here for a process of its own, which makes a file once it runs, when the thread
+// is held for sure, and ends as the test says, and the two times are those of node:test's mock timers, so nothing here rests on how
+// fast this machine is.
 test('a judgement past its time whose worker the system holds refuses the call here too, once it has waited for it', { timeout: 60_000 }, async () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   const [held, gone] = ['held', 'gone'].map(name => path.join(folder, name));
-  const waits = `const fs = require('fs'); setInterval(() => { if (fs.existsSync(${JSON.stringify(gone)})) process.exit(); }, 20); setTimeout(() => process.exit(), 50_000);`;
+  const waits = `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(held)}, ''); setInterval(() => { if (fs.existsSync(${JSON.stringify(gone)})) process.exit(); }, 20); setTimeout(() => process.exit(), 50_000);`;
   const { script, kit } = judgedStandIn(folder, 'stuck', {
-    build: `require('node:fs').writeFileSync(${JSON.stringify(held)}, ''); require('node:child_process').spawnSync(process.execPath, ['-e', ${JSON.stringify(waits)}]);`,
+    build: `require('node:child_process').spawnSync(process.execPath, ['-e', ${JSON.stringify(waits)}]);`,
   });
   /** Lets this process's events run for 100 ms of the clock, which the mock timers leave alone. */
   const beat = () => new Promise(resolve => {
