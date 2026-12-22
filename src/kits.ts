@@ -235,9 +235,10 @@ export interface OutDefinition {
    */
   runFiles?: string[];
   /**
-   * The most bytes of UTF-8 the kit takes in the path of the folder it is handed with `flag`, like 4096, every kit's PATH_MOST.
-   * makersmcp hands the folder as a whole path, from out_dir or `name` in baseDir, and refuses a longer one before anything
-   * starts. No schema gives it, as the whole path rests on where makersmcp starts.
+   * The most bytes of UTF-8 the kit takes in the path of the folder it is handed with `flag`, like 3553, which leaves room for
+   * what a run makes there within the 4095 bytes a path may have on Linux. makersmcp hands the folder as a whole path, from
+   * out_dir or `name` in baseDir, and refuses a longer one before anything starts. No schema gives it, as the whole path rests on
+   * where makersmcp starts.
    */
   most?: number;
   /**

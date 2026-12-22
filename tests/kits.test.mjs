@@ -756,17 +756,6 @@ const EXPECTED_TO_FAIL = {
     caseKey('take_screenshots', 'page', [DOTS_PAGE], { url: 'http://127.0.0.1:4000/' }),
     caseKey('take_screenshots', 'page', ['https://other.example.com/x'], { url: 'https://a`b*c_d.com/' }),
   ] },
-  musicfit: { release: '0.3.1', missing: 'the times that do not rest on the rate, beside a time given in frames with no fps, and a call that no rate it reads takes (its feasible rate check)', cases: [
-    'fit_music.length "0f" with {"video":"clip.mp4"}', 'fit_music.length "0.5" with {"video":"clip.mp4","hit":"10f"}',
-    'fit_music.length "3601" with {"video":"clip.mp4","drop":"10f"}', 'fit_music.hit "31" with {"video":"clip.mp4","length":"30","drop":"10f"}',
-    'fit_music.hit "3600" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000f" with {"video":"clip.mp4","length":"1000f"}',
-    'fit_music.hit "71996f" with {"video":"clip.mp4","length":"72000f"}', 'fit_music.hit "1000" with {"video":"clip.mp4","length":"1f"}',
-    'fit_music.length "0.0001f" with {"video":"clip.mp4"}', 'fit_music.hit "3599.5" with {"video":"clip.mp4","length":"1f"}',
-  ] },
-  voiceoverfit: { release: '0.2.4', missing: 'length beside a video, and the four times in frames it counts at its default 30 fps, with no fps, no video and cues as times, which its dry run refuses', cases: [
-    'fit_voice.length "30" with {"video":"tiny.mp4"}', 'fit_voice.length "0f"', 'fit_voice.length "54001f"',
-    'fit_voice.hit "886f" with {"music":"music.wav","length":"30"}', 'fit_voice.cues "0,54001f"',
-  ] },
 };
 // The cases the kit refuses only once it has read a file, judged after the call is taken by design, each kit's with why: what
 // only a file tells, which no call does, and a build does no I/O.
@@ -795,7 +784,7 @@ test('each case listed apart is a case of the corpus, under its own kit', () => 
 function requiredArguments(tool, folder) {
   const required = tool.name === 'fit_voice' ? { cues: '0' } : {};
   for (const [each, definition] of Object.entries(tool.params)) {
-    if (!definition.required) continue;
+    if (!definition.required || required[each] !== undefined) continue;
     if (definition.type === 'url' || definition.type === 'url_or_path') required[each] = 'https://example.com';
     else if (definition.type === 'enum') required[each] = definition.values[0];
     else if (definition.type === 'string') required[each] = '30';
@@ -1481,10 +1470,11 @@ function folderOfBytes(base, bytes) {
   return folder;
 }
 
-// Every kit holds the path of the folder it is handed to save in to 4096 bytes before any work (its PATH_MOST), so each tool that
-// hands one (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes
-// the folder, past it the kit and makersmcp refuse it. Linux takes no path past 4095 bytes, so makersmcp, which asks the system,
-// refuses one at the bound too. A launch-film run that has easybrandkit make the brand, a plan or a film given no brand and stills
+// Every kit holds the path of the folder it is handed to save in to a bound of its own before any work, so what a run makes there
+// fits in the 4095 bytes a path may have on Linux, or to 4096 until the release that counts it, so each tool that hands one
+// (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes the folder,
+// past it the kit and makersmcp refuse it. Linux takes no path past 4095 bytes, so makersmcp, which asks the system, refuses one of
+// 4096 too. A launch-film run that has easybrandkit make the brand, a plan or a film given no brand and stills
 // of a website, holds the folder shorter still, as it holds the brand/ it hands easybrandkit to the 4095 bytes a path may have on
 // Linux (its FOLDER_MOST), in the run's part folder at its longest name (its src/out.js PART_NAME_MOST), and its judgement of the
 // call refuses one that leaves no room for them before any job.
@@ -1501,16 +1491,18 @@ for (const kit of kits) {
       mkdirSync(path.join(folder, 'K'));
       writeFileSync(path.join(folder, 'K', 'brand.json'), JSON.stringify({ version: 1, name: 'Acme' }));
       for (const tool of tools) {
-        assert.equal(tool.out.most, 4096, `${tool.name}: out.most is the 4096 bytes every kit takes`);
+        const { most } = tool.out;
         const input = Object.hasOwn(tool.params, 'brand') ? { brand: 'K' } : {};
-        const at = folderOfBytes(folder, tool.out.most);
-        const past = folderOfBytes(folder, tool.out.most + 1);
-        const fitting = folderOfBytes(folder, 4095);
+        const at = folderOfBytes(folder, most);
+        const past = folderOfBytes(folder, most + 1);
+        const fitting = folderOfBytes(folder, Math.min(most, 4095));
         const object = checkedCall(tool, { ...input, out_dir: fitting }, folder);
         assert.equal(object.out, fitting, tool.name);
-        assert.throws(() => checkedCall(tool, { ...input, out_dir: at }, folder), {
-          message: 'out_dir: the folder given is 4,096 bytes as a whole path, longer than the system takes. Give a folder with a shorter path.',
-        }, tool.name);
+        if (most > 4095) {
+          assert.throws(() => checkedCall(tool, { ...input, out_dir: at }, folder), {
+            message: 'out_dir: the folder given is 4,096 bytes as a whole path, longer than the system takes. Give a folder with a shorter path.',
+          }, tool.name);
+        }
         const brandPart = kit.kit === 'launch-film' && tool.uses !== undefined && input.brand === undefined;
         const taken = await kitRun({ ...object, out: at });
         if (brandPart) {
@@ -1525,20 +1517,28 @@ for (const kit of kits) {
           const over = await kitRun({ ...object, out: folderOfBytes(folder, room + 1) });
           assert.equal(over.ran, false, `${tool.name} at ${room + 1} bytes: launch-film took it`);
         } else {
-          assert.ok(taken.ran, `${tool.name}, a folder of ${tool.out.most} bytes: the kit refused it:\n${taken.result.stderr}`);
+          assert.ok(taken.ran, `${tool.name}, a folder of ${most} bytes: the kit refused it:\n${taken.result.stderr}`);
         }
         const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: '', script: '', version: '' }]]);
         assert.throws(() => checkedCall(tool, { ...input, out_dir: past }, folder, withKit), {
-          message: `out_dir: ${kit.kit} takes at most 4,096 bytes in the path of the folder it saves in, and was given one of 4,097 as a whole path.`,
+          message: `out_dir: ${kit.kit} takes at most ${most.toLocaleString('en-US')} bytes in the path of the folder it saves in, and was given one of ${(most + 1).toLocaleString('en-US')} as a whole path.`,
         }, tool.name);
         const refused = await kitRun({ ...object, out: past });
-        assert.equal(refused.ran, false, `${tool.name}, a folder of ${tool.out.most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
+        assert.equal(refused.ran, false, `${tool.name}, a folder of ${most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
       }
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
   });
 }
+
+test('the README and docs/kits.md give the bounds of a folder to save in as the kit files do', () => {
+  const most = (kit, tool) => kits.find(entry => entry.kit === kit).tools.find(entry => entry.name === tool).out.most;
+  const reframe = most('reframekit', 'reframe_video');
+  const text = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  assert.ok(text('README.md').includes(`like ${reframe.toLocaleString('en-US')} bytes for reframekit and ${most('easyfontkit', 'make_font_kit').toLocaleString('en-US')} for easyfontkit`));
+  assert.ok(text('docs/kits.md').includes(`like ${reframe} for reframekit's reframe_video`));
+});
 
 // launch-film holds the address it reads to 8192 bytes written in full too, as it hands it to easybrandkit (its normaliseUrl):
 // https:// before one with no http:// or https://, and each character a web address does not hold as it is percent-encoded.

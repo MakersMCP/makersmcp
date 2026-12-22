@@ -1675,8 +1675,8 @@ export function buildCommand(
       // A tool with no flag for a folder whose arguments do not say where the kit saves.
       if (away) throw new ArgumentError(`out_dir: ${tool.name} takes no out_dir. Leave out_dir out.`);
     } else if (given !== undefined || named !== undefined) {
-      // The kit holds the folder's path it is handed to its bound (out.most) before any work, as every kit holds its out to
-      // 4096 bytes, so one past it, given or the default in baseDir, is refused here, from the path as the kit gets it, before
+      // The kit holds the folder's path it is handed to its bound (out.most) before any work, as it leaves room for what a run
+      // makes there, so one past it, given or the default in baseDir, is refused here, from the path as the kit gets it, before
       // anything looks at it, and so is one with a name longer than any disk takes (nameTooLong): under confine too, where resolve
       // walks a path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is
       // outside.
