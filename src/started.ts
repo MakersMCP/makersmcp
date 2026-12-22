@@ -4,6 +4,7 @@
  * folder, first on Windows and through an empty entry or . of PATH elsewhere, so a program of that name put there would run in
  * its place; the kits' own resolver finds each here instead (src/program.ts).
  */
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { findProgram, programPath } from './program.js';
 import { shownPath } from './quoted.js';
@@ -32,13 +33,30 @@ export function treeKillCommand(pid: number, env: Env = process.env): [string, s
 }
 
 /**
+ * `value`, a program's whole path, as it is written, where it has a .. in it and the system finds a file by it, off Windows; else
+ * nothing, and the resolver's own reading holds (programPath). The system goes up with a .. from where a link on the way leads, and
+ * path.resolve by the letters alone, so the two can name two files. makersmcp always handed such a setting on as it is written and
+ * started a launcher by it, musicfit and easyfontkit read one as the system does and the other kits by its letters, so each gets it
+ * to read its own way.
+ */
+export function asWritten(value: string): string | undefined {
+  if (process.platform === 'win32' || !path.isAbsolute(value) || !value.split('/').includes('..')) return undefined;
+  try {
+    return statSync(value).isFile() ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * A launcher's program, the first word of LocalBackendOptions.launcher, by its whole path, as the job starts it from `cwd` with
- * `env`: a whole path as path.resolve leaves it, a bare name as the resolver finds it in PATH's absolute folders, and else the
- * words that refuse it, for a path from no folder in particular or a name found in no absolute folder of PATH.
+ * `env`: a whole path as path.resolve leaves it, but for one with a .. in it that the system finds (asWritten), a bare name as the
+ * resolver finds it in PATH's absolute folders, and else the words that refuse it, for a path from no folder in particular or a
+ * name found in no absolute folder of PATH.
  */
 export function launcherProgram(name: string, env: Env, cwd: string): { file: string } | { words: string } {
   const at = programPath(name, { env, cwd });
-  if ('file' in at) return { file: at.file };
+  if ('file' in at) return { file: asWritten(name) ?? at.file };
   if ('relative' in at) {
     return { words: `The launcher ${shownPath(name)} is a path from no folder in particular, which would be read from the folder the job starts in: give its whole path, or its name on PATH` };
   }

@@ -7,6 +7,7 @@ import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
 import { NAME_MOST, nameTooLong, nearestThere, pastDisk, PATH_MOST } from './names.js';
 import { findProgram, programPath, wholePath } from './program.js';
 import { shownPath } from './quoted.js';
+import { asWritten } from './started.js';
 import { inWords } from './texts.js';
 
 const CHROME_NAMES = [
@@ -136,17 +137,17 @@ function onPath(name: string, env: Env, cwd: string): string | undefined {
 
 /**
  * The program a setting names, as the kits' resolver reads it (programPath): its whole path, the setting's own as path.resolve
- * leaves it when it is a whole path to a file, and for a bare command name, like ffmpeg, the program of that name in PATH's
- * absolute folders; 'relative' for a path with a folder in it that is not whole, which a kit would read from the folder it starts
- * in and the kits refuse; and nothing when it names no program file: a folder, like a macOS app bundle, a file that is not there,
- * or a command that is not on PATH.
+ * leaves it when it is a whole path to a file, or as it is written when it has a .. in it and the system finds a file by it
+ * (asWritten), and for a bare command name, like ffmpeg, the program of that name in PATH's absolute folders; 'relative' for a path
+ * with a folder in it that is not whole, which a kit would read from the folder it starts in and the kits refuse; and nothing when
+ * it names no program file: a folder, like a macOS app bundle, a file that is not there, or a command that is not on PATH.
  */
 function programAt(value: string | undefined, env: Env, cwd: string): string | 'relative' | undefined {
   if (!value) return undefined;
   const at = programPath(value, { env, cwd });
   if ('relative' in at) return 'relative';
   if ('missing' in at) return undefined;
-  return namesFile(at.file) ? at.file : undefined;
+  return asWritten(value) ?? (namesFile(at.file) ? at.file : undefined);
 }
 
 /** The whole path of the program a setting names (programAt), or nothing for a relative path or no program file. */
@@ -191,10 +192,11 @@ export function findFfprobe(env: Env = process.env, cwd: string = process.cwd())
  * The environment a kit runs with: the one given, with the Chrome, the ffmpeg and the ffprobe
  * check_setup reports under each name a kit reads them by, so every kit runs the program
  * check_setup names. A name that names a program is kept, as the user's choice for the kits
- * that read it, as its whole path: a whole path to a file as path.resolve leaves it, and a bare
- * command name, like ffmpeg, as the program of that name in PATH's absolute folders
- * (src/program.ts), never a bare name, which a kit would look up from the folder it starts in,
- * where PATH holds . or an empty entry. Any other name gets the program a setting names under
+ * that read it, as its whole path: a whole path to a file as path.resolve leaves it, or as it is
+ * written where a .. in it goes up from where a link leads (asWritten), and a bare command name,
+ * like ffmpeg, as the program of that name in PATH's absolute folders (src/program.ts), never a
+ * bare name, which a kit would look up from the folder it starts in, where PATH holds . or an
+ * empty entry. Any other name gets the program a setting names under
  * another of its names, so FFMPEG_PATH, which check_setup tells the user to set, reaches launch-film as
  * LAUNCH_FILM_FFMPEG, with FFPROBE_PATH and LAUNCH_FILM_FFPROBE the ffprobe beside it, and
  * FFPROBE_PATH reaches launch-film as LAUNCH_FILM_FFPROBE. Without such a setting,

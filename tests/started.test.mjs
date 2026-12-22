@@ -1,8 +1,9 @@
 // The programs makersmcp hands a kit or starts itself, each by its whole path, as the kits' canonical resolver finds it
 // (src/program.ts): a bare name in PATH's absolute folders alone, never in an empty entry, . or another relative one, which stand
 // for the folder a program starts in, nor in that folder; a setting that names a program by a whole path taken as path.resolve
-// leaves it, by a bare name looked up the same way, and by a path from no folder in particular refused in makersmcp's words. A
-// program of that name put in the folder makersmcp or a kit starts in is never the one handed on or started.
+// leaves it, or as it is written where a .. in it goes up from where a link leads, by a bare name looked up the same way, and by a
+// path from no folder in particular refused in makersmcp's words. A program of that name put in the folder makersmcp or a kit starts
+// in is never the one handed on or started.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs';
@@ -97,6 +98,41 @@ test('a whole path in a setting, or of a launcher, is read as path.resolve leave
       for (const name of ['FFPROBE_PATH', 'LAUNCH_FILM_FFPROBE']) assert.equal(env[name], at('ffprobe'), `${label}: ${name}`);
       for (const read of [given, env]) assert.deepEqual(settingProblems(read, [['CHROME_PATH'], ['FFMPEG_PATH']], dir), [], label);
       assert.deepEqual(launcherProgram(written(at('chromium')), { PATH: '' }, dir), { file: at('chromium') }, label);
+    }
+  } finally {
+    forgetPrograms();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Off Windows the system goes up with a .. from where a link on the way leads, and path.resolve by the letters alone, so opt/current/../tools,
+// with current a link to srv/releases/7, is srv/releases/tools to the one and opt/tools to the other. makersmcp 0.2.8 handed a setting on
+// as it is written and started a launcher by it, and musicfit and easyfontkit read a setting as the system does.
+test('a whole path with a .. after a link, in a setting or of a launcher, is taken as it is written where the system finds a file by it, and by its letters only where it finds none', { skip: posix }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-started-')));
+  try {
+    const release = path.join(dir, 'srv', 'releases', '7');
+    fs.mkdirSync(release, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'opt'));
+    fs.symlinkSync(release, path.join(dir, 'opt', 'current'));
+    const system = path.join(dir, 'srv', 'releases', 'tools');
+    const letters = path.join(dir, 'opt', 'tools');
+    const written = name => `${dir}/opt/current/../tools/${name}`;
+    for (const [there, taken] of [[[system], written], [[system, letters], written], [[letters], name => path.join(letters, name)]]) {
+      for (const folder of [system, letters]) {
+        fs.rmSync(folder, { recursive: true, force: true });
+        if (!there.includes(folder)) continue;
+        fs.mkdirSync(folder);
+        for (const name of ['chromium', 'ffmpeg']) program(folder, name);
+      }
+      forgetPrograms();
+      const given = { PATH: '', CHROME_PATH: written('chromium'), FFMPEG_PATH: written('ffmpeg') };
+      const env = kitEnvironment(given, NO_PLACES, dir);
+      const label = `programs in ${there.map(folder => path.relative(dir, folder)).join(' and ')}`;
+      for (const name of ['CHROME_PATH', 'LAUNCH_FILM_CHROME']) assert.equal(env[name], taken('chromium'), `${label}: ${name}`);
+      for (const name of ['FFMPEG_PATH', 'LAUNCH_FILM_FFMPEG']) assert.equal(env[name], taken('ffmpeg'), `${label}: ${name}`);
+      for (const read of [given, env]) assert.deepEqual(settingProblems(read, [['CHROME_PATH'], ['FFMPEG_PATH']], dir), [], label);
+      assert.deepEqual(launcherProgram(written('chromium'), { PATH: '' }, dir), { file: taken('chromium') }, label);
     }
   } finally {
     forgetPrograms();
