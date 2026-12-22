@@ -128,7 +128,8 @@ The job fails with the kit's reason, then `The check could not run: the kit wrot
 
 - `spawn <program> <code> (<words>)`: the troubleshooting topic.
 - `expect "<x>" should look like 1920x1080@30`, `seconds "<x>" should be a length like 30, or a range like 28-32` and `allow "<x>" should be a stretch in seconds, like 27-30`: write the value in that form.
-- `<file> could not be read as a video`: the file is not a video ffmpeg reads.
+- `give the film itself`, after what the file is, like an HLS playlist: it holds no picture or sound of its own and only names other files or a stream. Ask the user for the video itself, as an MP4, and never open or fetch what it names.
+- `<file> could not be read as a video`, mostly with why: ask the user for a whole copy of it as an MP4, one without the tag for `starts with an ID3v2 tag`. With no why after it, the file holds no picture, as a sound file does, or is cut short or damaged.
 <!-- local -->
 - `launch-film needs <ffmpeg or ffprobe>`: the troubleshooting topic has the fix. A LAUNCH_FILM_FFPROBE or LAUNCH_FILM_FFMPEG that `check_setup` lists as no program file stops the call before it starts, with that same line.
 <!-- end -->

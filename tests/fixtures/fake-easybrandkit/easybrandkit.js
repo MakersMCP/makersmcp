@@ -2,10 +2,10 @@
 // easybrandkit for the tests, without a browser or the network: it readies its folder
 // with the real easybrandkit's prepareDir, which replaces an earlier kit's own files,
 // keeps the rest and refuses a folder that holds no kit, then writes a small kit there.
-// As easybrandkit 0.5.0, the first that takes its call as one JSON object, it answers
+// As easybrandkit 0.5.1, the oldest launch-film 0.4.1 runs, it answers
 // --version alone with its version, as launch-film asks it before it runs one, and with
 // --params - alone reads its call from the one line of JSON on its stdin, the address
-// as url and the folder as out, as launch-film 0.4.0 hands it.
+// as url and the folder as out, as launch-film hands it.
 const fs = require("fs");
 const path = require("path");
 const { prepareDir } = require("easybrandkit");

@@ -292,7 +292,7 @@
       "makes": ["a check of any video"],
       "asks": "a video checked before it goes out: size, frame rate, length, loudness, blank or frozen stretches, cuts on the beat",
       "playbook": "checks",
-      "description": "Checks any video by measuring it with ffmpeg: size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping, and whether the cuts land on the beat. It writes CHECK.md (pass or fail, with every check), which the result shows, check.json, sheet.png (a frame from each shot) and wave.png (the sound over time). A failed check is a normal result here. It knows no platform, and does not measure file size, codec, bitrate or the space an app's buttons cover. For a place's limits, file size and codecs, use check_place_limits instead. A launch film is {fact:launch-film.fps} frames a second and measures about {fact:launch-film.lufs} LUFS as it was rendered.",
+      "description": "Checks a video in any common format by measuring it with ffmpeg: size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping, and whether the cuts land on the beat. It writes CHECK.md (pass or fail, with every check), which the result shows, check.json, sheet.png (a frame from each shot) and wave.png (the sound over time). A failed check is a normal result here. It knows no platform, and does not measure file size, codec, bitrate or the space an app's buttons cover. For a place's limits, file size and codecs, use check_place_limits instead. A launch film is {fact:launch-film.fps} frames a second and measures about {fact:launch-film.lufs} LUFS as it was rendered.",
       "stdin": {"command": "check", "film": "{film}"},
       "needs": ["ffmpeg"],
       "out": { "flag": "--out", "most": 4036, "name": "{dir:film}/check" },
@@ -300,7 +300,7 @@
       "check": true,
       "report": "CHECK.md",
       "params": {
-        "film": { "type": "path", "required": true, "beside": [{ "end": "\\.[mM][pP]4", "name": ".timeline.json", "regularOnly": true }], "description": "The video to check, like film.mp4. A launch-film timeline next to it under the same name, like film.timeline.json next to film.mp4, gives the cuts." },
+        "film": { "type": "path", "required": true, "beside": [{ "end": "\\.[mM][pP]4", "name": ".timeline.json", "regularOnly": true }], "description": "The video to check, in any common format, like film.mp4. A launch-film timeline next to it under the same name, like film.timeline.json next to film.mp4, gives the cuts." },
         "expect": { "type": "string", "flag": "--expect", "description": "The size and frame rate it should have, as WxH@fps, WxH or @fps: {fact:launch-film.size_16_9}@{fact:launch-film.fps} for a launch film ({fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16), and for a demo its size at the fps it was recorded with." },
         "seconds": { "type": "string", "flag": "--seconds", "description": "The length it should have: 30 is give or take {fact:launch-film.check_seconds_tolerance} seconds, and a range like 28-32 takes anything inside it. A launch film's exact length is seconds in its film.timeline.json." },
         "lufs": { "type": "number", "flag": "--lufs", "min": -69, "max": -1, "description": "The integrated loudness it should have, like {fact:launch-film.lufs_social}, give or take {fact:launch-film.check_lufs_tolerance} LU. A launch film is rendered to about {fact:launch-film.lufs}, the level YouTube, X and most social apps play at, so give a value only when the user needs another." },

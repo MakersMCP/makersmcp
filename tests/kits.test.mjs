@@ -4,7 +4,7 @@
 // the way the CLI takes it, like MAKERSMCP_KIT_PATHS=musicfit=../musicfit npm test.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
@@ -1910,16 +1910,30 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
     assert.match(text(other), /not started[\s\S]*film\/brand holds \.gitkeep, fonts\/ and notes\.md, which its brand\.json does not list and the copy would not bring back/);
     assert.deepEqual(files('film/brand'), kept);
     assert.deepEqual(files('kit-with-note'), kept);
-    // A kit whose note and fonts are links to the same bytes brings them back: the copy follows every link and makes plain files.
+    // A kit whose note and fonts are links to the same bytes elsewhere in it brings them back: the copy follows such a link and makes
+    // plain files.
     write('linked-kit/brand.json', JSON.stringify(ACME_KIT));
     write('linked-kit/.gitkeep', '');
-    symlinkSync(path.join(outDir, 'kit-with-note', 'notes.md'), path.join(outDir, 'linked-kit', 'notes.md'));
-    symlinkSync(path.join(outDir, 'kit-with-note', 'fonts'), path.join(outDir, 'linked-kit', 'fonts'));
+    write('linked-kit/kept/notes.md', '# Kept with the kit\n');
+    write('linked-kit/kept/fonts/brand.woff2', 'font');
+    symlinkSync(path.join('kept', 'notes.md'), path.join(outDir, 'linked-kit', 'notes.md'));
+    symlinkSync(path.join('kept', 'fonts'), path.join(outDir, 'linked-kit', 'fonts'));
     const linked = await plan('linked-kit');
     assert.equal(linked.structuredContent?.status, 'done', text(linked));
-    assert.deepEqual(files('film/brand'), kept);
+    assert.deepEqual(files('film/brand'), files('linked-kit'));
     assert.ok(['notes.md', 'fonts'].every(name => !lstatSync(path.join(outDir, 'film', 'brand', name)).isSymbolicLink()));
     assert.equal(readFileSync(path.join(outDir, 'film', 'brand', 'notes.md'), 'utf8'), '# Kept with the kit\n');
+    // One with a link that leads out of it, as a kit from someone else can hold one to a file of the user's, is refused by the kit
+    // before it copies anything, a link to a file and one to a folder alike.
+    write('private/plan.md', '# Not for the film\n');
+    for (const [kit, name, target, what] of [['file-out', 'notes.md', path.join('private', 'plan.md'), 'file'], ['folder-out', 'notes', 'private', 'folder']]) {
+      write(`${kit}/brand.json`, JSON.stringify(ACME_KIT));
+      symlinkSync(path.join(outDir, target), path.join(outDir, kit, name));
+      const out = await ended(client, { name: 'plan_launch_film', arguments: { url: 'https://acme.com', brand: kit, words: 'words.json', out_dir: `${kit}-film` } });
+      assert.equal(out.structuredContent?.status, 'failed', text(out));
+      assert.ok(text(out).includes(`${path.join(kit, name)} leads out of the kit's folder through a link: put the ${what} itself there`), text(out));
+      assert.ok(!existsSync(path.join(outDir, `${kit}-film`)), kit);
+    }
     // So does what a link in brand/ to a folder leads to, when the kit given holds the same files there: the link goes with
     // brand/, the copy puts a plain folder in its place, and the folder the link led to stays as it was.
     write('team/sheets/plan.md', '# Plan\n');
@@ -1963,37 +1977,47 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
     assert.deepEqual(files('site/brand'), ['BRAND.md', 'brand.json', 'our-notes.md']);
     assert.equal(readFileSync(path.join(outDir, 'site', 'brand', 'our-notes.md'), 'utf8'), '# Our notes\n');
 
-    // easybrandkit works on launch-film's copy of brand/, which follows every link and takes the folder's place, so a link
-    // in it to a file or a folder, or brand/ itself as one, becomes a plain copy of it, and nothing changes where it leads.
-    write('team/notes.md', '# Team notes\n');
-    write('team/sheets/plan.md', '# Plan\n');
-    for (const name of ['linked', 'kept']) assert.equal((await plan(name)).structuredContent?.status, 'done', name);
-    symlinkSync(path.join(outDir, 'team', 'notes.md'), path.join(outDir, 'linked', 'brand', 'notes.md'));
-    symlinkSync(path.join(outDir, 'team', 'sheets'), path.join(outDir, 'linked', 'brand', 'sheets'));
-    write('kept/brand/BRAND.md', '# The team text\n');
-    mkdirSync(path.join(outDir, 'shared'));
-    symlinkSync(path.join(outDir, 'kept', 'brand'), path.join(outDir, 'shared', 'brand'));
-    for (const name of ['linked', 'shared']) {
+    // easybrandkit works on launch-film's copy of brand/, which takes the folder's place and follows a link that stays in brand/, or
+    // in the film's folder for brand/ itself, so such a link becomes a plain copy of the file or the folder it leads to, and nothing
+    // changes where it leads.
+    for (const name of ['linked', 'moved']) assert.equal((await plan(name)).structuredContent?.status, 'done', name);
+    write('linked/brand/team/notes.md', '# Team notes\n');
+    write('linked/brand/team/sheets/plan.md', '# Plan\n');
+    symlinkSync(path.join('team', 'notes.md'), path.join(outDir, 'linked', 'brand', 'notes.md'));
+    symlinkSync(path.join('team', 'sheets'), path.join(outDir, 'linked', 'brand', 'sheets'));
+    write('moved/brand/BRAND.md', '# The team text\n');
+    renameSync(path.join(outDir, 'moved', 'brand'), path.join(outDir, 'moved', 'our-brand'));
+    symlinkSync('our-brand', path.join(outDir, 'moved', 'brand'));
+    for (const name of ['linked', 'moved']) {
       const result = await plan(name);
       assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
     }
     const plain = file => !lstatSync(path.join(outDir, file)).isSymbolicLink();
-    assert.ok(plain('linked/brand/notes.md') && plain('linked/brand/sheets') && plain('shared/brand'));
+    assert.ok(plain('linked/brand/notes.md') && plain('linked/brand/sheets') && plain('moved/brand'));
     assert.equal(readFileSync(path.join(outDir, 'linked', 'brand', 'notes.md'), 'utf8'), '# Team notes\n');
     assert.equal(readFileSync(path.join(outDir, 'linked', 'brand', 'sheets', 'plan.md'), 'utf8'), '# Plan\n');
-    assert.deepEqual(readdirSync(path.join(outDir, 'team'), { recursive: true }).map(String).sort(), ['notes.md', 'sheets', path.join('sheets', 'plan.md')]);
-    assert.equal(readFileSync(path.join(outDir, 'shared', 'brand', 'BRAND.md'), 'utf8'), '# Acme\n');
-    assert.equal(readFileSync(path.join(outDir, 'kept', 'brand', 'BRAND.md'), 'utf8'), '# The team text\n');
-    assert.deepEqual(files('kept/brand'), ['BRAND.md', 'brand.json']);
-    // A link in brand/ to the film's folder leads to no folder in brand/: the copy follows it, so it comes back as a plain folder
-    // that holds all the film's folder holds, film.json too, but brand/ itself.
-    assert.equal((await plan('up')).structuredContent?.status, 'done', 'up');
-    symlinkSync('..', path.join(outDir, 'up', 'brand', 'film'));
-    const up = await plan('up');
-    assert.equal(up.structuredContent?.status, 'done', text(up));
-    assert.ok(plain('up/brand/film'));
-    assert.ok(files('up/brand/film').includes('film.json'), files('up/brand/film').join(', '));
-    assert.ok(!files('up/brand/film').includes('brand'), files('up/brand/film').join(', '));
+    assert.equal(readFileSync(path.join(outDir, 'moved', 'brand', 'BRAND.md'), 'utf8'), '# Acme\n');
+    assert.equal(readFileSync(path.join(outDir, 'moved', 'our-brand', 'BRAND.md'), 'utf8'), '# The team text\n');
+    // A link in brand/ that leads out of it, to a file or a folder, the film's own folder too, and brand/ itself as a link out of the
+    // film's folder are refused by the kit before any work, as a project from someone else can hold one that leads to a file or a
+    // folder of the user's: brand/ and what it leads to stay as they were.
+    write('team/notes.md', '# Team notes\n');
+    for (const [name, link, target, said] of [
+      ['file-out', 'brand/notes.md', 'team/notes.md', "brand/notes.md leads out of the folder's own brand/ through a link: put the file itself there"],
+      ['folder-out', 'brand/team', 'team', "brand/team leads out of the folder's own brand/ through a link: put the folder itself there"],
+      ['up', 'brand/film', 'up', "brand/film leads out of the folder's own brand/ through a link: put the folder itself there"],
+      ['brand-out', 'brand', 'team', "brand leads out of the film's folder through a link: put the kit's folder itself there, or give the kit with brand"],
+    ]) {
+      if (link === 'brand') mkdirSync(path.join(outDir, name));
+      else assert.equal((await plan(name)).structuredContent?.status, 'done', name);
+      symlinkSync(path.join(outDir, target), path.join(outDir, name, link));
+      const before = files(`${name}/brand`);
+      const out = await plan(name);
+      assert.equal(out.structuredContent?.status, 'failed', `${name}: ${text(out)}`);
+      assert.ok(text(out).includes(`${name}/${said}`), `${name}: ${text(out)}`);
+      assert.deepEqual([files(`${name}/brand`), files('team')], [before, ['notes.md']], name);
+      assert.ok(!plain(`${name}/${link}`), name);
+    }
 
     // The copy leaves out a link that leads nowhere or to brand/ or a folder in it that holds the link, and a pipe, so the tool does
     // not start.
@@ -2098,10 +2122,9 @@ test('plan_launch_film refuses a kit that is the brand/ folder by another path, 
     const inPlace = await plan('marketing/brand', 'marketing');
     assert.equal(inPlace.structuredContent?.status, 'done', text(inPlace));
     assert.deepEqual(files('marketing/brand'), team);
-    // That copy takes the folder's place: a link in it becomes a plain copy of the file it leads to, and a link that leads
+    // That copy takes the folder's place: a link in it to a file it holds becomes a plain copy of that file, and a link that leads
     // nowhere, which the copy leaves out, stops the tool.
-    write('team/notes.md', '# Team notes\n');
-    symlinkSync(path.join(outDir, 'team', 'notes.md'), path.join(outDir, 'marketing', 'brand', 'team-notes.md'));
+    symlinkSync('notes.md', path.join(outDir, 'marketing', 'brand', 'team-notes.md'));
     symlinkSync(path.join(outDir, 'usb', 'plan.md'), path.join(outDir, 'marketing', 'brand', 'plan.md'));
     const nowhere = await plan('marketing/brand', 'marketing');
     assert.equal(nowhere.isError, true);
@@ -2112,7 +2135,7 @@ test('plan_launch_film refuses a kit that is the brand/ folder by another path, 
     assert.equal(copied.structuredContent?.status, 'done', text(copied));
     assert.deepEqual(files('marketing/brand'), [...team, 'team-notes.md'].sort());
     assert.ok(!lstatSync(path.join(outDir, 'marketing', 'brand', 'team-notes.md')).isSymbolicLink());
-    assert.equal(readFileSync(path.join(outDir, 'marketing', 'brand', 'team-notes.md'), 'utf8'), '# Team notes\n');
+    assert.equal(readFileSync(path.join(outDir, 'marketing', 'brand', 'team-notes.md'), 'utf8'), '# The team notes\n');
 
     const around = await plan('big', 'big/film');
     assert.equal(around.isError, true);
@@ -3446,7 +3469,7 @@ test('a film.json larger than launch-film reads refuses the call in words that s
   const code = readFileSync(path.join(installed.dir, 'src', 'film.js'), 'utf8');
   const [, times, unit] = /^const FILM_MOST = (\d+) \* (\d+);$/m.exec(code) ?? [];
   assert.ok(times && unit, 'launch-film bounds its film.json another way now');
-  assert.ok(code.includes('film = JSON.parse(readDoc(file, FILM_MOST));'), 'launch-film reads its film.json another way now');
+  assert.ok(code.includes('read = readDoc(file, FILM_MOST);'), 'launch-film reads its film.json another way now');
   const most = Number(times) * Number(unit);
   const { readDoc } = createRequire(path.join(installed.dir, 'package.json'))('./src/doc.js');
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
@@ -4186,6 +4209,70 @@ test('check_video on a file that is not a video is an error, not a failed check,
     assert.match(text(result), /The check could not run: the kit wrote no CHECK\.md\./);
     assert.doesNotMatch(text(result), /An earlier run/);
   });
+});
+
+// A file that calls itself a video or a track can hold only the names of other files, which ffmpeg then opens wherever they are: up to
+// 0.2.9 check_video, render_launch_film, caption_video and make_subtitles read them so, and saved pictures, sound and subtitles of
+// them. The ones here are an ffconcat list called .mp4 that names an HLS playlist, which names a file of the user's in another folder,
+// as ffmpeg 8 reads no playlist whose own name does not end in .m3u8. Every kit tells what a file is by its own first bytes now and
+// refuses the list before ffmpeg is given it, in words that ask for the recording, which each topic says what to do with, and
+// nothing is saved.
+const READS_MEDIA = [
+  ['check_video', 'film', {}, 'is an ffconcat list, whose files ffmpeg would open wherever they are: give the film itself'],
+  ['render_launch_film', 'film', {}, '"music" "list.mp4" is an ffconcat list, whose files ffmpeg would open wherever they are: give the track itself'],
+  ['caption_video', 'video', { words: 'words.srt' }, 'and easycaptionkit reads video files: give it the video itself'],
+  ['make_subtitles', 'video', { words: 'words.srt' }, 'and easycaptionkit reads video files: give it the video itself'],
+  ['reframe_video', 'video', { for: ['square'] }, 'and reframekit reads video files: give it the video itself'],
+  ['plan_reframe', 'video', { for: ['square'] }, 'and reframekit reads video files: give it the video itself'],
+  ['check_place_limits', 'target', { for: ['square'] }, 'and reframekit reads video files: give it the video itself'],
+  ['analyze_music', 'track', {}, 'and musicfit reads sound and video files: give it the recording itself'],
+  ['fit_music', 'track', { length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
+  ['fit_music', 'voice', { track: 'tiny.mp4', length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
+  ['fit_music', 'video', { track: 'tiny.mp4', length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
+  ['check_voice', 'voice', {}, 'and voiceoverfit reads media files: give the recording or the video itself'],
+  ['clean_voice', 'voice', {}, 'and voiceoverfit reads media files: give the recording or the video itself'],
+  ['fit_voice', 'voice', { cues: '0,1' }, 'and voiceoverfit reads media files: give the recording or the video itself'],
+  ['fit_voice', 'video', { voice: 'tiny.mp4', cues: '0,1' }, 'and voiceoverfit reads media files: give the recording or the video itself'],
+  ['fit_voice', 'music', { voice: 'tiny.mp4', cues: '0,1', video: 'tiny.mp4' }, 'and voiceoverfit reads media files: give the recording or the video itself'],
+];
+test('a file that only names other files is refused by every tool given one as a video or a sound, in words that ask for the recording, with nothing saved of the files it names', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, async () => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  const at = (...parts) => path.join(root, ...parts);
+  // Every parameter of a kit's that names a video or a sound has a row here.
+  const MEDIA = new Set(['film', 'video', 'track', 'voice', 'music', 'target']);
+  const takesMedia = kits.flatMap(kit => kit.tools.flatMap(tool => Object.entries(tool.params ?? {}).filter(([name, param]) => MEDIA.has(name) && param.type === 'path').map(([name]) => `${tool.name}.${name}`)));
+  assert.deepEqual([...new Set(READS_MEDIA.map(([tool, param]) => `${tool}.${param}`))].sort(), takesMedia.sort());
+  const server = createMcpServer({ backend: judging(new LocalBackend({ baseDir: at('project'), kitPaths })) });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    for (const name of ['private', 'project']) mkdirSync(at(name));
+    tinyVideo(at('project'));
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-i', at('project', 'tiny.mp4'), '-c', 'copy', '-f', 'mpegts', at('private', 'other.ts')], { timeout: 120_000 });
+    assert.equal(made.status, 0, String(made.stderr));
+    writeFileSync(at('project', 'list.m3u8'), `#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:1,\n${at('private', 'other.ts')}\n#EXT-X-ENDLIST\n`);
+    writeFileSync(at('project', 'list.mp4'), "ffconcat version 1.0\nfile 'list.m3u8'\nduration 1\n");
+    writeFileSync(at('project', 'words.srt'), '1\n00:00:00,100 --> 00:00:00,900\nHello there\n');
+    writeFileSync(at('project', 'film.json'), JSON.stringify({ version: 1, look: 'launch', music: 'list.mp4', clips: [{ kind: 'scene', seconds: 3, scene: { type: 'headline', title: 'Hi' } }] }));
+    // With no such check, ffmpeg reads the other file by the list, as here.
+    const read = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '-protocol_whitelist', 'file,crypto,data', '-allowed_extensions', 'ALL', '-safe', '0', '-f', 'concat', at('project', 'list.mp4')], { encoding: 'utf8', timeout: 120_000 });
+    const before = readdirSync(at('project')).sort();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    for (const [name, param, others, words] of READS_MEDIA) {
+      const label = `${name}, ${param}`;
+      const file = name === 'render_launch_film' ? 'film.json' : 'list.mp4';
+      const result = await ended(client, { name, arguments: { ...others, [param]: file } });
+      assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
+      assert.ok(text(result).includes(words), `${label}: ${text(result)}`);
+      assert.deepEqual(readdirSync(at('project')).sort(), before, label);
+    }
+    assert.match(read.stdout, /video/, read.stderr);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('check_video on a real video is a check, passed or failed, with its CHECK.md', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, async () => {

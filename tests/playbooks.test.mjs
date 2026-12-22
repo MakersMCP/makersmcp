@@ -5042,6 +5042,106 @@ test('the topics name the refusal launch-film gives where it finds no ffmpeg or 
   }
 });
 
+// launch-film 0.4.1 tells what the film given to a check and the track of a film.json are by the file's own first bytes (media.js tell),
+// and refuses a list of other files or streams, a file of no kind it reads and an MP4 or a MOV behind an ID3v2 tag, where 0.4.0 had
+// ffmpeg open what such a list names. The checks topic says what to ask for on both sides, and the film-json topic where a film.json
+// can be changed. The troubleshooting topic says it of every kit that takes a video or a sound, as each has words of its own for it.
+test('checks, film-json and troubleshooting say what to ask for when a film or a track only names other files, is of no kind launch-film reads or is behind a tag, as the installed launch-film refuses them', async () => {
+  const definitions = loadKitDefinitions();
+  const definition = definitions.find(kit => kit.kit === 'launch-film');
+  const lib = name => createRequire(path.join(resolveKit(definition).dir, 'package.json'))(`./src/${name}.js`);
+  const { filmRefused } = lib('media');
+  const { loadFilm, checkMusic } = lib('film');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-launch-film-')));
+  const film = path.join(root, 'film.mp4');
+  const HLS = '#EXTM3U\n#EXTINF:3,\nother.mp4\n';
+  const lists = [[HLS, 'an HLS playlist'], ["ffconcat version 1.0\nfile 'other.mp4'\n", 'an ffconcat list'], ['<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"></MPD>\n', 'a DASH manifest'], ['v=0\nc=IN IP4 127.0.0.1\nm=video 5004 RTP/AVP 96\n', 'an SDP description']];
+  const TAGGED = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 10]), Buffer.alloc(10), Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(4), Buffer.from('mp42isom'), Buffer.alloc(100)]);
+  // What a check says of the film, and a render of the film.json's track.
+  const told = async bytes => {
+    writeFileSync(film, bytes);
+    writeFileSync(path.join(root, 'film.json'), JSON.stringify({ version: 1, look: 'launch', music: 'film.mp4', clips: [{ kind: 'scene', seconds: 3, scene: { type: 'headline', title: 'Hi' } }] }));
+    const loaded = loadFilm(path.join(root, 'film.json'));
+    assert.deepEqual(loaded.problems, []);
+    return { film: filmRefused(film, 'film.mp4'), track: (await checkMusic(loaded)).problems.join('\n') };
+  };
+  const checked = '- `<file> could not be read as a video`, mostly with why: ask the user for a whole copy of it as an MP4, one without the tag for `starts with an ID3v2 tag`. With no why after it, the file holds no picture, as a sound file does, or is cut short or damaged.';
+  const filmItself = '- `give the film itself`, after what the file is, like an HLS playlist: it holds no picture or sound of its own and only names other files or a stream. Ask the user for the video itself, as an MP4, and never open or fetch what it names.';
+  const trackItself = '- `give the track itself`, after what the track is, like an HLS playlist: the file only names other files or a stream. Ask the user for the track itself, and never open or fetch what it names.';
+  const trackKind = '- `turn any other into one of them first`: launch-film reads no track of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as a WAV, an MP3 or an M4A.';
+  const span = line => quotedPattern(/`([^`]+)`/.exec(line)[1]);
+  try {
+    for (const [bytes, kind] of lists) {
+      const said = await told(bytes);
+      assert.ok(said.film.startsWith(`film.mp4 is ${kind}, `) && span(filmItself).test(said.film) && !span(checked).test(said.film), said.film);
+      assert.ok(said.track.startsWith(`"music" "film.mp4" is ${kind}, `) && span(trackItself).test(said.track), said.track);
+    }
+    const other = await told('no video here');
+    assert.ok(span(checked).test(other.film) && other.film.endsWith(': turn any other into an MP4 first'), other.film);
+    assert.match(other.track, span(trackKind));
+    const tagged = await told(TAGGED);
+    for (const words of [tagged.film, tagged.track]) assert.ok(words.includes('starts with an ID3v2 tag') && words.endsWith(': give a copy of it without the tag'), words);
+    assert.match(tagged.film, span(checked));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const any = '- A kit that asks to be given the film, the track, the video or the recording itself: the file it got only names other files or a stream. Ask the user for the recording, and never open or fetch what it names.';
+  const hosted = { where: 'hosted', limits: SERVER_LIMITS };
+  const lines = [checked, filmItself, trackItself, trackKind, any];
+  for (const [options, topic, shown] of [
+    [{}, 'checks', [filmItself, checked]], [hosted, 'checks', [filmItself, checked]],
+    [{}, 'film-json', [trackItself, trackKind]], [hosted, 'film-json', []],
+    ...['launch-film', 'musicfit', 'reframekit', 'easycaptionkit', 'voiceoverfit'].map(kit => [{ kits: [kit] }, 'troubleshooting', [any]]),
+    [{ kits: ['easybrandkit', 'easyfontkit', 'easyscreenshotkit'] }, 'troubleshooting', []], [hosted, 'troubleshooting', [any]],
+  ]) {
+    assert.deepEqual((await readTopics(options, [topic])).split('\n').filter(line => lines.includes(line)), shown, `${topic}, ${JSON.stringify(options)}`);
+  }
+  // What check_video takes: the kinds are the kit's to list, and no text says that any video will do.
+  const check = definition.tools.find(tool => tool.name === 'check_video');
+  assert.ok(check.description.startsWith('Checks a video in any common format by measuring it with ffmpeg: ') && check.params.film.description.startsWith('The video to check, in any common format, like film.mp4. '));
+});
+
+// launch-film 0.4.1 refuses a plan from a kit with a link that leads out of it, as a kit or a project from someone else can hold one to a
+// file of the user's, and says to put the file itself there: done as told, that file would go into the film's brand/ all the same. So
+// the launch-film topic has the user asked first, on their own machine, where alone a kit can hold a link. So it does before a link in
+// the place of the frames/ or the stills/ of a run is taken away, as that refusal says to do, since the link may be the user's own.
+test('launch-film has the user asked before the file a link in a kit leads to goes into the kit and before the link of a run\'s pictures is removed, as the installed launch-film asks for both, on the user\'s own machine alone', async () => {
+  const { script } = resolveKit(loadKitDefinitions().find(kit => kit.kit === 'launch-film'));
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-link-')));
+  const said = [];
+  try {
+    for (const name of ['kit', 'film', 'film/kit', 'elsewhere']) mkdirSync(path.join(root, name));
+    writeFileSync(path.join(root, 'words.json'), '{}');
+    writeFileSync(path.join(root, 'elsewhere', 'plan.md'), 'mine');
+    for (const name of ['kit', 'film/kit']) writeFileSync(path.join(root, name, 'brand.json'), JSON.stringify({ version: 1, name: 'Acme', url: 'https://acme.com', colors: [] }));
+    symlinkSync(path.join(root, 'elsewhere', 'plan.md'), path.join(root, 'kit', 'plan.md'));
+    symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'film', 'brand'));
+    writeFileSync(path.join(root, 'film', 'film.json'), '{}');
+    for (const name of ['frames', 'stills']) symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'film', name));
+    const plan = { command: 'plan', url: 'https://acme.com', words: 'words.json' };
+    for (const call of [{ ...plan, brand: 'kit', out: 'planned' }, { ...plan, out: 'film' }, { url: 'https://acme.com', out: 'film' }, { command: 'stills', source: 'film/film.json' }]) {
+      const run = spawnSync(process.execPath, [script, '--params', '-'], { cwd: root, encoding: 'utf8', timeout: 60_000, input: `${JSON.stringify(call)}\n` });
+      assert.equal(run.status, 1, run.stderr);
+      said.push(run.stderr);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.ok(said[0].includes("leads out of the kit's folder through a link: put the file itself there"), said[0]);
+  assert.ok(said[1].includes("leads out of the film's folder through a link: put the kit's folder itself there"), said[1]);
+  const line = "- `leads out of <folder> through a link`, for a brand kit: someone else's kit can hold a link to a file of the user's, so ask the user before the file itself goes there.";
+  const away = '- `take it away, and the <pictures> go in a new folder there`, of a link: ask the user before you remove it.';
+  for (const words of said.slice(0, 2)) assert.match(words, quotedPattern('leads out of <folder> through a link'));
+  for (const [words, name] of [[said[2], 'frames'], [said[3], 'stills']]) {
+    assert.ok(words.includes(`${path.join('film', name)}, is a link: take it away, and the ${name} go in a new folder there`), words);
+    assert.match(words, quotedPattern('take it away, and the <pictures> go in a new folder there'));
+  }
+  for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+    const lines = (await readTopics(options, ['launch-film'])).split('\n');
+    assert.deepEqual([lines.includes(line), lines.includes(away)], [!options.where, !options.where], JSON.stringify(options));
+  }
+});
+
 // launch-film refuses a film.json whose track is shorter than the film with a run of musicfit that fits it, as one JSON object to give
 // npx, which an assistant that has fit_music has no need of and may have no way to run. The object's members are fit_music's own
 // parameters but for out, the folder, so the film-json topic sends each to the tool, on the user's own machine, where alone a
@@ -6414,7 +6514,7 @@ test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand
   // says that no tool here makes a brand kit, with launch-film alone or with every kit but easybrandkit (second review of
   // 2026-12-05).
   const makePlan = readFileSync(path.join(resolveKit(definitions.find(kit => kit.kit === 'launch-film')).dir, 'bin', 'launch-film.js'), 'utf8');
-  assert.match(makePlan, /if \(inputs\.brandFile\) \{\s+copy\(path\.dirname\(inputs\.brandFile\)\);/, 'launch-film copies the folder of a kit given as brand');
+  assert.match(makePlan, /if \(inputs\.brandFile\) \{\s+copy\(path\.dirname\(inputs\.brandFile\), "the kit's folder"\);/, 'launch-film copies the folder of a kit given as brand');
   const notes = '- With "Run it again" or "in the page as it was read" in `brand/BRAND.md`, the page lost a file as it was read: plan again. A plan given `brand` copies that kit\'s BRAND.md as it is, and easybrandkit\'s own tool is off here: plan again without `brand`, or tell the user to make that kit again.\n';
   const table = /\n\| brand\/ \| plan, make, stills from an address \| the brand kit the film uses: /;
   for (const side of [{}, { where: 'hosted', limits: LIMITS }]) {
@@ -6461,9 +6561,11 @@ test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand
   }
 });
 
-// launch-film's copy of brand/ leaves out a link to brand/ or to a folder in it on the way down to the link, as its eachPlain does,
-// and follows a link to any other folder, the film's folder or one above it too (src/args.ts, leftOutAs). tests/kits.test.mjs runs
-// the kit with a link to the film's folder. The copy lists and copies what a link leads to as the system follows it, but tells
+// launch-film's copy of brand/ leaves out a link to brand/ or to a folder in it on the way down to the link, as its eachPlain does.
+// Since 0.4.1 a link in a kit that leads out of it, to the film's folder too, and a brand/ that is a link out of the film's folder
+// stop the plan before anything is copied, and tests/kits.test.mjs runs the kit with each. makersmcp's own check still reads a link
+// to any other folder as the copy of 0.4.0 followed it (src/args.ts, leftOutAs), as docs/kits.md says, so what it asks of a call is
+// never less than the kit does. The copy lists and copies what a link leads to as the system follows it, but tells
 // folders apart by the paths realpathSync gives them, so a .. after another link in a target leads back to the folder that link is
 // in, and where the system leads such a link elsewhere the copy may leave it out, as back in folded/brand, or the kit's run stops on
 // it, as up in unfolded/brand (tests/server.test.mjs, a link in brand/ is taken where realpathSync takes it, and given a kit, a
@@ -6472,10 +6574,12 @@ test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand
 // text with U+FFFD names a folder): the README says both after its two link sentences, and docs/kits.md after the one on links followed.
 // The refusal's words for what the copy leaves out so are true as realpathSync reads the path, which the README and docs say in
 // their own words, so neither quotes them.
-test('the README and docs/kits.md say which links the copy of brand/ leaves out and that it follows a link to the film\'s folder', () => {
+test('the README says which links stop a plan and which the copy of brand/ follows and leaves out, and docs/kits.md how makersmcp reads a link to another folder', () => {
   const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
-  assert.ok(readme.includes('but it leaves out a link that leads nowhere or to `brand/` or a folder in `brand/` that holds the link, and a pipe, a socket or a device. A link to any other folder, the film\'s folder or one above it too, is followed: the copy holds what that folder holds, by the same rules, but `brand/` itself. The copy lists and copies what a link leads to as the system follows it, but tells folders apart by the paths Node\'s realpathSync gives them, which reads a link\'s target by its text, so a `..` after another link leads back to the folder that link is in, where the system goes up from the folder that link leads to, and a target whose bytes are not UTF-8, as Linux may keep one, leads to the folder its text names with U+FFFD in place of those bytes, where the system follows the bytes. Where the system leads such a link elsewhere, the copy may leave it out, or the kit\'s run stops on it and leaves `brand/` as it was.'));
+  assert.ok(readme.includes('but it leaves out a link that leads nowhere or to `brand/` or a folder in `brand/` that holds the link, and a pipe, a socket or a device. The copy lists and copies what a link leads to as the system follows it, but tells folders apart by the paths Node\'s realpathSync gives them, which reads a link\'s target by its text, so a `..` after another link leads back to the folder that link is in, where the system goes up from the folder that link leads to, and a target whose bytes are not UTF-8, as Linux may keep one, leads to the folder its text names with U+FFFD in place of those bytes, where the system follows the bytes. Where the system leads such a link elsewhere, the copy may leave it out, or the kit\'s run stops on it and leaves `brand/` as it was.'));
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
+  assert.ok(readme.includes('launch-film copies no file from outside: it stops before any work where a link in the kit you give, or in that `brand/`, leads out of it, or where `brand/` is itself a link out of the film\'s folder, as a kit or a project from someone else can hold a link to a file of yours. The copy follows any other link, so nothing changes where a link leads, and a link in `brand/` to a file or a folder there, or `brand/` itself as one to another folder of the film\'s, becomes a plain copy of it, but it leaves out'));
+  assert.ok(doc.includes('Since 0.4.1 it refuses, before any work, the folder it copies when a link in it leads out of it, and this folder when it is itself a link out of the folder the kit writes to. makersmcp\'s own check comes first and still reads such a link as the copy of 0.4.0 followed it, as told below.'));
   assert.ok(doc.includes('The copy leaves out a link that leads nowhere or to this folder or a folder in it that holds the link, a pipe,'));
   assert.ok(doc.includes('A link to any other folder, the film\'s folder or one above it too, is followed, and the copy holds what that folder holds, by the same rules, but this folder itself. Where a `..` after another link in a link\'s target, or a target whose bytes are not UTF-8, which the copy reads by its text with U+FFFD in place of those bytes, has the system lead the link elsewhere than the copy reads it (below), the copy may leave it out, or the kit\'s run stops on it and leaves this folder as it was.'));
   assert.ok(doc.includes('The copy tells folders apart by the paths Node\'s realpathSync gives them, which reads a `..` in a link\'s target by its text'));

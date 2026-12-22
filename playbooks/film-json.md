@@ -129,6 +129,8 @@ Words between asterisks take the accent color, as in `Notes that think with *you
 <!-- with fit_music -->
   `fit_music` makes the same track: call it in place of that run, with the run's `track`, `length`, `hit` and `fps`, and its `out` as `out_dir`.
 <!-- end -->
+- `give the track itself`, after what the track is, like an HLS playlist: the file only names other files or a stream. Ask the user for the track itself, and never open or fetch what it names.
+- `turn any other into one of them first`: launch-film reads no track of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as a WAV, an MP3 or an M4A.
 - `<file> is not valid JSON: <why>`: a comma or a quote is wrong at the place it names.
 <!-- end -->
 <!-- hosted -->

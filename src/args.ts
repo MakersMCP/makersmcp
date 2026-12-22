@@ -2371,6 +2371,8 @@ function nothingAt(name: string, param: ParamDefinition, at: string, text: strin
  * Refuses a call that would have the kit lose a file in a folder of `folder` that it
  * makes again (out.replaces). Given a kit's folder in `from`, launch-film copies it as plain
  * files, every link followed, and the copy takes the folder's place once the run ends well.
+ * Since 0.4.1 it refuses a kit or this folder with a link that leads out of it before it copies
+ * anything, so what is said of such a link below asks no more of a call than the kit does.
  * Given the folder itself by its path, only what that copy leaves out goes (leftOut). Given
  * another, it must be neither that folder under another name, nor in it, nor around it,
  * and the folder then must hold nothing but a kit's own files and files the copy brings

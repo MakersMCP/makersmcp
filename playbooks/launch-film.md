@@ -231,8 +231,8 @@ A run writes only the places it is given, and `stills/STILLS.md` lists only thos
 <!-- end -->
 <!-- local -->
 - `replaces the <brand> folder in <folder> with a copy of <kit>`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again, which replaces a kit's own files there`: nothing was deleted; give another `out_dir`, or have the user move them.
-- `<kit> is that same folder under another name`, then `Give <brand> as <folder> to use it where it is.`
-- `out_dir: with these arguments <tool> saves in <folder> and cannot save anywhere else. Leave out_dir out.`
+- `leads out of <folder> through a link`, for a brand kit: someone else's kit can hold a link to a file of the user's, so ask the user before the file itself goes there.
+- `take it away, and the <pictures> go in a new folder there`, of a link: ask the user before you remove it.
 <!-- end -->
 
 ## Hand over

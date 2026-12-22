@@ -80,6 +80,9 @@ Read the result before anything else: its first line says what happened, and the
   fit_music counts no sound of its `video` with `video_sound` drop, or when that video is the file given as its `track` or `voice`. A fit too long for that much sound fails the same way, with "fit_music here makes a fit of at most" and the longest that fits: offer a shorter `length`, or with a `video` a shorter cut of the video with `length` set to it. A fit longer than 20 minutes with a `voice` or a `video`, or 12 with both, is refused as the call is made, before any job starts, when `length` is in seconds, or in frames with `fps`. A `length` in frames with a `video` and no `fps` is refused as the call is made too: give `fps`, the video's frame rate, or `length` in seconds.
 <!-- end -->
 <!-- end -->
+<!-- with check_video, fit_music, analyze_music, reframekit, easycaptionkit, voiceoverfit -->
+- A kit that asks to be given the film, the track, the video or the recording itself: the file it got only names other files or a stream. Ask the user for the recording, and never open or fetch what it names.
+<!-- end -->
 <!-- local -->
 - A site that shows a bot check, a cookie wall or a login page instead of itself: a kit stops with "<address> answered with a bot check (<title>) instead of its page, so <what was not made>", or saves what the page showed. Tell the user what came back and ask for the logo, the colors or the screens. Never fill in a brand from a guess.
 <!-- with easybrandkit -->
