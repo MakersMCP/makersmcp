@@ -14,7 +14,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildCommand, createMcpServer, describeSetup, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
+import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
 import { impureWords, unloadedWords, wordlessWords } from '../dist/judge.js';
 import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
@@ -1011,26 +1011,27 @@ function judgedStandIn(folder, name, { top = '', build = 'return record;' } = {}
   return { script, kit: { kit: name, package: `judged-${name}`, judged: true, tools: [] } };
 }
 const NO_TOOL = { name: 'fake_make', params: {} };
-/** Waits up to 2 s for every judgement's worker to be gone, its thread ended. */
+/** Waits for every judgement's worker to be gone, its thread ended; the 30 s only fail the test instead of holding the run. */
 async function judgesGone() {
-  for (let i = 0; i < 100 && judgesRunning() > 0; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  for (let i = 0; i < 1500 && judgesRunning() > 0; i++) await new Promise(resolve => setTimeout(resolve, 20));
   return judgesRunning() === 0;
 }
 
 // A kit's judgement that does not end in its time, or ends with its worker gone, fills the worker's heap or grows the process past
 // the memory bound, refuses the call in makersmcp's own words, by that bound and not another, and its worker is ended: a build that
-// never returns holds no event loop of makersmcp's and leaves no thread, one that ends its thread is told at once, one that fills
-// its heap is ended by the heap's limit well inside a memory bound of 1 GiB, and one that holds 1.5 GiB of Buffers, which no limit
-// of a worker holds, by the memory bound before its time.
+// never returns holds no event loop of makersmcp's and leaves no thread, one that ends its thread is told before its time, one that
+// fills its heap is ended by the heap's limit well inside a memory bound of 1 GiB, and one that holds 1.5 GiB of Buffers, which no
+// limit of a worker holds, by the memory bound before its time. Each but the first has at least 10 s, where the slowest took 1.9 s
+// on four cores with other work on them (2026-12-22), and the first ends before the time a judgement has with none given.
 test('a judgement past its time, its heap or its memory, or whose worker ends, refuses the call in makersmcp\'s words by that bound, and leaves no worker', { timeout: 90_000 }, async () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
-    for (const [name, build, options, bound, most] of [
-      ['forever', 'for (;;) {}', { ms: 300 }, 'time', 2000],
-      ['exits', 'process.exit(3);', { ms: 10_000 }, 'exit', 1500],
-      ['unsettled', 'return new Promise(() => {});', { ms: 10_000 }, 'unsettled', 1500],
-      ['heap', 'const kept = []; for (;;) kept.push(new Array(1_000_000).fill(kept.length));', { ms: 60_000, memory: 2 ** 30 }, 'heap', 10_000],
-      ['buffers', 'const kept = []; for (let i = 0; i < 24; i++) kept.push(Buffer.alloc(64 * 2 ** 20, 1)); for (;;) {}', { ms: 10_000 }, 'memory', 5000],
+    for (const [name, build, options, bound] of [
+      ['forever', 'for (;;) {}', { ms: 300 }, 'time'],
+      ['exits', 'process.exit(3);', { ms: 10_000 }, 'exit'],
+      ['unsettled', 'return new Promise(() => {});', { ms: 10_000 }, 'unsettled'],
+      ['heap', 'const kept = []; for (;;) kept.push(new Array(1_000_000).fill(kept.length));', { ms: 60_000, memory: 2 ** 30 }, 'heap'],
+      ['buffers', 'const kept = []; for (let i = 0; i < 24; i++) kept.push(Buffer.alloc(64 * 2 ** 20, 1)); for (;;) {}', { ms: 10_000 }, 'memory'],
     ]) {
       const { script, kit } = judgedStandIn(folder, name, { build });
       let ticks = 0;
@@ -1042,7 +1043,7 @@ test('a judgement past its time, its heap or its memory, or whose worker ends, r
       clearInterval(tick);
       assert.equal(said, unjudgedWords(name), name);
       assert.equal(why, bound, `${name} ended by ${why} after ${took} ms`);
-      assert.ok(took < most, `${name} took ${took} ms`);
+      if (bound === 'time') assert.ok(took < JUDGE_MS, `${name} took ${took} ms`);
       assert.ok(ticks > 0, `${name}: the event loop was held`);
       assert.ok(await judgesGone(), `${name}: its worker is still there`);
     }
@@ -1153,15 +1154,30 @@ test('kitRefusal judges only a kit whose kit file says judged, run from its own 
   }
 });
 
-// Judgements past JUDGES_AT_ONCE wait for one to end, and each one's time counts from its own start: 64 calls at once, each of a
-// build that takes 600 ms, each judged within its 1.2 s, where 64 workers at once would share the processors and run past it.
+// Judgements past JUDGES_AT_ONCE wait for one to end, and each one's time counts from its own start. Eight times as many calls come
+// at once, each of a build that sleeps for 900 ms and says when more than JUDGES_AT_ONCE have a file in the folder they share, its
+// own among them. The last start 6.3 s after the first or later, past the 6 s each has, so a time counted from the call would refuse
+// them. A sleep takes no processor, so the test asks no more of a machine than a worker's start within the 5.1 s left, which took
+// about 0.9 s here on four cores with other work on them (2026-12-22). A build that kept a processor busy for 600 ms, with 1.2 s
+// each, failed on four cores, as GitHub's runners have.
 test('judgements past those at once wait for one to end, each with its own time', { timeout: 120_000 }, async () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
-    const { script, kit } = judgedStandIn(folder, 'busy', { build: "const until = Date.now() + 600; while (Date.now() < until) {} throw new Error('judged ' + record.n);" });
+    const running = path.join(folder, 'running');
+    mkdirSync(running);
+    const { script, kit } = judgedStandIn(folder, 'slow', {
+      top: "const fs = require('node:fs'); const path = require('node:path');",
+      build: `const own = path.join(${JSON.stringify(running)}, String(record.n));
+        fs.writeFileSync(own, '');
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 900);
+        const beside = fs.readdirSync(${JSON.stringify(running)}).length;
+        fs.rmSync(own);
+        throw new Error('judged ' + record.n + (beside > ${JUDGES_AT_ONCE} ? ' with ' + beside + ' at once' : ''));`,
+    });
     assert.ok(JUDGES_AT_ONCE >= 2 && JUDGES_AT_ONCE <= 16, `${JUDGES_AT_ONCE} at once`);
-    const said = await Promise.all(Array.from({ length: 64 }, (_, n) => kitRefusal(script, kit, NO_TOOL, { n }, { ms: 1200 })));
-    assert.deepEqual(said, Array.from({ length: 64 }, (_, n) => `judged ${n}`));
+    const calls = Array.from({ length: 8 * JUDGES_AT_ONCE }, (_, n) => n);
+    const said = await Promise.all(calls.map(n => kitRefusal(script, kit, NO_TOOL, { n }, { ms: 6000 })));
+    assert.deepEqual(said, calls.map(n => `judged ${n}`));
     assert.ok(await judgesGone());
   } finally {
     rmSync(folder, { recursive: true, force: true });
