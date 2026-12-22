@@ -6753,6 +6753,20 @@ test('jobs-and-files says locally what to do when something else took the place 
   }
 });
 
+// A reframekit run that is killed as its files move in leaves its folder half changed, which the next run there puts back before its own
+// work. A check puts nothing back and refuses the folder, in words that say to run reframekit there again, which names no tool here, and
+// its Next line leads to the reframe topic. So that names the tools to call. A hosted job's folder is new, so nothing there says it.
+test('the local reframe topic says which call to make again where a check refuses a folder that a killed run left half changed', async () => {
+  const definitions = loadKitDefinitions();
+  const said = 'A reframekit run was killed while its files moved into <folder> and left it half changed. Run reframekit there again first: it puts the folder back as it was before that run.';
+  assert.ok(knownError(said, corpusOf(packageCode(definitions).kits.reframekit, definitions)), 'the kit does not say it');
+  const line = '- "left it half changed", from a check: repeat the `reframe_video` or `plan_reframe` call that was killed; it puts the folder back first.';
+  assert.ok(doubleQuoted(line).map(quotedPattern).every(quote => quote.test(said)));
+  const wrong = sections(await readTopics({}, ['reframe'])).find(section => section.heading === 'When something goes wrong').text.split('\n');
+  assert.ok(wrong.includes(line), 'the local topic');
+  for (const limits of [LIMITS, SERVER_LIMITS]) assert.ok(!(await readTopics({ where: 'hosted', limits }, ['reframe'])).includes('half changed'), JSON.stringify(limits));
+});
+
 // A run moves the files it replaces aside and its own in at its end, and puts everything back where that fails. Where a file cannot go
 // back, as one another program holds open, or as the folder it lies in lost its name, the kit's reason says which files and where they
 // are, so the folder is not as it was. The failed Next line of six tools said right under such a reason that it is, and so did
