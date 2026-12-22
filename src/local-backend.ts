@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
-import { ArgumentError, MissingFileError, buildCommand, expandHome, type BuiltCommand } from './args.js';
+import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, type BuiltCommand } from './args.js';
 import { kitRefusal, type JudgementOptions } from './judge.js';
 import {
   NotStartedError,
@@ -510,7 +510,10 @@ function leaveGoneFolder(dir: string): void {
 export class LocalBackend implements KitBackend {
   readonly where = 'local';
   readonly place = 'on this machine';
+  /** The folder the kits save in (folder), as it is while the server is made: its texts name it so. */
   readonly baseDir: string;
+  /** That folder as the options give it, a whole path. */
+  private readonly given: string;
   /** Its own: its jobs are in its own JobManager, which no other backend reaches. */
   readonly identity = `local:${randomUUID()}`;
   readonly jobs = new JobManager();
@@ -526,15 +529,27 @@ export class LocalBackend implements KitBackend {
   private readonly installed = new Map<string, InstalledKit>();
 
   constructor(options: LocalBackendOptions) {
-    this.baseDir = path.resolve(expandHome(options.baseDir));
+    this.given = path.resolve(expandHome(options.baseDir));
     this.kitPaths = options.kitPaths;
     this.env = options.env;
     this.confine = options.confine === true;
+    this.baseDir = this.folder();
     if (options.launcher !== undefined) {
       const problem = launcherProblem(options.launcher);
       if (problem) throw new TypeError(problem);
       this.launcher = [...options.launcher];
     }
+  }
+
+  /**
+   * The folder the kits save in by its real path (folderPath), read again for each job, as the folder, or the disk a link leads to,
+   * may come later: a kit writes to no folder through a link that leads out of a folder one of its files is in, as a project can bring
+   * one, and cannot tell ~/makersmcp, a person's own link to another disk, from such a link where the call's video is in the home
+   * folder. Under confine it is as the service gives it, as every file a kit gets is in it, so no link above it leads out of a folder
+   * one of them is in, and the service holds the results against that path.
+   */
+  private folder(): string {
+    return this.confine ? this.given : folderPath(this.given);
   }
 
   available(definitions: KitDefinition[]): Array<AvailableKit | UnavailableKit> {
@@ -555,8 +570,9 @@ export class LocalBackend implements KitBackend {
     // The folder the kits save in leaves room in it for a folder of a name's most within the bytes a path may have, and has no name
     // its disk does not take. It is held before the call, as every kit starts in it whatever the call gives, so neither makersmcp
     // nor the kit tells a name of it as one of the folder the call saves in, which an out_dir would move.
-    const length = folderLengthProblem(this.baseDir);
-    if (length) throw new NotStartedError(`Files go to ${shownPath(this.baseDir)}. ${length}`);
+    const baseDir = this.folder();
+    const length = folderLengthProblem(baseDir);
+    if (length) throw new NotStartedError(`Files go to ${shownPath(baseDir)}. ${length}`);
 
     let command;
     try {
@@ -565,12 +581,14 @@ export class LocalBackend implements KitBackend {
         const found = this.kits.find(entry => entry.definition.kit === used);
         return found && !isInstalled(found) ? found.reason : undefined;
       };
-      command = buildCommand(tool, input, { baseDir: this.baseDir, installed: this.installed, confine: this.confine, held });
+      command = buildCommand(tool, input, {
+        baseDir, ...(baseDir !== this.given ? { linked: this.given } : {}), installed: this.installed, confine: this.confine, held,
+      });
     } catch (error) {
       // A file that is not there yet, or no longer, in a running job's folder: that job may still
       // write it, as a render writes its film.mp4, or have cleared it to write it again, as a
       // demo clears its demo.yaml. The call waits for that job, as for a file of it that is there.
-      const busy = error instanceof MissingFileError ? this.jobs.writing(error.file, this.confine ? this.baseDir : undefined) : undefined;
+      const busy = error instanceof MissingFileError ? this.jobs.writing(error.file, this.confine ? baseDir : undefined) : undefined;
       if (busy) throw busyRefusal(new FolderBusyError(busy, (error as MissingFileError).file, true), tool, false);
       if (error instanceof ArgumentError) throw new NotStartedError(error.message);
       throw error;
@@ -580,7 +598,7 @@ export class LocalBackend implements KitBackend {
     // which judges a kit whose kit file says so, run from its own package, as a checkout of it is, never a stand-in in its place.
     // Where that ran out of its time alone, the call goes on, as the kit's own run judges it again before any work.
     if (command.stdin !== undefined && installed.script) {
-      leaveGoneFolder(this.baseDir);
+      leaveGoneFolder(baseDir);
       const { closes } = this;
       const refusal = await kitRefusal(installed.script, installed.definition, tool, JSON.parse(command.stdin) as Record<string, unknown>, this.judgement);
       if (refusal !== undefined) throw new NotStartedError(refusal);
@@ -595,21 +613,21 @@ export class LocalBackend implements KitBackend {
     // run reads a program from that names no program file, like a folder, would stop the kit, some
     // only after they cleared their folder: the tool does not start, with check_setup's line for it.
     // The kits start in baseDir, from whose drive Windows reads a program setting from a drive's root (src/program.ts).
-    const env = kitEnvironment(this.env ?? process.env, PROGRAM_PLACES, this.baseDir);
-    const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs), this.baseDir);
+    const env = kitEnvironment(this.env ?? process.env, PROGRAM_PLACES, baseDir);
+    const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs), baseDir);
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
     // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. Why it cannot be made is said in
     // makersmcp's own words, never the system's raw ones.
     try {
-      makeFolder(this.baseDir);
+      makeFolder(baseDir);
     } catch (error) {
       throw new NotStartedError(
-        `Cannot make ${shownPath(this.baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
+        `Cannot make ${shownPath(baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
       );
     }
 
-    const within = this.confine ? this.baseDir : undefined;
+    const within = this.confine ? baseDir : undefined;
     // What the folder holds before the kit starts, so the job lists only the files it saves or changes.
     const before = command.folder ? folderStamps(command.folder, within) : undefined;
     let job: Job;
@@ -621,7 +639,7 @@ export class LocalBackend implements KitBackend {
         script: installed.script,
         args: command.args,
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
-        cwd: this.baseDir,
+        cwd: baseDir,
         folder: command.folder,
         docs: docNames(tool),
         check: tool.check,
@@ -665,7 +683,7 @@ export class LocalBackend implements KitBackend {
   }
 
   setupReport({ version, enabled }: SetupOptions): string {
-    return setupReport({ version, baseDir: this.baseDir, kits: this.kits, enabled, ...(this.env ? { env: this.env } : {}) });
+    return setupReport({ version, baseDir: this.folder(), kits: this.kits, enabled, ...(this.env ? { env: this.env } : {}) });
   }
 
   close(): void {

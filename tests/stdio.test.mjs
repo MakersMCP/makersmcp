@@ -2,7 +2,7 @@
 // tools running the fake kit: what happens to the jobs when the client goes away.
 import assert from 'node:assert/strict';
 import { ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import util from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+// The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
+// real path.
+process.env.TMPDIR = realpathSync(os.tmpdir());
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const bin = path.join(here, '..', 'dist', 'index.js');

@@ -5427,7 +5427,7 @@ test('the voiceover topic says the runs a report suggests give their paths from 
   for (const text of [local, hosted]) assert.ok(text.split('\n').some(line => line.startsWith(runs)), text);
   assert.ok(local.includes('`out` is `out_dir`. Kits run in '), local);
   assert.ok(local.includes(', so give its paths as they are.'), local);
-  assert.match(readFileSync(path.join(here, '..', 'src', 'local-backend.ts'), 'utf8'), /^ {8}cwd: this\.baseDir,$/m);
+  assert.match(readFileSync(path.join(here, '..', 'src', 'local-backend.ts'), 'utf8'), /^ {8}cwd: baseDir,$/m);
   assert.ok(hosted.includes('In a job\'s folder a file given by link is ./in/<name> and one given as job:<job_id>/<path> is ./in/<job_id>/<path>; `out` is no parameter here:'), hosted);
   for (const text of [local, hosted]) assert.doesNotMatch(text, /where the files were on the server|Give the paths it holds as they are\./);
   const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())

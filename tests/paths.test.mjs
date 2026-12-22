@@ -11,7 +11,7 @@
 // made; and never a name of a folder that is there, the one makersmcp starts in among them. And a kit starts in the folder the kits
 // save in, so a temp folder given from no folder in particular reaches it whole.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
@@ -270,6 +270,48 @@ test('a folder the kits save in that the system makes nowhere, as one in /proc, 
       process.stdout.write(await backend.start({ kit, tool, input: { url: 'https://acme.com' } }).then(() => 'started', error => error.message));
     `], { encoding: 'utf8', timeout: 30_000 });
     assert.equal(run.stdout, `Cannot make ${dir}, the folder the kits save in: the system would not make it (ENOENT). Set --out or MAKERSMCP_OUT to a folder you can write to.`, `${run.signal ?? run.status} ${run.stderr}`);
+  }
+});
+
+// The folder the kits save in reaches them by its real path (LocalBackend.folder), each link on its way followed, the names still to be
+// made after it. Every other name stays as it was given: the system's own realpath gives, on Windows, the disk behind a drive's letter,
+// the long form of a short name and the letters a name was made with, so it is not asked. Nor is the folder ever another than the one
+// the system finds by the path given: a link that leads nowhere, or round, stays, and so does one that leads elsewhere than its text
+// says, as in /proc the link to the folder of a process does once that folder is gone.
+test('the folder the kits save in is its real path, with the links on its way followed and every other name as it was given, and never another folder', { skip: linux }, async () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const at = (...parts) => path.join(root, ...parts);
+  const saves = baseDir => new LocalBackend({ baseDir }).baseDir;
+  const sleeps = spawn('sleep', ['60'], { cwd: (fs.mkdirSync(at('left')), at('left')), stdio: 'ignore' });
+  try {
+    fs.mkdirSync(at('disk', 'results'), { recursive: true });
+    fs.writeFileSync(at('file'), 'x');
+    for (const [name, target] of [['one', 'disk/results'], ['two', at('one')], ['disk/up', '..'], ['nowhere', at('no-disk', 'results')], ['round', 'round'], ['to-file', 'file']]) fs.symlinkSync(target, at(name));
+    const cases = [
+      [at('disk', 'results'), at('disk', 'results')],
+      [at('one'), at('disk', 'results')],
+      [at('two', 'new', 'er'), at('disk', 'results', 'new', 'er')],
+      [at('disk', 'up', 'disk', 'up', 'two'), at('disk', 'results')],
+      [at('disk', 'up', 'new'), at('new')],
+      [at('to-file'), at('file')],
+      ...['nowhere', 'nowhere/new', 'round', 'round/new', 'new', 'new/er'].map(name => [at(name), at(name)]),
+    ];
+    const held = () => {
+      for (const [given, real] of cases) assert.equal(saves(given), real, given);
+    };
+    held();
+    // As realpathSync.native answers on Windows, where a name is given in other letters or by its short form.
+    await withFs({ realpathSync: original => Object.assign((...args) => original(...args), { native: (...args) => String(original.native(...args)).toUpperCase() }) }, held);
+    // The folder of a process, gone, while another has the name the link in /proc gives it.
+    const link = `/proc/${sleeps.pid}/cwd`;
+    assert.equal(saves(link), at('left'));
+    fs.rmdirSync(at('left'));
+    fs.mkdirSync(at('left (deleted)'));
+    assert.equal(fs.readlinkSync(link), at('left (deleted)'));
+    assert.equal(saves(link), link);
+  } finally {
+    sleeps.kill();
+    removeAll(root);
   }
 });
 

@@ -22,6 +22,10 @@ import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../d
 import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
 
+// The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
+// real path.
+process.env.TMPDIR = realpathSync(os.tmpdir());
+
 const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
   .filter(entry => entry.includes('=')).map(entry => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)]));
 const kits = loadKitDefinitions();
@@ -5695,9 +5699,10 @@ const kitsSaving = site => kits.map(kit => kit.kit).filter(kit => site || !['eas
 // Where files go can be a link the user made, as ~/makersmcp or MAKERSMCP_OUT to a folder on another disk, or lie below one, and so can
 // an out_dir. The kits refuse a link at the folder's own name, and one a project brings that leads out of the folder they run in, and
 // none of those, so they save here as in any folder: every tool in a results folder that is a link, by the folder names a call gives
-// from it or none, and a tool of each kit in one below a link, with its out_dir below another. The files a result lists are those in
-// the folder it names, opened by that path, and lie where the link leads, which is still the link it was. The tools that start Chrome
-// run with MAKERSMCP_SLOW=1, against a local site.
+// from it or none, and a tool of each kit in one below a link, with its out_dir below another. A result names the results folder by its
+// real path, and an out_dir elsewhere as the call gives it. The files it lists are those in the folder it names, opened by that path,
+// and lie where the link leads, which is still the link it was. The tools that start Chrome run with MAKERSMCP_SLOW=1, against a local
+// site.
 test('a results folder that is a link takes the files of every tool\'s job, and one below a link, with an out_dir below another, those of every kit, which each result lists and which open there', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
   const c = 'acme';
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
@@ -5734,9 +5739,9 @@ test('a results folder that is a link takes the files of every tool\'s job, and 
           assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
           tools.add(name);
           if (!kits.flatMap(kit => kit.tools).find(tool => tool.name === name).out) continue;
-          const [link] = Object.keys(links).filter(each => result.structuredContent.folder.startsWith(`${each}${path.sep}`));
-          assert.ok(link, `${label}: ${result.structuredContent.folder}`);
-          opened += openedIn(result, links[link], label);
+          const place = baseDir === at('makersmcp') ? [at('disk', 'results'), at('disk', 'results')] : [at('films'), at('other-disk', 'films')];
+          assert.ok(result.structuredContent.folder.startsWith(`${place[0]}${path.sep}`), `${label}: ${result.structuredContent.folder}`);
+          opened += openedIn(result, place[1], label);
         }
       } finally {
         await client.close();
@@ -5758,8 +5763,8 @@ test('a results folder that is a link takes the files of every tool\'s job, and 
 });
 
 // makersmcp itself comes to such a folder in three ways, as the program a client starts: by MAKERSMCP_OUT, by ~/makersmcp where it
-// cannot save in the folder it was started in, and by that folder, which the system names by its real path. A tool of each kit saves
-// there, as above.
+// cannot save in the folder it was started in, and by that folder, which the system names by its real path, as makersmcp names the
+// other two. A tool of each kit saves there, as above.
 test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder reached through one, makersmcp saves there with every kit', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
   const c = 'acme';
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
@@ -5775,10 +5780,10 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
     }
     const address = site && `http://127.0.0.1:${site.address().port}/`;
     mkdirSync(at('home'));
-    for (const [setup, link, start, settings, named] of [
-      ['MAKERSMCP_OUT', at('results'), root, { MAKERSMCP_OUT: at('results') }, at('results')],
-      ['~/makersmcp', at('home', 'makersmcp'), path.parse(root).root, { HOME: at('home') }, at('home', 'makersmcp')],
-      ['the start folder', at('project'), at('project'), {}, at('disk', 'project')],
+    for (const [setup, link, start, settings] of [
+      ['MAKERSMCP_OUT', at('results'), root, { MAKERSMCP_OUT: at('results') }],
+      ['~/makersmcp', at('home', 'makersmcp'), path.parse(root).root, { HOME: at('home') }],
+      ['the start folder', at('project'), at('project'), {}],
     ]) {
       const real = at('disk', path.basename(link));
       mkdirSync(real, { recursive: true });
@@ -5791,7 +5796,7 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
           const label = `${name}, ${setup} a link`;
           const result = await ended(client, { name, arguments: args });
           openedIn(result, real, label);
-          assert.ok(result.structuredContent.folder.startsWith(`${named}${path.sep}`), `${label}: ${result.structuredContent.folder}`);
+          assert.ok(result.structuredContent.folder.startsWith(`${real}${path.sep}`), `${label}: ${result.structuredContent.folder}`);
         }
       } finally {
         await client.close();
@@ -5800,6 +5805,56 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
       assert.ok(lstatSync(link).isSymbolicLink() && realpathSync(link) === real, link);
     }
   } finally {
+    site?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A kit takes a link on the way to its folder that leads out of a folder one of its files is in for one a project can have brought, and
+// writes nothing there. The user's own link to the results folder, as ~/makersmcp to another disk, leads out of the home folder, where
+// the user's files can be, so makersmcp gives the kits the results folder by its real path, and names it so in what a person reads. A
+// path a call gives through that link, as the user's own words and an earlier version's results have it, is the same path there. A tool
+// of each kit that takes a file saves in that folder, given files beside the link, by a folder name and by a path through the link. The
+// tool of easyscreenshotkit that does starts Chrome, so it runs with MAKERSMCP_SLOW=1, as above.
+test('a results folder that is the user\'s own link takes the files of a job whose inputs are beside that link, for every kit that takes a file', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
+  const c = 'acme';
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const at = (...parts) => path.join(root, ...parts);
+  const link = at('home', 'makersmcp');
+  const real = at('disk', 'results');
+  let site;
+  let server;
+  let client;
+  try {
+    mkdirSync(at('home'));
+    mkdirSync(real, { recursive: true });
+    symlinkSync(real, link);
+    if (process.env.MAKERSMCP_SLOW === '1') {
+      site = http.createServer(canaryPage(c));
+      await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+    }
+    const address = site && `http://127.0.0.1:${site.address().port}/`;
+    const beside = value => typeof value === 'string' && existsSync(at('home', value));
+    const calls = oneOfEachKit(canaryCalls(c, at('home'), address, address).filter(([, args]) => Object.values(args).some(beside)));
+    server = createMcpServer({ backend: judging(new LocalBackend({ baseDir: link, kitPaths })) });
+    client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    for (const [name, given, kit] of calls) {
+      const args = Object.fromEntries(Object.entries(given).map(([key, value]) => [key, beside(value) ? at('home', value) : value]));
+      for (const out_dir of [`new-${kit}`, path.join(link, `through-${kit}`)]) {
+        const label = `${name}, saving in ${out_dir}`;
+        const result = await ended(client, { name, arguments: { ...args, out_dir } });
+        openedIn(result, real, label);
+        assert.equal(result.structuredContent.folder, path.join(real, path.basename(out_dir)), label);
+        assert.ok(!text(result).includes(link), `${label}: ${text(result)}`);
+      }
+    }
+    assert.deepEqual(calls.map(([, , kit]) => kit).sort(), kitsSaving(site).filter(kit => !['easybrandkit', 'easyfontkit'].includes(kit)));
+  } finally {
+    await client?.close();
+    await server?.close();
     site?.close();
     rmSync(root, { recursive: true, force: true });
   }
@@ -5937,7 +5992,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
         fs.unlinkSync(folder);
       }
     }
-    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` another folder, or the one the link leads to if you mean that one. Every kit but launch-film saves nothing in a folder that is a link either, nor below one that leads out of the folder all of them go in or out of the folder of a file you give, as next to a video in a folder that is a link to another disk: there too, give `out_dir` another folder, or the one the link leads to if you mean that one. The folder all of them go in can be a link.';
+    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` another folder, or the one the link leads to if you mean that one. Every kit but launch-film saves nothing in a folder that is a link either, nor below one that leads out of the folder all of them go in or out of the folder of a file you give, as next to a video in a folder that is a link to another disk: there too, give `out_dir` another folder, or the one the link leads to if you mean that one. The folder all of them go in can be a link, as to one on another disk: makersmcp gives the kits the folder it leads to, and names that one in its answers.';
     assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(words));
     // As a client meets it, with a report of the user's own where the link leads.
     writeFileSync(path.join(elsewhere, 'CHECK.md'), 'mine');

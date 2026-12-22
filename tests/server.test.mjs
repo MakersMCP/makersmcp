@@ -28,6 +28,10 @@ import { rightArgument, unknownArgumentsText } from '../dist/input.js';
 import { DOC_NOTE, FAILURE_NOTE, SITE_NOTE, SUMMARY_NOTE, jobResult } from '../dist/results.js';
 import { defaultOutDir, setupReport } from '../dist/setup.js';
 
+// The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
+// real path.
+process.env.TMPDIR = fs.realpathSync(os.tmpdir());
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
 const fakekitDir = path.join(fixtures, 'fakekit');
@@ -3460,6 +3464,104 @@ test('~ is the home folder in the folder settings and in out_dir', () => {
   }
   const command = buildCommand(definitions[0].tools[0], { url: 'https://example.com', out_dir: '~/brand' }, { baseDir: fixtures, installed: USED_KITS });
   assert.equal(command.folder, path.join(os.homedir(), 'brand'));
+});
+
+// The folder the kits save in can be the user's own link, as ~/makersmcp to a folder on another disk, or lie below one. makersmcp names
+// it by its real path, to the kits and in what a person reads (LocalBackend.folder), as a kit writes nothing through a link that leads
+// out of a folder one of its files is in: tests/kits.test.mjs holds each kit to that. A relative path is read from that folder, one
+// that goes up from it too, as the kits read one in the folder they run in, and a path through the link, as the user or the result of
+// an earlier version gives it, is the same path there. A path that does not go through it stays as the call gives it.
+test('a results folder that is a link, or lies below one, is given by its real path to a kit and in every text, and a path through that link is the same path there', { skip: process.platform === 'win32' && 'links need rights on Windows' }, async () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const at = (...parts) => path.join(root, ...parts);
+  try {
+    mkdirSync(at('disk', 'results'), { recursive: true });
+    mkdirSync(at('home'));
+    symlinkSync(at('disk', 'results'), at('home', 'makersmcp'));
+    symlinkSync(at('disk'), at('home', 'away'));
+    for (const [given, real] of [[at('home', 'makersmcp'), at('disk', 'results')], [at('home', 'away', 'not-made'), at('disk', 'not-made')]]) {
+      await withClient({ outDir: given }, async client => {
+        const told = text => {
+          assert.ok(text.includes(real), text);
+          assert.ok(!text.includes(given), text);
+        };
+        told(client.getInstructions());
+        const { tools } = await client.listTools();
+        told(tools.find(entry => entry.name === 'fake_make').inputSchema.properties.out_dir.description);
+        told(text(await client.callTool({ name: 'check_setup', arguments: {} })));
+        for (const [out_dir, folder] of [
+          [undefined, path.join(real, 'fakekit-example.com')],
+          ['made', path.join(real, 'made')],
+          ['./deep/er', path.join(real, 'deep', 'er')],
+          ['../beside', at('disk', 'beside')],
+          [path.join(given, 'whole'), path.join(real, 'whole')],
+          [`${given}/a/../b/`, path.join(real, 'b')],
+          [path.join(real, 'by-its-own'), path.join(real, 'by-its-own')],
+          [at('home', 'plain'), at('home', 'plain')],
+          [at('home', 'away', 'other'), at('home', 'away', 'other')],
+        ]) {
+          const label = `${out_dir} in ${given}`;
+          const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', ...(out_dir === undefined ? {} : { out_dir }) } });
+          assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
+          assert.equal(result.structuredContent.folder, folder, label);
+          assert.ok(text(result).includes(`args: ${JSON.stringify(['https://example.com', '--out', folder]).slice(0, -1)},`), `${label}: ${text(result)}`);
+          assert.ok(!text(result).includes(given), `${label}: ${text(result)}`);
+          assert.ok(existsSync(path.join(folder, 'REPORT.md')), label);
+        }
+        // A default folder there that is a link stops the call before its job, as anywhere (outLinkWords).
+        symlinkSync(at('disk'), path.join(real, 'fakekit-linked.example.com'));
+        const linked = await client.callTool({ name: 'fake_make', arguments: { url: 'https://linked.example.com' } });
+        assert.ok(text(linked).includes(`not started\n\nout_dir: the folder fake_make saves in here, ${path.join(real, 'fakekit-linked.example.com')}, is a link: `), text(linked));
+        // A file given so is the same file, and a default folder beside it is there by the same path.
+        for (const file of ['made/REPORT.md', path.join(given, 'made', 'REPORT.md')]) {
+          const result = await client.callTool({ name: 'fake_file', arguments: { file } });
+          assert.equal(result.structuredContent?.status, 'done', `${file}: ${text(result)}`);
+          assert.equal(result.structuredContent.folder, path.join(real, 'made'), file);
+          assert.ok(text(result).includes(`args: ${JSON.stringify([path.join(real, 'made', 'REPORT.md')])}`), `${file}: ${text(result)}`);
+        }
+        const nothing = await client.callTool({ name: 'fake_file', arguments: { file: path.join(given, 'made', 'nothing.md') } });
+        assert.match(text(nothing), /not started/);
+        assert.ok(text(nothing).includes(`file: there is nothing at ${path.join(real, 'made', 'nothing.md')}`), text(nothing));
+      });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Where the link leads is read for each job, as a disk it leads to can come later. One that leads nowhere is no folder and stays as it
+// is given: makersmcp makes nothing where it leads, as that may be the place of a disk that is not there now. Under confine the folder
+// stays as the service gives it, which holds each result against that path.
+test('a results folder that is a link leading nowhere is named as it is given and starts nothing, and takes a job once the folder is there, and under confine it is as given', { skip: process.platform === 'win32' && 'links need rights on Windows' }, async () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const at = (...parts) => path.join(root, ...parts);
+  try {
+    symlinkSync(at('disk', 'results'), at('results'));
+    await withClient({ outDir: at('results') }, async client => {
+      const make = () => client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'made' } });
+      const setup = async () => text(await client.callTool({ name: 'check_setup', arguments: {} }));
+      assert.ok((await setup()).includes(`Files go to ${at('results')} (`), await setup());
+      const early = await make();
+      assert.equal(early.isError, true);
+      assert.ok(text(early).includes(`Cannot make ${at('results')}, the folder the kits save in: `), text(early));
+      assert.ok(!existsSync(at('disk')), 'nothing is made where the link leads');
+      mkdirSync(at('disk', 'results'), { recursive: true });
+      const later = await make();
+      assert.equal(later.structuredContent?.status, 'done', text(later));
+      assert.equal(later.structuredContent.folder, at('disk', 'results', 'made'));
+      assert.ok((await setup()).includes(`Files go to ${at('disk', 'results')} (`), await setup());
+    });
+    const kitPaths = { fakekit: fakekitDir, otherkit: fakekitDir };
+    assert.equal(new LocalBackend({ baseDir: at('results'), kitPaths }).baseDir, at('disk', 'results'));
+    const service = new LocalBackend({ baseDir: at('results'), kitPaths, confine: true });
+    assert.equal(service.baseDir, at('results'));
+    await withClient({ backend: service }, async client => {
+      const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'confined' } });
+      assert.equal(result.structuredContent?.folder, at('results', 'confined'), text(result));
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('~ is the home folder in a kit path too', { skip: process.platform === 'win32' && 'HOME is not the home folder there' }, () => {

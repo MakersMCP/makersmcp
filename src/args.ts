@@ -8,7 +8,7 @@ import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, typ
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
-import { nameTooLong, pastDisk, PATH_LEAST, PATH_MOST, pathTooLong, type TooLong } from './names.js';
+import { nameTooLong, nearestThere, pastDisk, PATH_LEAST, PATH_MOST, pathTooLong, type TooLong } from './names.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
@@ -76,6 +76,11 @@ export interface BuiltCommand {
 export interface CommandContext {
   /** What relative paths are read from, and where the folders go. */
   baseDir: string;
+  /**
+   * baseDir by a path that goes through a link, as the settings give it, where baseDir is its real path (LocalBackend): a path a call
+   * gives in it is the same path in baseDir for the kit.
+   */
+  linked?: string;
   /** The kits that are installed, for `uses`. */
   installed: Map<string, InstalledKit>;
   /** Refuse every file and folder outside baseDir, for a service that brings a job's inputs into it. */
@@ -332,9 +337,13 @@ export function plainPath(value: string, windows = process.platform === 'win32')
   return `${root}${names.join(sep)}`;
 }
 
-/** A path a call gives, read from baseDir after a ~ for the home folder (expandHome), as path.resolve reads it, in time that grows with its length (plainPath). */
-export function resolvedPath(baseDir: string, value: string): string {
-  return path.resolve(baseDir, plainPath(expandHome(value)));
+/**
+ * A path a call gives, read from baseDir after a ~ for the home folder (expandHome), as path.resolve reads it, in time that grows
+ * with its length (plainPath). One in `linked` is given as the same path in baseDir (CommandContext.linked).
+ */
+export function resolvedPath(baseDir: string, value: string, linked?: string): string {
+  const full = path.resolve(baseDir, plainPath(expandHome(value)));
+  return linked !== undefined && liesIn(linked, full) ? path.join(baseDir, path.relative(linked, full)) : full;
 }
 
 /** The text a text_or_path parameter takes as it is; any other value is a file. */
@@ -1388,12 +1397,12 @@ export function buildCommand(
 ): BuiltCommand {
   // Each value of the call is read once, here: every check below and the command read this copy alone (readCall).
   const call = readCall(tool, input);
-  const { baseDir } = context;
+  const { baseDir, linked } = context;
   // baseDir's real path under confine, taken once in the call.
   let realBase: string | undefined;
   const base = () => (realBase ??= realPath(baseDir));
   const resolve = (name: string, value: string): string => {
-    const full = resolvedPath(baseDir, value);
+    const full = resolvedPath(baseDir, value, linked);
     const inside = context.confine ? isInside(baseDir, full, base()) : true;
     if (inside === undefined) throw new ArgumentError(unknownWay(name, shownGiven(value), full, baseDir));
     if (!inside) throw new ArgumentError(outsideBase(name, shownGiven(value), baseDir));
@@ -1695,7 +1704,7 @@ export function buildCommand(
       folder = path.resolve(baseDir, own);
       // Any other out_dir is told to leave it out before it is held to baseDir, so under confine one outside is not told first
       // that it is outside, and then to leave it out.
-      if (away && (given === undefined || resolvedPath(baseDir, given) !== folder)) {
+      if (away && (given === undefined || resolvedPath(baseDir, given, linked) !== folder)) {
         throw new ArgumentError(`out_dir: with these arguments ${tool.name} saves in ${shownGivenPath(folder, baseDir)} and cannot save anywhere else. Leave out_dir out.`);
       }
       if (given === undefined) held(asked, folder);
@@ -1709,7 +1718,7 @@ export function buildCommand(
       // anything looks at it, and so is one with a name longer than a disk takes (nameTooLong): under confine too, where resolve
       // walks a path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is
       // outside.
-      const wanted = given !== undefined ? resolvedPath(baseDir, given) : path.resolve(baseDir, named!);
+      const wanted = given !== undefined ? resolvedPath(baseDir, given, linked) : path.resolve(baseDir, named!);
       const size = Buffer.byteLength(wanted, 'utf8');
       if (tool.out.most !== undefined && size > tool.out.most) {
         throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, given !== undefined));
@@ -2327,7 +2336,7 @@ function paddedValue(name: string, param: ParamDefinition, text: string, context
     if (asFile?.(trimmed)) return undefined;
     return param.type === 'url_or_path' ? ADDRESS_PADDED : NOTHING_AT_PADDED;
   }
-  const full = resolvedPath(context.baseDir, trimmed);
+  const full = resolvedPath(context.baseDir, trimmed, context.linked);
   const there = (!context.confine || isInside(context.baseDir, full) === true) && existsSync(full) && (!asFile || asFile(full));
   return there ? NOTHING_AT_PADDED : undefined;
 }
@@ -2534,6 +2543,19 @@ function identity(file: PathLike, follow = true): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A folder by its real path, each link on its way followed (realPath), with the names still to be made after it: a link that leads
+ * nowhere stays, as nothing is there to go on from. Where that is not the folder the system finds by `dir` itself (identity), as a
+ * link in /proc to another process's folder can lead elsewhere than its text says, it is `dir` as it is. Every name on the way that is
+ * no link stays as `dir` gives it, where the system's own realpath gives, on Windows, the disk behind a drive's letter, the long form
+ * of a short name and the letters a name was made with.
+ */
+export function folderPath(dir: string): string {
+  const there = nearestThere(dir);
+  const real = realPath(there);
+  return identity(real) === identity(there) ? path.join(real, path.relative(there, dir)) : dir;
 }
 
 /** A path and each folder above it, up to the root. */
