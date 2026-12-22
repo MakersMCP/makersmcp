@@ -613,6 +613,25 @@ test('on an NTFS disk makersmcp starts in, saves in and reads from names of 99 J
   }
 });
 
+// Node's own realpathSync reads a .. in a link's target by the target's text, where the system goes up from the folder the name before
+// it leads to, so it can give another place than the one a file is opened at; and at a link such as out, to y/../out, where y leads to
+// a folder with another out beside it, it goes on without end, which no timer in the process stops. realpathSync.native asks the
+// system, so makersmcp's code uses no other.
+test('makersmcp asks the system where a link leads, and never Node\'s own realpathSync, which reads a link by its text and may never end', () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url));
+  const files = fs.readdirSync(src, { recursive: true }).map(String).filter(name => name.endsWith('.ts'));
+  let asked = 0;
+  for (const name of files) {
+    // The code alone, without its comments and its imports.
+    const code = fs.readFileSync(path.join(src, name), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$|^import\s[\s\S]*?;$/gm, '');
+    for (const [use] of code.matchAll(/\brealpath(?:Sync)?\b(?:\.native\b)?/g)) {
+      assert.equal(use, 'realpathSync.native', name);
+      asked += 1;
+    }
+  }
+  assert.ok(asked >= 2, `${asked} uses found in ${files.length} files`);
+});
+
 // A kit starts in the folder the kits save in, so a temp folder given from no folder in particular, as TMPDIR=./tmp, would name
 // another one there than where makersmcp starts, or none: the environment a kit gets holds it whole.
 test('a temp folder given from no folder in particular is made whole in the environment a kit gets, from the folder makersmcp runs in', () => {

@@ -6998,118 +6998,205 @@ test('a confined backend refuses a brand folder check that would follow a link o
   }
 });
 
-// realpathSync reads a link's target by its text, so launch-film's copy may read a link the system leads inside as one to a place
-// outside: K/l, a link to m/../../../OUT where m is a link to a folder three levels down, is OUT in the job to the system, and OUT
-// beside the job to the copy. Under confine the copy's look holds each path it would walk so to the job's folder by its text, before
-// it looks at it: given K, from a website with such a link in brand/, or given a kit that is itself such a link, the call is
-// refused in words of its own whatever is at that OUT, a link back into the job, nothing, or a plain folder, and nothing there is
-// looked at. A link whose text stays inside is walked as before, and without confine the copy's look walks where the copy does.
-test('a confined backend refuses a brand folder check where launch-film\'s copy reads a link by its text as one to a place outside, and looks at nothing there', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// The system follows a link's target name by name, a .. after another link climbing from where that one leads, and launch-film's
+// copy asks the system where a link leads, so makersmcp's check of the folder given and of brand/ does too, and never looks at the
+// other place the target names by its text alone. Here l, in the kit given K or in brand/ from a website, or the kit given itself,
+// goes through m, a link to a folder some levels down, and .. after it, to a folder in the job, while its text names OUT beside the
+// job, holding a link back to the kit, nothing or a plain folder, or a path in the job that is a link to a folder beside it, there
+// or not, holds one, or is a link whose target is not UTF-8. The answer is the one without confine, and under confine no call is
+// made on the place beside the job and no stat follows a link out of it. So does a link that goes out through a link beside the
+// job and back in. One the system leads out is refused in the words of a path outside, with no stat following it either.
+test('a confined backend follows a link of a brand folder where the system leads it, and looks at nothing outside its folder that the target names by its text alone', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const baseDir = path.join(root, 'job');
   const at = (...parts) => path.join(baseDir, ...parts);
-  const out = path.join(root, 'OUT');
+  const beside = (...parts) => path.join(root, ...parts);
   const marker = JSON.stringify({ version: 1 });
-  const words = (param, link) => `${param}: the kit's copy reads ${link} by its target's text, which leads it outside ${baseDir}, the only folder this server reads from.`;
-  const put = (file, body) => {
+  const put = (file, body = 'g') => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, body);
   };
+  // A target given as a list is joined by hand, as path.join would fold m/.. away.
   const link = (target, file) => {
     mkdirSync(path.dirname(file), { recursive: true });
-    symlinkSync(target, file);
+    symlinkSync(Array.isArray(target) ? target.join(path.sep) : target, file);
   };
-  const answer = (name, input, confine = true) => {
+  // Whether the system follows a path stat is given out of the job, to where it leads or where a link that leads nowhere points.
+  const leadsOut = file => {
+    const text = Buffer.isBuffer(file) ? file.toString() : String(file);
+    let leads;
+    try {
+      leads = fs.realpathSync.native(text);
+    } catch {
+      try {
+        leads = path.resolve(path.dirname(text), fs.readlinkSync(text, 'utf8'));
+      } catch {
+        return false;
+      }
+    }
+    return !(leads === baseDir || leads.startsWith(`${baseDir}${path.sep}`) || baseDir.startsWith(`${leads}${path.sep}`) || leads === path.parse(leads).root);
+  };
+  const places = ['OUT', 'OUTSIDE', path.join('OUTSIDE', 'dir')]
+    .flatMap(folder => ['', 'brand.json', 'g.txt', 'sub', path.join('sub', 'g.txt')].map(name => beside(folder, name)));
+  // The answer of a call, the stats whose path the system follows out of the job, and the calls on the places beside it.
+  const watched = (name, input, confine) => {
+    const spies = pathCalls(places);
+    const followed = [];
+    const { statSync } = fs;
+    fs.statSync = function (file, ...rest) {
+      if (leadsOut(file)) followed.push(String(file));
+      return statSync.call(this, file, ...rest);
+    };
+    syncBuiltinESMExports();
     try {
       buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out', ...input }, { baseDir, installed: USED_KITS, confine });
-      return 'start';
+      return ['start', followed, [...spies.touched]];
     } catch (error) {
       if (!(error instanceof ArgumentError)) throw error;
-      return error.message;
-    }
-  };
-  // The answer under confine, and the calls on every path at the OUT beside the job.
-  const watched = (name, input) => {
-    const spies = pathCalls([out, path.join(out, 'sub'), path.join(out, 'sub', 'g.txt'), path.join(out, 'brand.json'), path.join(out, 'sub', 'x.txt')]);
-    try {
-      return [answer(name, input), [...spies.touched]];
+      return [error.message, followed, [...spies.touched]];
     } finally {
+      fs.statSync = statSync;
       spies.restore();
     }
   };
-  const fresh = () => {
-    for (const folder of [baseDir, out]) rmSync(folder, { recursive: true, force: true });
-    mkdirSync(at('a', 'b', 'c', 'd'), { recursive: true });
-    put(at('q', 'g.txt'), 'g');
+  const kit = () => put(at('K', 'brand.json'), marker);
+  const brand = (...held) => {
+    put(at('out', 'brand', 'brand.json'), marker);
+    for (const file of held) put(at('out', 'brand', file));
+  };
+  const given = { brand: 'K' };
+  // The job's own OUT, whose sub is a link to a folder of the job, and l in the kit, which the system leads there.
+  const toOut = () => {
+    kit();
+    link(at('a', 'b', 'c'), at('K', 'm'));
+    link(['m', '..', '..', '..', 'OUT'], at('K', 'l'));
+    put(at('q', 'g.txt'));
     link(at('q'), at('OUT', 'sub'));
   };
-  try {
-    // At the OUT beside the job: a link back to the kit given, nothing, or a plain folder.
-    for (const [shape, make] of [['back', () => link(at('K'), path.join(out, 'sub'))], ['absent', () => mkdirSync(out)], ['plain', () => mkdirSync(path.join(out, 'sub'), { recursive: true })]]) {
-      fresh();
-      put(at('K', 'brand.json'), marker);
-      link(at('a', 'b', 'c'), at('K', 'm'));
-      link(['m', '..', '..', '..', 'OUT'].join(path.sep), at('K', 'l'));
-      put(at('out', 'brand', 'l', 'sub', 'g.txt'), 'g');
+  // l in the kit, which the system leads to a folder of the job below a, and the job's P, which its text names.
+  const toA = (...names) => {
+    kit();
+    link(at('a', 'b', 'c'), at('K', 'm'));
+    put(at('a', ...names, 'g.txt'));
+    link(['m', '..', '..', ...names], at('K', 'l'));
+    brand(path.join('l', 'g.txt'));
+  };
+  const outside = (param, file) => `${param}: ${file} is outside ${baseDir}, the only folder this server reads from`;
+  const notBack = named => new RegExp(` holds ${named}, which its brand\\.json does not list and the copy would not bring back\\. `);
+  // Each shape: what makes it, what the call gives, where the system leads l, and the answer, under confine where it differs.
+  const shapes = [
+    ...[
+      ['a link back to the kit there', () => link(at('K'), beside('OUT', 'sub'))],
+      ['nothing there', () => mkdirSync(beside('OUT'))],
+      ['a plain folder there', () => mkdirSync(beside('OUT', 'sub'), { recursive: true })],
+    ].map(([there, make]) => [`the text names OUT beside the job, ${there}`, () => {
+      toOut();
+      brand(path.join('l', 'sub', 'g.txt'));
       make();
-      assert.equal(fs.realpathSync.native(at('K', 'l')), at('OUT'), shape);
-      assert.equal(fs.realpathSync(at('K', 'l')), out, shape);
+    }, given, [at('K', 'l'), at('OUT')], 'start']),
+    ['the text names OUT beside the job, and brand/ holds a file l', () => {
+      toOut();
+      brand('l');
+      mkdirSync(beside('OUT'));
+    }, given, [at('K', 'l'), at('OUT')], notBack('l')],
+    ['the text names OUT beside the job, in brand/ from a website', () => {
+      brand();
+      link(at('a', 'b', 'c', 'd'), at('out', 'brand', 'm'));
+      link(['m', '..', '..', '..', '..', 'OUT'], at('out', 'brand', 'l'));
+      mkdirSync(at('OUT'));
+      mkdirSync(beside('OUT'));
+    }, {}, [at('out', 'brand', 'l'), at('OUT')], 'start'],
+    ['the text of the kit given itself names OUT beside the job', () => {
+      put(at('OUT', 'brand.json'), marker);
+      put(at('OUT', 'sub', 'g.txt'));
+      link(at('a', 'b'), at('m2'));
+      link(['m2', '..', '..', 'OUT'], at('L'));
+      brand(path.join('sub', 'g.txt'));
+      mkdirSync(beside('OUT', 'sub'), { recursive: true });
+    }, { brand: 'L' }, [at('L'), at('OUT')], 'start'],
+    ...[true, false].flatMap(there => {
+      const about = there ? 'a folder beside the job' : 'a folder beside the job that is not there';
+      const make = () => there && put(beside('OUTSIDE', 'dir', 'g.txt'));
+      return [
+        [`the text names a link to ${about}`, () => {
+          toA('P', 'M');
+          link(beside('OUTSIDE', 'dir'), at('P', 'M'));
+          make();
+        }, given, [at('K', 'l'), at('a', 'P', 'M')], 'start'],
+        [`the text names a link to ${about}, in a folder whose name is not ASCII`, () => {
+          toA('P\u00e9', 'M');
+          link(beside('OUTSIDE', 'dir'), at('P\u00e9', 'M'));
+          make();
+        }, given, [at('K', 'l'), at('a', 'P\u00e9', 'M')], 'start'],
+        [`the text names a folder that holds a link to ${about}`, () => {
+          toA('Q');
+          put(at('a', 'Q', 'n', 'g.txt'));
+          put(at('out', 'brand', 'l', 'n', 'g.txt'));
+          link(beside('OUTSIDE', 'dir'), at('Q', 'n'));
+          make();
+        }, given, [at('K', 'l'), at('a', 'Q')], 'start'],
+        [`the text names a link to ${about}, in brand/ from a website`, () => {
+          brand();
+          put(at('a', 'P', 'M', 'g.txt'));
+          link(at('a', 'b', 'c'), at('out', 'brand', 'm'));
+          link(['m', '..', '..', 'P', 'M'], at('out', 'brand', 'l'));
+          link(beside('OUTSIDE', 'dir'), at('out', 'P', 'M'));
+          make();
+        }, {}, [at('out', 'brand', 'l'), at('a', 'P', 'M')], 'start'],
+        [`the system leads l to ${about}`, () => {
+          kit();
+          brand(path.join('l', 'g.txt'));
+          link(beside('OUTSIDE', 'dir'), at('P', 'M'));
+          link(['..', 'P', 'M'], at('K', 'l'));
+          make();
+        }, given, [at('K', 'l'), there ? beside('OUTSIDE', 'dir') : undefined], there ? 'start' : notBack('l/'), outside('brand', at('K', 'l'))],
+        [`the system leads l to ${about}, in brand/ from a website`, () => {
+          brand();
+          link(beside('OUTSIDE', 'dir'), at('P', 'M'));
+          link(['..', '..', 'P', 'M'], at('out', 'brand', 'l'));
+          make();
+        }, {}, [at('out', 'brand', 'l'), there ? beside('OUTSIDE', 'dir') : undefined], there ? 'start' : / holds l \(a link that leads nowhere\), /, outside('out_dir', at('out', 'brand', 'l'))],
+      ];
+    }),
+    ['the system leads l out through a link beside the job and back in', () => {
+      kit();
+      brand(path.join('l', 'g.txt'));
+      put(at('sub', 'g.txt'));
+      link(root, beside('alias'));
+      link(beside('alias', 'job', 'sub'), at('K', 'l'));
+    }, given, [at('K', 'l'), at('sub')], 'start'],
+  ];
+  // A name that ends in a byte no UTF-8 holds, on Linux alone, where CI runs.
+  if (process.platform === 'linux') {
+    for (const there of [true, false]) {
+      shapes.push([`the text names a link whose target, ${there ? 'a folder' : 'nothing'} beside the job, is not UTF-8`, () => {
+        toA('S', 'z');
+        const odd = Buffer.concat([Buffer.from(beside('OUTSIDE')), Buffer.from([there ? 0xff : 0xfe])]);
+        if (there) mkdirSync(odd);
+        link(odd, at('S'));
+      }, given, [at('K', 'l'), at('a', 'S', 'z')], 'start']);
+    }
+  }
+  try {
+    for (const [about, make, input, [l, leads], open, confined = open] of shapes) {
+      for (const name of fs.readdirSync(root)) rmSync(path.join(root, name), { recursive: true, force: true });
+      mkdirSync(at('a', 'b', 'c', 'd'), { recursive: true });
+      make();
+      if (leads === undefined) assert.throws(() => fs.realpathSync.native(l), { code: 'ENOENT' }, about);
+      else assert.equal(fs.realpathSync.native(l), leads, about);
       for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const [got, touched] = watched(name, { brand: 'K' });
-        assert.equal(got, words('brand', at('K', 'l')), `${shape} ${name}`);
-        assert.deepEqual(touched, [], `${shape} ${name}`);
-        assert.notEqual(answer(name, { brand: 'K' }, false), got, `${shape} ${name} without confine`);
+        for (const [confine, expected] of [[true, confined], [false, open]]) {
+          const label = `${about}, ${name}${confine ? '' : ' without confine'}`;
+          const [got, followed, touched] = watched(name, input, confine);
+          if (typeof expected === 'string') assert.equal(got, expected, label);
+          else assert.match(got, expected, label);
+          if (!confine) continue;
+          assert.deepEqual(followed, [], label);
+          // Only where the system itself leads l out does the walk that holds it look at what is there, with lstat and readlink.
+          assert.deepEqual(touched.filter(call => confined === open || !/^(lstatSync|readlinkSync) /.test(call)), [], label);
+        }
       }
     }
-    // A file in brand/ by the name of that link is compared with what the link leads to, and that look is held the same way.
-    fresh();
-    mkdirSync(out);
-    put(at('K', 'brand.json'), marker);
-    link(at('a', 'b', 'c'), at('K', 'm'));
-    link(['m', '..', '..', '..', 'OUT'].join(path.sep), at('K', 'l'));
-    put(at('out', 'brand', 'brand.json'), marker);
-    put(at('out', 'brand', 'l'), 'a file');
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const [got, touched] = watched(name, { brand: 'K' });
-      assert.equal(got, words('brand', at('K', 'l')), `file ${name}`);
-      assert.deepEqual(touched, [], `file ${name}`);
-    }
-    // From a website, brand/ holds such a link itself: m leads four levels down, so l is OUT in the job to the system.
-    fresh();
-    mkdirSync(out);
-    put(at('out', 'brand', 'brand.json'), marker);
-    link(at('a', 'b', 'c', 'd'), at('out', 'brand', 'm'));
-    link(['m', '..', '..', '..', '..', 'OUT'].join(path.sep), at('out', 'brand', 'l'));
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const [got, touched] = watched(name, {});
-      assert.equal(got, words('out_dir', at('out', 'brand', 'l')), name);
-      assert.deepEqual(touched, [], name);
-    }
-    // A kit given that is itself such a link, L to m2/../../OUT with m2 a link two levels down: the copy reads its own path
-    // outside once it compares a folder both hold.
-    fresh();
-    mkdirSync(path.join(out, 'sub'), { recursive: true });
-    put(at('OUT', 'brand.json'), marker);
-    put(at('OUT', 'sub', 'x.txt'), 'x');
-    link(at('a', 'b'), at('m2'));
-    link(['m2', '..', '..', 'OUT'].join(path.sep), at('L'));
-    put(at('out', 'brand', 'brand.json'), marker);
-    put(at('out', 'brand', 'sub', 'x.txt'), 'x');
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const [got, touched] = watched(name, { brand: 'L' });
-      assert.equal(got, words('brand', at('L')), name);
-      assert.deepEqual(touched, [], name);
-    }
-    // A link whose text stays in the job is walked as before: what it leads to comes back.
-    fresh();
-    put(at('K', 'brand.json'), marker);
-    put(at('K', 'sub2', 'f.txt'), 'f');
-    link('sub2', at('K', 'l'));
-    put(at('out', 'brand', 'brand.json'), marker);
-    put(at('out', 'brand', 'l', 'f.txt'), 'f');
-    for (const name of ['make_launch_film', 'plan_launch_film']) assert.equal(answer(name, { brand: 'K' }), 'start', name);
-    writeFileSync(at('out', 'brand', 'l', 'f.txt'), 'g');
-    for (const name of ['make_launch_film', 'plan_launch_film']) assert.match(answer(name, { brand: 'K' }), /holds l\/f\.txt, which its brand\.json does not list and the copy would not bring back/, name);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -7189,270 +7276,6 @@ test('a confined backend asks a link outside the job only lstat and readlink whe
         assert.equal(got, 'start', `${shape} ${name}`);
         assert.ok(spies.touched.includes(`readlinkSync ${gate}`), `${shape} ${name}`);
         assert.deepEqual(spies.touched.filter(entry => !/^(lstatSync|readlinkSync) /.test(entry)), [], `${shape} ${name}`);
-      }
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// realpathSync stats each link before it reads it, so the copy's look stats a link on the path it reads by a target's text, which
-// the system may follow out of the job though nothing else holds that link. Here K/l is a link to m/../../P/M, m a link three
-// levels down, so the system leads l to a folder in the job and the copy reads it as P/M in the job, a link to a folder beside
-// the job; or l is a link to m/../../Q, which the system leads to a folder in the job and the copy reads as Q in the job, whose n
-// is such a link. Under confine the look holds each link it meets in the job as the system follows it before it stats it, so
-// each call is refused in the words of a path outside, the same whether that folder beside the job is there or not, and no stat
-// follows a link out of the job: a link is followed there with lstat and readlink only, and existsSync asks of one that leads
-// nowhere whether the system finds it.
-test('a confined backend holds each link the copy\'s look meets in its folder as the system follows it before it stats it', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const baseDir = path.join(root, 'job');
-  const at = (...parts) => path.join(baseDir, ...parts);
-  const marker = JSON.stringify({ version: 1 });
-  const outsideWords = (param, shown) => `${param}: ${shown} is outside ${baseDir}, the only folder this server reads from`;
-  const put = (file, body) => {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, body);
-  };
-  const link = (target, file) => {
-    mkdirSync(path.dirname(file), { recursive: true });
-    symlinkSync(target, file);
-  };
-  // Where the system follows a path stat is given: where it leads, or for a link that leads nowhere, where its target points.
-  const leadsOut = file => {
-    const text = Buffer.isBuffer(file) ? file.toString() : String(file);
-    let leads;
-    try {
-      leads = fs.realpathSync.native(text);
-    } catch {
-      try {
-        leads = path.resolve(path.dirname(text), fs.readlinkSync(text, 'utf8'));
-      } catch {
-        return false;
-      }
-    }
-    return !(leads === baseDir || leads.startsWith(`${baseDir}${path.sep}`) || baseDir.startsWith(`${leads}${path.sep}`) || leads === path.parse(leads).root);
-  };
-  const outside = [path.join(root, 'OUTSIDE'), path.join(root, 'OUTSIDE', 'dir'), path.join(root, 'OUTSIDE', 'dir', 'g.txt'), path.join(root, 'OUTSIDE2'), path.join(root, 'OUTSIDE2', 'g.txt')];
-  // The answer under confine, the stats whose path the system follows out of the job, and the calls on the paths beside it.
-  const watched = name => {
-    const spies = pathCalls(outside);
-    const followed = [];
-    const { statSync } = fs;
-    fs.statSync = function (file, ...rest) {
-      if (leadsOut(file)) followed.push(String(file));
-      return statSync.call(this, file, ...rest);
-    };
-    syncBuiltinESMExports();
-    try {
-      buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine: true });
-      return ['start', followed, [...spies.touched]];
-    } catch (error) {
-      if (!(error instanceof ArgumentError)) throw error;
-      return [error.message, followed, [...spies.touched]];
-    } finally {
-      fs.statSync = statSync;
-      spies.restore();
-    }
-  };
-  try {
-    for (const [shape, there, make, refused] of [
-      ['P/M', true, () => link(path.join(root, 'OUTSIDE', 'dir'), at('P', 'M')), at('P', 'M')],
-      ['P/M', false, () => link(path.join(root, 'OUTSIDE', 'dir'), at('P', 'M')), at('P', 'M')],
-      ['Q/n', true, () => link(path.join(root, 'OUTSIDE2'), at('Q', 'n')), at('Q', 'n')],
-      ['Q/n', false, () => link(path.join(root, 'OUTSIDE2'), at('Q', 'n')), at('Q', 'n')],
-    ]) {
-      for (const folder of [baseDir, path.join(root, 'OUTSIDE'), path.join(root, 'OUTSIDE2')]) rmSync(folder, { recursive: true, force: true });
-      put(at('K', 'brand.json'), marker);
-      mkdirSync(at('a', 'b', 'c'), { recursive: true });
-      link(at('a', 'b', 'c'), at('K', 'm'));
-      if (shape === 'P/M') {
-        put(at('a', 'P', 'M', 'g.txt'), 'g');
-        link(['m', '..', '..', 'P', 'M'].join(path.sep), at('K', 'l'));
-        put(at('out', 'brand', 'l', 'g.txt'), 'g');
-        if (there) put(path.join(root, 'OUTSIDE', 'dir', 'g.txt'), 'g');
-      } else {
-        put(at('a', 'Q', 'n', 'g.txt'), 'g');
-        mkdirSync(at('Q'));
-        link(['m', '..', '..', 'Q'].join(path.sep), at('K', 'l'));
-        put(at('out', 'brand', 'l', 'n', 'g.txt'), 'g');
-        if (there) put(path.join(root, 'OUTSIDE2', 'g.txt'), 'g');
-      }
-      make();
-      assert.equal(fs.realpathSync.native(at('K', 'l')), shape === 'P/M' ? at('a', 'P', 'M') : at('a', 'Q'), shape);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const [got, followed, touched] = watched(name);
-        const label = `${shape} ${there ? 'there' : 'not there'} ${name}`;
-        assert.equal(got, outsideWords('brand', refused), label);
-        assert.deepEqual(followed, [], label);
-        assert.deepEqual(touched.filter(call => !/^(lstatSync|readlinkSync) /.test(call)), [], label);
-      }
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// The P/M shape above with P named P then U+00E9, so the copy's look meets a link whose path it walks by its bytes and that is
-// not ASCII: the hold reads those bytes as UTF-8, so it holds the link where the system follows it, and no stat follows it out
-// of the job, whatever TMPDIR is.
-test('a confined backend holds a link the copy\'s look meets in a folder whose name is not ASCII before it stats it', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const baseDir = path.join(root, 'job');
-  const at = (...parts) => path.join(baseDir, ...parts);
-  const put = (file, body) => {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, body);
-  };
-  const followed = [];
-  const { statSync } = fs;
-  try {
-    put(at('K', 'brand.json'), JSON.stringify({ version: 1 }));
-    mkdirSync(at('a', 'b', 'c'), { recursive: true });
-    symlinkSync(at('a', 'b', 'c'), at('K', 'm'));
-    put(at('a', 'P\u00e9', 'M', 'g.txt'), 'g');
-    symlinkSync(['m', '..', '..', 'P\u00e9', 'M'].join(path.sep), at('K', 'l'));
-    put(at('out', 'brand', 'l', 'g.txt'), 'g');
-    put(path.join(root, 'OUTSIDE', 'dir', 'g.txt'), 'g');
-    mkdirSync(at('P\u00e9'));
-    symlinkSync(path.join(root, 'OUTSIDE', 'dir'), at('P\u00e9', 'M'));
-    assert.equal(fs.realpathSync.native(at('K', 'l')), at('a', 'P\u00e9', 'M'));
-    fs.statSync = function (file, ...rest) {
-      const text = Buffer.isBuffer(file) ? file.toString() : String(file);
-      let leads;
-      try {
-        leads = fs.realpathSync.native(text);
-      } catch {
-        leads = undefined;
-      }
-      if (leads !== undefined && !(leads === baseDir || leads.startsWith(`${baseDir}${path.sep}`) || baseDir.startsWith(`${leads}${path.sep}`) || leads === path.parse(leads).root)) followed.push(text);
-      return statSync.call(this, file, ...rest);
-    };
-    syncBuiltinESMExports();
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      followed.length = 0;
-      assert.throws(
-        () => buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine: true }),
-        { message: `brand: ${at('P\u00e9', 'M')} is outside ${baseDir}, the only folder this server reads from` },
-        name,
-      );
-      assert.deepEqual(followed, [], name);
-    }
-  } finally {
-    fs.statSync = statSync;
-    syncBuiltinESMExports();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// From a website the kit copies the brand/ folder it replaces, and the call gives no brand folder: a link there whose text the
-// copy reads onto a link outside the job, where the system leads it inside, is refused under out_dir, whatever is outside, and
-// nothing there is looked at but by lstat and readlink. Without confine both start.
-test('a confined backend names out_dir for a link the copy\'s look meets in brand/ when the call gives no brand folder', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const baseDir = path.join(root, 'job');
-  const at = (...parts) => path.join(baseDir, ...parts);
-  const outside = [path.join(root, 'OUTSIDE'), path.join(root, 'OUTSIDE', 'dir'), path.join(root, 'OUTSIDE', 'dir', 'g.txt')];
-  // Whether the system follows a path stat is given out of the job, to where it leads or where a link that leads nowhere points.
-  const leadsOut = file => {
-    const text = Buffer.isBuffer(file) ? file.toString() : String(file);
-    let leads;
-    try {
-      leads = fs.realpathSync.native(text);
-    } catch {
-      try {
-        leads = path.resolve(path.dirname(text), fs.readlinkSync(text, 'utf8'));
-      } catch {
-        return false;
-      }
-    }
-    return !(leads === baseDir || leads.startsWith(`${baseDir}${path.sep}`) || baseDir.startsWith(`${leads}${path.sep}`) || leads === path.parse(leads).root);
-  };
-  const watched = (name, confine) => {
-    const spies = pathCalls(outside);
-    const followed = [];
-    const { statSync } = fs;
-    fs.statSync = function (file, ...rest) {
-      if (leadsOut(file)) followed.push(String(file));
-      return statSync.call(this, file, ...rest);
-    };
-    syncBuiltinESMExports();
-    try {
-      buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine });
-      return ['start', followed, [...spies.touched]];
-    } catch (error) {
-      if (!(error instanceof ArgumentError)) throw error;
-      return [error.message, followed, [...spies.touched]];
-    } finally {
-      fs.statSync = statSync;
-      spies.restore();
-    }
-  };
-  try {
-    for (const there of [true, false]) {
-      for (const folder of [baseDir, path.join(root, 'OUTSIDE')]) rmSync(folder, { recursive: true, force: true });
-      mkdirSync(at('out', 'brand'), { recursive: true });
-      writeFileSync(at('out', 'brand', 'brand.json'), JSON.stringify({ version: 1 }));
-      mkdirSync(at('a', 'b', 'c'), { recursive: true });
-      mkdirSync(at('a', 'P', 'M'), { recursive: true });
-      writeFileSync(at('a', 'P', 'M', 'g.txt'), 'g');
-      symlinkSync(at('a', 'b', 'c'), at('out', 'brand', 'm'));
-      symlinkSync(['m', '..', '..', 'P', 'M'].join(path.sep), at('out', 'brand', 'l'));
-      mkdirSync(at('out', 'P'));
-      symlinkSync(path.join(root, 'OUTSIDE', 'dir'), at('out', 'P', 'M'));
-      if (there) {
-        mkdirSync(path.join(root, 'OUTSIDE', 'dir'), { recursive: true });
-        writeFileSync(path.join(root, 'OUTSIDE', 'dir', 'g.txt'), 'g');
-      }
-      // The system follows l through m to a/P/M; the copy reads its text from brand/, to out/P/M.
-      assert.equal(fs.realpathSync.native(at('out', 'brand', 'l')), at('a', 'P', 'M'));
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const label = `${there ? 'there' : 'not there'} ${name}`;
-        const [got, followed, touched] = watched(name, true);
-        assert.equal(got, `out_dir: ${at('out', 'P', 'M')} is outside ${baseDir}, the only folder this server reads from`, label);
-        assert.deepEqual(followed, [], label);
-        assert.deepEqual(touched.filter(call => !/^(lstatSync|readlinkSync) /.test(call)), [], label);
-        assert.equal(watched(name, false)[0], 'start', `${label} without confine`);
-      }
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// The copy's look holds the text of a link's target by its letters, before it looks at where it leads, so a text that leaves the
-// job and comes back in through a link beside it, alias, a link to the folder around the job, is refused, though realpathSync and
-// the system both read the link as the job's sub: the words say no more than that the text leads the copy outside. The same link
-// written by the job's own path starts, and without confine both start.
-test('a confined backend refuses a link whose text leaves its folder through a link beside it, in words that say only that', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const baseDir = path.join(root, 'job');
-  const at = (...parts) => path.join(baseDir, ...parts);
-  const answer = (name, confine) => {
-    try {
-      buildCommand(tool(name), { url: 'https://acme.com', brand: 'K', out_dir: 'out' }, { baseDir, installed: USED_KITS, confine });
-      return 'start';
-    } catch (error) {
-      if (!(error instanceof ArgumentError)) throw error;
-      return error.message;
-    }
-  };
-  try {
-    symlinkSync(root, path.join(root, 'alias'));
-    for (const [shape, target] of [['alias', path.join(root, 'alias', 'job', 'sub')], ['own', at('sub')]]) {
-      rmSync(baseDir, { recursive: true, force: true });
-      mkdirSync(at('K'), { recursive: true });
-      writeFileSync(at('K', 'brand.json'), JSON.stringify({ version: 1 }));
-      mkdirSync(at('sub'));
-      writeFileSync(at('sub', 'g.txt'), 'g');
-      symlinkSync(target, at('K', 'l'));
-      mkdirSync(at('out', 'brand', 'l'), { recursive: true });
-      writeFileSync(at('out', 'brand', 'l', 'g.txt'), 'g');
-      assert.equal(fs.realpathSync(at('K', 'l')), at('sub'), shape);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const refused = `brand: the kit's copy reads ${at('K', 'l')} by its target's text, which leads it outside ${baseDir}, the only folder this server reads from.`;
-        assert.equal(answer(name, true), shape === 'alias' ? refused : 'start', `${shape} ${name}`);
-        assert.equal(answer(name, false), 'start', `${shape} ${name} without confine`);
       }
     }
   } finally {
@@ -9728,13 +9551,12 @@ test('a name that is not valid Unicode, which the copy cannot open, stops the to
   });
 });
 
-// launch-film's copy tells the folders it goes through apart by the paths realpathSync gives them, which makersmcp finds as
-// realpathSync does, but for a link whose target is not UTF-8 and whose text with U+FFFD names nothing, which it follows by its
-// bytes, so a brand folder or a kit reached through a link whose target names a folder in bytes that are not UTF-8, like a Latin-1
-// name from an old drive, is no folder that cannot be read, though the kit's own copy cannot follow such a link: each of these
-// calls starts as in 0.2.4, from a website, given brand/ itself, given another kit through such a link or as one, and a brand/
-// that is one. A link back to brand/ in a brand/ reached so is still told, and so is the link to itself a kit reached so holds,
-// which its copy leaves out.
+// launch-film's copy tells the folders it goes through apart by the paths the system gives them, and makersmcp asks the system for
+// the same, which follows a link by the bytes of its target, so a brand folder or a kit reached through a link whose target names a
+// folder in bytes that are not UTF-8, like a Latin-1 name from an old drive, is no folder that cannot be read: each of these calls
+// starts as in 0.2.4, from a website, given brand/ itself, given another kit through such a link or as one, and a brand/ that is
+// one. A link back to brand/ in a brand/ reached so is still told, and so is the link to itself a kit reached so holds, which its
+// copy leaves out.
 test('a brand folder or a kit reached through a link whose target is not UTF-8 starts as in 0.2.4, and a link back to brand/ in one is still told', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   try {
@@ -9804,295 +9626,129 @@ test('a brand folder or a kit reached through a link whose target is not UTF-8 s
   }
 });
 
-// From a website brand/ is a link to the bytes B then 0xff, which is a link to C1/../B then 0xff, and C1 a link to far/z: the
-// system finds a folder there in three links, while realpathSync, as launch-film's copy reads it, finds nothing, as the text of
-// the first target names nothing. The copy's walk takes each target by its bytes, and folding C1/.. by its text, as realpathSync
-// does, comes back to the same link, past 40 links; past them after a link it took by its bytes it finds nothing, and both tools
-// start as in 0.2.4.
-test('from a website, brand/ through a link whose bytes lead back through it while its text names nothing starts as in 0.2.4', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const bytes = (...parts) => Buffer.concat(parts.map(part => Buffer.from(part)));
-  try {
-    const film = path.join(root, 'film');
-    const far = path.join(root, 'far');
-    mkdirSync(film);
-    mkdirSync(path.join(far, 'z'), { recursive: true });
-    mkdirSync(bytes(far, path.sep, 'B', [0xff]));
-    writeFileSync(bytes(far, path.sep, 'B', [0xff], path.sep, 'brand.json'), '{}');
-    symlinkSync(path.join(far, 'z'), path.join(film, 'C1'));
-    symlinkSync(bytes('C1', path.sep, '..', path.sep, 'B', [0xff]), bytes(film, path.sep, 'B', [0xff]));
-    symlinkSync(bytes('B', [0xff]), path.join(film, 'brand'));
-    assert.equal(fs.statSync(path.join(film, 'brand')).isDirectory(), true);
-    assert.throws(() => fs.realpathSync(path.join(film, 'brand')), { code: 'ENOENT' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const built = buildCommand(tool(name), { url: 'https://acme.com', out_dir: film }, { baseDir: root, installed: USED_KITS });
-      assert.ok(member(built, 'out'), name);
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// realpathSync reads a link's target as UTF-8 text, with U+FFFD where Node's UTF-8 decoder puts one, one for each maximal ill
-// formed part of the bytes, and walks that text where the system follows the bytes, so where a folder is named by that text,
-// launch-film's copy takes the link for that folder (eachPlain), and makersmcp takes it so too. Given a kit named k then U+FFFD,
-// whose sub is a link to the bytes of k then 0xff, a folder that holds f.txt, the copy leaves sub out, so the f.txt that out/brand
-// holds under sub, as that folder holds it, is lost; with no folder by that text, the copy stops on sub and the call starts. In
-// place, brand/ in a folder named by such a text holds lnk, a link to the bytes of that folder's brand/ with 0xff or other bytes
-// that are no UTF-8 (e2 82, a sequence cut short, reads as one U+FFFD, c0 af as two and ed a0 80 as three), the folder named as
-// readlinkSync reads the target, so the copy leaves lnk out. A relative target is read so from the folder its link is in.
-test('a link whose target is not UTF-8 is taken where its text with U+FFFD names a folder, as realpathSync takes it', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
+// The path the system gives of a folder reaches Node as text, with U+FFFD where Node's UTF-8 decoder puts one for bytes that are no
+// UTF-8, one for each maximal ill formed part of them (e2 82, a sequence cut short, reads as one, c0 af as two and ed a0 80 as
+// three). launch-film's copy tells the folders it goes through apart by those texts (eachPlain), so it takes a link to a folder
+// named so for one it goes through that is named by the same text, and leaves the link out. makersmcp asks the system for the same
+// text and says so: given a kit named k then U+FFFD whose sub is a link to k then 0xff, brand/sub would be lost, and so would lnk in
+// a brand/ whose folder is named like the one lnk leads to. A link the system leads back to brand/ by such a name is left out too,
+// and one it leads to a folder elsewhere by one is not, whatever its text names: the kit refuses that one as one that leads out,
+// before it replaces anything, so the call starts. Each answer is held against the installed kit's own copy.
+test('a link whose target is not UTF-8 is told as launch-film\'s copy reads the path the system gives it, with U+FFFD where the name is no UTF-8', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const at = (...parts) => path.join(root, ...parts);
   // A path as bytes: the text, then bytes that are no UTF-8, then more text.
   const bytes = (text, more, after = '') => Buffer.concat([Buffer.from(text), Buffer.from(more), Buffer.from(after)]);
   const marker = JSON.stringify({ version: 1 });
   const copyPlain = launchFilmCopy();
+  let copies = 0;
+  // What the kit's own copy of a folder holds, the link it refuses it for, or that the system stopped it at a file. It copies each
+  // file by the place it found it at, as text, so it finds none in a folder reached by a name that is no UTF-8.
+  const copied = from => {
+    const to = at('copies', String(copies += 1));
+    try {
+      copyPlain(from, to);
+    } catch (error) {
+      if (error.code === 'ENOENT' && error.syscall === 'copyfile') return 'stopped';
+      if (error.held === undefined) throw error;
+      return `refused for ${error.held}`;
+    }
+    return fs.readdirSync(to);
+  };
   const call = (name, input) => buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS });
   try {
     mkdirSync(at('copies'));
-    for (const [kit, out, lookalike] of [['k', 'out', true], ['k2', 'out2', false]]) {
-      const given = at('w', lookalike ? `${kit}\ufffd` : kit);
+    // Given a kit whose sub is a link to a folder beside it named like it but for its last byte, by an absolute or a relative
+    // target, and brand/ holding sub as that folder holds it: lost where the kit is named by the text of that name.
+    for (const [kit, more, target] of [
+      ['k1\ufffd', 'k1', bytes(at('w', 'k1'), [0xff])],
+      ['k2\ufffd', 'k2', bytes(path.join('..', 'k2'), [0xff])],
+      ['k3', 'k3', bytes(at('w', 'k3'), [0xff])],
+    ]) {
+      const given = at('w', kit);
+      const out = `${more} film`;
       mkdirSync(given, { recursive: true });
       writeFileSync(path.join(given, 'brand.json'), marker);
-      mkdirSync(bytes(at('w', kit), [0xff]));
-      writeFileSync(bytes(at('w', kit), [0xff], `${path.sep}f.txt`), 'the same text');
-      symlinkSync(bytes(at('w', kit), [0xff]), path.join(given, 'sub'));
+      mkdirSync(bytes(at('w', more), [0xff]));
+      writeFileSync(bytes(at('w', more), [0xff], `${path.sep}f.txt`), 'the same text');
+      symlinkSync(target, path.join(given, 'sub'));
       mkdirSync(at(out, 'brand', 'sub'), { recursive: true });
       writeFileSync(at(out, 'brand', 'brand.json'), marker);
       writeFileSync(at(out, 'brand', 'sub', 'f.txt'), 'the same text');
+      const lost = kit !== more;
+      assert.deepEqual(copied(given), lost ? ['brand.json'] : 'refused for sub', kit);
       for (const name of ['make_launch_film', 'plan_launch_film']) {
-        if (lookalike) {
+        if (lost) {
           assert.throws(() => call(name, { brand: given, out_dir: at(out) }), {
             message: `${name} replaces the brand folder in ${at(out)} with a copy of ${given}, deleting what is there, and ${at(out, 'brand')} holds sub/, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.`,
-          }, name);
+          }, `${kit} ${name}`);
         } else {
-          assert.ok(member(call(name, { brand: given, out_dir: at(out) }), 'brand'), name);
+          assert.ok(member(call(name, { brand: given, out_dir: at(out) }), 'brand'), `${kit} ${name}`);
         }
       }
-      if (lookalike) {
-        copyPlain(given, at('copies', kit));
-        assert.deepEqual(fs.readdirSync(at('copies', kit)), ['brand.json'], 'launch-film\'s copy leaves sub out');
-      } else {
-        assert.throws(() => copyPlain(given, at('copies', kit)), { code: 'ENOENT' });
-      }
     }
+    // In place, brand/ of a folder with the link `held` in it, made by `make`: left out by the kit's copy, or refused by it.
+    const inPlace = (about, folder, held, left, make, copy = left ? ['brand.json'] : `refused for ${held}`) => {
+      const brand = path.join(folder, 'brand');
+      mkdirSync(brand, { recursive: true });
+      writeFileSync(path.join(brand, 'brand.json'), marker);
+      make(path.join(brand, held));
+      assert.deepEqual(copied(brand), copy, about);
+      for (const name of ['make_launch_film', 'plan_launch_film']) {
+        for (const input of [{ out_dir: folder }, { brand, out_dir: folder }]) {
+          const label = `${about}, ${name}, ${input.brand ? 'given brand/ itself' : 'from a website'}`;
+          if (left) {
+            assert.match(refusal(() => call(name, input)), new RegExp(`brand holds ${held} \\(a link the copy reads as one to a folder that holds it\\), which the copy the kit puts in the folder's place leaves out\\.`), label);
+          } else {
+            assert.ok(member(call(name, input), 'out'), label);
+          }
+        }
+      }
+    };
     // Each group of bytes with the count of U+FFFD the text holds for it, one for each maximal ill formed part.
     for (const [i, [more, marks]] of [[[0xff], 1], [[0xe2, 0x82], 1], [[0xc0, 0xaf], 2], [[0xed, 0xa0, 0x80], 3]].entries()) {
       const target = bytes(at(`o${i}`), more, `${path.sep}brand`);
-      symlinkSync(target, at(`text${i}`));
-      const folder = path.dirname(fs.readlinkSync(at(`text${i}`), 'utf8'));
-      assert.equal(folder, at(`o${i}${'\ufffd'.repeat(marks)}`), `${more}`);
-      mkdirSync(path.join(folder, 'brand'), { recursive: true });
-      writeFileSync(path.join(folder, 'brand', 'brand.json'), marker);
       mkdirSync(target, { recursive: true });
       writeFileSync(Buffer.concat([target, Buffer.from(`${path.sep}g.txt`)]), 'g');
-      symlinkSync(target, path.join(folder, 'brand', 'lnk'));
-      for (const input of [{ out_dir: folder }, { brand: path.join(folder, 'brand'), out_dir: folder }]) {
-        const said = refusal(() => call('plan_launch_film', input));
-        assert.match(said, /brand holds lnk \(a link the copy reads as one to a folder that holds it\), which the copy the kit puts in the folder's place leaves out\./, `${more} ${JSON.stringify(input)}`);
-      }
-      copyPlain(path.join(folder, 'brand'), at('copies', `o${i}`));
-      assert.deepEqual(fs.readdirSync(at('copies', `o${i}`)), ['brand.json'], `launch-film's copy leaves lnk out, ${more}`);
+      inPlace(`the bytes ${more}`, at(`o${i}${'\ufffd'.repeat(marks)}`), 'lnk', true, link => symlinkSync(target, link));
+      inPlace(`the bytes ${more}, in a folder of another name`, at(`p${i}`), 'lnk', false, link => symlinkSync(target, link));
     }
-    // The same with relative targets, read from the folder each link is in: in place, brand/ in r then U+FFFD holds lnk, a link to
-    // ../../r then 0xff then /brand; given, a kit named k3 then U+FFFD whose sub is a link to ../k3 then 0xff.
-    const rel = at('r\ufffd');
-    mkdirSync(path.join(rel, 'brand'), { recursive: true });
-    writeFileSync(path.join(rel, 'brand', 'brand.json'), marker);
     mkdirSync(bytes(at('r'), [0xff], `${path.sep}brand`), { recursive: true });
-    writeFileSync(bytes(at('r'), [0xff], `${path.sep}brand${path.sep}g.txt`), 'g');
-    symlinkSync(bytes(['..', '..', 'r'].join(path.sep), [0xff], `${path.sep}brand`), path.join(rel, 'brand', 'lnk'));
-    assert.equal(fs.realpathSync(path.join(rel, 'brand', 'lnk')), path.join(rel, 'brand'));
-    for (const input of [{ out_dir: rel }, { brand: path.join(rel, 'brand'), out_dir: rel }]) {
-      assert.match(refusal(() => call('plan_launch_film', input)), /brand holds lnk \(a link the copy reads as one to a folder that holds it\), which the copy the kit puts in the folder's place leaves out\./, `relative ${JSON.stringify(input)}`);
+    inPlace('a relative target', at('r\ufffd'), 'lnk', true, link => symlinkSync(bytes(['..', '..', 'r'].join(path.sep), [0xff], `${path.sep}brand`), link));
+    // A link the system leads back to brand/: to y then 0xff, a link back; to a link back in a folder so named; and to t, a link to
+    // such a link back. By their texts, none of which is there, they lead nowhere.
+    inPlace('a link back by one more link', at('back1'), 'g', true, link => {
+      symlinkSync(at('back1', 'brand'), bytes(at('y1'), [0xff]));
+      symlinkSync(bytes(at('y1'), [0xff]), link);
+    });
+    inPlace('a link back in a folder', at('back2'), 'g', true, link => {
+      mkdirSync(bytes(at('x2'), [0xff]));
+      symlinkSync(at('back2', 'brand'), bytes(at('x2'), [0xff], `${path.sep}sub`));
+      symlinkSync(bytes(at('x2'), [0xff], `${path.sep}sub`), link);
+    });
+    inPlace('a link back by a link on its way', at('back3'), 'g', true, link => {
+      symlinkSync(at('back3', 'brand'), bytes(at('y3'), [0xff]));
+      symlinkSync(bytes(at('y3'), [0xff]), at('t3'));
+      symlinkSync(at('t3'), link);
+    });
+    // One the system leads to M in s then 0xff, a folder, where its text names M in s then U+FFFD, a link back to brand/, by its
+    // own bytes or by a plain target.
+    for (const [i, target] of [bytes(at('v'), [0xff]), at('there1', 'brand')].entries()) {
+      inPlace(`a link elsewhere whose text names a link back, ${i}`, at(`there${i}`), 'g', false, link => {
+        mkdirSync(bytes(at(`s${i}`), [0xff], `${path.sep}M`), { recursive: true });
+        mkdirSync(at(`s${i}\ufffd`));
+        symlinkSync(target, at(`s${i}\ufffd`, 'M'));
+        if (i === 0) symlinkSync(at('there0', 'brand'), target);
+        symlinkSync(bytes(at(`s${i}`), [0xff], `${path.sep}M`), link);
+      });
     }
-    copyPlain(path.join(rel, 'brand'), at('copies', 'rel'));
-    assert.deepEqual(fs.readdirSync(at('copies', 'rel')), ['brand.json'], 'launch-film\'s copy leaves the relative lnk out');
-    const k3 = at('w', 'k3\ufffd');
-    mkdirSync(k3, { recursive: true });
-    writeFileSync(path.join(k3, 'brand.json'), marker);
-    mkdirSync(bytes(at('w', 'k3'), [0xff]));
-    writeFileSync(bytes(at('w', 'k3'), [0xff], `${path.sep}f.txt`), 'the same text');
-    symlinkSync(bytes(path.join('..', 'k3'), [0xff]), path.join(k3, 'sub'));
-    assert.equal(fs.realpathSync(path.join(k3, 'sub')), k3);
-    mkdirSync(at('out3', 'brand', 'sub'), { recursive: true });
-    writeFileSync(at('out3', 'brand', 'brand.json'), marker);
-    writeFileSync(at('out3', 'brand', 'sub', 'f.txt'), 'the same text');
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.throws(() => call(name, { brand: k3, out_dir: at('out3') }), {
-        message: `${name} replaces the brand folder in ${at('out3')} with a copy of ${k3}, deleting what is there, and ${at('out3', 'brand')} holds sub/, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.`,
-      }, `relative ${name}`);
-    }
-    copyPlain(k3, at('copies', 'k3'));
-    assert.deepEqual(fs.readdirSync(at('copies', 'k3')), ['brand.json'], 'launch-film\'s copy leaves the relative sub out');
-    // L in a then U+FFFD is a link to the bytes of a then 0xff then /L/sub, a folder the system follows it to, but its text goes
-    // through L again, so realpathSync never ends on it and launch-film's own copy of a brand/ that holds a link to L never ends
-    // either: the call is refused as one whose path the copy reads through more than 40 links.
-    mkdirSync(bytes(at('a'), [0xff], `${path.sep}L${path.sep}sub`), { recursive: true });
-    mkdirSync(at('a\ufffd'));
-    symlinkSync(bytes(at('a'), [0xff], `${path.sep}L${path.sep}sub`), at('a\ufffd', 'L'));
-    mkdirSync(at('loop', 'brand'), { recursive: true });
-    writeFileSync(at('loop', 'brand', 'brand.json'), marker);
-    symlinkSync(at('a\ufffd', 'L'), at('loop', 'brand', 'e'));
-    assert.ok(refusal(() => call('plan_launch_film', { out_dir: at('loop') })).includes(`launch-film's copy reads the path of ${at('loop', 'brand', 'e')} through more than 40 links`));
-    // Deciding a link by its text walks that text as realpathSync does, each link on it by its text too. Here brand/ holds e, a
-    // link to the bytes of q then 0xff then /M, a folder; by its text e names M in q then U+FFFD, a link to the bytes of z then 0xff
-    // then /e2, a link back to e, and M by its text names nothing. realpathSync stops on M and launch-film's copy of brand/ fails,
-    // so nothing is lost and the call starts, as in 0.2.4, where a walk that took M by its bytes would come back to e for good.
-    mkdirSync(bytes(at('q'), [0xff], `${path.sep}M`), { recursive: true });
-    mkdirSync(at('q\ufffd'));
-    mkdirSync(bytes(at('z'), [0xff]));
-    mkdirSync(at('loop2', 'brand'), { recursive: true });
-    writeFileSync(at('loop2', 'brand', 'brand.json'), marker);
-    symlinkSync(at('loop2', 'brand', 'e'), bytes(at('z'), [0xff], `${path.sep}e2`));
-    symlinkSync(bytes(at('z'), [0xff], `${path.sep}e2`), at('q\ufffd', 'M'));
-    symlinkSync(bytes(at('q'), [0xff], `${path.sep}M`), at('loop2', 'brand', 'e'));
-    assert.throws(() => fs.realpathSync(at('loop2', 'brand', 'e')), { code: 'ENOENT' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const line = lineOf(call(name, { out_dir: at('loop2') }));
-      assert.equal(line.out, at('loop2'), name);
-    }
-    assert.throws(() => copyPlain(at('loop2', 'brand'), at('copies', 'loop2')), { code: 'ENOENT' });
-    // A walk that went on from a link taken by its bytes is one realpathSync stopped: brand/ holds f, a link to Z/Y; Z is a link to
-    // the bytes of n then 0xff, taken by its text, n then U+FFFD, a folder there too; Y in it is a link to the bytes of m then 0xff,
-    // whose text names nothing, so it is taken by its bytes, and m then 0xff is a link back to Z/Y. The look comes back to Z/Y for
-    // good, while realpathSync stops on Y and the copy fails, so the call starts, as in 0.2.4.
-    mkdirSync(bytes(at('n'), [0xff], `${path.sep}Y`), { recursive: true });
-    mkdirSync(at('n\ufffd'));
-    symlinkSync(bytes(at('n'), [0xff]), at('Z'));
-    symlinkSync(bytes(at('m'), [0xff]), at('n\ufffd', 'Y'));
-    symlinkSync(at('Z', 'Y'), bytes(at('m'), [0xff]));
-    mkdirSync(at('loop3', 'brand'), { recursive: true });
-    writeFileSync(at('loop3', 'brand', 'brand.json'), marker);
-    symlinkSync(at('Z', 'Y'), at('loop3', 'brand', 'f'));
-    assert.throws(() => fs.realpathSync(at('loop3', 'brand', 'f')), { code: 'ENOENT' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const line = lineOf(call(name, { out_dir: at('loop3') }));
-      assert.equal(line.out, at('loop3'), name);
-    }
-    assert.throws(() => copyPlain(at('loop3', 'brand'), at('copies', 'loop3')), { code: 'ENOENT' });
-    // So a text is taken only where realpathSync finds it: brand/ holds g, a link to the bytes of s then 0xff then /M, a folder,
-    // and by its text g names M in s then U+FFFD, a link to the bytes of v then 0xff, a link back to brand/, while M by its text
-    // names nothing. realpathSync stops on M and the copy fails, so g is no link back to brand/ and the call starts.
-    mkdirSync(bytes(at('s'), [0xff], `${path.sep}M`), { recursive: true });
-    mkdirSync(at('s\ufffd'));
-    mkdirSync(at('loop4', 'brand'), { recursive: true });
-    writeFileSync(at('loop4', 'brand', 'brand.json'), marker);
-    symlinkSync(at('loop4', 'brand'), bytes(at('v'), [0xff]));
-    symlinkSync(bytes(at('v'), [0xff]), at('s\ufffd', 'M'));
-    symlinkSync(bytes(at('s'), [0xff], `${path.sep}M`), at('loop4', 'brand', 'g'));
-    assert.throws(() => fs.realpathSync(at('loop4', 'brand', 'g')), { code: 'ENOENT' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const line = lineOf(call(name, { out_dir: at('loop4') }));
-      assert.equal(line.out, at('loop4'), name);
-    }
-    assert.throws(() => copyPlain(at('loop4', 'brand'), at('copies', 'loop4')), { code: 'ENOENT' });
-    // A walk of an entry ends with nothing at a link the look takes by its bytes, as realpathSync stops on it and the copy fails:
-    // brand/ holds g, a link to the bytes of y then 0xff, a link back to brand/, or g2, a link to the bytes of x then 0xff then
-    // /sub, where sub is such a link, and y and x then U+FFFD are not there. A walk on by those bytes would come back to brand/
-    // and tell g as a link the copy reads as one to a folder that holds it; the call starts, as in 0.2.4.
-    for (const [out, make] of [
-      ['trail', () => {
-        symlinkSync(at('trail', 'brand'), bytes(at('y'), [0xff]));
-        symlinkSync(bytes(at('y'), [0xff]), at('trail', 'brand', 'g'));
-        return at('trail', 'brand', 'g');
-      }],
-      ['trail2', () => {
-        mkdirSync(bytes(at('x'), [0xff]));
-        symlinkSync(at('trail2', 'brand'), bytes(at('x'), [0xff], `${path.sep}sub`));
-        symlinkSync(bytes(at('x'), [0xff], `${path.sep}sub`), at('trail2', 'brand', 'g2'));
-        return at('trail2', 'brand', 'g2');
-      }],
-    ]) {
-      mkdirSync(at(out, 'brand'), { recursive: true });
-      writeFileSync(at(out, 'brand', 'brand.json'), marker);
-      const g = make();
-      assert.ok(fs.statSync(g).isDirectory(), out);
-      assert.throws(() => fs.realpathSync(g), { code: 'ENOENT' }, out);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const line = lineOf(call(name, { out_dir: at(out) }));
-        assert.equal(line.out, at(out), `${out} ${name}`);
-      }
-      assert.throws(() => copyPlain(at(out, 'brand'), at('copies', out)), { code: 'ENOENT' }, out);
-    }
-    // So does one that meets such a link on its way after the entry's own: h is a link to t, a link to the bytes of y2 then 0xff,
-    // a link back to brand/, and y2 then U+FFFD is not there.
-    mkdirSync(at('trail3', 'brand'), { recursive: true });
-    writeFileSync(at('trail3', 'brand', 'brand.json'), marker);
-    symlinkSync(at('trail3', 'brand'), bytes(at('y2'), [0xff]));
-    symlinkSync(bytes(at('y2'), [0xff]), at('t'));
-    symlinkSync(at('t'), at('trail3', 'brand', 'h'));
-    assert.throws(() => fs.realpathSync(at('trail3', 'brand', 'h')), { code: 'ENOENT' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      const line = lineOf(call(name, { out_dir: at('trail3') }));
-      assert.equal(line.out, at('trail3'), `trail3 ${name}`);
-    }
-    assert.throws(() => copyPlain(at('trail3', 'brand'), at('copies', 'trail3')), { code: 'ENOENT' });
-    // The folder copied itself is walked on by such bytes, so a link back to it there is told as 0.2.4 told it, and whether a
-    // text is taken is decided as realpathSync reads it, a link on its way taken by its bytes ending that walk: rbL is a link to
-    // the bytes of rbe then 0xff then /M, a plain folder that holds film/brand/ with loop, a link to itself; by its text rbL names
-    // M in rbe then U+FFFD, a link to the bytes of rbf then 0xff, whose text names nothing, and rbf then 0xff holds film/brand/
-    // with no such link. realpathSync stops on that M; a walk that went on by its bytes would take rbL by its text and find no loop.
-    mkdirSync(bytes(at('rbe'), [0xff], [path.sep, 'M', path.sep, 'film', path.sep, 'brand'].join('')), { recursive: true });
-    writeFileSync(bytes(at('rbe'), [0xff], [path.sep, 'M', path.sep, 'film', path.sep, 'brand', path.sep, 'brand.json'].join('')), marker);
-    symlinkSync('.', bytes(at('rbe'), [0xff], [path.sep, 'M', path.sep, 'film', path.sep, 'brand', path.sep, 'loop'].join('')));
-    mkdirSync(bytes(at('rbf'), [0xff], [path.sep, 'film', path.sep, 'brand'].join('')), { recursive: true });
-    writeFileSync(bytes(at('rbf'), [0xff], [path.sep, 'film', path.sep, 'brand', path.sep, 'brand.json'].join('')), marker);
-    mkdirSync(at('rbe\ufffd'));
-    symlinkSync(bytes(at('rbf'), [0xff]), at('rbe\ufffd', 'M'));
-    symlinkSync(bytes(at('rbe'), [0xff], `${path.sep}M`), at('rbL'));
-    assert.throws(() => fs.realpathSync(at('rbL', 'film', 'brand')), { code: 'ENOENT' });
-    assert.match(refusal(() => call('plan_launch_film', { out_dir: at('rbL', 'film') })), /brand holds loop \(a link the copy reads as one to a folder that holds it\), which the copy the kit puts in the folder's place leaves out\./);
+    // The film's folder itself given through a link whose target is not UTF-8: a link in brand/ to itself would be left out there too,
+    // and the kit stops at the first file, before it replaces anything.
+    const real = bytes(at('rb'), [0xff], `${path.sep}film${path.sep}brand`);
+    mkdirSync(real, { recursive: true });
+    symlinkSync(bytes(at('rb'), [0xff]), at('rbL'));
+    inPlace('a folder reached so', at('rbL', 'film'), 'loop', true, link => symlinkSync('.', link), 'stopped');
   } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// The look decides once for each link whose target is not UTF-8 whether the copy walks its text, so a chain of such links is
-// walked once for each: here brand/ holds e, a link to the bytes of c/d1 then 0xff then /n, and in each of c/dI then U+FFFD and
-// c/dI then 0xff, n is a link to the bytes of c/dI+1 then 0xff then /n, 16 in all, the last n a folder. realpathSync walks the
-// U+FFFD folders, and a look that walked the text of each link again for each link before it would walk the chain about 2 to the
-// 16 times. path.resolve is counted, as each step of such a walk calls it.
-test('the copy\'s look walks the text of each link whose target is not UTF-8 once, through a chain of such links', { skip: process.platform !== 'linux' && 'its cases are held on Linux alone, where CI runs' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const bytes = (text, more = [], after = '') => Buffer.concat([Buffer.from(text), Buffer.from(more), Buffer.from(after)]);
-  const { resolve } = path;
-  const links = 16;
-  const most = 4 * links * links;
-  let calls = 0;
-  try {
-    const chain = path.join(root, 'c');
-    mkdirSync(chain);
-    for (let i = 1; i <= links; i++) {
-      for (const dir of [bytes(path.join(chain, `d${i}`), [0xff]), bytes(path.join(chain, `d${i}\ufffd`))]) {
-        mkdirSync(dir);
-        const next = Buffer.concat([dir, Buffer.from(`${path.sep}n`)]);
-        if (i === links) mkdirSync(next);
-        else symlinkSync(bytes(path.join(chain, `d${i + 1}`), [0xff], `${path.sep}n`), next);
-      }
-    }
-    const brand = path.join(root, 'out', 'brand');
-    mkdirSync(brand, { recursive: true });
-    writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ version: 1 }));
-    symlinkSync(bytes(path.join(chain, 'd1'), [0xff], `${path.sep}n`), path.join(brand, 'e'));
-    assert.equal(fs.realpathSync(path.join(brand, 'e')), path.join(chain, `d${links}\ufffd`, 'n'));
-    path.resolve = (...parts) => {
-      calls += 1;
-      if (calls > most) throw new Error(`more than ${most} calls of path.resolve`);
-      return resolve(...parts);
-    };
-    let said;
-    try {
-      said = member(buildCommand(tool('make_launch_film'), { url: 'https://acme.com', out_dir: path.join(root, 'out') }, { baseDir: root, installed: USED_KITS }), 'out') ? 'started' : 'no out folder';
-    } catch (error) {
-      said = error.message;
-    }
-    path.resolve = resolve;
-    assert.ok(calls <= most, `${calls} calls of path.resolve for ${links} links`);
-    assert.equal(said, 'started');
-  } finally {
-    path.resolve = resolve;
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -10325,15 +9981,16 @@ test('a brand/ link whose way holds a name longer than the disk takes is told as
   }
 });
 
-// The paths realpathSync gives the copy's folders are found as makersmcp walks them, each link read once from the folder it is in
-// and each path met looked at once, while a realpath of each link would look at every folder above it again. Here brand/ 200 folders down holds 1,000 links to a folder beside it and
-// 1,000 to itself, from a website and given brand/ itself, and kits given 200 folders down hold 1,000 links to files and 1,000 to
-// folders of theirs that brand/ holds too. A call of realpathSync counts once for each name of its path, and a start that makes
-// more calls than a few for each entry and the depth a few times is stopped at once. The answers are those of a realpath of each.
-// Under confine, where each link the check would follow is held to the confined folder first, the same bound holds. Each link
-// is read once, counted by the bytes of its path, apart from the walks of the look that holds paths to baseDir under confine,
-// which read it once more by design.
-test('the copy of brand/ reads each link once from the folder it is in, whatever the depth of that folder', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, async () => {
+// The check of a brand folder makes a few calls on the file system for each entry, whatever the depth of the folder: the system is
+// asked for the path of the folder copied and of each link to a folder once, for none of a plain folder of brand/, as that is the
+// path of the folder it is in and its name, and for none of a link to a file. Here brand/ 60 folders down holds 300 links to a
+// folder beside it and 300 to itself, from a website and given brand/ itself, and kits given 60 folders down hold 300 links to
+// files and 300 to folders of theirs that brand/ holds too. A start that makes more calls than a few for each entry and the
+// depth a few times is stopped at once. Under confine, where each link the check would follow is held to the confined folder
+// first, the same bound holds. A link's target is read where the check walks through it to the folder of a file, once, counted by
+// the bytes of its path, apart from the walks of the look that holds paths to baseDir under confine, which read it once more by
+// design.
+test('the check of a brand folder asks the system for the path of each link to a folder once, and makes a few calls for each entry, whatever the depth of the folder', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, async () => {
   const { Places } = await import('../dist/args.js');
   const { walkDown } = Places.prototype;
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
@@ -10345,8 +10002,8 @@ test('the copy of brand/ reads each link once from the folder it is in, whatever
   let holding = false;
   let reads = new Map();
   try {
-    const levels = 200;
-    const links = 1000;
+    const levels = 60;
+    const links = 300;
     const out = path.join(baseDir, ...Array(levels).fill('q'), 'out');
     mkdirSync(path.join(out, 'brand'), { recursive: true });
     mkdirSync(path.join(out, 'side'));
@@ -10371,13 +10028,15 @@ test('the copy of brand/ reads each link once from the folder it is in, whatever
     }
     const most = 10 * 2 * links + 4 * levels + 20 * baseDir.split(path.sep).length + 200;
     let calls = 0;
-    const count = weight => {
-      calls += weight;
+    // The calls that ask the system for a path, among them.
+    let asked = 0;
+    const count = () => {
+      calls += 1;
       if (calls > most) throw new Error(`more than ${most} calls on the file system`);
     };
     for (const name of counted) {
       fs[name] = Object.assign((...rest) => {
-        count(name === 'realpathSync' ? String(rest[0]).split(path.sep).length : 1);
+        count();
         if (name === 'readlinkSync' && !holding) {
           const link = (Buffer.isBuffer(rest[0]) ? rest[0] : Buffer.from(String(rest[0]), 'utf8')).toString('latin1');
           if (inside.some(folder => link.startsWith(folder))) reads.set(link, (reads.get(link) ?? 0) + 1);
@@ -10386,7 +10045,8 @@ test('the copy of brand/ reads each link once from the folder it is in, whatever
       }, original[name]);
     }
     fs.realpathSync.native = (...rest) => {
-      count(String(rest[0]).split(path.sep).length);
+      count();
+      asked += 1;
       return original.realpathSync.native(...rest);
     };
     syncBuiltinESMExports();
@@ -10401,17 +10061,18 @@ test('the copy of brand/ reads each link once from the folder it is in, whatever
     };
     const film = tool('make_launch_film');
     const url = 'https://acme.com';
-    const toItself = `${out}${path.sep}brand holds d0 (a link the copy reads as one to a folder that holds it), d1 (a link the copy reads as one to a folder that holds it), d10 (a link the copy reads as one to a folder that holds it) and 997 more, which the copy the kit puts in the folder's place leaves out.`;
+    const toItself = `${out}${path.sep}brand holds d0 (a link the copy reads as one to a folder that holds it), d1 (a link the copy reads as one to a folder that holds it), d10 (a link the copy reads as one to a folder that holds it) and ${links - 3} more, which the copy the kit puts in the folder's place leaves out.`;
     for (const confine of [false, true]) {
       const context = { baseDir, installed: USED_KITS, confine };
-      for (const [shape, input, answer] of [
-        ['from a website', { url, out_dir: out }, toItself],
-        ['given brand/ itself', { url, brand: path.join(out, 'brand'), out_dir: out }, toItself],
-        ['given a kit whose links lead to its files', { url, brand: path.join(given, 'files'), out_dir: path.join(baseDir, 'files') }],
-        ['given a kit whose links lead to its folders', { url, brand: path.join(given, 'folders'), out_dir: path.join(baseDir, 'folders') }],
+      for (const [shape, input, toFolders, read, answer] of [
+        ['from a website', { url, out_dir: out }, 2 * links, 0, toItself],
+        ['given brand/ itself', { url, brand: path.join(out, 'brand'), out_dir: out }, 2 * links, 0, toItself],
+        ['given a kit whose links lead to its files', { url, brand: path.join(given, 'files'), out_dir: path.join(baseDir, 'files') }, 0, links],
+        ['given a kit whose links lead to its folders', { url, brand: path.join(given, 'folders'), out_dir: path.join(baseDir, 'folders') }, links, 0],
       ]) {
         const label = `${shape}${confine ? ', under confine' : ''}`;
         calls = 0;
+        asked = 0;
         reads = new Map();
         let said;
         try {
@@ -10422,8 +10083,9 @@ test('the copy of brand/ reads each link once from the folder it is in, whatever
         assert.ok(calls <= most, `${label}: ${calls} calls on the file system for ${2 * links} entries ${levels} folders down`);
         if (answer === undefined) assert.equal(said, 'started', label);
         else assert.ok(said.includes(answer), `${label}: ${said}`);
+        assert.equal(asked, toFolders + 1, `${label}: paths asked for`);
         const twice = [...reads].filter(([, times]) => times > 1);
-        assert.ok(reads.size >= links, `${label}: ${reads.size} links read`);
+        assert.equal(reads.size, read, `${label}: links read`);
         assert.deepEqual(twice.slice(0, 2).map(([link, times]) => `${path.basename(link)} ${times} times`), [], `${label}: ${twice.length} links read more than once`);
       }
     }
@@ -10461,11 +10123,11 @@ test('a confined backend whose folder is given through one link above it starts 
   }
 });
 
-// Under confine the guard of the copy's look gives true for a folder above a path the copy reads the confined folder by, as the link
-// the host puts above it here, one of the folder's own (CopyGuard.link): the look stats that link as the system follows it, where it
-// reads any other link outside the folder with lstat alone. From a website the look goes through brand/ by its path, so it meets
-// the host's link on the way and gives it a stat besides its lstat.
-test('under confine the copy\'s look stats the link the host puts above the confined folder, one of the folder\'s own, as well as reading it with lstat', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// Under confine the look that walks a link of the kit given to the folder of the file it leads to may stat a folder above a path
+// that leads to the confined folder, as the link the host puts above it here, one of the folder's own (LinkHold), where it reads
+// any other link outside the folder with lstat alone. The kit given holds alias, a link to its logo.svg, or that file under both
+// names, as brand/ does: with the link the look meets the host's link on the way, and gives it a stat besides its lstat.
+test('under confine the look that follows a link of the kit given stats the link the host puts above the confined folder, one of the folder\'s own, as well as reading it with lstat', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const through = path.join(root, 'through');
   const counted = ['statSync', 'lstatSync'];
@@ -10474,10 +10136,15 @@ test('under confine the copy\'s look stats the link the host puts above the conf
     mkdirSync(path.join(root, 'real', 'job'), { recursive: true });
     symlinkSync(path.join(root, 'real'), through);
     const baseDir = path.join(through, 'job');
-    mkdirSync(path.join(baseDir, 'film', 'brand'), { recursive: true });
-    writeFileSync(path.join(baseDir, 'film', 'brand', 'brand.json'), JSON.stringify({ version: 1 }));
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      // The calls on the host's link itself while the call is checked, by function.
+    for (const folder of [['film', 'brand'], ['linked'], ['plain']].map(parts => path.join(baseDir, ...parts))) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(path.join(folder, 'brand.json'), JSON.stringify({ version: 1 }));
+      writeFileSync(path.join(folder, 'logo.svg'), '<svg/>');
+      if (path.basename(folder) === 'linked') symlinkSync('logo.svg', path.join(folder, 'alias'));
+      else writeFileSync(path.join(folder, 'alias'), '<svg/>');
+    }
+    // The calls on the host's link itself while a call with that kit is checked, by function.
+    const callsWith = (name, brand) => {
       const calls = Object.fromEntries(counted.map(each => [each, 0]));
       for (const each of counted) {
         fs[each] = function (file, ...rest) {
@@ -10488,13 +10155,17 @@ test('under confine the copy\'s look stats the link the host puts above the conf
       syncBuiltinESMExports();
       let built;
       try {
-        built = buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, { baseDir, installed: USED_KITS, confine: true });
+        built = buildCommand(tool(name), { url: 'https://acme.com', brand, out_dir: 'film' }, { baseDir, installed: USED_KITS, confine: true });
       } finally {
         Object.assign(fs, original);
         syncBuiltinESMExports();
       }
-      assert.equal(lineOf(built).out, path.join(baseDir, 'film'), name);
-      assert.ok(calls.statSync > 0 && calls.lstatSync > 0, `${name}: ${JSON.stringify(calls)} on the host's link`);
+      assert.equal(lineOf(built).out, path.join(baseDir, 'film'), `${name} ${brand}`);
+      return calls;
+    };
+    for (const name of ['make_launch_film', 'plan_launch_film']) {
+      const [plain, linked] = [callsWith(name, 'plain'), callsWith(name, 'linked')];
+      assert.ok(linked.statSync > plain.statSync && linked.lstatSync > plain.lstatSync, `${name}: ${JSON.stringify(linked)} on the host's link with a link in the kit, ${JSON.stringify(plain)} without`);
     }
   } finally {
     Object.assign(fs, original);
@@ -10580,179 +10251,81 @@ test('a confined backend whose folder is given through two or three links, one t
   }
 });
 
-// Under confine the copy's refusal, which says the kit's copy reads a link by its target's text, names the link whose text leads
-// the copy outside, never a plain folder under it, and writes it as the call gives the confined folder: out, a link to m/../../OUT
-// where m leads two levels down, is OUT in the job to the system and OUT beside the job to the copy. A folder the copy starts at by
-// a path that goes through a link outside the confined folder has no target, and is told in other words (the next test). Under a
-// link whose target's text holds .. after another link, the copy's look holds each path it walks to the folder as given and that
-// folder's real path alone, and the call is refused where the walk meets a link whose text leads outside both, which need not be
-// the first link on the folder's way. A link is told by the check that meets it first. The look checks where the system leads
-// each link it meets in the real folder, by the link's path there, before it walks the link's text; the walk of brand/, the
-// folder the kit replaces, checks so each link it follows there, by its path as the call gives it, before it follows it. So G
-// under E and under E2 and evil under L3, which the system leads outside, are told by those paths in the outside words, whatever
-// their text, and N under L3, a link to a name that is not UTF-8, by its path in the words of a link makersmcp cannot follow.
-test('under confine the copy\'s look names the link whose text leads the copy outside, as the folder is given, under a link with .. after another link too, first on its way or after another link, and a plain brand/ under such a link starts where its text and the system read it alike, while a link within the folder that the system leads outside it is told as outside by its path where the check meets it, and one there to a name that is not UTF-8, on Linux, as a link makersmcp cannot follow', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// Under confine the confined folder itself and the folder a call saves in may be given through links whose target holds .. after
+// another link, which the system climbs from where that link leads, while the target's text names nothing, another folder or a place
+// outside. launch-film's copy asks the system where such a path leads (copiedPath), and so does the check, so a call starts wherever
+// the system leads it inside, whatever the text names: out, a link to m/../../OUT where m leads two levels down, is OUT in the job;
+// L and L2 lead through x, a link to deep/a, to deep/real, where their texts name real beside the job, which is not there, and real2,
+// a link to it; T leads to L2, and B, A/B and A2/C/B to it by a relative target below plain folders and links; and job in F/G, E/G and
+// E2/G leads back into the job through a link in the job itself that climbs out of it or beside it.
+test('under confine a folder given through a link whose target holds .. after another link is taken where the system leads it, whatever its text names, first on its way or after another link', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const put = (file, body) => {
+  const at = (...parts) => path.join(root, ...parts);
+  const brandIn = folder => {
+    mkdirSync(path.join(folder, 'brand'), { recursive: true });
+    writeFileSync(path.join(folder, 'brand', 'brand.json'), JSON.stringify({ version: 1 }));
+  };
+  // A target given as a list is joined by hand, as path.join would fold x/.. away.
+  const link = (target, file) => {
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, body);
+    symlinkSync(Array.isArray(target) ? target.join(path.sep) : target, file);
   };
-  const marker = JSON.stringify({ version: 1 });
-  const answer = (name, baseDir, outDir) => {
-    try {
-      buildCommand(tool(name), { url: 'https://acme.com', out_dir: outDir }, { baseDir, installed: USED_KITS, confine: true });
-      return 'start';
-    } catch (error) {
-      if (!(error instanceof ArgumentError)) throw error;
-      return error.message;
-    }
-  };
-  const words = (link, baseDir) => `out_dir: the kit's copy reads ${link} by its target's text, which leads it outside ${baseDir}, the only folder this server reads from.`;
   try {
-    const job = path.join(root, 'one', 'job');
+    const job = at('one', 'job');
     mkdirSync(path.join(job, 'a', 'b'), { recursive: true });
-    symlinkSync(path.join(job, 'a', 'b'), path.join(job, 'm'));
-    put(path.join(job, 'OUT', 'brand', 'brand.json'), marker);
-    symlinkSync(['m', '..', '..', 'OUT'].join(path.sep), path.join(job, 'out'));
-    symlinkSync(path.join(root, 'one'), path.join(root, 'through'));
-    assert.equal(fs.realpathSync.native(path.join(job, 'out')), path.join(job, 'OUT'));
-    for (const baseDir of [job, path.join(root, 'through', 'job')]) {
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.equal(answer(name, baseDir, 'out'), words(path.join(baseDir, 'out'), baseDir), `${baseDir} ${name}`);
-      }
-    }
-    // L leads to x/../real, where x leads to deep/a: the system reads deep/real, the copy's text real, which is not there. L2 leads
-    // to x/../real2, deep/real2 to the system and real2 beside it to the copy, each a link to deep/real.
-    mkdirSync(path.join(root, 'deep', 'a'), { recursive: true });
-    put(path.join(root, 'deep', 'real', 'job', 'film', 'brand', 'brand.json'), marker);
-    symlinkSync(path.join(root, 'deep', 'a'), path.join(root, 'x'));
-    symlinkSync(['x', '..', 'real'].join(path.sep), path.join(root, 'L'));
-    symlinkSync(['x', '..', 'real2'].join(path.sep), path.join(root, 'L2'));
-    symlinkSync(path.join(root, 'deep', 'real'), path.join(root, 'deep', 'real2'));
-    symlinkSync(path.join(root, 'deep', 'real'), path.join(root, 'real2'));
-    assert.throws(() => fs.realpathSync(path.join(root, 'L', 'job')), { code: 'ENOENT' });
-    assert.equal(fs.realpathSync(path.join(root, 'L2', 'job')), path.join(root, 'deep', 'real', 'job'));
-    for (const link of ['L', 'L2']) {
-      const baseDir = path.join(root, link, 'job');
-      assert.equal(fs.realpathSync.native(baseDir), path.join(root, 'deep', 'real', 'job'), link);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.equal(answer(name, baseDir, 'film'), words(path.join(root, link), baseDir), `${link} ${name}`);
-      }
-    }
-    // T leads to L2, so L2 is the second link on the way of the folder under T, which is refused too, naming T.
-    symlinkSync(path.join(root, 'L2'), path.join(root, 'T'));
-    const later = path.join(root, 'T', 'job');
-    assert.equal(fs.realpathSync.native(later), path.join(root, 'deep', 'real', 'job'));
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.equal(answer(name, later, 'film'), words(path.join(root, 'T'), later), `T ${name}`);
-    }
-    // B, a link to ../x/../real2 in the plain folder sub, is the first link on the way of sub/B/job and is named. A leads to sub,
-    // and A2 to s1, whose C leads to sub: each is the first link on the way of the folder under B given through it, and is
-    // named, though it leads neither to B nor to a link to B.
-    mkdirSync(path.join(root, 'sub'));
-    mkdirSync(path.join(root, 's1'));
-    symlinkSync(['..', 'x', '..', 'real2'].join(path.sep), path.join(root, 'sub', 'B'));
-    symlinkSync(path.join(root, 'sub'), path.join(root, 'A'));
-    symlinkSync(path.join(root, 'sub'), path.join(root, 's1', 'C'));
-    symlinkSync(path.join(root, 's1'), path.join(root, 'A2'));
-    for (const [names, first] of [[['sub', 'B'], ['sub', 'B']], [['A', 'B'], ['A']], [['A2', 'C', 'B'], ['A2']]]) {
-      const baseDir = path.join(root, ...names, 'job');
-      assert.equal(fs.realpathSync.native(baseDir), path.join(root, 'deep', 'real', 'job'), names.join('/'));
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.equal(answer(name, baseDir, 'film'), words(path.join(root, ...first), baseDir), `${names.join('/')} ${name}`);
-      }
-    }
-    // F leads to w/p, whose G leads to ../x/../.. with x a link to w/a/b, and job in w leads to .: the system reads F/G/job as w,
-    // the copy's text reads F as w/p, in w, and G as the folder above w. So G, the second link on the way, is named, through the
-    // folder as given. E leads to v/y/job, whose G leads to x/../y with x a link to v/q: the copy's text reads G as v/y/job/y,
-    // which is not there, and the system as v/y, outside, so the hold refuses G where the walk meets it in v/y/job. E2 leads to
-    // v2/y/job, whose G leads to x/../../y with x a link to v2/a/b: the copy's text reads G as v2/y/y, outside both, and the system
-    // as v2/y, outside too, and the hold refuses G first, by its path in v2/y/job, not as the call gives the folder.
-    const w = path.join(root, 'w');
-    mkdirSync(path.join(w, 'p'), { recursive: true });
+    link(path.join(job, 'a', 'b'), path.join(job, 'm'));
+    brandIn(path.join(job, 'OUT'));
+    link(['m', '..', '..', 'OUT'], path.join(job, 'out'));
+    link(at('one'), at('through'));
+    const real = at('deep', 'real', 'job');
+    mkdirSync(at('deep', 'a'), { recursive: true });
+    brandIn(path.join(real, 'film'));
+    link(at('deep', 'a'), at('x'));
+    link(['x', '..', 'real'], at('L'));
+    link(['x', '..', 'real2'], at('L2'));
+    link(at('deep', 'real'), at('deep', 'real2'));
+    link(at('deep', 'real'), at('real2'));
+    link(at('L2'), at('T'));
+    link(['..', 'x', '..', 'real2'], at('sub', 'B'));
+    link(at('sub'), at('A'));
+    link(at('sub'), at('s1', 'C'));
+    link(at('s1'), at('A2'));
+    // F leads to w/p, whose G leads by x, a link to w/a/b, to w, where job is a link to itself; E and E2 lead to a job whose G leads
+    // by x, a link beside or below it, to the folder that holds the job.
+    const w = at('w');
     mkdirSync(path.join(w, 'a', 'b'), { recursive: true });
-    put(path.join(w, 'film', 'brand', 'brand.json'), marker);
-    symlinkSync(path.join(w, 'a', 'b'), path.join(w, 'x'));
-    symlinkSync(['..', 'x', '..', '..'].join(path.sep), path.join(w, 'p', 'G'));
-    symlinkSync('.', path.join(w, 'job'));
-    symlinkSync(path.join(w, 'p'), path.join(root, 'F'));
-    const throughF = path.join(root, 'F', 'G', 'job');
-    assert.equal(fs.realpathSync.native(throughF), w);
-    assert.throws(() => fs.realpathSync(throughF), { code: 'ENOENT' });
-    const v = path.join(root, 'v', 'y', 'job');
-    put(path.join(v, 'film', 'brand', 'brand.json'), marker);
-    mkdirSync(path.join(root, 'v', 'q'));
-    symlinkSync(path.join(root, 'v', 'q'), path.join(v, 'x'));
-    symlinkSync(['x', '..', 'y'].join(path.sep), path.join(v, 'G'));
-    symlinkSync(v, path.join(root, 'E'));
-    const throughE = path.join(root, 'E', 'G', 'job');
-    assert.equal(fs.realpathSync.native(throughE), v);
-    assert.throws(() => fs.realpathSync(throughE), { code: 'ENOENT' });
-    const v2 = path.join(root, 'v2', 'y', 'job');
-    put(path.join(v2, 'film', 'brand', 'brand.json'), marker);
-    mkdirSync(path.join(root, 'v2', 'a', 'b'), { recursive: true });
-    symlinkSync(path.join(root, 'v2', 'a', 'b'), path.join(v2, 'x'));
-    symlinkSync(['x', '..', '..', 'y'].join(path.sep), path.join(v2, 'G'));
-    symlinkSync(v2, path.join(root, 'E2'));
-    const throughE2 = path.join(root, 'E2', 'G', 'job');
-    assert.equal(fs.realpathSync.native(throughE2), v2);
-    assert.throws(() => fs.realpathSync(throughE2), { code: 'ENOENT' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.equal(answer(name, throughF, 'film'), words(path.join(throughF, 'p', 'G'), throughF), `F/G/job ${name}`);
-      assert.equal(answer(name, throughE, 'film'), `out_dir: ${path.join(v, 'G')} is outside ${throughE}, the only folder this server reads from`, `E/G/job ${name}`);
-      assert.equal(answer(name, throughE2, 'film'), `out_dir: ${path.join(v2, 'G')} is outside ${throughE2}, the only folder this server reads from`, `E2/G/job ${name}`);
-    }
-    // L3 leads to x2/../real3, where x2 leads to a2 beside it, so the copy's text and the system both read L3/job as real3/job,
-    // and a plain brand/ there starts. A link in brand/ is told by its path under L3: evil to a folder outside, and evil to
-    // x3/../y3 where x3 leads to the job folder itself, whose text reads y3 in brand/ and the system y3 beside the job folder, in
-    // the outside words; evil to m/../../../../OUT with m two levels down in brand/, whose text leads outside and the system to
-    // OUT in the job, in the copy's words; and, held on Linux alone, where CI runs, N to a folder outside whose name is not
-    // UTF-8, in the words of a link makersmcp cannot follow. Each shape holds one link the call can be refused for, so the
-    // answer does not rest on the order in which the system lists brand/.
-    const outsideWords = (file, baseDir) => `out_dir: ${file} is outside ${baseDir}, the only folder this server reads from`;
-    const inL3 = (baseDir, name) => path.join(baseDir, 'film', 'brand', name);
-    const underL3 = [
-      ['plain', () => {}, () => 'start'],
-      ['outside', (top, brand) => {
-        mkdirSync(path.join(top, 'outside'));
-        symlinkSync(path.join(top, 'outside'), path.join(brand, 'evil'));
-      }, baseDir => outsideWords(inL3(baseDir, 'evil'), baseDir)],
-      ['system outside', (top, brand) => {
-        mkdirSync(path.join(top, 'real3', 'y3'));
-        mkdirSync(path.join(brand, 'y3'));
-        symlinkSync(path.join(top, 'real3', 'job'), path.join(brand, 'x3'));
-        symlinkSync(['x3', '..', 'y3'].join(path.sep), path.join(brand, 'evil'));
-        assert.equal(fs.realpathSync.native(path.join(brand, 'evil')), path.join(top, 'real3', 'y3'));
-        assert.equal(fs.realpathSync(path.join(brand, 'evil')), path.join(brand, 'y3'));
-      }, baseDir => outsideWords(inL3(baseDir, 'evil'), baseDir)],
-      ['text outside', (top, brand) => {
-        mkdirSync(path.join(brand, 'a', 'b'), { recursive: true });
-        mkdirSync(path.join(top, 'real3', 'job', 'OUT'));
-        symlinkSync(path.join(brand, 'a', 'b'), path.join(brand, 'm'));
-        symlinkSync(['m', '..', '..', '..', '..', 'OUT'].join(path.sep), path.join(brand, 'evil'));
-        assert.equal(fs.realpathSync.native(path.join(brand, 'evil')), path.join(top, 'real3', 'job', 'OUT'));
-      }, baseDir => words(inL3(baseDir, 'evil'), baseDir)],
-    ];
-    if (process.platform === 'linux') {
-      underL3.push(['not UTF-8', (top, brand) => {
-        const named = Buffer.concat([Buffer.from(path.join(top, 'f')), Buffer.from([0xff])]);
-        mkdirSync(named);
-        symlinkSync(named, path.join(brand, 'N'));
-      }, baseDir => unfollowed('out_dir', inL3(baseDir, 'N'), baseDir)]);
-    }
-    for (const [shape, make, expected] of underL3) {
-      const top = path.join(root, `L3 ${shape}`);
-      const real = path.join(top, 'real3', 'job');
-      put(path.join(real, 'film', 'brand', 'brand.json'), marker);
-      mkdirSync(path.join(top, 'a2'));
-      symlinkSync(path.join(top, 'a2'), path.join(top, 'x2'));
-      symlinkSync(['x2', '..', 'real3'].join(path.sep), path.join(top, 'L3'));
-      const baseDir = path.join(top, 'L3', 'job');
-      assert.equal(fs.realpathSync.native(baseDir), real, shape);
-      assert.equal(fs.realpathSync(baseDir), real, shape);
-      make(top, path.join(real, 'film', 'brand'));
+    brandIn(path.join(w, 'film'));
+    link(path.join(w, 'a', 'b'), path.join(w, 'x'));
+    link(['..', 'x', '..', '..'], path.join(w, 'p', 'G'));
+    link('.', path.join(w, 'job'));
+    link(path.join(w, 'p'), at('F'));
+    const v = at('v', 'y', 'job');
+    brandIn(path.join(v, 'film'));
+    mkdirSync(at('v', 'q'));
+    link(at('v', 'q'), path.join(v, 'x'));
+    link(['x', '..', 'y'], path.join(v, 'G'));
+    link(v, at('E'));
+    const v2 = at('v2', 'y', 'job');
+    brandIn(path.join(v2, 'film'));
+    mkdirSync(at('v2', 'a', 'b'), { recursive: true });
+    link(at('v2', 'a', 'b'), path.join(v2, 'x'));
+    link(['x', '..', '..', 'y'], path.join(v2, 'G'));
+    link(v2, at('E2'));
+    for (const [baseDir, folder, leads] of [
+      [job, 'out', path.join(job, 'OUT')],
+      [at('through', 'job'), 'out', path.join(job, 'OUT')],
+      ...[['L'], ['L2'], ['T'], ['sub', 'B'], ['A', 'B'], ['A2', 'C', 'B']].map(names => [at(...names, 'job'), 'film', path.join(real, 'film')]),
+      [at('F', 'G', 'job'), 'film', path.join(w, 'film')],
+      [at('E', 'G', 'job'), 'film', path.join(v, 'film')],
+      [at('E2', 'G', 'job'), 'film', path.join(v2, 'film')],
+    ]) {
+      const label = path.relative(root, path.join(baseDir, folder));
+      assert.equal(fs.realpathSync.native(path.join(baseDir, folder)), leads, label);
       for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.equal(answer(name, baseDir, 'film'), expected(baseDir), `L3 ${shape} ${name}`);
+        for (const input of [{ out_dir: folder }, { brand: path.join(folder, 'brand'), out_dir: folder }]) {
+          const built = buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir, installed: USED_KITS, confine: true });
+          assert.equal(lineOf(built).out, path.join(baseDir, folder), `${label} ${name} ${JSON.stringify(input)}`);
+        }
       }
     }
   } finally {
@@ -10760,82 +10333,59 @@ test('under confine the copy\'s look names the link whose text leads the copy ou
   }
 });
 
-// Under confine a folder the copy starts at by a path whose text lies outside the confined folder has no target of its own: the
-// system leads that path in through a link outside, as out_dir ../alias/film where alias beside the job leads to it, and makersmcp
-// does not look outside the confined folder to tell where that link leads the copy, which reads it by its target's text. Where the
-// check looks through such a folder as the copy reads it, brand/ from a website or a kit given through alias that holds a folder
-// brand/ holds too, the call is refused in words that say so, naming the folder as the call gives it, never in the words of a
-// link whose text leads the copy outside. With no brand/ there, or without confine, it starts.
-test('under confine a folder the copy starts at through a link outside the confined folder is refused in words that say so, naming that folder as given, not as a link whose text leads the copy outside', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// Under confine a folder given by a path that goes out through a link beside the confined folder and back in, as ../alias/film where
+// alias leads to the job, starts as it does without confine: the walk that holds it follows that link with lstat and readlink to tell
+// that it comes back in, and the check asks the system where the folder is. So does a kit given so that brand/ holds a folder of.
+test('under confine a folder given through a link outside the confined folder that leads back in starts, from a website and given a kit so, as it does without', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const job = path.join(root, 'job');
-  const marker = JSON.stringify({ version: 1 });
   const put = (file, body) => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, body);
   };
-  const answer = (name, input, confine = true) => {
-    try {
-      buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: job, installed: USED_KITS, confine });
-      return 'start';
-    } catch (error) {
-      if (!(error instanceof ArgumentError)) throw error;
-      return error.message;
-    }
-  };
-  const words = (param, folder) => `${param}: the kit's copy reads ${folder} through a link outside ${job}, and makersmcp does not look outside it to tell where that link leads the copy: give its path in ${job}, the only folder this server reads from.`;
   try {
-    put(path.join(job, 'film', 'brand', 'brand.json'), marker);
+    for (const folder of [path.join('film', 'brand'), 'K']) {
+      put(path.join(job, folder, 'brand.json'), JSON.stringify({ version: 1 }));
+      put(path.join(job, folder, 'sub', 'f.txt'), 'f');
+    }
     mkdirSync(path.join(job, 'empty'));
     symlinkSync(job, path.join(root, 'alias'));
     symlinkSync(root, path.join(root, 'up'));
-    // Each out_dir, and brand/ in it, a plain folder the system finds as the job's own film/brand.
-    const shapes = [
-      [path.join('..', 'alias', 'film'), path.join(root, 'alias', 'film', 'brand')],
-      [path.join(root, 'alias', 'film'), path.join(root, 'alias', 'film', 'brand')],
-      [path.join('..', 'up', 'job', 'film'), path.join(root, 'up', 'job', 'film', 'brand')],
-    ];
-    if (process.platform === 'linux') shapes.push([path.join('/proc/self/root', job, 'film'), path.join('/proc/self/root', job, 'film', 'brand')]);
-    for (const [outDir, folder] of shapes) {
-      assert.equal(fs.lstatSync(folder).isSymbolicLink(), false, folder);
-      assert.equal(fs.realpathSync(folder), path.join(job, 'film', 'brand'), folder);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.equal(answer(name, { out_dir: outDir }), words('out_dir', folder), `${outDir} ${name}`);
-        assert.equal(answer(name, { out_dir: outDir }, false), 'start', `${outDir} ${name} without confine`);
+    const ways = [path.join('..', 'alias'), path.join(root, 'alias'), path.join('..', 'up', 'job')];
+    if (process.platform === 'linux') ways.push(path.join('/proc/self/root', job));
+    for (const way of ways) {
+      for (const input of [
+        { out_dir: path.join(way, 'film') },
+        { out_dir: path.join(way, 'empty') },
+        { brand: path.join(way, 'K'), out_dir: 'film' },
+        { brand: path.join(way, 'K'), out_dir: path.join(way, 'film') },
+      ]) {
+        for (const name of ['make_launch_film', 'plan_launch_film']) {
+          for (const confine of [true, false]) {
+            const built = buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: job, installed: USED_KITS, confine });
+            assert.ok(member(built, 'out'), `${name} ${JSON.stringify(input)}${confine ? '' : ' without confine'}`);
+          }
+        }
       }
-    }
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.equal(answer(name, { out_dir: 'film' }), 'start', `film ${name}`);
-      assert.equal(answer(name, { out_dir: path.join('..', 'alias', 'empty') }), 'start', `no brand/ there ${name}`);
-    }
-    // K given through alias, with sub/ in K and in brand/: the look reads K as the copy does to tell whether the copy keeps sub/.
-    put(path.join(job, 'K', 'brand.json'), marker);
-    put(path.join(job, 'K', 'sub', 'f.txt'), 'f');
-    put(path.join(job, 'film', 'brand', 'sub', 'f.txt'), 'f');
-    const kit = path.join('..', 'alias', 'K');
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.equal(answer(name, { brand: kit, out_dir: 'film' }), words('brand', path.join(root, 'alias', 'K')), `brand ${kit} ${name}`);
-      assert.equal(answer(name, { brand: kit, out_dir: 'film' }, false), 'start', `brand ${kit} ${name} without confine`);
-      assert.equal(answer(name, { brand: 'K', out_dir: 'film' }), 'start', `brand K ${name}`);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-// Under confine, from a website, where the check follows each link in brand/, a link there that makersmcp can follow and the
-// system leads outside is refused in the words of a path outside, by its path, whatever its target's text: to a folder outside by
-// an absolute or a relative path, or by a text that stays in brand/ where the system goes up from the folder a link before it
-// leads to. Only such a link the system leads inside whose text alone leads the copy outside is refused in the copy's words. On
-// Linux alone, where CI runs, a link whose target is not UTF-8 is refused in the words of a link makersmcp cannot follow wherever
-// the system or its text leads it, in brand/ and in a kit given where the check follows a link by a name brand/ holds, and so is
-// one the system leads through a link outside whose target is not UTF-8 to a folder outside, or to a path not there yet outside or
-// in the job. docs/kits.md says so where it says what confine refuses.
-test('under confine a link in brand/ the system leads outside is refused as a path outside whatever its text where makersmcp can follow it, one whose target is not UTF-8 as a link makersmcp cannot follow wherever it leads, and only one whose text alone leads the copy outside in the copy\'s words', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// Under confine, from a website, where the check follows each link in brand/, a link the system leads outside is refused in the words
+// of a path outside, by its path as the call gives the confined folder, whatever its target's text: to a folder outside by an absolute
+// or a relative path, or by a text that stays in brand/ where the system goes up from the folder a link before it leads to. One the
+// system leads inside starts, whatever its text names. On Linux alone, where CI runs, a link whose target is not UTF-8 is refused in
+// the words of a link makersmcp cannot follow wherever it leads, in brand/ and in a kit given where the check follows a link by a
+// name brand/ holds, and so is one the system leads through a link outside whose target is not UTF-8 to a folder outside, or to a path
+// not there yet outside or in the job. The answers are the same where the confined folder is given through a link, L3, whose target
+// holds .. after another link. docs/kits.md says so where it says what confine refuses.
+test('under confine a link in brand/ the system leads outside is refused as a path outside whatever its text, one whose target is not UTF-8 as a link makersmcp cannot follow wherever it leads, and one whose text alone leads outside starts', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const outside = (file, baseDir) => `out_dir: ${file} is outside ${baseDir}, the only folder this server reads from`;
-  const copied = (file, baseDir) => `out_dir: the kit's copy reads ${file} by its target's text, which leads it outside ${baseDir}, the only folder this server reads from.`;
   const cannot = (file, baseDir) => unfollowed('out_dir', file, baseDir);
+  const start = () => 'start';
   // A text then the byte 0xff, which is no UTF-8.
   const raw = text => Buffer.concat([Buffer.from(text), Buffer.from([0xff])]);
   const answer = (name, input, baseDir) => {
@@ -10847,96 +10397,89 @@ test('under confine a link in brand/ the system leads outside is refused as a pa
       return error.message;
     }
   };
-  // Each shape makes evil in brand/ and gives where the system leads it (its bytes where they are no UTF-8, null for nothing
-  // there), where the copy's text leads it (null for nothing there), and the words the call is refused in.
+  // Each shape makes evil in brand/ of the job in `top` and gives where the system leads it (its bytes where they are no UTF-8, null
+  // for nothing there) and the answer.
   const shapes = [
+    ['no link', () => [undefined, start]],
     ['absolute', (top, brand) => {
       mkdirSync(path.join(top, 'outside'));
       symlinkSync(path.join(top, 'outside'), path.join(brand, 'evil'));
-      return [path.join(top, 'outside'), path.join(top, 'outside'), outside];
+      return [path.join(top, 'outside'), outside];
     }],
     ['relative', (top, brand) => {
       mkdirSync(path.join(top, 'outside'));
       symlinkSync(['..', '..', '..', 'outside'].join(path.sep), path.join(brand, 'evil'));
-      return [path.join(top, 'outside'), path.join(top, 'outside'), outside];
+      return [path.join(top, 'outside'), outside];
     }],
     ['text inside', (top, brand) => {
       mkdirSync(path.join(top, 'y3'));
       mkdirSync(path.join(brand, 'y3'));
       symlinkSync(path.join(top, 'job'), path.join(brand, 'x3'));
       symlinkSync(['x3', '..', 'y3'].join(path.sep), path.join(brand, 'evil'));
-      return [path.join(top, 'y3'), path.join(brand, 'y3'), outside];
+      return [path.join(top, 'y3'), outside];
     }],
     ['text alone outside', (top, brand) => {
       mkdirSync(path.join(brand, 'a', 'b'), { recursive: true });
       mkdirSync(path.join(top, 'job', 'OUT'));
       symlinkSync(path.join(brand, 'a', 'b'), path.join(brand, 'm'));
       symlinkSync(['m', '..', '..', '..', '..', 'OUT'].join(path.sep), path.join(brand, 'evil'));
-      return [path.join(top, 'job', 'OUT'), null, copied];
+      return [path.join(top, 'job', 'OUT'), start];
     }],
   ];
   if (process.platform === 'linux') {
+    const folder = (named, target = named) => (top, brand) => {
+      mkdirSync(raw(path.join(top, named)));
+      symlinkSync(raw(target === named ? path.join(top, named) : target), path.join(brand, 'evil'));
+      return [raw(path.join(top, named)), cannot];
+    };
+    const throughOne = (named, there) => (top, brand) => {
+      if (there) mkdirSync(raw(path.join(top, named)));
+      symlinkSync(raw(path.join(top, named)), path.join(top, 'x'));
+      symlinkSync(path.join(top, 'x'), path.join(brand, 'evil'));
+      return [there ? raw(path.join(top, named)) : null, cannot];
+    };
     shapes.push(
-      ['not UTF-8 absolute', (top, brand) => {
-        mkdirSync(raw(path.join(top, 'outside')));
-        symlinkSync(raw(path.join(top, 'outside')), path.join(brand, 'evil'));
-        return [raw(path.join(top, 'outside')), null, cannot];
-      }],
-      ['not UTF-8 relative', (top, brand) => {
-        mkdirSync(raw(path.join(top, 'outside')));
-        symlinkSync(raw(['..', '..', '..', 'outside'].join(path.sep)), path.join(brand, 'evil'));
-        return [raw(path.join(top, 'outside')), null, cannot];
-      }],
+      ['not UTF-8 absolute', folder('outside')],
+      ['not UTF-8 relative', folder('outside', ['..', '..', '..', 'outside'].join(path.sep))],
+      ['not UTF-8 in the job', folder(path.join('job', 'f'))],
       ['not UTF-8 to nothing', (top, brand) => {
         symlinkSync(raw(path.join(top, 'outside')), path.join(brand, 'evil'));
-        return [null, null, cannot];
-      }],
-      ['not UTF-8 in the job', (top, brand) => {
-        mkdirSync(raw(path.join(top, 'job', 'f')));
-        symlinkSync(raw(path.join(top, 'job', 'f')), path.join(brand, 'evil'));
-        return [raw(path.join(top, 'job', 'f')), null, cannot];
+        return [null, cannot];
       }],
       ['not UTF-8 text alone outside', (top, brand) => {
         mkdirSync(path.join(brand, 'a', 'b'), { recursive: true });
         mkdirSync(raw(path.join(top, 'job', 'OUT')));
         symlinkSync(path.join(brand, 'a', 'b'), path.join(brand, 'm'));
         symlinkSync(raw(['m', '..', '..', '..', '..', 'OUT'].join(path.sep)), path.join(brand, 'evil'));
-        return [raw(path.join(top, 'job', 'OUT')), null, cannot];
+        return [raw(path.join(top, 'job', 'OUT')), cannot];
       }],
-      ['through a link outside not UTF-8', (top, brand) => {
-        mkdirSync(raw(path.join(top, 'outside')));
-        symlinkSync(raw(path.join(top, 'outside')), path.join(top, 'x'));
-        symlinkSync(path.join(top, 'x'), path.join(brand, 'evil'));
-        return [raw(path.join(top, 'outside')), null, cannot];
-      }],
-      ['through a link outside not UTF-8 to nothing', (top, brand) => {
-        symlinkSync(raw(path.join(top, 'outside')), path.join(top, 'x'));
-        symlinkSync(path.join(top, 'x'), path.join(brand, 'evil'));
-        return [null, null, cannot];
-      }],
-      ['through a link outside not UTF-8 to nothing in the job', (top, brand) => {
-        symlinkSync(raw(path.join(top, 'job', 'none')), path.join(top, 'x'));
-        symlinkSync(path.join(top, 'x'), path.join(brand, 'evil'));
-        return [null, null, cannot];
-      }],
+      ['through a link outside not UTF-8', throughOne('outside', true)],
+      ['through a link outside not UTF-8 to nothing', throughOne('outside', false)],
+      ['through a link outside not UTF-8 to nothing in the job', throughOne(path.join('job', 'none'), false)],
     );
   }
   try {
     for (const [shape, make] of shapes) {
-      const top = path.join(root, shape);
-      const job = path.join(top, 'job');
-      const brand = path.join(job, 'film', 'brand');
-      mkdirSync(brand, { recursive: true });
-      writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ version: 1 }));
-      const [system, text, words] = make(top, brand);
-      const evil = path.join(brand, 'evil');
-      if (system === null) assert.throws(() => fs.realpathSync.native(evil), { code: 'ENOENT' }, shape);
-      else if (Buffer.isBuffer(system)) assert.deepEqual(fs.realpathSync.native(evil, 'buffer'), system, shape);
-      else assert.equal(fs.realpathSync.native(evil), system, shape);
-      if (text === null) assert.throws(() => fs.realpathSync(evil), { code: 'ENOENT' }, shape);
-      else assert.equal(fs.realpathSync(evil), text, shape);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.equal(answer(name, { out_dir: 'film' }, job), words(evil, job), `${shape} ${name}`);
+      for (const given of ['job', path.join('L3', 'job')]) {
+        const top = path.join(root, `${shape} ${given === 'job' ? 'plain' : 'L3'}`);
+        const brand = path.join(top, 'job', 'film', 'brand');
+        mkdirSync(brand, { recursive: true });
+        writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ version: 1 }));
+        // L3 leads by x2, a link two levels down, to the folder that holds the job, and by its text to the one above that folder.
+        mkdirSync(path.join(top, 'low', 'er'), { recursive: true });
+        symlinkSync(path.join(top, 'low', 'er'), path.join(top, 'x2'));
+        symlinkSync(['x2', '..', '..'].join(path.sep), path.join(top, 'L3'));
+        const [system, expected] = make(top, brand);
+        const baseDir = path.join(top, given);
+        const evil = path.join(baseDir, 'film', 'brand', 'evil');
+        const label = `${shape}, the job as ${given}`;
+        assert.equal(fs.realpathSync.native(baseDir), path.join(top, 'job'), label);
+        if (system === null) assert.throws(() => fs.realpathSync.native(evil), { code: 'ENOENT' }, label);
+        else if (Buffer.isBuffer(system)) assert.deepEqual(fs.realpathSync.native(evil, 'buffer'), system, label);
+        else if (system !== undefined) assert.equal(fs.realpathSync.native(evil), system, label);
+        for (const name of ['make_launch_film', 'plan_launch_film']) {
+          assert.equal(answer(name, { out_dir: 'film' }, baseDir), expected(evil, baseDir), `${label}, ${name}`);
+        }
       }
     }
     if (process.platform === 'linux') {
@@ -10953,73 +10496,6 @@ test('under confine a link in brand/ the system leads outside is refused as a pa
       symlinkSync(raw(path.join(top, 'outside')), path.join(job, 'K', 'evil'));
       for (const name of ['make_launch_film', 'plan_launch_film']) {
         assert.equal(answer(name, { brand: 'K', out_dir: 'film' }, job), unfollowed('brand', path.join(job, 'K', 'evil'), job), `kit ${name}`);
-      }
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// Under confine, from a website, the copy's look holds each link it meets in the job on a link's text as the system follows it,
-// before it walks on: brand/evil leads by its text, m/../../../S/z with m a link to a/b in brand/, to S/z in the job, and the
-// system to S/z in film. A link S in the job that makersmcp can follow and the system leads outside is refused in the
-// words of a path outside, and, held on Linux alone, where CI runs, one whose target is not UTF-8 in the words of a link
-// makersmcp cannot follow, wherever it leads: to a folder outside, to a folder in the job or to nothing. With S a folder, the
-// call starts.
-test('under confine a link the copy\'s look meets on a link\'s text is refused as a path outside where makersmcp can follow it and the system leads it outside, and as a link makersmcp cannot follow wherever it leads where its target is not UTF-8', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  // A text then the byte 0xff, which is no UTF-8.
-  const raw = text => Buffer.concat([Buffer.from(text), Buffer.from([0xff])]);
-  // Each shape makes S in the job and gives the answer the call gets.
-  const shapes = [
-    ['outside', (top, job) => {
-      mkdirSync(path.join(top, 'outside', 'z'), { recursive: true });
-      symlinkSync(path.join(top, 'outside'), path.join(job, 'S'));
-      return `out_dir: ${path.join(job, 'S')} is outside ${job}, the only folder this server reads from`;
-    }],
-    ['a folder', (top, job) => {
-      mkdirSync(path.join(job, 'S', 'z'), { recursive: true });
-      return 'start';
-    }],
-  ];
-  if (process.platform === 'linux') {
-    const places = [
-      ['not UTF-8 outside', top => path.join(top, 'outside'), true],
-      ['not UTF-8 in the job', top => path.join(top, 'job', 'f'), true],
-      ['not UTF-8 to nothing', top => path.join(top, 'outside'), false],
-    ];
-    for (const [shape, place, there] of places) {
-      shapes.push([shape, (top, job) => {
-        if (there) {
-          mkdirSync(raw(place(top)));
-          mkdirSync(Buffer.concat([raw(place(top)), Buffer.from(`${path.sep}z`)]));
-        }
-        symlinkSync(raw(place(top)), path.join(job, 'S'));
-        return unfollowed('out_dir', path.join(job, 'S'), job);
-      }]);
-    }
-  }
-  try {
-    for (const [shape, make] of shapes) {
-      const top = path.join(root, shape);
-      const job = path.join(top, 'job');
-      const brand = path.join(job, 'film', 'brand');
-      mkdirSync(path.join(brand, 'a', 'b'), { recursive: true });
-      mkdirSync(path.join(job, 'film', 'S', 'z'), { recursive: true });
-      writeFileSync(path.join(brand, 'brand.json'), JSON.stringify({ version: 1 }));
-      symlinkSync(path.join(brand, 'a', 'b'), path.join(brand, 'm'));
-      symlinkSync(['m', '..', '..', '..', 'S', 'z'].join(path.sep), path.join(brand, 'evil'));
-      const expected = make(top, job);
-      assert.equal(fs.realpathSync.native(path.join(brand, 'evil')), path.join(job, 'film', 'S', 'z'), shape);
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        let got = 'start';
-        try {
-          buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, { baseDir: job, installed: USED_KITS, confine: true });
-        } catch (error) {
-          if (!(error instanceof ArgumentError)) throw error;
-          got = error.message;
-        }
-        assert.equal(got, expected, `${shape} ${name}`);
       }
     }
   } finally {
@@ -11080,15 +10556,14 @@ test('under confine each link of the kit given is held once, so it is looked at 
   }
 });
 
-// A link of the folder given is read once in the copy's look wherever the look meets it: taken as a folder of the copy
-// (copiedEntry), walked through to a file the system follows it to (followed), or compared with the link brand/ holds under its
-// name (targetAt). Here linkdir leads to store/sub and a2 to store3, where c leads to sub; store/sub and sub each hold y, a link
-// to a file, which the look walks to through those links after it took them as folders. b leads to z/f, a file through z, a link
-// to a folder the look takes as one after that walk, and e leads to shared. brand/ holds brand.json, linkdir/y, a2/c/y and b as
+// A link of the folder given is read once in the copy's look wherever the look meets it: walked through to a file the system
+// follows it to (followed), or compared with the link brand/ holds under its name (targetAt). Here linkdir leads to store/sub and
+// a2 to store3, where c leads to sub; store/sub and sub each hold y, a link to a file, which the look walks to through those links.
+// b leads to z/f, a file through z, a link to a folder, and e leads to shared. brand/ holds brand.json, linkdir/y, a2/c/y and b as
 // an earlier copy made them, an empty folder z, and e as a link to shared too, which the comparison takes as made again, so the
 // call starts, and each link is read once in the call, with confine and without, apart from the walks of the look that holds each
-// path to baseDir under confine.
-test('the copy\'s look reads each link of the folder given once, whether it takes it as a folder, walks through it to a file or compares it with a link in brand/', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, async () => {
+// path to baseDir under confine and from the system's own when it is asked for the path of a folder (copiedPath).
+test('the copy\'s look reads each link of the folder given once, whether it walks through it to a file or compares it with a link in brand/', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, async () => {
   const { Places } = await import('../dist/args.js');
   const { walkDown } = Places.prototype;
   const { readlinkSync } = fs;
@@ -11311,9 +10786,9 @@ test('the copy compares a link of the folder given with the link brand/ holds un
 });
 
 // The copy's look reads the link of the folder given that the copy compares with a link brand/ holds where the system finds it,
-// as a read by its path does, though the copy takes the folder it is in elsewhere (targetAt). Here x leads to deep/../m and deep
-// to p/q, so the system finds x at p/m, where e leads to shared, as brand/x/e does, and realpathSync, which folds deep/.. by its
-// text, finds x at m, where e leads to other. So brand/x/e is the same entry as the kit's x/e, and the call starts. Read at m, the
+// as a read by its path does (targetAt), not where the text of a target on the way leads. Here x leads to deep/../m and deep to
+// p/q, so the system finds x at p/m, where e leads to shared, as brand/x/e does, and Node's own realpathSync, which folds deep/..
+// by its text, finds x at m, where e leads to other. So brand/x/e is the same entry as the kit's x/e, and the call starts. Read at m, the
 // kit's x/e would differ, and brand/x/e would be looked through and refuse the call, as brand/w, a link to shared looked through
 // before it, makes shared a folder met twice.
 test('the copy compares a link of the folder given with the one brand/ holds where the system finds it, through a link whose target holds .. after another link', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
@@ -11343,40 +10818,6 @@ test('the copy compares a link of the folder given with the one brand/ holds whe
   }
 });
 
-// launch-film's copy takes a link to a folder where Node's realpathSync takes it, which reads a target by its text, so a .. after
-// another link in it leads back to the folder that link is in, where the system goes up from the folder that link leads to.
-// makersmcp takes it there too, and its refusal says the copy reads the link so. In folded/brand, back is a link to sub/.., and sub
-// a link elsewhere: the system reads elsewhere, the copy brand/ itself, which it leaves out, so the tool stops. In unfolded/brand,
-// up is a link to deep/../.., and deep a link to a/b in it: the system reads brand/, the copy the film's folder, which it does not
-// leave out, so the tool starts, and the kit's own copy then fails on it, as it cannot follow such a link.
-test('a link in brand/ is taken where realpathSync takes it, a .. after another link in its target read by its text', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  withBrandFolders(({ baseDir, call }) => {
-    const { kitIn } = addBrandFolders(baseDir);
-    const at = (...parts) => path.join(baseDir, ...parts);
-    mkdirSync(at('elsewhere', 'x'), { recursive: true });
-    kitIn('folded/brand');
-    symlinkSync(at('elsewhere', 'x'), at('folded', 'brand', 'sub'));
-    symlinkSync(['sub', '..'].join(path.sep), at('folded', 'brand', 'back'));
-    kitIn('unfolded/brand', { 'a/b/old.md': 'ours' });
-    symlinkSync(at('unfolded', 'brand', 'a', 'b'), at('unfolded', 'brand', 'deep'));
-    symlinkSync(['deep', '..', '..'].join(path.sep), at('unfolded', 'brand', 'up'));
-    assert.notEqual(fs.statSync(at('folded', 'brand', 'back')).ino, fs.statSync(at('folded', 'brand')).ino);
-    assert.equal(fs.statSync(at('unfolded', 'brand', 'up')).ino, fs.statSync(at('unfolded', 'brand')).ino);
-    const leftOut = `${literally(at('folded', 'brand'))} holds back \\(a link the copy reads as one to a folder that holds it\\), which the copy the kit puts in the folder's place leaves out\\.`;
-    assert.throws(() => call({ out_dir: 'folded' }), new RegExp(leftOut));
-    assert.throws(() => call({ brand: 'folded/brand', out_dir: 'folded' }), new RegExp(leftOut));
-    assert.ok(member(call({ out_dir: 'unfolded' }), 'out'));
-    assert.ok(member(call({ brand: 'unfolded/brand', out_dir: 'unfolded' }), 'brand'));
-    // launch-film's own copy leaves back out, and stops on up, so its run leaves unfolded/brand as it was.
-    const copyPlain = launchFilmCopy();
-    mkdirSync(at('lf-copies'));
-    copyPlain(at('folded', 'brand'), at('lf-copies', 'folded'));
-    assert.ok(!fs.readdirSync(at('lf-copies', 'folded')).includes('back'));
-    assert.ok(fs.readdirSync(at('lf-copies', 'folded')).includes('sub'));
-    assert.throws(() => copyPlain(at('unfolded', 'brand'), at('lf-copies', 'unfolded')), { code: 'ENOENT' });
-  });
-});
-
 // launch-film's own copy of a folder, as its makePlan calls it (src/out.js copyPlain), from the installed kit.
 function launchFilmCopy() {
   const installed = resolveKit(loadKitDefinitions().find(kit => kit.kit === 'launch-film'));
@@ -11384,78 +10825,278 @@ function launchFilmCopy() {
   return createRequire(path.join(installed.dir, 'package.json'))('./src/out.js').copyPlain;
 }
 
-// launch-film's copy holds every folder it goes through, a plain one too, against those it went through down to it, by the path
-// realpathSync gives it (eachPlain), and leaves out one whose path realpathSync reads as one of those, with all it holds. Given a
-// kit K, out/brand holds under each such folder a file byte for byte as the kit holds it there as the system reads it, which
-// launch-film's own copy of the kit loses: up/K, with K/up a link to the folder above K, where K lies as a plain folder; a/b, with
-// K/a a link to m/../n and K/m a link elsewhere, so the system reads a as a folder elsewhere, whose b is a plain folder, and
-// realpathSync as K/n, whose b is a link to K; and sub, with the kit given as L, a link to m/../n and m a link elsewhere, so the
-// system reads L as a folder elsewhere, and realpathSync as n, whose sub is a link to n itself. A folder of the kit's own files
-// that the copy leaves out, pages as a link to K or to the folder above it, brings back none of the files in it either. Each call
-// is refused, naming what it would lose, and the same tree with no link starts, as does a plain pages, which the copy keeps, with
-// a file the kit holds there too. Each shape: the kit given, the file brand/ holds and the copy loses or brings back, what the
-// refusal names, and the rest of the tree.
 const COPY_MARKER = JSON.stringify({ version: 1 });
-for (const [about, brand, file, named, make] of [
-  ['with a link to the folder above it, a plain folder there that the copy reads as the kit', 'K', 'up/K/a.txt', 'up/K/', (put, link) => {
-    put('K/a.txt');
-    link('..', 'K/up');
-  }],
-  ['with a link whose target has .. after another link, a plain folder there that the copy reads as a link to the kit', 'K', 'a/b/f.txt', 'a/b/', (put, link, at) => {
-    put('X/n/b/f.txt');
-    mkdirSync(at('X', 'y'), { recursive: true });
-    link(at('X', 'y'), 'K/m');
-    // Joined by hand, as path.join would fold m/.. away.
-    link(['m', '..', 'n'].join(path.sep), 'K/a');
-    link('..', 'K/n/b');
-  }],
-  ['through a link whose target has .. after another link, a plain folder of it that the copy reads as a link to the kit', 'L', 'sub/f.txt', 'sub/', (put, link, at) => {
-    put('X/n/brand.json', COPY_MARKER);
-    put('X/n/sub/f.txt');
-    mkdirSync(at('X', 'y'), { recursive: true });
-    link(at('X', 'y'), 'm');
-    link(['m', '..', 'n'].join(path.sep), 'L');
-    link('.', 'n/sub');
-  }],
-  ['whose pages is a link to the kit, which the copy leaves out, a file in pages', 'K', 'pages/notes.md', 'pages/notes.md', (put, link) => {
-    put('K/notes.md');
-    link('.', 'K/pages');
-  }],
-  ['whose pages is a link to the folder above it, a plain folder there that the copy reads as the kit', 'K', 'pages/K/notes.md', 'pages/K/', (put, link) => {
-    put('K/notes.md');
-    link('..', 'K/pages');
-  }],
-  ['with no link, a plain folder it holds too', 'K', 'sub/f.txt', undefined, put => put('K/sub/f.txt')],
-  ['whose pages is a plain folder, the same file in pages', 'K', 'pages/notes.md', undefined, put => put('K/pages/notes.md')],
+
+// What a folder loses when launch-film's copy takes its place is what that copy leaves out, so each answer is held here against the
+// copy the installed kit makes. It asks the system where each link leads: it refuses the folder for a link that leads out of it before
+// anything is replaced, so a call that starts then loses nothing; it leaves out a link that leads nowhere or back to a folder it is
+// in, which makersmcp has to name before the kit starts; and it makes a plain copy of any other. A .. in a link's target after
+// another link climbs from where that link leads, though the target's text may name another place: a folder that holds the link, one
+// that does not, the link itself, or nothing. Each shape is made as a brand folder, reached by its own path or through a link whose
+// text names another one: in place, from a website and given itself, and as the kit given for another brand/, which holds as plain
+// files all that the shape shows, each link followed four levels down.
+test('what makersmcp says of a brand folder with links is what launch-film\'s own copy does with it, each link followed as the system follows it', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const copyPlain = launchFilmCopy();
+  const isFolder = file => existsSync(file) && fs.statSync(file).isDirectory();
+  const namesOf = folder => fs.readdirSync(folder).sort((a, b) => (a < b ? -1 : 1));
+  // All that `from` shows as plain files, each link followed, `levels` down; a link that leads nowhere shows nothing.
+  const show = (from, to, levels) => {
+    mkdirSync(to, { recursive: true });
+    for (const name of namesOf(from)) {
+      const [file, copy] = [path.join(from, name), path.join(to, name)];
+      if (!isFolder(file)) {
+        if (existsSync(file)) writeFileSync(copy, readFileSync(file));
+      } else if (levels > 0) {
+        show(file, copy, levels - 1);
+      }
+    }
+  };
+  // The entries of `brand`, in its plain folders too, that `copy` does not hold as they are, each link taken for what it leads to.
+  const lostFrom = (brand, copy, above = '') => namesOf(brand).flatMap(name => {
+    const [mine, back, shown] = [path.join(brand, name), path.join(copy, name), `${above}${name}`];
+    if (fs.lstatSync(mine).isSymbolicLink() && existsSync(back)) return [];
+    if (isFolder(mine) && !fs.lstatSync(mine).isSymbolicLink()) return isFolder(back) ? lostFrom(mine, back, `${shown}/`) : [`${shown}/`];
+    return existsSync(back) && !isFolder(back) && readFileSync(back).equals(readFileSync(mine)) ? [] : [shown];
+  });
+  // A few names in words, as makersmcp writes them.
+  const inWords = names => (names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
+    : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+  // Each shape: what makes it, by put and link, each with a path in the brand folder, and what the kit's copy does with it: the
+  // names it leaves out, or the link it refuses the folder for.
+  const shapes = [
+    ['no link', put => put('sub/f.txt'), []],
+    ['a link to a file and one to a folder in it', (put, link) => {
+      put('sub/f.txt');
+      link('sub/f.txt', 'g.txt');
+      link('sub', 't');
+    }, []],
+    ['a link back to it', (put, link) => link('.', 'x'), ['x']],
+    ['links to nothing', (put, link) => {
+      link('gone', 'x');
+      link('x', 'y');
+    }, ['x', 'y']],
+    ['a link to itself', (put, link) => link('x', 'x'), ['x']],
+    ['two folders that lead to one another', (put, link) => {
+      put('p/f.txt');
+      put('q/g.txt');
+      link('../q', 'p/x');
+      link('../p', 'q/y');
+    }, []],
+    // m leads to a/b, so m/../.. is the folder itself to the system, and the one it is in by its text.
+    ['a link back to it whose text names the folder above it', (put, link) => {
+      put('a/b/f.txt');
+      link('a/b', 'm');
+      link('m/../..', 'x');
+    }, ['x']],
+    // m/../../n is n in it to the system, a link back, and by its text n beside it, which is not there.
+    ['a link back to it by one more link, whose text names nothing', (put, link) => {
+      put('a/b/f.txt');
+      link('a/b', 'm');
+      link('.', 'n');
+      link('m/../../n', 'x');
+    }, ['n', 'x']],
+    // m/.. is a to the system, and the folder itself by its text.
+    ['a link to a folder in it whose text names itself', (put, link) => {
+      put('a/b/f.txt');
+      put('a/g.txt');
+      link('a/b', 'm');
+      link('m/..', 'x');
+    }, []],
+    // m/../x.png is a/x.png to the system, and the link itself by its text.
+    ['a link to a file in it whose text names the link itself', (put, link) => {
+      put('a/b/f.txt');
+      put('a/x.png');
+      link('a/b', 'm');
+      link('m/../x.png', 'x.png');
+    }, []],
+    // x leads to n in a, and by its text to n in the folder itself: one holds a plain folder c, and the other a link c back.
+    ['a link to a folder that holds a link back, where its text names one that holds a folder', (put, link) => {
+      put('a/b/f.txt');
+      link('a/b', 'm');
+      link('m/../n', 'x');
+      put('n/c/g.txt');
+      put('a/n/h.txt');
+      link('../..', 'a/n/c');
+    }, ['a/n/c']],
+    ['a link to a folder that holds a folder, where its text names one that holds a link back', (put, link) => {
+      put('a/b/f.txt');
+      link('a/b', 'm');
+      link('m/../n', 'x');
+      put('n/h.txt');
+      link('..', 'n/c');
+      put('a/n/c/g.txt');
+    }, ['n/c']],
+    // x leads to a/b, whose y leads to a, which holds b again, a plain folder the copy is in already.
+    ['a link to a folder that leads back to itself by a plain one', (put, link) => {
+      put('a/b/f.txt');
+      link('a/b', 'x');
+      link('..', 'a/b/y');
+    }, ['a/b/y']],
+    ['a link out of it and back in', (put, link) => {
+      put('a/f.txt');
+      link('../brand/a', 'x');
+    }, []],
+    ['a link to the folder above it', (put, link) => link('..', 'x'), 'x'],
+    ['a link to a folder beside it', (put, link) => {
+      put('../beside/f.txt');
+      link('../beside', 'x');
+    }, 'x'],
+    ['a link to a file beside it', (put, link) => {
+      put('../notes.txt');
+      link('../notes.txt', 'x.txt');
+    }, 'x.txt'],
+    // By their texts x leads to n in the folder and x.png to itself, and to the system both beside b, past m, which leads out too.
+    ['links out of it whose texts name what is in it', (put, link) => {
+      put('../beside/b/f.txt');
+      put('../beside/n/f.txt');
+      put('../beside/x.png');
+      put('n/f.txt');
+      link('../beside/b', 'm');
+      link('m/../n', 'x');
+      link('m/../x.png', 'x.png');
+    }, 'm'],
+  ];
+  // A link to a folder beside it whose path is longer than the 4,095 bytes the system gives of one, as three links lead there one
+  // below another: the system follows it, but gives the kit no path to tell whether it leads out.
+  const far = Array(9).fill('n'.repeat(200)).join('/');
+  if (process.platform === 'linux') {
+    shapes.push(['a link to a folder beside it whose path is longer than the system gives', (put, link, deep) => {
+      for (const [above, below] of [['../beside', '../s1'], ['../s1', '../s2'], ['../s2', 'x']]) {
+        put(`${above}/${far}/f.txt`);
+        deep(`${above}/${far.split('/')[0]}`);
+        link(below === 'x' ? `${above}/${far}` : `${above.slice(3)}/${far}`, below);
+      }
+    }, 'x']);
+  }
+  // The folders so far down that only a path through a link reaches them, the last one made first to go.
+  const deepest = [];
+  try {
+    for (const [i, [about, make, does]] of shapes.entries()) {
+      for (const through of [false, true]) {
+        const label = `${about}, ${through ? 'through a link' : 'by its own path'}`;
+        // The brand folder in real; or in far/real, reached through way, a link to m/../real with m a link to low in far, so that by
+        // its text way names real beside it, whose brand/ holds nothing to lose.
+        const top = path.join(root, String(i), through ? 'through' : 'plain');
+        const place = path.join(top, ...(through ? ['far', 'real'] : ['real']));
+        const at = rel => path.join(place, 'brand', ...rel.split('/'));
+        const put = (rel, body = rel) => {
+          mkdirSync(path.dirname(at(rel)), { recursive: true });
+          writeFileSync(at(rel), body);
+        };
+        // The target as written, as path.join would fold m/.. away.
+        const link = (target, rel) => {
+          mkdirSync(path.dirname(at(rel)), { recursive: true });
+          symlinkSync(target.split('/').join(path.sep), at(rel));
+        };
+        put('brand.json', COPY_MARKER);
+        make(put, link, rel => deepest.unshift(at(rel)));
+        if (through) {
+          mkdirSync(path.join(top, 'far', 'low'));
+          mkdirSync(path.join(top, 'real', 'brand'), { recursive: true });
+          writeFileSync(path.join(top, 'real', 'brand', 'brand.json'), COPY_MARKER);
+          symlinkSync(path.join(top, 'far', 'low'), path.join(top, 'm'));
+          symlinkSync(['m', '..', 'real'].join(path.sep), path.join(top, 'way'));
+        }
+        const folder = path.join(top, through ? 'way' : 'real');
+        assert.equal(fs.realpathSync.native(folder), place, label);
+        const brand = path.join(folder, 'brand');
+        const copy = path.join(top, 'copy');
+        let held;
+        try {
+          copyPlain(brand, copy);
+        } catch (error) {
+          if (error.held === undefined) throw error;
+          ({ held } = error);
+          assert.ok(!existsSync(copy), `${label}: launch-film copies nothing`);
+        }
+        assert.deepEqual(held ?? lostFrom(brand, copy), does, `${label}: launch-film's copy`);
+        // The film's folder of the other brand/, which holds what this one shows.
+        const film = path.join(top, 'film');
+        show(brand, path.join(film, 'brand'), 4);
+        const nowhere = name => (existsSync(path.join(brand, name)) ? 'a link the copy reads as one to a folder that holds it' : 'a link that leads nowhere');
+        const inPlace = held === undefined && does.length ? `${brand} holds ${inWords(does.map(name => `${name} (${nowhere(name)})`))}, which the copy the kit puts in the folder's place leaves out.` : undefined;
+        const lost = held === undefined ? lostFrom(path.join(film, 'brand'), copy) : [];
+        const elsewhere = lost.length ? `${path.join(film, 'brand')} holds ${inWords(lost)}, which its brand.json does not list and the copy would not bring back.` : undefined;
+        for (const name of ['make_launch_film', 'plan_launch_film']) {
+          for (const confine of [false, true]) {
+            for (const [way, input, refused] of [
+              ['from a website', { out_dir: folder }, inPlace],
+              ['given itself', { brand, out_dir: folder }, inPlace],
+              ['given for another', { brand, out_dir: film }, elsewhere],
+            ]) {
+              const what = `${label}, ${way}, ${name}${confine ? ' under confine' : ''}`;
+              let said = 'start';
+              try {
+                buildCommand(tool(name), { url: 'https://acme.com', ...input }, { baseDir: root, installed: USED_KITS, confine });
+              } catch (error) {
+                if (!(error instanceof ArgumentError)) throw error;
+                said = error.message;
+              }
+              // Under confine a link that never ends is one makersmcp cannot follow, whatever the copy does with it.
+              if (refused === inPlace && confine && about === 'a link to itself') assert.ok(said.includes(` ${path.join(brand, 'x')} goes through a link makersmcp cannot follow, `), `${what}: ${said}`);
+              else if (refused !== undefined) assert.ok(said.includes(refused), `${what}: ${said}, where the copy loses it: ${refused}`);
+              // Where the kit refuses the folder it replaces nothing, so makersmcp may leave the answer to the kit or refuse it itself.
+              else if (held === undefined || said === 'start') assert.equal(said, 'start', what);
+              // Under confine a link whose path the system does not give is one makersmcp cannot follow.
+              else assert.match(said, confine ? / holds .*(would not bring back|leaves out)\. | goes through a link makersmcp cannot follow, / : / holds .*(would not bring back|leaves out)\. /, what);
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    for (const folder of deepest) rmSync(folder, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A folder of the kit's own files, like pages, is held against launch-film's copy as any other: where the copy leaves it out, as one
+// that is a link back to the kit, or leaves out a folder below it, none of the files brand/ holds there come back, but the kit's own
+// are made again and are no one's loss. Each shape: what the kit given holds, the file brand/ holds as the kit shows it there, and
+// what the refusal names, where the installed kit's own copy does not hold that file.
+for (const [about, make, file, named] of [
+  ['whose pages is a link to the kit itself', (put, link) => {
+    put('notes.md');
+    link('.', 'pages');
+  }, 'pages/notes.md', 'pages/notes.md'],
+  // pages leads to a/b, whose up leads to a, which holds b again.
+  ['whose pages leads to a folder that leads back to itself by a plain one', (put, link) => {
+    put('a/b/notes.md');
+    link('a/b', 'pages');
+    link('..', 'a/b/up');
+  }, 'pages/up/b/notes.md', 'pages/up/b/'],
+  ['whose pages is a plain folder', put => put('pages/notes.md'), 'pages/notes.md'],
+  ['whose pages is a link to a folder in it', (put, link) => {
+    put('texts/notes.md');
+    link('texts', 'pages');
+  }, 'pages/notes.md'],
 ]) {
-  test(`given a kit ${about} ${named === undefined ? 'comes back, and the call starts' : 'brings nothing back, and the call is refused'}`, { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+  test(`given a kit ${about}, a file in pages ${named === undefined ? 'comes back, and the call starts' : 'does not come back, and the call is refused'}`, { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
     const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-    const at = (...parts) => path.join(root, 'w', ...parts);
-    const put = (rel, body = 'the same text') => {
-      mkdirSync(path.dirname(at(rel)), { recursive: true });
-      writeFileSync(at(rel), body);
+    const at = (...parts) => path.join(root, ...parts);
+    const put = (rel, body = 'the same text', folder = 'K') => {
+      mkdirSync(path.dirname(at(folder, rel)), { recursive: true });
+      writeFileSync(at(folder, rel), body);
     };
-    const link = (target, rel) => {
-      mkdirSync(path.dirname(at(rel)), { recursive: true });
-      symlinkSync(target, at(rel));
-    };
+    const link = (target, rel) => symlinkSync(target, at('K', rel));
     try {
-      if (brand === 'K') put('K/brand.json', COPY_MARKER);
-      make(put, link, at);
-      put('out/brand/brand.json', COPY_MARKER);
-      put(`out/brand/${file}`);
-      // The kit given holds the same file there as the system reads it, and launch-film's own copy of it holds it only with no link.
-      assert.equal(readFileSync(at(brand, file), 'utf8'), 'the same text');
-      const copied = path.join(root, 'copy');
-      launchFilmCopy()(at(brand), copied);
-      assert.equal(existsSync(path.join(copied, file)), named === undefined, `launch-film's copy and ${file}`);
+      put('brand.json', COPY_MARKER);
+      make(put, link);
+      const brand = path.join('out', 'brand');
+      put('brand.json', COPY_MARKER, brand);
+      put('pages/home.md', 'the kit makes this one again', brand);
+      put(file, 'the same text', brand);
+      assert.equal(readFileSync(at('K', file), 'utf8'), 'the same text');
+      launchFilmCopy()(at('K'), at('copy'));
+      assert.equal(existsSync(at('copy', file)), named === undefined, `launch-film's copy and ${file}`);
       for (const name of ['make_launch_film', 'plan_launch_film']) {
-        const run = () => buildCommand(tool(name), { url: 'https://acme.com', brand: at(brand), out_dir: at('out') }, { baseDir: at(), installed: USED_KITS });
+        const run = () => buildCommand(tool(name), { url: 'https://acme.com', brand: at('K'), out_dir: at('out') }, { baseDir: root, installed: USED_KITS });
         if (named === undefined) {
           assert.ok(member(run(), 'brand'), name);
         } else {
           assert.throws(run, {
-            message: `${name} replaces the brand folder in ${at('out')} with a copy of ${at(brand)}, deleting what is there, and ${at('out', 'brand')} holds ${named}, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.`,
+            message: `${name} replaces the brand folder in ${at('out')} with a copy of ${at('K')}, deleting what is there, and ${at(brand)} holds ${named}, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.`,
           }, name);
         }
       }
@@ -11465,47 +11106,11 @@ for (const [about, brand, file, named, make] of [
   });
 }
 
-// Given a kit, a folder of the copy under a link of the kit is held against the folders the copy went through down to it as
-// realpathSync reads that link: the kit's X leads to deep/../m and deep to p/q, so realpathSync, as launch-film's copy, takes X to
-// m, where Z is a link to m itself, which the copy leaves out, while the system takes X to p/m, where Z leads to shared. brand/
-// holds X/Z/u.txt as shared holds u.txt, so the copy would not bring X/Z back and the call is refused naming X/Z/, with confine
-// and without; read where the system goes, Z would be kept and the call would start.
-test('given a kit, a folder under a link of the kit is held against the copy where realpathSync takes the link, a .. after another link in its target read by its text', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const kit = (...parts) => path.join(baseDir, 'kit', ...parts);
-  const brand = (...parts) => path.join(baseDir, 'out', 'brand', ...parts);
-  const shared = path.join(baseDir, 'shared');
-  try {
-    for (const folder of [kit('p', 'q'), kit('p', 'm'), kit('m'), brand('X', 'Z'), shared]) mkdirSync(folder, { recursive: true });
-    for (const file of [kit('brand.json'), brand('brand.json')]) writeFileSync(file, COPY_MARKER);
-    writeFileSync(path.join(shared, 'u.txt'), 'the same text');
-    writeFileSync(brand('X', 'Z', 'u.txt'), 'the same text');
-    symlinkSync(path.join('p', 'q'), kit('deep'));
-    // Joined by hand, as path.join would fold deep/.. away.
-    symlinkSync(['deep', '..', 'm'].join(path.sep), kit('X'));
-    symlinkSync('.', kit('m', 'Z'));
-    symlinkSync(shared, kit('p', 'm', 'Z'));
-    assert.equal(fs.realpathSync(kit('X', 'Z')), kit('m'), 'realpathSync takes X/Z to m');
-    assert.equal(fs.realpathSync.native(kit('X', 'Z')), shared, 'the system takes X/Z to shared');
-    // launch-film's own copy holds X, but not X/Z.
-    const copied = path.join(baseDir, 'copy');
-    launchFilmCopy()(kit(), copied);
-    assert.ok(existsSync(path.join(copied, 'X')) && !existsSync(path.join(copied, 'X', 'Z')), 'launch-film\'s copy leaves X/Z out');
-    for (const confine of [false, true]) {
-      assert.throws(() => buildCommand(tool('make_launch_film'), { url: 'https://acme.com', brand: kit(), out_dir: path.join(baseDir, 'out') }, { baseDir, installed: USED_KITS, confine }), {
-        message: `make_launch_film replaces the brand folder in ${path.join(baseDir, 'out')} with a copy of ${kit()}, deleting what is there, and ${brand()} holds X/Z/, which its brand.json does not list and the copy would not bring back. Give another out_dir, or move those files first.`,
-      }, `confine ${confine}`);
-    }
-  } finally {
-    rmSync(baseDir, { recursive: true, force: true });
-  }
-});
-
-// Given a kit, what comes back under a link of it is what the system shows there, as launch-film's copy lists and copies a folder
-// where the system leads, though it tells folders apart as realpathSync reads the link: the kit's a leads to m/../n and m to X/y,
-// so the system shows a as X/n, which holds x.txt, and realpathSync reads it as the kit's n, which holds n.txt. brand/ holding
-// a/x.txt as X/n holds it starts, and brand/ holding a/n.txt as the kit's n holds it is refused naming a/n.txt.
-test('given a kit, a link whose target has .. after another link brings back what the system shows there, not what realpathSync\'s folder holds', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// Given a kit, what comes back under a link of it is what the system shows there, not what the folder holds that the target names by
+// its text: the kit's a leads to m/../n and m to x/y, so the system shows a as x/n, which holds x.txt, and by its text a is the
+// kit's n, which holds n.txt. brand/ holding a/x.txt as x/n holds it starts, and brand/ holding a/n.txt as the kit's n holds it is
+// refused naming a/n.txt.
+test('given a kit, a link whose target has .. after another link brings back what the system shows there, not what the folder its text names holds', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const at = (...parts) => path.join(baseDir, ...parts);
   const put = (rel, body) => {
@@ -11514,10 +11119,10 @@ test('given a kit, a link whose target has .. after another link brings back wha
   };
   try {
     put('K/brand.json', COPY_MARKER);
-    put('X/n/x.txt', 'x');
+    put('K/x/n/x.txt', 'x');
     put('K/n/n.txt', 'n');
-    mkdirSync(at('X', 'y'));
-    symlinkSync(at('X', 'y'), at('K', 'm'));
+    mkdirSync(at('K', 'x', 'y'));
+    symlinkSync(path.join('x', 'y'), at('K', 'm'));
     // Joined by hand, as path.join would fold m/.. away.
     symlinkSync(['m', '..', 'n'].join(path.sep), at('K', 'a'));
     launchFilmCopy()(at('K'), at('copy'));
@@ -11538,109 +11143,6 @@ test('given a kit, a link whose target has .. after another link brings back wha
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
-});
-
-// From a website or given brand/ itself, the copy takes brand/'s place, and it holds each plain folder of brand/ against those it
-// went through down to it by the path realpathSync gives it too. Here brand/ is a link to m/../q and m a link elsewhere, so the
-// system reads brand/ as a folder elsewhere, whose sub is a plain folder, and realpathSync as q in the film's folder, whose sub is
-// a link to q itself: launch-film's own copy leaves sub out, and the call is refused, with sub named as a folder the copy reads so.
-test('from a website or given brand/ itself, a plain folder of brand/ the copy reads as one it went through stops the tool', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  const baseDir = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
-  const at = (...parts) => path.join(baseDir, ...parts);
-  try {
-    mkdirSync(at('X', 'y'), { recursive: true });
-    mkdirSync(at('X', 'q', 'sub'), { recursive: true });
-    writeFileSync(at('X', 'q', 'brand.json'), JSON.stringify({ version: 1 }));
-    writeFileSync(at('X', 'q', 'sub', 'notes.md'), 'ours');
-    mkdirSync(at('film', 'q'), { recursive: true });
-    symlinkSync('.', at('film', 'q', 'sub'));
-    symlinkSync(at('X', 'y'), at('film', 'm'));
-    // Joined by hand, as path.join would fold m/.. away.
-    symlinkSync(['m', '..', 'q'].join(path.sep), at('film', 'brand'));
-    assert.equal(fs.realpathSync.native(at('film', 'brand')), at('X', 'q'), 'the system reads brand/ as X/q');
-    assert.equal(fs.realpathSync(at('film', 'brand')), at('film', 'q'), 'realpathSync reads brand/ as film/q');
-    launchFilmCopy()(at('film', 'brand'), at('copied'));
-    assert.deepEqual(fs.readdirSync(at('copied')), ['brand.json'], 'launch-film\'s copy leaves sub out');
-    const leftOut = `${at('film', 'brand')} holds sub (a folder the copy reads as one that holds it), which the copy the kit puts in the folder's place leaves out. Give another out_dir, or move those files first.`;
-    const context = { baseDir, installed: USED_KITS };
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.throws(() => buildCommand(tool(name), { url: 'https://acme.com', out_dir: 'film' }, context), {
-        message: `${name} makes the brand folder in ${at('film')} again, which replaces a kit's own files there and any file named like one in any letter case, and ${leftOut}`,
-      }, name);
-      assert.throws(() => buildCommand(tool(name), { url: 'https://acme.com', brand: 'film/brand', out_dir: 'film' }, context), {
-        message: `${name} replaces the brand folder in ${at('film')} with a copy of it, and ${leftOut}`,
-      }, name);
-    }
-  } finally {
-    rmSync(baseDir, { recursive: true, force: true });
-  }
-});
-
-// realpathSync counts no links, so a .. in a target that folds a path back onto links can have it read far more than the system
-// reads. In linkN/brand, L leads to sub/../../other/a/.../back with N names a, and sub to a folder elsewhere: the system reads L
-// through two links, to a plain folder elsewhere, and realpathSync through N + 2: L, then each a in linkN/other, a link to the
-// folder it is in, then back, a link to brand/, so the copy leaves L out. makersmcp follows 40 links to read such a path: within
-// them L is told, and past them the call is refused, as what the copy keeps is not known. The same holds for L in a kit given to copy
-// into another brand/, and for the path of brand/ itself, given through way, a link to sub/../other/a/.../back with back a link
-// to real: the system reads the folder elsewhere, and realpathSync through N + 2 links too.
-test('a link in brand/, or brand/ itself, whose path realpathSync reads through more than 40 links is refused', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
-  withBrandFolders(({ baseDir, call }) => {
-    const { kitIn } = addBrandFolders(baseDir);
-    const at = (...parts) => path.join(baseDir, ...parts);
-    const past = file => new RegExp(`, and launch-film's copy reads the path of ${literally(at(file))} through more than 40 links, more than makersmcp follows, so makersmcp cannot tell what the copy keeps\\. Give another out_dir, or move those files first\\.$`);
-    for (const count of [38, 39, 40]) {
-      const film = `link${count}`;
-      kitIn(`${film}/brand`);
-      mkdirSync(at('elsewhere', film, 'p', 'q'), { recursive: true });
-      mkdirSync(at('elsewhere', film, 'other', ...Array(count).fill('a'), 'back'), { recursive: true });
-      mkdirSync(at(film, 'other'));
-      symlinkSync('.', at(film, 'other', 'a'));
-      symlinkSync(path.join('..', 'brand'), at(film, 'other', 'back'));
-      symlinkSync(at('elsewhere', film, 'p', 'q'), at(film, 'brand', 'sub'));
-      symlinkSync(['sub', '..', '..', 'other', ...Array(count).fill('a'), 'back'].join(path.sep), at(film, 'brand', 'L'));
-      assert.notEqual(fs.statSync(at(film, 'brand', 'L')).ino, fs.statSync(at(film, 'brand')).ino);
-      assert.equal(fs.realpathSync(at(film, 'brand', 'L')), fs.realpathSync(at(film, 'brand')));
-      const told = count === 38
-        ? new RegExp(`${literally(at(film, 'brand'))} holds L \\(a link the copy reads as one to a folder that holds it\\), which the copy the kit puts in the folder's place leaves out\\.`)
-        : past(path.join(film, 'brand', 'L'));
-      for (const input of [{ out_dir: film }, { brand: `${film}/brand`, out_dir: film }]) {
-        for (const name of ['make_launch_film', 'plan_launch_film']) {
-          assert.throws(() => call(input, tool(name)), told, `${count} ${name} ${JSON.stringify(input)}`);
-        }
-      }
-    }
-    // Given as the kit to copy into another brand/ that holds a folder L, which the copy would bring back through L, the link
-    // L is read the same way.
-    kitIn('dest40/brand', { 'L/notes.md': 'ours' });
-    for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.throws(() => call({ brand: 'link40/brand', out_dir: 'dest40' }, tool(name)), past(path.join('link40', 'brand', 'L')), name);
-    }
-    // So is it where that brand/ holds a file L, which is compared with what the copy brings through L.
-    for (const count of [39, 40]) {
-      kitIn(`file${count}/brand`, { L: 'ours' });
-      for (const name of ['make_launch_film', 'plan_launch_film']) {
-        assert.throws(() => call({ brand: `link${count}/brand`, out_dir: `file${count}` }, tool(name)), past(path.join(`link${count}`, 'brand', 'L')), `${count} ${name}`);
-      }
-    }
-    for (const count of [38, 39]) {
-      const way = `way${count}`;
-      kitIn(path.join('elsewhere', way, 'other', ...Array(count).fill('a'), 'back', 'brand'));
-      mkdirSync(at('elsewhere', way, 'p'));
-      mkdirSync(at(way, 'other'), { recursive: true });
-      mkdirSync(at(way, 'real', 'brand'), { recursive: true });
-      symlinkSync('.', at(way, 'other', 'a'));
-      symlinkSync(path.join('..', 'real'), at(way, 'other', 'back'));
-      symlinkSync(at('elsewhere', way, 'p'), at(way, 'sub'));
-      symlinkSync(['sub', '..', 'other', ...Array(count).fill('a'), 'back'].join(path.sep), at(way, 'way'));
-      assert.equal(fs.realpathSync(at(way, 'way', 'brand')), fs.realpathSync(at(way, 'real', 'brand')));
-      for (const input of [{ out_dir: `${way}/way` }, { brand: `${way}/way/brand`, out_dir: `${way}/way` }]) {
-        for (const name of ['make_launch_film', 'plan_launch_film']) {
-          if (count === 38) assert.ok(member(call(input, tool(name)), 'out'), `${count} ${name} ${JSON.stringify(input)}`);
-          else assert.throws(() => call(input, tool(name)), past(path.join(way, 'way', 'brand')), `${count} ${name} ${JSON.stringify(input)}`);
-        }
-      }
-    }
-  });
 });
 
 /** Adds `file` to the logos the brand.json of `dir`/brand lists. */

@@ -1,6 +1,6 @@
 import {
-  closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, statSync, type BigIntStats,
-  type Dirent, type PathLike, type Stats,
+  closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, statSync,
+  type BigIntStats, type Dirent, type PathLike, type Stats,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1262,39 +1262,16 @@ function outsideBase(name: string, shown: string, baseDir: string): string {
 }
 
 /**
- * The refusal under confine of a link whose target's text, which launch-film's copy reads, leads the copy outside baseDir
- * (CopyGuard), by the parameter `name`, with the link as `shown` writes it. The place outside is not named, and the words
- * say no more than the text tells: such a text may go out of baseDir and back in, through a link outside that makersmcp
- * does not look at.
+ * The paths that lead to baseDir, from baseDir as the host gives it to `real`, its real path: baseDir as given, then at each link
+ * on the way, the first one from the root, the path its target gives from the folder the link is in, with the names after the
+ * link. The system follows each such link from baseDir to its real path, so a look under confine takes a path in any of them for
+ * one in baseDir and may stat each such link (LinkHold): it reaches the folders in baseDir through them however many links the
+ * host puts above baseDir, one to another or one below another. They are read once in a call, from baseDir alone, never from what
+ * a call gives. At a target that holds a .. after a name, which its text takes back where the system goes up from the folder that
+ * name leads to, or where the walk does not end at `real`, as at a target that is not UTF-8 or past MOST_LINKS links, they are
+ * baseDir as given and `real` alone, and a look reads any other link on the way with lstat alone.
  */
-function copiedOutside(name: string, shown: string, baseDir: string): string {
-  return `${name}: the kit's copy reads ${shown} by its target's text, which leads it outside ${baseDir}, the only folder this server reads from.`;
-}
-
-/**
- * The refusal under confine of a folder the copy starts at by a path whose text lies outside every path the copy reads
- * baseDir by (CopyGuard), by the parameter `name`, with the folder as `shown` writes it. Such a folder has no target of
- * its own, and the hold of its path found that the system leads it into baseDir, so the path goes through a link outside
- * baseDir, which the copy reads by its target's text: the guard holds the copy to baseDir by that text before its look
- * looks at anything, so it does not look outside baseDir to tell where the link leads the copy.
- */
-function copiedThrough(name: string, shown: string, baseDir: string): string {
-  return `${name}: the kit's copy reads ${shown} through a link outside ${baseDir}, and makersmcp does not look outside it to tell where that link leads the copy: give its path in ${baseDir}, the only folder this server reads from.`;
-}
-
-/**
- * The paths launch-film's copy reads baseDir by, as realpathSync reads them, from baseDir as the host gives it to `real`, its
- * real path: baseDir as given, then at each link on the way, the first one from the root, the path its target's text gives
- * from the folder the link is in, with the names after the link. Each such link is one the system follows from baseDir to its
- * real path, and each such path leads where baseDir does, so the guard of the copy's look holds a path in any of them as one
- * in baseDir and lets the look stat each such link (CopyGuard): the copy reaches the folders in baseDir through them however
- * many links the host puts above baseDir, one to another or one below another. They are read once in a call, from baseDir
- * alone, never from what a call gives. Where the copy's reading and the system's may part, at a target whose text holds a ..
- * after a name, which realpathSync takes back by the text where the system goes up from the folder that name leads to, or
- * where the walk does not end at `real`, as at a target that is not UTF-8 or past MOST_LINKS links, they are baseDir as given
- * and `real` alone, so a walk through such a link is held by where its text leads, and refused where that is elsewhere.
- */
-function copiedForms(baseDir: string, real: string): string[] {
+function baseForms(baseDir: string, real: string): string[] {
   const given = path.resolve(baseDir);
   const forms = [given];
   let walked = given;
@@ -1332,7 +1309,7 @@ function copiedForms(baseDir: string, real: string): string[] {
   return [given, real];
 }
 
-/** Whether the text of a link's target holds a .. after a name, which realpathSync folds by the text (copiedForms). */
+/** Whether the text of a link's target holds a .. after a name, which path.resolve folds by the text (baseForms). */
 function foldsAfterName(target: string): boolean {
   let named = false;
   for (const name of target.split(process.platform === 'win32' ? /[\\/]/ : path.sep)) {
@@ -2402,16 +2379,11 @@ function nothingAt(name: string, param: ParamDefinition, at: string, text: strin
  * cannot follow, refuses the call in the words of such a path, under out_dir in the folder the
  * kit replaces and under the parameter that gives the folder copied elsewhere, or under out_dir
  * where the call gives no such folder, as from a website, so no answer depends on what a path
- * outside holds. The copy reads a link's target by its text, which may
- * name a place outside where the system leads the link inside, so the copy's look holds each
- * path it would walk so by that text too (CopyGuard), before it looks at it, and one outside
- * refuses the call in words that say the copy reads the link so (copiedOutside), or, for a
- * folder the copy starts at by a path the system leads inside through a link outside, in
- * words that say so (copiedThrough). That look holds each link it meets in baseDir as the
- * system follows it too, before it stats the link as realpathSync does, so a link on such a
- * text that makersmcp can follow and the system leads outside is refused in the words of a path
- * outside, whatever is there, and one whose target is not UTF-8 in the words of a link
- * makersmcp cannot follow, wherever it leads.
+ * outside holds. The look in which a link of the folder copied is walked to where the system
+ * leads it (Copy.places) holds each link it meets in baseDir so too, before it stats it
+ * (LinkHold): one the system leads outside is refused in the words of a path outside, whatever
+ * is there, and one whose target is not UTF-8 in the words of a link makersmcp cannot follow,
+ * wherever it leads.
  */
 function refuseReplacing(
   tool: ToolDefinition, folder: string, values: Record<string, unknown>, files: string[], baseDir: string,
@@ -2439,15 +2411,10 @@ function refuseReplacing(
   };
   // The bytes compared with a folder the kit copies, counted once for the whole call.
   const compared = { bytes: 0 };
-  // Under confine, the paths the copy reads baseDir by (copiedForms), read from baseDir alone once in the call, where the
-  // copy's look first asks; and a path in one of them written as in baseDir as given, the first of them.
+  // Under confine, the paths that lead to baseDir (baseForms), read from baseDir alone once in the call, where the copy's look
+  // first asks.
   let forms: string[] | undefined;
-  const ownForms = () => (forms ??= copiedForms(baseDir, base()));
-  const asGiven = (file: string): string => {
-    const [given, ...others] = ownForms();
-    const form = others.find(other => liesIn(other, file) && !liesIn(given!, file));
-    return form === undefined ? file : path.join(given!, path.relative(form, file));
-  };
+  const ownForms = () => (forms ??= baseForms(baseDir, base()));
   for (const [name, kind] of Object.entries(tool.out?.replaces ?? {})) {
     const dir = path.join(folder, name);
     const given = kind.from === undefined ? undefined : values[kind.from];
@@ -2464,34 +2431,23 @@ function refuseReplacing(
       asked.add(file);
       held(param(file), file, true);
     };
-    // The copy reads a link's target by its text, which may name a place outside where the system follows the link
-    // inside, so each path its look would walk is held by that text, against each path the copy reads baseDir by, from
-    // baseDir as given to its real path (copiedForms). The refusal names the link whose text led the walk outside, or, where
-    // the walk starts at a link's target, the entry whose path it reads, written as the call gives baseDir. A folder the copy
-    // starts at by a path outside, with no target behind it, is refused at that start in words of its own (copiedThrough).
+    // A link the copy's look meets in baseDir, which its stat would follow, is held first; a folder above a path that leads to
+    // baseDir, each link the host puts on the way among them, is one of baseDir's own. Any other link outside baseDir is met only
+    // where the look walks a path as the system does (Places.followed, for sameEntry), whose hold has read that link with lstat
+    // and readlink: the look reads it so too and never stats it, so no stat of the look follows a link outside baseDir. A raw path
+    // is held by its bytes read as UTF-8, which they are here, as the hold refuses a link whose target is not UTF-8 before the
+    // look reads that target.
     if (held !== undefined) {
-      const inBase = (file: string, raw: boolean) => ownForms().some(folder => liesIn(raw ? rawName(folder) : folder, file));
-      const copy = ((walked: string, raw: boolean, named: string, via?: string, start = false) => {
-        if (inBase(walked, raw)) return;
-        if (start) throw new ArgumentError(copiedThrough(param(named), shownGivenPath(named, baseDir), baseDir));
-        const shown = via === undefined ? named : raw ? Buffer.from(via, 'latin1').toString('utf8') : via;
-        throw new ArgumentError(copiedOutside(param(named), shownGivenPath(asGiven(shown), baseDir), baseDir));
-      }) as CopyGuard;
-      // A link the look meets in baseDir, which its stat would follow as the system does, is held so first; a folder above
-      // a path the copy reads baseDir by, each link the host puts on the way among them, is one of baseDir's own. Any other
-      // link outside baseDir is met only where the look walks a path as the system does (Places.followed, for sameEntry),
-      // whose hold has read that link with lstat and readlink: the look reads it so too and never stats it, so no stat of
-      // the look follows a link outside baseDir. A raw path is held by its bytes read as UTF-8, which they are here: the
-      // hold refuses a link in baseDir whose target is not UTF-8 before the look reads that target, and the guard refuses a
-      // text outside baseDir before the look walks it, so the look walks no target that is not UTF-8.
-      copy.link = (file, raw) => {
-        if (inBase(file, raw)) {
-          hold(raw ? Buffer.from(file, 'latin1').toString('utf8') : file);
-          return true;
-        }
-        return ownForms().some(folder => liesIn(file, raw ? rawName(folder) : folder));
+      hold.look = {
+        link: (file, raw) => {
+          const form = (folder: string) => (raw ? rawName(folder) : folder);
+          if (ownForms().some(folder => liesIn(form(folder), file))) {
+            hold(raw ? Buffer.from(file, 'latin1').toString('utf8') : file);
+            return true;
+          }
+          return ownForms().some(folder => liesIn(file, form(folder)));
+        },
       };
-      hold.copy = copy;
     }
     let how: string;
     let why: string | undefined;
@@ -2523,7 +2479,7 @@ function refuseReplacing(
         // Given a folder, the kit reads its marker, which may lead into this folder: launch-film reads it from its
         // copy, but a kit that deletes this folder before it copies would find it gone.
         const read = isFolder(given) ? [path.join(given, kind.marker)] : [];
-        why = namedInside(dir, [...files, ...read], deleted, baseDir) ?? reading(dir, source, () => notAKitsOwn(dir, kind, written, hold, { folder: copied, deleted, compared, places: new Places(false, hold.copy), hold, comesBack }), written);
+        why = namedInside(dir, [...files, ...read], deleted, baseDir) ?? reading(dir, source, () => notAKitsOwn(dir, kind, written, hold, { folder: copied, deleted, compared, places: new Places(false, hold.look), hold, comesBack }), written);
       }
     } else if (kind.addresses && !addressesOf(tool, values).some(([key, address]) => matcher(key, kind.addresses!.pattern)(address))) {
       how = `makes the ${name} folder in ${shown(folder)} again, which replaces a kit's own files there and any file named like one in any letter case`;
@@ -2702,9 +2658,8 @@ export function placeHolds(outer: Place, inner: Place): boolean {
  * by its bytes, one character a byte (latin1), as a walk by bytes meets it (Places.through), and a
  * link there leads where its target read as bytes leads (Places.rawLeads). A node that is `bare` is
  * looked at with lstat alone, so a link there is read but never followed by stat, and its identity is
- * the link's own (Places with `bare`). A link outside baseDir that the guard of the copy's look, or
- * of the look at the running jobs under confine, gives false for is looked at so too (CopyGuard,
- * confinedLinks).
+ * the link's own (Places with `bare`). A link outside baseDir that the guard of a look under confine
+ * gives false for is looked at so too (LinkHold).
  */
 class Met {
   /** The first path met in it, and the others by name, as most folders on a way have one met. */
@@ -2726,14 +2681,8 @@ class Met {
   private ids?: string[];
   /** For a folder a walk stopped in at a link whose target is not UTF-8, the raw node of its path (Places.through). */
   twin?: Met;
-  /** For a link, its target as read once in the look (Places.targetOf), as bytes one character a byte for a raw node and as text for another, or null when it cannot be read. */
+  /** For a link of a raw node, its target as read once in the look (Places.targetOf), as bytes one character a byte, or null when it cannot be read. */
   target?: string | null;
-  /**
-   * For a link of a raw node, the target launch-film's copy walks on from it, as Places.copiedTarget decides it once in the look,
-   * and whether that is its bytes where its text, which realpathSync reads, names nothing.
-   */
-  copiedAs?: string;
-  copiedBytes?: boolean;
   /** For a link whose target cannot be read, why, as readlink tells it. */
   unread?: string;
 
@@ -2860,17 +2809,15 @@ interface MetWalk {
  * raw node is looked at once in the look, and each link there read by its bytes once in the look, so
  * the link the walk stopped at, which the walk down read before, is read a second time. Each place
  * is the one placeOf gives while nothing on the way changes.
- * A look of its own gives launch-film's copy the paths realpathSync gives the folders it goes through
- * (copied, copiedEntry), where the system follows a link to a file (followed) and the target of a link
- * the copy compares (targetAt), each a node met the same way, and on Linux and macOS it reads each link
- * once for all of them (targetOf). A look that is `bare` looks at each path with lstat alone and
- * follows a link only by reading it (Met), as buildCommand holds a path to baseDir under confine,
- * and walks a path as walkDown does (walkDown). Under confine the copy's look is given `guard`
- * (CopyGuard), which holds each path copiedWalk would walk to baseDir before the look looks at it,
- * and each link the look meets in baseDir as the system follows it before stat follows it (look),
- * while a link it meets outside baseDir that is no folder above a path the copy reads baseDir by
- * (copiedForms) is looked at with lstat alone. Under confine the look at the running jobs is given
- * the same rule for links alone (confinedLinks), as it walks no copy.
+ * The check of launch-film's copy has a look of its own, for where the system follows a link to a file
+ * (followed) and the target of a link it compares (targetAt), each a node met the same way, and on Linux
+ * and macOS that look reads each link once for both (targetOf). A look that is `bare` looks at each path
+ * with lstat alone and follows a link only by reading it (Met), as buildCommand holds a path to baseDir
+ * under confine, and walks a path as walkDown does (walkDown). Under confine the copy's look is given
+ * `guard` (LinkHold), which holds each link the look meets in baseDir as the system follows it before
+ * stat follows it (look), while a link it meets outside baseDir that is no folder above a path that leads
+ * to baseDir (baseForms) is looked at with lstat alone, and the look at the running jobs is given the same
+ * rule without that hold (confinedLinks).
  */
 export class Places {
   /** The paths met below each root, by the root. */
@@ -2878,9 +2825,9 @@ export class Places {
   /** The paths a walk by bytes met (through) below each root, by the root. */
   private readonly rawRoots = new Map<string, Met>();
 
-  constructor(private readonly bare = false, private readonly guard?: CopyGuard | { link: LinkHold }) {}
+  constructor(private readonly bare = false, private readonly guard?: { link: LinkHold }) {}
 
-  /** Looks at `met` (Met.look), under confine with each link given to the guard (CopyGuard, confinedLinks) first, which tells whether stat may follow it. */
+  /** Looks at `met` (Met.look), under confine with each link given to the guard (LinkHold) first, which tells whether stat may follow it. */
   private look(met: Met): void {
     const guard = this.guard;
     met.look(guard === undefined ? undefined : file => guard.link(file, met.raw));
@@ -2950,45 +2897,6 @@ export class Places {
   }
 
   /**
-   * The node of the path launch-film's copy takes for the real path of `file`, a path that path.resolve or
-   * path.join gave: the one Node's realpathSync gives it (eachPlain), found by copiedWalk, by the bytes of each
-   * name on Linux and macOS, with each link's target read as realpathSync reads it (copiedTarget). Nothing where
-   * the walk finds nothing, as at a link that leads nowhere or a real path longer than the system takes, where
-   * realpathSync throws and the copy stops. PastLinksError for `file` where the walk passes MOST_LINKS links.
-   */
-  copied(file: string): Met | undefined {
-    const resolved = path.resolve(file);
-    return process.platform === 'win32' ? this.copiedWalk(resolved, false, file) : this.copiedWalk(rawName(resolved), true, file);
-  }
-
-  /**
-   * The node of the path realpathSync gives the entry `name` of `folder`, a node copied() or copiedEntry()
-   * gave: the entry itself when it is no link, else where copiedWalk takes its target (copiedTarget) from that
-   * folder. Each node is looked at once in the look and each link read once (targetOf), so a link costs a few
-   * calls whatever the depth of its folder. Nothing where the walk finds nothing, as at a link the look takes by
-   * its bytes (copiedTarget), the entry itself among them: realpathSync stops on such a link, and the copy with it,
-   * so what its bytes lead to is no folder of the copy's. PastLinksError for `file`, the entry's path as the caller
-   * writes it, where the walk passes MOST_LINKS links, the entry's own among them.
-   */
-  copiedEntry(folder: Met, name: string, file: string): Met | undefined {
-    const entry = this.copiedFolder(folder, name);
-    if (entry.id === undefined) this.look(entry);
-    if (entry.id === null) return undefined;
-    if (!entry.link) return entry;
-    const target = this.copiedTarget(entry, file, 1);
-    if (target === undefined || entry.copiedBytes === true) return undefined;
-    return this.copiedWalk(path.resolve(folder.fullPath(), target), folder.raw, file, 1, true);
-  }
-
-  /**
-   * The node of the entry `name` of `folder` (copiedEntry), not looked at. A folder the system lists as one may be
-   * a link there, where a link on the way to `folder` leads elsewhere as realpathSync reads it, so copiedEntry looks.
-   */
-  private copiedFolder(folder: Met, name: string): Met {
-    return folder.named(folder.raw ? rawName(name) : name);
-  }
-
-  /**
    * The node where the system follows `file`, a path that path.resolve or path.join gave: its names walked from
    * the root down as the system walks them, a link read as bytes on Linux and macOS (rawStep), by the one read
    * the look makes of it (targetOf), and as text on Windows (step), each node looked at once in the look. Nothing
@@ -3013,7 +2921,7 @@ export class Places {
   /**
    * The target of the link `file`, a path that path.resolve or path.join gave, as bytes one character a byte, as the
    * system reads it: the link by its name in the folder the system finds for the folder it is in (followed), by the
-   * one read the look makes of it (targetOf), so a link that copiedEntry or followed has read is not read again.
+   * one read the look makes of it (targetOf), so a link that followed has read is not read again.
    * Nothing on Windows, where the look reads a target as text, or where the look cannot read it, as at a real path
    * longer than the system takes: the caller then reads it by its path.
    */
@@ -3024,90 +2932,13 @@ export class Places {
   }
 
   /**
-   * realpathSync's walk down `file`, a path that path.resolve gave, written as a node's path is (fullPath): its
-   * names from the root, each node looked at once in the look, and at a link, its target (copiedTarget) taken
-   * from the path of the folder the link is in by its text, so a .. in it folds the name before it where the
-   * system would go up from the folder that name leads to, then the names after the link, and the walk begun
-   * again from the root.
-   * Nothing where a node is not there, as realpathSync finds nothing there. realpathSync counts no links, and
-   * where a .. in a target folds a path back onto links it may read far more of them than the system reads on
-   * the same path, or never end, so past MOST_LINKS links, with `followed` those followed to reach `file`, the walk
-   * throws PastLinksError for `named`: what the copy makes of that path is not known. realpathSync stops on a link
-   * the look takes by its bytes (copiedTarget), and the copy with it, so with `stops`, as for an entry of a folder
-   * copied (copiedEntry) and in a walk that tells whether the text of a link's target names a path realpathSync
-   * finds, such a link ends the walk with nothing. Without it, as for the folder copied itself (copied), the walk
-   * goes on by those bytes, so a link back to that folder in it is told as makersmcp 0.2.4 told it, and past
-   * MOST_LINKS after such a link it finds nothing instead. Under confine each path it walks, `file` and the one each
-   * link's target gives, is held to baseDir by its text (guard) before the look looks at any of it, with the link whose
-   * target gave it, and `file` as the start of the walk where no link was followed to reach it (copied).
-   */
-  private copiedWalk(file: string, raw: boolean, named: string, followed = 0, stops = false): Met | undefined {
-    let walked = file;
-    let via: string | undefined;
-    let bytes = false;
-    for (let links = followed; links <= MOST_LINKS; links += 1) {
-      // A guard of links alone (confinedLinks) is the look at the running jobs', which walks no copy.
-      if (typeof this.guard === 'function') this.guard(walked, raw, named, via, links === 0);
-      const [root, names] = rootAndNames(walked);
-      const top = raw ? this.rawRoot(root) : this.root(root);
-      if (top === undefined || top.id === null) return undefined;
-      let at: Met = top;
-      let found = 0;
-      for (; found < names.length; found += 1) {
-        const next: Met = at.named(names[found]!);
-        if (next.id === undefined) this.look(next);
-        if (next.id === null) return undefined;
-        if (next.link) break;
-        at = next;
-      }
-      if (found === names.length) return at;
-      const link = at.named(names[found]!);
-      const target = this.copiedTarget(link, named, links + 1);
-      if (target === undefined || (stops && link.copiedBytes === true)) return undefined;
-      bytes ||= link.copiedBytes === true;
-      via = link.fullPath();
-      walked = path.resolve(path.resolve(at.fullPath(), target), names.slice(found + 1).join(path.sep));
-    }
-    if (bytes) return undefined;
-    throw new PastLinksError(named);
-  }
-
-  /**
-   * The target copiedWalk takes on from the link `link`, as realpathSync reads it: as UTF-8 text, with U+FFFD
-   * where Node's UTF-8 decoder puts one, one for each maximal ill formed part of the bytes. A raw target that is
-   * not UTF-8 is taken by that text, written by its bytes, where the path the text names from the link's folder
-   * is there as realpathSync finds it, walked by copiedWalk with `followed` the links followed so far, this one
-   * among them, and each link on its way by its text, one taken by its bytes ending that walk; else by its bytes
-   * (copiedBytes), as realpathSync then finds nothing and the copy stops on the link anyway. Decided once in the
-   * look for each link (copiedAs), so the walks through many such links walk the path of each once; a walk that
-   * meets the link again while that path is walked decides it again with the links counted on, and so passes
-   * MOST_LINKS where realpathSync would never end. Nothing when the target cannot be read (targetOf).
-   */
-  private copiedTarget(link: Met, named: string, followed: number): string | undefined {
-    const target = this.targetOf(link);
-    if (target === undefined || !link.raw) return target;
-    const text = rawName(Buffer.from(target, 'latin1').toString('utf8'));
-    if (text === target) return target;
-    if (link.copiedAs === undefined) {
-      const there = this.copiedWalk(path.resolve(link.up!.fullPath(), text), true, named, followed, true) !== undefined;
-      link.copiedAs = there ? text : target;
-      link.copiedBytes = !there;
-    }
-    return link.copiedAs;
-  }
-
-  /**
-   * The target of the link `link`, read once in the look by whichever of copiedTarget, rawLeads and targetAt asks for
-   * it first: as bytes one character a byte for a raw node, as text for another, or nothing when it cannot be
-   * read, with why in `unread`. A walk down a path reads a link itself and keeps no target (follow), so on Windows,
-   * where followed walks that way and targetAt leaves the read to its caller, a link read here may be read again there.
+   * The target of the raw link `link`, read once in the look by whichever of rawLeads and targetAt asks for it first, as
+   * bytes one character a byte, or nothing when it cannot be read, with why in `unread`.
    */
   private targetOf(link: Met): string | undefined {
     if (link.target === undefined) {
       try {
-        link.target = link.raw
-          ? readlinkSync(Buffer.from(link.fullPath(), 'latin1'), { encoding: 'buffer' }).toString('latin1')
-          : readlinkSync(link.fullPath(), 'utf8');
+        link.target = readlinkSync(Buffer.from(link.fullPath(), 'latin1'), { encoding: 'buffer' }).toString('latin1');
       } catch (error) {
         link.target = null;
         link.unread = codeOf(error);
@@ -3158,7 +2989,7 @@ export class Places {
 
   /**
    * Where the raw node `link`, a link the system follows, leads: its target read as bytes, by the one
-   * read the look makes of it (targetOf), which copiedEntry and targetAt take too, and walked from the
+   * read the look makes of it (targetOf), which targetAt takes too, and walked from the
    * folder it is in (rawStep), once in the look. Nothing when it leads nowhere or back to itself, which
    * the system follows no further.
    */
@@ -3437,7 +3268,7 @@ interface Copy {
   deleted: Set<string>;
   /** The bytes of each side sameBytes has begun to compare in the call so far, shared by every folder it checks. */
   compared: { bytes: number };
-  /** The look the real paths of the folders the copy goes through are found in (Trail). */
+  /** The look in which a link of that folder is walked to where the system leads it (sameEntry). */
   places: Places;
   /** Holds a path the check would follow to baseDir under confine (Hold). */
   hold: Hold;
@@ -3455,53 +3286,35 @@ interface Copy {
 /**
  * Under confine, holds a path to baseDir before the check of a folder the kit replaces stats, opens
  * or lists through it, and refuses the call when it leads outside (refuseReplacing); else nothing.
- * Its `copy` is the guard of the copy's look under confine (CopyGuard), which a look of the copy takes.
+ * Its `look` is the guard the copy's look is given under confine (LinkHold).
  */
 interface Hold {
   (file: string): void;
-  copy?: CopyGuard;
+  look?: { link: LinkHold };
 }
 
 /**
- * Under confine, holds `walked`, a path launch-film's copy would walk as realpathSync reads it (Places.copiedWalk),
- * by its bytes one character a byte when `raw`, to baseDir by its text before the copy's look looks at any of it,
- * and refuses the call where it lies outside, under the parameter of `named`, the entry whose path the walk reads,
- * naming `via`, the link whose target's text gave `walked`, or `named` where the walk starts at its target; with
- * `start`, `walked` is the path of `named` itself, a folder the copy starts at with no link followed to reach it,
- * refused in words of its own, as it has no target (copiedThrough; refuseReplacing).
- * A path in baseDir is one in any path the copy reads baseDir by, from baseDir as given to its real path (copiedForms).
- * Its `link` holds a link the look meets in baseDir, by its path, as the system follows it (Hold), before the look
- * stats it (Met.look), as realpathSync stats each link before it reads it: where the system leads the link outside,
- * that stat would follow it there, so the call is refused in the words of such a link. It gives whether the look
- * may stat the link: true for one in baseDir, held so, and for a folder above such a path, one of baseDir's own, as
- * each link the host puts on the way to baseDir; false for any other link outside baseDir, which only a walk as the
- * system follows a path meets (Places.followed), after the hold of that path has read the link: the look then reads it
- * with lstat alone, as a bare look does.
- */
-interface CopyGuard {
-  (walked: string, raw: boolean, named: string, via?: string, start?: boolean): void;
-  link: LinkHold;
-}
-
-/**
- * Whether a look may stat the link at `file`, a path it meets, written by its bytes one character a byte when `raw`
- * (Met): where it gives false, the look reads the link with lstat alone, and reads its target and walks it as before
- * (Met.look). The guard of the copy's look gives one under confine (CopyGuard), and so does the look at the running
- * jobs (confinedLinks).
+ * Whether a look under confine may stat the link at `file`, a path it meets, written by its bytes one character a byte when
+ * `raw` (Met): where it gives false, the look reads the link with lstat alone, and reads its target and walks it as before
+ * (Met.look). True for a link in baseDir, by any path that leads to it (baseForms), and for a folder above such a path, one of
+ * baseDir's own, as each link the host puts on the way to baseDir. The guard of the copy's look holds a link in baseDir as the
+ * system follows it (Hold) before the look stats it, as that stat would follow one that leads outside there, so the call is
+ * refused in the words of such a link. False for any other link outside baseDir, which only a walk as the system follows a path
+ * meets (Places.followed), after the hold of that path has read the link.
  */
 type LinkHold = (file: string, raw: boolean) => boolean;
 
 /**
- * Under confine, the links the look at the running jobs (jobs.ts, WritingLook) may stat, as the copy's look does
- * (CopyGuard): one in `within`, the confined folder, by any path the copy reads it by, from `within` as given to its real
- * path (copiedForms), and a folder above such a path, as each link the host puts on the way to it. Any other link outside
- * it, as one a link in it leads out through and back in, is read with lstat alone, so no stat of that look follows a link
- * outside the confined folder; its target is still read and walked, so each path's walk reaches the folders it reached.
- * Those paths are read from `within` alone, once, at the first link the look meets.
+ * Under confine, the links the look at the running jobs (jobs.ts, WritingLook) may stat (LinkHold): one in `within`, the confined
+ * folder, by any path that leads to it, from `within` as given to its real path (baseForms), and a folder above such a path, as
+ * each link the host puts on the way to it. Any other link outside it, as one a link in it leads out through and back in, is read
+ * with lstat alone, so no stat of that look follows a link outside the confined folder; its target is still read and walked, so
+ * each path's walk reaches the folders it reached. Those paths are read from `within` alone, once, at the first link the look
+ * meets.
  */
 export function confinedLinks(within: string): { link: LinkHold } {
   let forms: string[] | undefined;
-  const ownForms = () => (forms ??= copiedForms(within, realPath(within)));
+  const ownForms = () => (forms ??= baseForms(within, realPath(within)));
   return {
     link: (file, raw) => ownForms().some(folder => {
       const form = raw ? rawName(folder) : folder;
@@ -3511,31 +3324,21 @@ export function confinedLinks(within: string): { link: LinkHold } {
 }
 
 /**
- * The folders launch-film's copy goes through down to one it copies, the folder copied first, as the copy tells
- * them apart, by the paths realpathSync gives them: each the node of that path in one look (Places.copied,
- * Places.copiedEntry), carried down from the one above it, or undefined where none is found, as for a real path
- * longer than the system takes, where the copy stops too. A path realpathSync reads through more than MOST_LINKS
- * links has no node: the look throws PastLinksError for it, as what the copy makes of it is not known.
+ * The path by which launch-film's copy tells the folder `file` from the others it goes through: the one the system gives it, each
+ * link on its way followed, as Node's realpathSync.native asks the system for it. The copy asks for it the same way since 0.4.1,
+ * so nothing makersmcp says of the copy rests on a reading of its own. Nothing where the system gives none, as for a real path
+ * longer than it takes, where the copy stops too, before the kit replaces anything.
  */
-type Trail = Array<Met | undefined>;
-
-/**
- * A folder launch-film copies, or a link in one, whose path realpathSync reads through more links than
- * makersmcp follows (Places.copied), as `file` names it: what the copy keeps there is not known (pastLinks).
- */
-class PastLinksError extends Error {
-  constructor(readonly file: string) {
-    super(`${file} is read through more than ${MOST_LINKS} links`);
+function copiedPath(file: string): string | undefined {
+  try {
+    return realpathSync.native(file);
+  } catch {
+    return undefined;
   }
 }
 
-/**
- * Why makersmcp cannot tell what launch-film's copy keeps where it reads the path of `file` through more
- * links than makersmcp follows (PastLinksError), in words, as `shown` writes the path.
- */
-function pastLinks(file: string, shown: (file: string) => string): string {
-  return `launch-film's copy reads the path of ${shown(file)} through more than ${MOST_LINKS} links, more than makersmcp follows, so makersmcp cannot tell what the copy keeps`;
-}
+/** The folders launch-film's copy goes through down to one it copies, the folder copied first, each by its path (copiedPath). */
+type Trail = Array<string | undefined>;
 
 /**
  * What in a folder the kit would delete is not a kit's own, in words, or what is in the
@@ -3576,7 +3379,6 @@ function notAKitsOwn(dir: string, kind: ReplacedFolder, shown: (file: string) =>
     if (error instanceof TooDeepError) return tooDeep(dir, shown);
     if (error instanceof TooManyError) return tooMany(dir, shown);
     if (error instanceof TooMuchToCompareError) return tooMuchToCompare(dir, copy!.folder, shown);
-    if (error instanceof PastLinksError) return pastLinks(error.file, shown);
     if (error instanceof TwiceError) {
       const what = error.link ? `${error.entry}, a link to a folder` : `${error.entry}/, a folder`;
       return `${shown(dir)} holds ${what} makersmcp has already looked through by another path, and it looks through each folder only once`;
@@ -3929,12 +3731,8 @@ const MISNAMED = 'a name that is not valid Unicode';
 /** A name a marker lists that starts with a dot, in words (kitMarker). */
 const DOTTED = 'a name that starts with a dot, which no kit takes for its own even when listed';
 
-/**
- * A link and a folder the copy leaves out as a folder of its trail, in words (leftOutAs, leftOutFound):
- * true as realpathSync reads the path, whatever the system does there.
- */
+/** A link the copy leaves out as one to a folder of its trail, in words (leftOutAs). */
 const LINK_BACK = 'a link the copy reads as one to a folder that holds it';
-const FOLDER_BACK = 'a folder the copy reads as one that holds it';
 
 /**
  * What `file` is, in words, when launch-film's copy of a folder that holds it leaves it out,
@@ -3943,18 +3741,15 @@ const FOLDER_BACK = 'a folder the copy reads as one that holds it';
  * one `file` is in, a pipe, a socket or a device, or a link to one, and a name of RUN_NAME.
  * The copy keeps every other file and folder, through any link, but for one its name does
  * not lead to (misnamed). One that cannot be looked at stops the copy, and the run with it,
- * before anything is replaced. A folder, a plain one too, is taken where realpathSync takes it
- * from the folder it is in, the trail's last, in the look of `places` (Places.copiedEntry),
- * and compared with the trail by that path, as the copy compares every folder it goes
- * through (eachPlain): neither by identity, as another mount of a folder has its identity
- * under another path, nor where the system follows a link, which realpathSync leaves where a
- * .. in a target follows another link. So a plain folder reached through a link may be one of
- * the trail as realpathSync reads it, like the folder copied itself, met again through a link
- * in it to the folder above it.
- * Where realpathSync reads that path through more than MOST_LINKS links, it throws
- * PastLinksError for `file`, as the copy may keep it or not.
+ * before anything is replaced. A folder, a plain one too, is compared with the trail by the path
+ * the system gives it (copiedPath), as the copy compares every folder it goes through (eachPlain),
+ * not by identity, as another mount of a folder has its identity under another path, and two
+ * folders whose names are not UTF-8 may have one path as Node reads it. So a plain folder below a
+ * link may be one of the trail, like the folder copied itself, met again through a link in it to
+ * the folder above it; it is in no words of makersmcp's, as only the entry above it that would
+ * not come back is named (notOwn).
  */
-function leftOutAs(file: string, trail: Trail, places: Places): string | undefined {
+function leftOutAs(file: string, trail: Trail): string | undefined {
   if (RUN_NAME.test(path.basename(file))) return 'a name launch-film keeps for its runs';
   let link = false;
   let stats;
@@ -3967,10 +3762,8 @@ function leftOutAs(file: string, trail: Trail, places: Places): string | undefin
   }
   if (stats.isFile()) return undefined;
   if (stats.isDirectory()) {
-    const above = trail.at(-1);
-    const real = above === undefined ? undefined : places.copiedEntry(above, path.basename(file), file);
-    if (real === undefined || !trail.includes(real)) return undefined;
-    return link ? LINK_BACK : FOLDER_BACK;
+    const real = copiedPath(file);
+    return real !== undefined && trail.includes(real) ? LINK_BACK : undefined;
   }
   const what = stats.isFIFO() ? 'a pipe' : stats.isSocket() ? 'a socket' : 'a device';
   return link ? `a link to ${what}` : what;
@@ -3980,40 +3773,25 @@ function leftOutAs(file: string, trail: Trail, places: Places): string | undefin
  * What in a folder launch-film's copy of it leaves out (leftOutAs, misnamed), in words, or why
  * the folder cannot be looked through. The copy takes the folder's place, so that goes with
  * it: every folder in it is looked through, a disk mounted there too, but no link, since
- * what a link leads to stays where it is, and no folder the copy reads as one it goes
- * through down to it (FOLDER_BACK), which it leaves out with all it holds. `told` holds
+ * what a link leads to stays where it is. `told` holds
  * paths in the folder that the caller tells of, and `kept` the paths of a kit's own files,
  * like pages/home.md, which the kit replaces: an entry by such a path is left to the kit
  * unless it is a folder, which is no file of the kit's and is looked through as any other.
  * An entry either names only as Node lists it (misnamed) is told of here. The folder is
  * written as `shown` writes it, and the names in it as they are. One that holds too many
- * folders (MOST_FOLDERS), or one too deep (MOST_DEPTH), is not looked through. Its folders
- * are told apart by the paths realpathSync gives them (Trail), each link's target read as
- * realpathSync reads it (Places.copiedTarget); where none is found for the folder itself, the
- * copy cannot start, so nothing is told. Where realpathSync reads the folder's path, or that of a
- * folder or a link to one in it from the folder it is in, through more than MOST_LINKS links,
- * that is told instead (pastLinks), as what the copy keeps is not known. A link is held (Hold)
- * before it is followed to tell what it leads to.
+ * folders (MOST_FOLDERS), or one too deep (MOST_DEPTH), is not looked through. Where the
+ * system gives no path for the folder itself (copiedPath), the copy cannot start, so nothing is
+ * told. A link is held (Hold) before it is followed to tell what it leads to.
  */
 function leftOut(dir: string, shown: (file: string) => string, hold: Hold, told = new Set<string>(), kept = new Set<string>()): string | undefined {
-  try {
-    return leftOutFound(dir, shown, told, kept, hold);
-  } catch (error) {
-    if (error instanceof PastLinksError) return pastLinks(error.file, shown);
-    throw error;
-  }
-}
-
-/** What leftOut tells, when no path is read through more than MOST_LINKS links (PastLinksError). */
-function leftOutFound(dir: string, shown: (file: string) => string, told: Set<string>, kept: Set<string>, hold: Hold): string | undefined {
   const found: string[] = [];
   const seen = new Set<string>();
-  const places = new Places(false, hold.copy);
-  const root = places.copied(dir);
-  // The copy starts from the path realpathSync gives the folder, so where none is found the copy is not made, and the run stops before it replaces anything.
+  const root = copiedPath(dir);
+  // The copy starts from the path the system gives the folder, so where it gives none the copy is not made, and the run stops before it replaces anything.
   if (root === undefined) return undefined;
-  // Each folder by its name in `dir`, its path, and the folders the copy goes through down to it, its own last.
-  const waiting: [string, string, Trail][] = [['', dir, [root]]];
+  // Each folder by its name in `dir`, its path, and the folders the copy goes through down to it, its own last: a plain folder's
+  // path is that of the folder it is in and its name.
+  const waiting: [string, string, string[]][] = [['', dir, [root]]];
   for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
     const [relative, at, trail] = next;
     const id = identity(at);
@@ -4039,16 +3817,11 @@ function leftOutFound(dir: string, shown: (file: string) => string, told: Set<st
       } else if (told.has(name) || (kept.has(name) && !entry.isDirectory())) {
         continue;
       } else if (entry.isDirectory() && !RUN_NAME.test(entry.name)) {
-        // A folder listed as one is no link as the system reads it, but the copy takes the path realpathSync gives it: its name in
-        // the path realpathSync gives the folder it is in, followed where a link has that name there (copiedEntry). The copy
-        // leaves it out when that path is the trail's.
-        const above = trail.at(-1);
-        const real = above === undefined ? undefined : places.copiedEntry(above, entry.name, full);
-        if (real !== undefined && trail.includes(real)) found.push(`${name} (${FOLDER_BACK})`);
-        else waiting.push([name, full, [...trail, real]]);
+        // No folder reached by plain folders alone is one the copy went through down to it.
+        waiting.push([name, full, [...trail, childOf(trail[trail.length - 1]!, entry.name)]]);
       } else if (!entry.isFile() || RUN_NAME.test(entry.name)) {
         if (entry.isSymbolicLink() && !RUN_NAME.test(entry.name)) hold(full);
-        const what = leftOutAs(full, trail, places);
+        const what = leftOutAs(full, trail);
         if (what) found.push(`${name} (${what})`);
       }
     }
@@ -4083,16 +3856,15 @@ function folderLedTo(link: string, places: Places): string | undefined {
  * The two are compared by their bytes, never by identity: one file under two names goes
  * with the folder deleted, and notOwn leaves out a folder of the copy that goes too. Two files
  * that would take the bytes compared in the call past MOST_COMPARED_BYTES throw
- * TooMuchToCompareError (sameBytes), and a link whose path realpathSync reads through more
- * than MOST_LINKS links throws PastLinksError (leftOutAs). Each of the two is held (Hold)
- * before anything follows it, and the refusal of a path held so goes on to the caller.
+ * TooMuchToCompareError (sameBytes). Each of the two is held (Hold) before anything follows
+ * it, and the refusal of a path held so goes on to the caller.
  */
 function sameEntry(file: string, copy: string, trail: () => Trail, { deleted, compared, places, hold }: Copy): boolean {
   hold(file);
   hold(copy);
   try {
     if (lstatSync(copy).isSymbolicLink()) {
-      if (leftOutAs(copy, trail(), places) !== undefined) return false;
+      if (leftOutAs(copy, trail()) !== undefined) return false;
       const where = folderLedTo(copy, places);
       if (where === undefined || deleted.has(where)) return false;
     }
@@ -4104,7 +3876,7 @@ function sameEntry(file: string, copy: string, trail: () => Trail, { deleted, co
     const target = (link: string, read?: string) => path.resolve(Buffer.from(path.dirname(link)).toString('latin1'), read ?? readlinkSync(link, { encoding: 'latin1' }));
     return lstatSync(file).isSymbolicLink() && lstatSync(copy).isSymbolicLink() && target(file) === target(copy, places.targetAt(copy));
   } catch (error) {
-    if (error instanceof PastSizeError || error instanceof TooMuchToCompareError || error instanceof PastLinksError || error instanceof ArgumentError) throw error;
+    if (error instanceof PastSizeError || error instanceof TooMuchToCompareError || error instanceof ArgumentError) throw error;
     return false;
   }
 }
@@ -4217,9 +3989,7 @@ interface NotOwn {
  * and the MOST_FOLDERS-th folder looked through below it, through links too, TooManyError. A
  * folder met again, through a link or as a folder, throws TwiceError: each is looked through
  * once, as links that lead to one folder by many paths would have it read and compared again
- * for each, twice as often at each level of links that lead to the next folder in pairs. A
- * path of the copy that realpathSync reads through more than MOST_LINKS links, the copy's own
- * or a link's in it, throws PastLinksError, as what the copy keeps there is not known. Each
+ * for each, twice as often at each level of links that lead to the next folder in pairs. Each
  * folder of the copy and each link either side is held (Hold) before anything follows it.
  */
 function notOwn(dir: string, own: Set<string>, listed: Set<string>, copy?: Copy): NotOwn {
@@ -4237,8 +4007,7 @@ function notOwn(dir: string, own: Set<string>, listed: Set<string>, copy?: Copy)
   // The folders the kit's own files are in, like pages for pages/home.md, found once for every folder looked through.
   const ownFolders = new Set([...own].flatMap(file => file.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))));
   // at and copyAt: the paths of this folder and of the one by its name in the copy, each carried down from the one above it.
-  // trail: the folders the copy goes through down to the one at copyAt (Trail), each found once and only when asked, from
-  // the one above it by its name there, a link taken where realpathSync takes it, in the copy's look.
+  // trail: the folders the copy goes through down to the one at copyAt (Trail), each asked for once and only where one is compared.
   // link: whether this folder is met through a link.
   const walk = (relative: string, at: string, copyAt: string | undefined, trail: () => Trail, depth: number, link = false) => {
     if (depth > MOST_DEPTH) throw new TooDeepError();
@@ -4261,12 +4030,8 @@ function notOwn(dir: string, own: Set<string>, listed: Set<string>, copy?: Copy)
       const inCopy = copyAt === undefined ? undefined : childOf(copyAt, entry.name);
       const back = there?.has(entry.name) && !RUN_NAME.test(entry.name) ? inCopy : undefined;
       // A folder of the copy there, which it keeps.
-      const kept = () => back !== undefined && followed(back) && leftOutAs(back, trail(), copy!.places) === undefined;
-      const inner = once((): Trail => {
-        const above = trail();
-        const last = above.at(-1);
-        return [...above, last === undefined ? undefined : copy!.places.copiedEntry(last, entry.name, inCopy!)];
-      });
+      const kept = () => back !== undefined && followed(back) && leftOutAs(back, trail()) === undefined;
+      const inner = once((): Trail => [...trail(), copiedPath(inCopy!)]);
       if (misnamed(full, entry.name, met)) {
         found.told.push(`${entry.isDirectory() ? `${name}/` : name} (${MISNAMED})`);
       } else if (entry.isDirectory()) {
@@ -4290,7 +4055,7 @@ function notOwn(dir: string, own: Set<string>, listed: Set<string>, copy?: Copy)
       }
     }
   };
-  walk('', dir, copy?.folder, once((): Trail => [copy!.places.copied(copy!.folder)]), 0);
+  walk('', dir, copy?.folder, once((): Trail => [copiedPath(copy!.folder)]), 0);
   return found;
 }
 

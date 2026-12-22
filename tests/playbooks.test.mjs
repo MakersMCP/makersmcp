@@ -5414,8 +5414,7 @@ test('the voiceover topic gives the largest cues file on each side, with the ref
 
 // From an address the kit deletes no folder for, makersmcp lets the kit make the folder again in its copy, but not while the folder
 // holds what the copy leaves out, cannot be read, or holds more folders or deeper ones than makersmcp looks through (MOST_FOLDERS
-// and MOST_DEPTH in src/args.ts), nor while it would follow more links than MOST_LINKS to read a path the copy takes, nor while its
-// marker reads on past its size, whether the kind has names or not. docs/kits.md says so where it says what `addresses` does, with
+// and MOST_DEPTH in src/args.ts), nor while its marker reads on past its size, whether the kind has names or not. docs/kits.md says so where it says what `addresses` does, with
 // the numbers the code has; tests/server.test.mjs and tests/kits.test.mjs hold the refusals.
 test('docs/kits.md says what stops a kit that makes a folder again for another address, the folders makersmcp looks through among it', async () => {
   // Read here, so a build without the constant fails this test and not every test of the file.
@@ -5424,25 +5423,21 @@ test('docs/kits.md says what stops a kit that makes a folder again for another a
   const source = readFileSync(path.join(here, '..', 'src', 'args.ts'), 'utf8');
   assert.match(source, /^const MOST_FOLDERS = 10000;/m, 'docs/kits.md says 10,000 folders');
   assert.match(source, /^const MOST_DEPTH = 64;/m, 'docs/kits.md says 64 levels');
-  assert.match(source, /^const MOST_LINKS = 40;/m, 'docs/kits.md says 40 links');
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n').find(line => line.trimStart().startsWith('- `addresses`:'));
-  assert.ok(doc.includes(' For any other address the kit makes the folder again in such a copy, replacing a kit\'s own files and keeping the rest, so makersmcp lets it, but not while the folder holds, at any depth, what the copy leaves out, other than a kit\'s own file, nor while it or a folder in it cannot be read, or it holds 10,000 folders or more, or a folder more than 64 levels below it, too many or too deep to look through, nor while makersmcp would follow more than 40 links to read the path the copy takes from realpathSync for the folder or for a link to a folder in it, as `from` says, nor while its marker, where makersmcp reads it for `version` or `lists`, reads on past the size the system gives for it, nor in the cases `names` gives.'), doc);
+  assert.ok(doc.includes(' For any other address the kit makes the folder again in such a copy, replacing a kit\'s own files and keeping the rest, so makersmcp lets it, but not while the folder holds, at any depth, what the copy leaves out, other than a kit\'s own file, nor while it or a folder in it cannot be read, or it holds 10,000 folders or more, or a folder more than 64 levels below it, too many or too deep to look through, nor while its marker, where makersmcp reads it for `version` or `lists`, reads on past the size the system gives for it, nor in the cases `names` gives.'), doc);
 });
 
 // Where docs/kits.md says when a job does not start while another runs, it names the files a kit reads in a folder given or beside a
-// file, which the running jobs are held against too (BuiltCommand.reads in src/args.ts); where it says what the copy of `from` keeps,
-// it says that a path makersmcp would follow more than MOST_LINKS links to read stops the kit; and where it says how a file a kit
-// reads is refused for its kind, it says that under confine one outside baseDir, or whose path goes through a link or a folder makersmcp cannot follow,
-// gets the words of a path the call gives instead, and that a JSON file makersmcp may not read refuses the call.
-// tests/server.test.mjs holds all three.
-test('docs/kits.md says a running job holds back a call whose kit reads a file of its in a folder or beside a file, the links makersmcp follows for the copy, and what confine does to a file a kit reads', () => {
+// file, which the running jobs are held against too (BuiltCommand.reads in src/args.ts); and where it says how a file a kit reads is
+// refused for its kind, it says that under confine one outside baseDir, or whose path goes through a link or a folder makersmcp
+// cannot follow, gets the words of a path the call gives instead, and that a JSON file makersmcp may not read refuses the call.
+// tests/server.test.mjs holds both.
+test('docs/kits.md says a running job holds back a call whose kit reads a file of its in a folder or beside a file, and what confine does to a file a kit reads', () => {
   const source = readFileSync(path.join(here, '..', 'src', 'args.ts'), 'utf8');
-  assert.match(source, /^const MOST_LINKS = 40;/m, 'docs/kits.md says 40 links');
   assert.ok(source.includes('return `${name}: ${shown} goes through a folder the system does not let makersmcp look into, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such folder.`;'), 'the words of a folder makersmcp may not look into');
   assert.ok(source.includes('`${name}: the system does not let makersmcp read ${shownGivenPath(file, baseDir)}, so makersmcp cannot tell whether the files it names are inside ${baseDir}, the only folder this server reads from.`'), 'the words of a JSON file makersmcp may not read');
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
   assert.ok(doc.includes("nor while another writes in a folder that holds a file the call gives, one a file it gives names by a parameter's `reads`, or one the kit reads in a folder given or beside such a file, by a parameter's `inFolder` or `beside` or as the marker of a folder it copies, there or not, since that job may still change it."), 'the files held');
-  assert.ok(doc.includes('makersmcp reads them the same way, and where it would follow more than 40 links to read one it needs, of this folder, of the folder given or of a link to a folder in either, it cannot tell what the copy keeps and does not start the kit.'), 'the links');
   assert.ok(doc.includes("Under `LocalBackend`'s `confine`, a file of these that is outside `baseDir`, or whose path goes through a link makersmcp cannot follow or a folder the system does not let it look into, is refused in the words a path the call gives gets for it, and makersmcp does not open it or say what it is. So is a call whose JSON file the system does not let makersmcp read, as a kit run as another user may read it: makersmcp could not check the files it names."), 'confine');
 });
 
@@ -5474,21 +5469,17 @@ test('docs/kits.md says the limits of the checks of a folder a call replaces or 
 });
 
 // Where docs/kits.md says what confine refuses in a folder a call replaces or copies, it says which words a link the check follows is
-// told in: those of a link makersmcp cannot follow where its target is not UTF-8, wherever it leads; of the links it can follow,
-// those of a path outside where the system leads it outside, whatever its target's text, and the copy's words only where its text
-// alone leads the copy outside; and that a folder the check looks through as the copy reads it, reached through a link outside, is
-// refused in words that say so. The words are src/args.ts's own, and tests/server.test.mjs holds each answer.
-test('docs/kits.md says a link the system leads outside is told as a path outside whatever its text where makersmcp can follow it, one whose target is not UTF-8 as a link makersmcp cannot follow wherever it leads, only one whose text alone leads the copy outside in the copy\'s words, and a folder reached through a link outside in words of its own', () => {
+// told in: those of a link makersmcp cannot follow where its target is not UTF-8, wherever it leads; of the links it can follow, those
+// of a path outside where the system leads it outside, whatever its target's text; and that one the system leads inside is followed
+// there. The words are src/args.ts's own, and tests/server.test.mjs holds each answer.
+test('docs/kits.md says a link the system leads outside is told as a path outside whatever its text where makersmcp can follow it, one whose target is not UTF-8 as a link makersmcp cannot follow wherever it leads, and that one the system leads inside is followed there', () => {
   const source = readFileSync(path.join(here, '..', 'src', 'args.ts'), 'utf8');
   assert.ok(source.includes('return `${name}: ${shown} goes through a link makersmcp cannot follow, as one to a folder whose path is longer than the system takes or to a name that is not UTF-8, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such link.`;'), 'the words of a link makersmcp cannot follow');
   assert.ok(source.includes('return `${name}: ${shown} is outside ${baseDir}, the only folder this server reads from`;'), 'the words of a path outside');
-  assert.ok(source.includes('return `${name}: the kit\'s copy reads ${shown} by its target\'s text, which leads it outside ${baseDir}, the only folder this server reads from.`;'), 'the copy\'s words');
-  assert.ok(source.includes('return `${name}: the kit\'s copy reads ${shown} through a link outside ${baseDir}, and makersmcp does not look outside it to tell where that link leads the copy: give its path in ${baseDir}, the only folder this server reads from.`;'), 'the words of a folder reached through a link outside');
   const lines = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n');
   const replaces = lines.find(line => line.trimStart().startsWith('- `replaces`:'));
-  assert.ok(replaces.includes(' and one that leads outside refuses the call, whatever it leads to. A link among them whose target is not UTF-8 is one makersmcp cannot follow, and refuses the call in the words of a path that goes through such a link, wherever the system or its text leads it.'), 'a link whose target is not UTF-8');
-  assert.ok(replaces.includes(' Of the links it can follow, one the system leads outside refuses the call in the words of a path outside, whatever its target\'s text, and one the system leads inside whose target\'s text, which the copy reads, leads the copy outside `baseDir`, though that text may go back in, refuses the call too: makersmcp holds that text before it looks at where it leads, and only this refusal says the kit\'s copy reads the link by that text.'), 'a link the system leads outside, and one whose text alone leads the copy outside');
-  assert.ok(replaces.includes(' So does a folder the check looks through as the copy reads it, reached by a path the call gives through a link outside `baseDir`, like `brand/` in an `out_dir` of `../alias/film` from a website, where `alias` leads to `baseDir`: makersmcp does not look outside `baseDir` to tell where that link leads the copy, and the refusal says so.'), 'a folder reached through a link outside');
+  assert.ok(replaces.includes(' and one that leads outside refuses the call, whatever it leads to. A link among them whose target is not UTF-8 is one makersmcp cannot follow, and refuses the call in the words of a path that goes through such a link, wherever it leads.'), 'a link whose target is not UTF-8');
+  assert.ok(replaces.includes(' Of the links it can follow, one the system leads outside refuses the call in the words of a path outside, whatever its target\'s text, and one the system leads inside is followed there, though its target\'s text, with a `..` after another link, may name a place outside.'), 'a link the system leads outside, and one it leads inside');
 });
 
 // docs/kits.md says what a parameter's inFolder and beside name and that a file there is checked as a file given is, and that the
@@ -6563,31 +6554,21 @@ test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand
 
 // launch-film's copy of brand/ leaves out a link to brand/ or to a folder in it on the way down to the link, as its eachPlain does.
 // Since 0.4.1 a link in a kit that leads out of it, to the film's folder too, and a brand/ that is a link out of the film's folder
-// stop the plan before anything is copied, and tests/kits.test.mjs runs the kit with each. makersmcp's own check still reads a link
-// to any other folder as the copy of 0.4.0 followed it (src/args.ts, leftOutAs), as docs/kits.md says, so what it asks of a call is
-// never less than the kit does. The copy lists and copies what a link leads to as the system follows it, but tells
-// folders apart by the paths realpathSync gives them, so a .. after another link in a target leads back to the folder that link is
-// in, and where the system leads such a link elsewhere the copy may leave it out, as back in folded/brand, or the kit's run stops on
-// it, as up in unfolded/brand (tests/server.test.mjs, a link in brand/ is taken where realpathSync takes it, and given a kit, a
-// link whose target has .. after another link brings back what the system shows there). A target that is not UTF-8 is another such
-// link, as realpathSync reads it by its text with U+FFFD (tests/server.test.mjs, a link whose target is not UTF-8 is taken where its
-// text with U+FFFD names a folder): the README says both after its two link sentences, and docs/kits.md after the one on links followed.
-// The refusal's words for what the copy leaves out so are true as realpathSync reads the path, which the README and docs say in
-// their own words, so neither quotes them.
-test('the README says which links stop a plan and which the copy of brand/ follows and leaves out, and docs/kits.md how makersmcp reads a link to another folder', () => {
+// stop the plan before anything is copied, and tests/kits.test.mjs runs the kit with each. The copy tells folders apart by the path
+// the system gives each, and makersmcp asks for the same one (src/args.ts, copiedPath): tests/server.test.mjs holds makersmcp's
+// answers against the installed kit's own copy, a `..` after another link in a link's target and names that are no UTF-8 among them.
+test('the README says which links stop a plan and which the copy of brand/ follows and leaves out, and docs/kits.md that makersmcp asks the system where a link leads as the copy does', () => {
   const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
-  assert.ok(readme.includes('but it leaves out a link that leads nowhere or to `brand/` or a folder in `brand/` that holds the link, and a pipe, a socket or a device. The copy lists and copies what a link leads to as the system follows it, but tells folders apart by the paths Node\'s realpathSync gives them, which reads a link\'s target by its text, so a `..` after another link leads back to the folder that link is in, where the system goes up from the folder that link leads to, and a target whose bytes are not UTF-8, as Linux may keep one, leads to the folder its text names with U+FFFD in place of those bytes, where the system follows the bytes. Where the system leads such a link elsewhere, the copy may leave it out, or the kit\'s run stops on it and leaves `brand/` as it was.'));
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
-  assert.ok(readme.includes('launch-film copies no file from outside: it stops before any work where a link in the kit you give, or in that `brand/`, leads out of it, or where `brand/` is itself a link out of the film\'s folder, as a kit or a project from someone else can hold a link to a file of yours. The copy follows any other link, so nothing changes where a link leads, and a link in `brand/` to a file or a folder there, or `brand/` itself as one to another folder of the film\'s, becomes a plain copy of it, but it leaves out'));
-  assert.ok(doc.includes('Since 0.4.1 it refuses, before any work, the folder it copies when a link in it leads out of it, and this folder when it is itself a link out of the folder the kit writes to. makersmcp\'s own check comes first and still reads such a link as the copy of 0.4.0 followed it, as told below.'));
+  assert.ok(readme.includes('launch-film copies no file from outside: it stops before any work where a link in the kit you give, or in that `brand/`, leads out of it, or where `brand/` is itself a link out of the film\'s folder, as a kit or a project from someone else can hold a link to a file of yours. The copy follows any other link, so nothing changes where a link leads, and a link in `brand/` to a file or a folder there, or `brand/` itself as one to another folder of the film\'s, becomes a plain copy of it, but it leaves out a link that leads nowhere or to `brand/` or a folder in `brand/` that holds the link, and a pipe, a socket or a device.'));
+  assert.ok(doc.includes('Since 0.4.1 it refuses, before any work, the folder it copies when a link in it leads out of it, and this folder when it is itself a link out of the folder the kit writes to: makersmcp\'s check comes first and leaves that to the kit.'));
   assert.ok(doc.includes('The copy leaves out a link that leads nowhere or to this folder or a folder in it that holds the link, a pipe,'));
-  assert.ok(doc.includes('A link to any other folder, the film\'s folder or one above it too, is followed, and the copy holds what that folder holds, by the same rules, but this folder itself. Where a `..` after another link in a link\'s target, or a target whose bytes are not UTF-8, which the copy reads by its text with U+FFFD in place of those bytes, has the system lead the link elsewhere than the copy reads it (below), the copy may leave it out, or the kit\'s run stops on it and leaves this folder as it was.'));
-  assert.ok(doc.includes('The copy tells folders apart by the paths Node\'s realpathSync gives them, which reads a `..` in a link\'s target by its text'));
+  assert.ok(doc.includes('It tells the folders it goes through apart by the path the system gives each, every link on the way followed, and makersmcp asks the system for the same path, so it says of a link what the copy does with it.'));
   // What comes back from a kit given is what its copy holds, so a file under a folder the copy leaves out does not.
   assert.ok(doc.includes('Given another, what the copy of that one holds too, under the same name and byte for byte'));
+  // Neither says any more that a link is read by its target's text, as launch-film did up to 0.4.0.
   for (const [name, words] of [['README.md', readme], ['docs/kits.md', doc]]) {
-    // The copy reads a folder's files where the system leads, and only tells folders apart as realpathSync reads a link.
-    for (const phrase of ['the copy reads as one', 'to a folder it is in', 'The copy reads where a link leads']) assert.ok(!words.includes(phrase), `${name}: ${phrase}`);
+    for (const phrase of ['realpathSync', 'the copy reads as one', 'to a folder it is in', 'The copy reads where a link leads']) assert.ok(!words.includes(phrase), `${name}: ${phrase}`);
   }
 });
 
