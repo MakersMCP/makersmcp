@@ -6667,15 +6667,16 @@ test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand
 });
 
 // launch-film's copy of brand/ leaves out a link to brand/ or to a folder in it on the way down to the link, as its eachPlain does.
-// Since 0.4.1 a link in a kit that leads out of it, to the film's folder too, and a brand/ that is a link out of the film's folder
-// stop the plan before anything is copied, and tests/kits.test.mjs runs the kit with each. The copy tells folders apart by the path
+// Since 0.4.1 a link in the kit it copies that leads out of it, to the film's folder too, stops the plan before anything is copied,
+// and so does a brand/ that is a link out of the film's folder where no kit is given. With one given, launch-film looks at neither in
+// brand/, which makes way for the copy. tests/kits.test.mjs runs the kit with each. The copy tells folders apart by the path
 // the system gives each, and makersmcp asks for the same one (src/args.ts, copiedPath): tests/server.test.mjs holds makersmcp's
 // answers against the installed kit's own copy, a `..` after another link in a link's target and names that are no UTF-8 among them.
 test('the README says which links stop a plan and which the copy of brand/ follows and leaves out, and docs/kits.md that makersmcp asks the system where a link leads as the copy does', () => {
   const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
-  assert.ok(readme.includes('launch-film copies no file from outside: it stops before any work where a link in the kit you give, or in that `brand/`, leads out of it, or where `brand/` is itself a link out of the film\'s folder, as a kit or a project from someone else can hold a link to a file of yours. The copy follows any other link, so nothing changes where a link leads, and a link in `brand/` to a file or a folder there, or `brand/` itself as one to another folder of the film\'s, becomes a plain copy of it, but it leaves out a link that leads nowhere or to `brand/` or a folder in `brand/` that holds the link, and a pipe, a socket or a device.'));
-  assert.ok(doc.includes('Since 0.4.1 it refuses, before any work, the folder it copies when a link in it leads out of it, and this folder when it is itself a link out of the folder the kit writes to: makersmcp\'s check comes first and leaves that to the kit.'));
+  assert.ok(readme.includes('launch-film copies no file from outside: it stops before any work where a link in the kit you give leads out of it, or, if you give none, where a link in that `brand/` does or `brand/` is itself a link out of the film\'s folder, as a kit or a project from someone else can hold a link to a file of yours. The copy follows any other link, so nothing changes where a link leads, and a link in `brand/` to a file or a folder there, or `brand/` itself as one to another folder of the film\'s, becomes a plain copy of it, but it leaves out a link that leads nowhere or to `brand/` or a folder in `brand/` that holds the link, and a pipe, a socket or a device.'));
+  assert.ok(doc.includes('Since 0.4.1 it refuses, before any work, the folder it copies when a link in it leads out of it, and, when the call gives no folder to copy, this folder when it is itself a link out of the folder the kit writes to: makersmcp\'s check comes first and leaves that to the kit.'));
   assert.ok(doc.includes('The copy leaves out a link that leads nowhere or to this folder or a folder in it that holds the link, a pipe,'));
   assert.ok(doc.includes('It tells the folders it goes through apart by the path the system gives each, every link on the way followed, and makersmcp asks the system for the same path, so it says of a link what the copy does with it.'));
   // What comes back from a kit given is what its copy holds, so a file under a folder the copy leaves out does not.

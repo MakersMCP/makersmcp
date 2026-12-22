@@ -1954,6 +1954,19 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
     assert.ok(!lstatSync(path.join(outDir, 'sheets-film', 'brand', 'sheets')).isSymbolicLink());
     assert.equal(readFileSync(path.join(outDir, 'sheets-film', 'brand', 'sheets', 'plan.md'), 'utf8'), '# Plan\n');
     assert.deepEqual(files('team'), ['sheets', path.join('sheets', 'plan.md')]);
+    // Nor does a brand/ that is itself a link out of the film's folder stop a plan from a kit given, as it does one given none: the link
+    // makes way for the copy, and the folder it led to stays as it was.
+    write('shared/brand.json', JSON.stringify({ ...ACME_KIT, name: 'Shared' }));
+    mkdirSync(path.join(outDir, 'shared-film'));
+    symlinkSync(path.join(outDir, 'shared'), path.join(outDir, 'shared-film', 'brand'));
+    const shared = await ended(client, {
+      name: 'plan_launch_film',
+      arguments: { url: 'https://acme.com', brand: 'other-kit', words: 'words.json', out_dir: 'shared-film' },
+    });
+    assert.equal(shared.structuredContent?.status, 'done', text(shared));
+    assert.ok(!lstatSync(path.join(outDir, 'shared-film', 'brand')).isSymbolicLink());
+    const named = folder => JSON.parse(readFileSync(path.join(outDir, folder, 'brand.json'), 'utf8')).name;
+    assert.deepEqual([files('shared-film/brand'), named('shared-film/brand'), files('shared'), named('shared')], [['brand.json'], 'Other', ['brand.json'], 'Shared']);
   });
 });
 
