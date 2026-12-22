@@ -1720,18 +1720,19 @@ export function buildCommand(
       // outside.
       const wanted = given !== undefined ? resolvedPath(baseDir, given, linked) : path.resolve(baseDir, named!);
       const size = Buffer.byteLength(wanted, 'utf8');
+      const instead = (shorter: TooLong['shorter']) => (given !== undefined ? undefined : shorterFolder(tool, values, shorter, context.confine === true));
       if (tool.out.most !== undefined && size > tool.out.most) {
-        throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, given !== undefined));
+        throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, instead('path')));
       }
       const tooLong = nameTooLong(wanted, baseDir);
-      if (tooLong) throw new ArgumentError(outTooLongWords(tool, tooLong, given !== undefined));
+      if (tooLong) throw new ArgumentError(outTooLongWords(tool, tooLong, instead(tooLong.shorter)));
       folder = given !== undefined ? resolve('out_dir', given) : wanted;
       if (given === undefined) held(asked, folder);
       if (given === undefined && !context.confine && isLink(folder)) throw new ArgumentError(outLinkWords(tool, folder, baseDir));
       // A path longer than the system takes, and a name of a folder still to be made that its disk does not take, which the kit
       // would meet once its job had started, are asked of them here, once the folder is held to baseDir.
       const past = pastDisk(folder, baseDir);
-      if (past) throw new ArgumentError(outTooLongWords(tool, past, given !== undefined));
+      if (past) throw new ArgumentError(outTooLongWords(tool, past, instead(past.shorter)));
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
       if (object) object[flagMember(tool.out.flag)] = folder;
       else args.push(tool.out.flag, folder);
@@ -1948,26 +1949,46 @@ export function usedKitWords(kit: string, tool: ToolDefinition, installed: Map<s
   return undefined;
 }
 
+/** What a call that gives no out_dir gives for a default folder with a shorter name or path: the parameter a refusal names, and the words (shorterFolder). */
+interface Instead {
+  param: string;
+  give: string;
+}
+
+/**
+ * What makes the default folder of `tool` one with a shorter name or path, as `shorter` says: an out_dir, which moves it. Under
+ * confine, a service's flag, that service may list no out_dir, as a hosted one lists none (tools.ts), so there it is the parameter
+ * the folder is named after: an address with a shorter host, or a file with a shorter name, or path for a folder beside that file.
+ */
+function shorterFolder(tool: ToolDefinition, values: Record<string, unknown>, shorter: TooLong['shorter'], confine: boolean): Instead {
+  const template = tool.out!.name;
+  const param = confine ? folderParam(template, tool, values) : 'out_dir';
+  if (param === 'out_dir') return { param, give: `give out_dir a folder with a shorter ${shorter}` };
+  if (isUrl(String(values[param]))) return { param, give: 'give an address with a shorter host' };
+  return { param, give: `give a file with a shorter ${template.includes(`{dir:${param}}`) ? shorter : 'name'}` };
+}
+
 /**
  * The refusal of a call whose folder to save in, as makersmcp hands it to the kit, a whole path, passes the bytes the kit takes in
- * it (OutDefinition.most): out_dir given, or the default folder in baseDir, which a shorter out_dir moves.
+ * it (OutDefinition.most): out_dir given, or the default folder in baseDir, with what makes it a shorter one (shorterFolder).
  */
-function outPastWords(kit: string, tool: ToolDefinition, most: number, size: number, given: boolean): string {
+function outPastWords(kit: string, tool: ToolDefinition, most: number, size: number, instead?: Instead): string {
   const many = (count: number) => count.toLocaleString('en-US');
-  return given
-    ? `out_dir: ${kit} takes at most ${many(most)} bytes in the path of the folder it saves in, and was given one of ${many(size)} as a whole path.`
-    : `out_dir: ${kit} takes at most ${many(most)} bytes in the path of the folder it saves in, and the folder ${tool.name} saves in here has ${many(size)} as a whole path: give out_dir a folder with a shorter path.`;
+  const takes = `${kit} takes at most ${many(most)} bytes in the path of the folder it saves in`;
+  return instead === undefined
+    ? `out_dir: ${takes}, and was given one of ${many(size)} as a whole path.`
+    : `${instead.param}: ${takes}, and the folder ${tool.name} saves in here has ${many(size)} as a whole path: ${instead.give}.`;
 }
 
 /**
  * The refusal of a call whose folder to save in has a name longer than a disk takes, or than its own does, or a whole path longer
  * than the system takes (nameTooLong and pastDisk): out_dir given, or the default folder, like launch-film-<host> for a host of 244
- * letters or musicfit-<name> for a track with a long one, which an out_dir moves.
+ * letters or musicfit-<name> for a track with a long one, with what makes it a shorter one (shorterFolder).
  */
-function outTooLongWords(tool: ToolDefinition, { why, shorter }: TooLong, given: boolean): string {
-  return given
+function outTooLongWords(tool: ToolDefinition, { why, shorter }: TooLong, instead?: Instead): string {
+  return instead === undefined
     ? `out_dir: the folder given ${why}. Give a folder with a shorter ${shorter}.`
-    : `out_dir: the folder ${tool.name} saves in here ${why}: give out_dir a folder with a shorter ${shorter}.`;
+    : `${instead.param}: the folder ${tool.name} saves in here ${why}: ${instead.give}.`;
 }
 
 /**

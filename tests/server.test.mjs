@@ -9961,7 +9961,8 @@ const outPastSaid = (kit, most, size) => `out_dir: ${kit} takes at most ${most.t
 
 // From a website, launch-film's tools save in launch-film-<host>, a name longer than the 255 characters a disk takes in one for a
 // host of 244 letters or more, given with www. first too, or for an IDN whose ASCII form is that long: such a call starts nothing,
-// and says to give out_dir a folder with a shorter name (src/names.ts). An out_dir with a name the disk here does not take, like 200
+// and says to give out_dir a folder with a shorter name (src/names.ts), or under confine, where a service's tools may take no
+// out_dir, an address with a shorter host. An out_dir with a name the disk here does not take, like 200
 // é, 400 bytes, starts nothing either, and one of 255 bytes, 127 é and an n, starts, locally and under confine, and so for a brand
 // kind without names, which looks at the folder with stat (copyLeavesOut); so does an out_dir of the most bytes launch-film takes in
 // it, while one byte more is refused before anything looks at it, and of a kit that takes 4,096, one of 4,095 bytes, the most
@@ -9973,7 +9974,7 @@ test('from a website whose host makes launch-film-<host> a name longer than a di
   const idn = `${['a', 'b', 'c', 'd'].map(letter => `${letter.repeat(54)}\u00e9`).join('.')}.io`;
   const unnamed = unnamedPlan();
   try {
-    const longName = (name, letters) => `out_dir: the folder ${name} saves in here holds a name of ${letters} characters, as UTF-16 counts them, more than the 255 a disk takes in one name: give out_dir a folder with a shorter name.`;
+    const longName = (name, letters, key) => `${key ?? 'out_dir'}: the folder ${name} saves in here holds a name of ${letters} characters, as UTF-16 counts them, more than the 255 a disk takes in one name: give ${key ? 'an address with a shorter host' : 'out_dir a folder with a shorter name'}.`;
     for (const [host, letters] of [[dnsNameOf(243), 243], [dnsNameOf(244), 244], [dnsNameOf(253), 253], [`www.${dnsNameOf(244)}`, 244], [idn, 254]]) {
       const named = `launch-film-${new URL(`https://${host}/`).hostname.replace(/^www\./, '')}`;
       assert.equal(Buffer.byteLength(named), letters + 12, host);
@@ -9983,7 +9984,7 @@ test('from a website whose host makes launch-film-<host> a name longer than a di
           const label = `${entry === unnamed ? 'a brand kind without names' : entry.name}, ${letters} letters, ${confine ? 'under confine' : 'locally'}`;
           const build = () => lineOf(buildCommand(entry, { [key]: `https://${host}/` }, context));
           if (named.length > 255) {
-            assert.throws(build, { message: longName(entry.name, named.length) }, label);
+            assert.throws(build, { message: longName(entry.name, named.length, confine ? key : undefined) }, label);
             continue;
           }
           let line;
@@ -10062,7 +10063,7 @@ test('with a brand folder given or from an App Store page, a brand/ path longer 
           if (input.brand) assert.equal(line.brand, path.join(baseDir, 'K'), label);
         }
         for (const letters of [244, 253]) {
-          assert.throws(() => buildCommand(tool(name), { url: `https://${dnsNameOf(letters)}/`, brand: 'K' }, { baseDir, installed: USED_KITS, confine }), { message: `out_dir: the folder ${name} saves in here holds a name of ${letters + 12} characters, as UTF-16 counts them, more than the 255 a disk takes in one name: give out_dir a folder with a shorter name.` }, `${name}, ${letters} letters`);
+          assert.throws(() => buildCommand(tool(name), { url: `https://${dnsNameOf(letters)}/`, brand: 'K' }, { baseDir, installed: USED_KITS, confine }), { message: `${confine ? 'url' : 'out_dir'}: the folder ${name} saves in here holds a name of ${letters + 12} characters, as UTF-16 counts them, more than the 255 a disk takes in one name: give ${confine ? 'an address with a shorter host' : 'out_dir a folder with a shorter name'}.` }, `${name}, ${letters} letters`);
         }
         for (const input of [{ url: 'https://acme.com', brand: 'K', out_dir: wide }, { url: STORE, out_dir: wide }]) {
           assert.throws(() => buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine }), { message: 'out_dir: the folder given holds a name of 400 bytes, longer than its disk takes in one name. Give a folder with a shorter name.' }, `${name}, a name of 200 \u00e9`);
@@ -15462,7 +15463,9 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     assert.equal(lineOf(voice({ cues: cues(1_048_576) })).cues, cues(1_048_576));
     assert.throws(() => voice({ cues: cues(1_048_577) }), { message: cuesSaid });
     // A folder past the bytes its kit takes as a whole path, or past the system's where the kit takes more, given as out_dir or the
-    // default in the folder makersmcp saves in, which a shorter out_dir moves.
+    // default in the folder makersmcp saves in, which a shorter out_dir moves. Under confine, where a service's tools may take no
+    // out_dir, the refusal of the default one says what the folder is named after: a shorter host, or a file with a shorter path for
+    // one beside that file.
     const shots = tool('take_screenshots');
     const { most } = shots.out;
     const count = most.toLocaleString('en-US');
@@ -15476,6 +15479,17 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     assert.throws(() => buildCommand(shots, { url: 'https://acme.com' }, { baseDir: deep, installed }), {
       message: `out_dir: easyscreenshotkit takes at most ${count} bytes in the path of the folder it saves in, and the folder take_screenshots saves in here has ${(most + 1).toLocaleString('en-US')} as a whole path: give out_dir a folder with a shorter path.`,
     });
+    assert.throws(() => buildCommand(shots, { url: 'https://acme.com' }, { baseDir: deep, installed, confine: true }), {
+      message: `url: easyscreenshotkit takes at most ${count} bytes in the path of the folder it saves in, and the folder take_screenshots saves in here has ${(most + 1).toLocaleString('en-US')} as a whole path: give an address with a shorter host.`,
+    });
+    const below = pathOfBytes(root, tool('reframe_video').out.most + 1 - Buffer.byteLength('/reframekit-v'));
+    mkdirSync(below, { recursive: true });
+    writeFileSync(path.join(below, 'v.mp4'), '');
+    for (const confine of [false, true]) {
+      assert.throws(() => buildCommand(tool('reframe_video'), { video: path.join(below, 'v.mp4'), to: ['1:1'] }, { baseDir: root, installed, confine }), {
+        message: `${confine ? 'video' : 'out_dir'}: reframekit takes at most 3,553 bytes in the path of the folder it saves in, and the folder reframe_video saves in here has 3,554 as a whole path: give ${confine ? 'a file' : 'out_dir a folder'} with a shorter path.`,
+      });
+    }
     assert.equal(lineOf(buildCommand(shots, { url: 'https://acme.co' }, { baseDir: deep, installed })).out, path.join(deep, 'easyscreenshotkit-acme.co'));
     const deeper = pathOfBytes(root, 4096 - Buffer.byteLength('/easyscreenshotkit-acme.co'));
     mkdirSync(deeper, { recursive: true });

@@ -415,10 +415,12 @@ test('a folder to save in with a name its disk does not take starts nothing, for
   }
 });
 
-test('a default folder with a name its disk does not take, made from a file\'s name or a host, starts nothing, and an out_dir moves it', { skip: linux }, async () => {
+// Under confine, the flag of a service, whose hosted tools list no out_dir, the refusal names what the folder is named after instead.
+test('a default folder with a name its disk does not take, made from a file\'s name or a host, starts nothing, and an out_dir moves it, or under confine a file with a shorter name or an address with a shorter host', { skip: linux }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
   const said = (entry, words) => ({ message: `out_dir: the folder ${entry} saves in here ${words}: give out_dir a folder with a shorter name.` });
-  const out = (entry, input) => JSON.parse(buildCommand(tool(entry), input, { baseDir: root, installed }).stdin).out;
+  const saidConfined = (entry, words, param, give) => ({ message: `${param}: the folder ${entry} saves in here ${words}: give ${give}.` });
+  const out = (entry, input, confine = false) => JSON.parse(buildCommand(tool(entry), input, { baseDir: root, installed, confine }).stdin).out;
   try {
     // A track of 253 bytes, which is there, gives musicfit-<name> 258, and one of 250 bytes 255.
     const [long, fits] = [83, 82].map(letters => '\u65e5'.repeat(letters));
@@ -426,6 +428,7 @@ test('a default folder with a name its disk does not take, made from a file\'s n
     const fit = (name, more = {}) => out('fit_music', { track: `${name}.wav`, length: 30, ...more });
     assert.equal(fit(fits), path.join(root, `musicfit-${fits}`));
     assert.throws(() => fit(long), said('fit_music', pastDisk(258)));
+    assert.throws(() => out('fit_music', { track: `${long}.wav`, length: 30 }, true), saidConfined('fit_music', pastDisk(258), 'track', 'a file with a shorter name'));
     assert.equal(fit(long, { out_dir: 'fit' }), path.join(root, 'fit'));
     await onNtfs(() => assert.equal(fit(long), path.join(root, `musicfit-${long}`)));
     // A folder beside the file is asked of the disk that file is on.
@@ -433,7 +436,10 @@ test('a default folder with a name its disk does not take, made from a file\'s n
       fs.writeFileSync(path.join(root, `${name}.mp4`), '');
       const reframe = () => out('reframe_video', { video: `${name}.mp4`, to: ['1:1'] });
       if (words === undefined) assert.equal(reframe(), path.join(root, `reframekit-${name}`));
-      else assert.throws(reframe, said('reframe_video', words));
+      else {
+        assert.throws(reframe, said('reframe_video', words));
+        assert.throws(() => out('reframe_video', { video: `${name}.mp4`, to: ['1:1'] }, true), saidConfined('reframe_video', words, 'video', 'a file with a shorter name'));
+      }
     }
     // A host is letters, digits, dots and hyphens alone, one byte each, so the folder's name is held by its form: 255 of them start.
     const host = letters => `${'h'.repeat(63)}.${'h'.repeat(63)}.${'h'.repeat(63)}.${'h'.repeat(letters - 195)}.io`;
@@ -441,7 +447,10 @@ test('a default folder with a name its disk does not take, made from a file\'s n
       const call = letters => ({ ...callOf(tool(entry)), [key]: `https://${host(letters)}/` });
       const most = 255 - prefix.length;
       assert.equal(out(entry, call(most)), path.join(root, `${prefix}${host(most)}`), entry);
-      const past = async () => assert.throws(() => out(entry, call(most + 1)), said(entry, pastAny(256)), entry);
+      const past = async () => {
+        assert.throws(() => out(entry, call(most + 1)), said(entry, pastAny(256)), entry);
+        assert.throws(() => out(entry, call(most + 1), true), saidConfined(entry, pastAny(256), key, 'an address with a shorter host'), entry);
+      };
       await past();
       await onNtfs(past);
       assert.equal(out(entry, { ...call(most + 1), out_dir: 'site' }), path.join(root, 'site'), entry);
