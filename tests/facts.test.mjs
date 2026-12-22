@@ -151,7 +151,13 @@ const READERS = [
     const text = read('skills/easyscreenshotkit/scripts/lib/compose.js');
     return `${stated(text, /const WIDTH = (\d+);/, 'compose.js')}x${stated(text, /const HEIGHT = (\d+);/, 'compose.js')}`;
   }],
-  ['easyscreenshotkit', /^demo\.fps$|^demo_fps$/, ({ read }) => stated(read('skills/easyscreenshotkit/scripts/lib/demo.js'), /fps: (\d+), theme/, 'demo.js')],
+  // The demo's frame rate as it runs with none given, from DEMO_DEFAULTS in options.js, the one place easyscreenshotkit keeps the
+  // demo's defaults, which demo.js takes as its own (its DEFAULTS) and build() starts a demo's options from.
+  ['easyscreenshotkit', /^demo\.fps$|^demo_fps$/, ({ read }) => {
+    const defaults = /^const DEMO_DEFAULTS = \{(.*)\};$/m.exec(read(`${SHOTS}/options.js`));
+    assert.ok(defaults, 'options.js no longer has DEMO_DEFAULTS: see where easyscreenshotkit keeps the demo\'s defaults now');
+    return stated(defaults[1], /fps: (\d+), theme/, 'options.js DEMO_DEFAULTS');
+  }],
   ['easyscreenshotkit', /(?:^|[._])gif_max_mb$/, ({ read }) => stated(read('skills/easyscreenshotkit/scripts/lib/ffmpeg.js'), /budget = (\d+) \* 1024 \* 1024/, 'ffmpeg.js')],
   ['easyscreenshotkit', /^full_page_max$/, ({ read }) => {
     const match = /const MAX_HEIGHT = ([\d_]+);/.exec(read('skills/easyscreenshotkit/scripts/lib/shots.js'));

@@ -747,27 +747,6 @@ const JUDGE_CASES = {
   ],
 };
 
-// The cases a kit refuses before any work but not yet in its build, so makersmcp starts them and the kit refuses them once
-// started, each listed under its kit with the refusal its build misses and the release that brings it. Each still taken by the
-// build is held so; one the kit's build refuses fails here, so it comes off this list and passes as any other.
-const EXPECTED_TO_FAIL = {
-  easyscreenshotkit: { release: 'its open round', missing: 'the checks its formOf makes before any work: the address, the sizes, the pages and a background as colours or by its name', cases: [
-    'take_screenshots.url "https://:80"', 'record_demo_video.url "https://%00.com/"', 'check_pwa_screenshots.manifest "https://:80/manifest.json"',
-    'take_screenshots.sizes ["desktop","desktop@2"]', 'take_screenshots.sizes ["full","full@2"]', 'take_screenshots.sizes ["0800x0600","800x600"]',
-    'take_screenshots.sizes ["200x720"]', 'take_screenshots.sizes ["desktop@4.5"]', 'take_screenshots.sizes ["tablet"]', 'take_screenshots.sizes [" "]',
-    'take_screenshots.page ["http://localhost:4001/about"] with {"url":"http://127.0.0.1:4000/"}', 'take_screenshots.page ["https://other.example.com/x"] with {"url":"https://acme.com"}',
-    'record_demo_video.page ["//other.example.com/x"] with {"url":"https://acme.com"}', 'take_screenshots.page ["mailto:team@acme.com"] with {"url":"https://acme.com"}',
-    'take_screenshots.page ["/\\t/other.example.com/x"] with {"url":"https://acme.com"}', 'record_demo_video.background "backdrop.bmp"',
-    'record_demo_video.background "./pictures"', 'record_demo_video.background "inherit"', 'record_demo_video.background "red, unset"',
-    caseKey('take_screenshots', 'page', [`https://${CJK_LABEL}.com/x`], { url: 'https://acme.com' }),
-    caseKey('take_screenshots', 'page', [`https://xn--${'a'.repeat(66)}.com/x`], { url: 'https://acme.com' }),
-    caseKey('take_screenshots', 'page', [LABELS_PAGE], { url: 'https://acme.com' }), caseKey('record_demo_video', 'page', [`//${CJK_LABEL}.com/x`], { url: 'https://acme.com' }),
-    caseKey('take_screenshots', 'page', ['\u{1}//other.example.com/x'], { url: 'https://acme.com' }),
-    caseKey('take_screenshots', 'page', ['\u{1f}https://other.example.com/x'], { url: 'https://acme.com' }),
-    caseKey('take_screenshots', 'page', [DOTS_PAGE], { url: 'http://127.0.0.1:4000/' }),
-    caseKey('take_screenshots', 'page', ['https://other.example.com/x'], { url: 'https://a`b*c_d.com/' }),
-  ] },
-};
 // The cases the kit refuses only once it has read a file, judged after the call is taken by design, each kit's with why: what
 // only a file tells, which no call does, and a build does no I/O.
 const AFTER_TAKE = {
@@ -778,12 +757,13 @@ const AFTER_TAKE = {
     'record_demo_video.background "shot.png"', 'record_demo_video.background "g.png "',
   ] },
 };
-// The cases makersmcp refuses by its own checks before the worker, as an address launch-film reads as a film.json by its ending.
+// The cases makersmcp refuses by its own checks before the worker, as an address launch-film takes for a film.json by its ending,
+// which launch-film 0.4.0 refuses in its build too, as a web address where it reads a file.
 const MAKERSMCP_OWN = { 'launch-film': ['make_launch_stills.source "https://localhost/film.json"'] };
 
 test('each case listed apart is a case of the corpus, under its own kit', () => {
   const keys = Object.fromEntries(Object.entries(JUDGE_CASES).map(([kit, cases]) => [kit, new Set(cases.map(([tool, param, value, , others = {}]) => caseKey(tool, param, value, others)))]));
-  for (const [kit, list] of [...[EXPECTED_TO_FAIL, AFTER_TAKE].flatMap(Object.entries).map(([kit, { cases }]) => [kit, cases]), ...Object.entries(MAKERSMCP_OWN)]) {
+  for (const [kit, list] of [...Object.entries(AFTER_TAKE).map(([kit, { cases }]) => [kit, cases]), ...Object.entries(MAKERSMCP_OWN)]) {
     for (const key of list) assert.ok(keys[kit]?.has(key), `${kit}: ${key} is no case of JUDGE_CASES`);
   }
 });
@@ -850,7 +830,6 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
       for (const [toolName, param, value, takes, others = {}] of cases) {
         const tool = kit.tools.find(entry => entry.name === toolName);
         const key = caseKey(toolName, param, value, others);
-        const listed = EXPECTED_TO_FAIL[name]?.cases.includes(key);
         const after = AFTER_TAKE[name]?.cases.includes(key);
         let line;
         let own;
@@ -861,14 +840,12 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         }
         if (MAKERSMCP_OWN[name]?.includes(key)) {
           assert.ok(own !== undefined, `${key}: makersmcp's own check took it`);
-          // The kit takes it and reads it as a film.json, a file it cannot download: the line it would get, as for a film.json
-          // given as a file, so with no out, which its stills of a film.json do not take.
+          // The kit refuses it too, as a film.json, a file it cannot download: in the line it would get, as for a film.json given as a
+          // file, so with no out, which its stills of a film.json do not take.
           const member = tool.params[param].flag ? tool.params[param].flag.slice(2) : param;
           const asFile = { ...checkedCall(tool, { ...others, [param]: 'film.json' }, folder, withKit), [member]: value };
           assert.equal(Object.hasOwn(asFile, 'out'), false, key);
-          assert.equal(kitsOwn(installed, asFile), undefined, `${key}: ${name} refused it`);
-          const { readObject, build } = createRequire(import.meta.url)(installed.script);
-          assert.equal(build(readObject(asFile)).takes, 'stills <film.json>', `${key}: ${name} reads it as a film.json`);
+          assert.equal(kitsOwn(installed, asFile), `The film.json ${value} is a web address, and launch-film reads a file there: save it to a file and give the file's path`, key);
           continue;
         }
         assert.equal(own, undefined, `${key}: makersmcp refused it before the kit: ${own}`);
@@ -876,11 +853,6 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         const said = await kitRefusal(installed.script, kit, tool, line, NO_HURRY);
         const kitSaid = kitsOwn(installed, line);
         assert.equal(said, kitSaid === undefined ? undefined : shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${key}: word for word`);
-        if (listed) {
-          assert.equal(takes, false, key);
-          assert.equal(said, undefined, `${key}: ${name} now refuses it in its build, so take it off EXPECTED_TO_FAIL`);
-          continue;
-        }
         if (after) {
           assert.equal(takes, false, key);
           assert.equal(said, undefined, `${key}: judged after take by design, ${AFTER_TAKE[name].why}, and ${name}'s build refused it`);
@@ -1259,8 +1231,8 @@ test('judgements past those at once wait for one to end, each with its own time'
 });
 
 // A service's Start asks with where: 'hosted', where its tools take no out_dir, so a kit's --out stays as the kit wrote it, as in a
-// failed job's words there, while on this machine it reads out_dir: launch-film's refusal of a folder that leaves no room for the
-// brand/ it hands easybrandkit.
+// failed job's words there, while on this machine it reads out_dir: launch-film's refusal of a folder one byte past its bound, which
+// makersmcp's own check of that bound would refuse first, so the line is written as for a kit that takes 4,096 bytes there.
 test('kitRefusal with where hosted writes a kit\'s --out as the kit wrote it, and on this machine as out_dir', async () => {
   const kit = kits.find(entry => entry.kit === 'launch-film');
   const installed = resolveKit(kit, kitPaths);
@@ -1269,11 +1241,13 @@ test('kitRefusal with where hosted writes a kit\'s --out as the kit wrote it, an
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
     const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
-    const line = checkedCall(tool, { url: 'https://acme.com', out_dir: folderOfBytes(folder, 4090) }, folder, withKit);
+    const { most } = tool.out;
+    const line = checkedCall({ ...tool, out: { ...tool.out, most: 4096 } }, { url: 'https://acme.com', out_dir: folderOfBytes(folder, most + 1) }, folder, withKit);
     const local = await kitRefusal(installed.script, kit, tool, line, NO_HURRY);
     const hosted = await kitRefusal(installed.script, kit, tool, line, { ...NO_HURRY, where: 'hosted' });
-    assert.match(local, /: give a shorter out_dir$/);
-    assert.match(hosted, /: give a shorter --out$/);
+    for (const [said, flag] of [[local, 'out_dir'], [hosted, '--out']]) {
+      assert.ok(said.startsWith(`${flag} ${folder}`) && said.endsWith(`: give a folder whose whole path takes at most ${most} bytes`), said);
+    }
     assert.equal(hosted, shownRefusal(inParameterWords(kitsOwn(installed, line), flagWords(kit, tool, 'hosted'))));
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -1301,8 +1275,6 @@ test('a kit file\'s judged is true or false, for a kit whose input is params', (
 // own watch of the load (src/judge-worker.ts) lets by too. A kit whose build is not pure yet is held to the acts it does, apart, until
 // its release; its judgement runs in the worker meanwhile, held to the worker's time and memory.
 const IMPURE = {
-  // Its build requires lib/demo.js once a demo is asked for, until its open round has build() require nothing.
-  easyscreenshotkit: true,
   // easycaptionkit 0.2.0's build asks whether the folder it runs in is there (startRefusal in its lib/paths.js), which the kit's run
   // alone can tell. In a judgement that is makersmcp's own folder, and no worker starts in one that is gone, so LocalBackend leaves
   // such a folder first (leaveGoneFolder), and the answer refuses nothing.
@@ -1358,7 +1330,7 @@ test('each kit\'s main script loads with no act and no change, and its build jud
       assert.equal(report.stderr, '', kit.kit);
       assert.deepEqual([report.load.acts, report.load.changed], [[], []], `${kit.kit}: its load did ${[...report.load.acts, ...report.load.changed].slice(0, 5).join(', ')}`);
       if (impure) assert.ok(did.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
-      assert.deepEqual([did, report.build.changed], [impure === true ? did : impure ?? [], []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
+      assert.deepEqual([did, report.build.changed], [impure ?? [], []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
       // Each call ends there as here, where nothing is stubbed, but in a build held apart, whose act is stubbed there.
       if (impure) continue;
       const { readObject, build } = createRequire(import.meta.url)(installed.script);
@@ -1565,14 +1537,10 @@ function folderOfBytes(base, bytes) {
   return folder;
 }
 
-// Every kit holds the path of the folder it is handed to save in to a bound of its own before any work, so what a run makes there
-// fits in the 4095 bytes a path may have on Linux, or to 4096 until the release that counts it, so each tool that hands one
-// (out.flag) says so (out.most), and makersmcp refuses a longer one before anything starts: at the bound the kit takes the folder,
-// past it the kit and makersmcp refuse it. Linux takes no path past 4095 bytes, so makersmcp, which asks the system, refuses one of
-// 4096 too. A launch-film run that has easybrandkit make the brand, a plan or a film given no brand and stills
-// of a website, holds the folder shorter still, as it holds the brand/ it hands easybrandkit to the 4095 bytes a path may have on
-// Linux (its FOLDER_MOST), in the run's part folder at its longest name (its src/out.js PART_NAME_MOST), and its judgement of the
-// call refuses one that leaves no room for them before any job.
+// Every kit holds the path of the folder it is handed to save in to a bound of its own before any work, so that what a run makes
+// there fits in the 4095 bytes a path may have on Linux. Each tool that hands one (out.flag) gives that bound (out.most), and
+// makersmcp refuses a longer one before anything starts: at the bound the kit takes the folder, past it the kit and makersmcp refuse
+// it, with a brand given as with none, as launch-film counts the brand/ in the run's part folder there for both.
 for (const kit of kits) {
   const installed = resolveKit(kit, kitPaths);
   const dry = Object.hasOwn(DRY_RUNS, kit.kit);
@@ -1582,44 +1550,26 @@ for (const kit of kits) {
     assert.ok(tools.length, kit.kit);
     const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
     const kitRun = object => (dry ? dryRunObject(installed, object, folder) : builtObject(installed, object));
+    const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: '', script: '', version: '' }]]);
     try {
       mkdirSync(path.join(folder, 'K'));
       writeFileSync(path.join(folder, 'K', 'brand.json'), JSON.stringify({ version: 1, name: 'Acme' }));
       for (const tool of tools) {
         const { most } = tool.out;
-        const input = Object.hasOwn(tool.params, 'brand') ? { brand: 'K' } : {};
         const at = folderOfBytes(folder, most);
         const past = folderOfBytes(folder, most + 1);
-        const fitting = folderOfBytes(folder, Math.min(most, 4095));
-        const object = checkedCall(tool, { ...input, out_dir: fitting }, folder);
-        assert.equal(object.out, fitting, tool.name);
-        if (most > 4095) {
-          assert.throws(() => checkedCall(tool, { ...input, out_dir: at }, folder), {
-            message: 'out_dir: the folder given is 4,096 bytes as a whole path, longer than the system takes. Give a folder with a shorter path.',
-          }, tool.name);
+        for (const input of Object.hasOwn(tool.params, 'brand') ? [{}, { brand: 'K' }] : [{}]) {
+          const label = `${tool.name}${input.brand ? ' with a brand' : ''}`;
+          const object = checkedCall(tool, { ...input, out_dir: at }, folder);
+          assert.equal(object.out, at, label);
+          const taken = await kitRun(object);
+          assert.ok(taken.ran, `${label}, a folder of ${most} bytes: the kit refused it:\n${taken.result.stderr}`);
+          assert.throws(() => checkedCall(tool, { ...input, out_dir: past }, folder, withKit), {
+            message: `out_dir: ${kit.kit} takes at most ${most.toLocaleString('en-US')} bytes in the path of the folder it saves in, and was given one of ${(most + 1).toLocaleString('en-US')} as a whole path.`,
+          }, label);
+          const refused = await kitRun({ ...object, out: past });
+          assert.equal(refused.ran, false, `${label}, a folder of ${most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
         }
-        const brandPart = kit.kit === 'launch-film' && tool.uses !== undefined && input.brand === undefined;
-        const taken = await kitRun({ ...object, out: at });
-        if (brandPart) {
-          assert.equal(taken.ran, false, `${tool.name}: launch-film took a folder that leaves no room for its part folder`);
-          assert.match(taken.result.stderr, /so the brand\/ in the run's part folder there, which launch-film hands easybrandkit, can be \d+, longer than the 4095 a path may have on Linux, as easybrandkit takes it: give a shorter --out$/, tool.name);
-          // The brand/ in the run's part folder at its longest name (launch-film's src/out.js PART_NAME_MOST), held to the 4095
-          // bytes a path may have on Linux (its FOLDER_MOST).
-          const { PART_NAME_MOST } = createRequire(path.join(installed.dir, 'package.json'))('./src/out.js');
-          const room = 4095 - Buffer.byteLength(`/${'p'.repeat(PART_NAME_MOST)}/brand`);
-          const fits = await kitRun({ ...object, out: folderOfBytes(folder, room) });
-          assert.ok(fits.ran, `${tool.name} at ${room} bytes, the room its part folder leaves: the kit refused it:\n${fits.result.stderr}`);
-          const over = await kitRun({ ...object, out: folderOfBytes(folder, room + 1) });
-          assert.equal(over.ran, false, `${tool.name} at ${room + 1} bytes: launch-film took it`);
-        } else {
-          assert.ok(taken.ran, `${tool.name}, a folder of ${most} bytes: the kit refused it:\n${taken.result.stderr}`);
-        }
-        const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: '', script: '', version: '' }]]);
-        assert.throws(() => checkedCall(tool, { ...input, out_dir: past }, folder, withKit), {
-          message: `out_dir: ${kit.kit} takes at most ${most.toLocaleString('en-US')} bytes in the path of the folder it saves in, and was given one of ${(most + 1).toLocaleString('en-US')} as a whole path.`,
-        }, tool.name);
-        const refused = await kitRun({ ...object, out: past });
-        assert.equal(refused.ran, false, `${tool.name}, a folder of ${most + 1} bytes: the kit took it, so makersmcp's bound is below the kit's`);
       }
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -1716,10 +1666,10 @@ test('a kit file\'s most, mostItems, mostUnits, mostInFull and out.most are held
     Object.assign(copy.tools[0].out, fields);
     validateKitDefinition(copy);
   };
-  assert.doesNotThrow(outLoads({ most: 4096 }));
+  assert.doesNotThrow(outLoads({ most: 3553 }));
   assert.doesNotThrow(outLoads({ most: 64 * 1024 * 1024 }));
   for (const fields of [{ most: 0 }, { most: 1.5 }, { most: '4096' }, { most: 64 * 1024 * 1024 + 1 }, { most: null }, { most: 4096, flag: undefined }]) {
-    assert.throws(outLoads(fields), /fake_make: out\.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to 67108864, like 4096, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
+    assert.throws(outLoads(fields), /fake_make: out\.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to 67108864, like 3553, for a tool whose folder the agent gives with out\.flag/, JSON.stringify(fields));
   }
 });
 
@@ -2202,7 +2152,7 @@ test('make_launch_stills takes for a film.json what launch-film takes for one, a
     ];
     for (const value of values) {
       const run = spawnSync(process.execPath, [launchFilm.script, 'stills', value], { cwd: folder, encoding: 'utf8', timeout: 30_000 });
-      const tookFile = /is not a file/.test(run.stderr);
+      const tookFile = /is not a file|is a web address, and launch-film reads a file there/.test(run.stderr);
       assert.ok(tookFile || /is not an address or a film\.json/.test(run.stderr), `${value}: ${run.stderr}`);
       assert.equal(asFile.test(value), tookFile, value);
     }
@@ -4925,16 +4875,6 @@ const noBrowser = dir => ({ CHROME_PATH: path.join(dir, 'no-chrome'), LAUNCH_FIL
 const SITE = 'https://acme.example.com/';
 const BAD_STEPS = 'steps:\n  - click: { target: "#x", zoom: 9 }\n';
 const REFUSALS = [
-  // Refused once the kit has started until its build makes the check (EXPECTED_TO_FAIL), then by the kit's judgement before any job.
-  ['take_screenshots', 'Unknown size: ', { url: SITE, sizes: ['huge'] }, EARLIER.shots],
-  ['take_screenshots', 'a scale goes from', { url: SITE, sizes: ['desktop@9'] }, EARLIER.shots],
-  ['take_screenshots', 'width and height go from', { url: SITE, sizes: ['100x100'] }, EARLIER.shots],
-  ['take_screenshots', 'is given twice in --sizes', { url: SITE, sizes: ['desktop', 'desktop'] }, EARLIER.shots],
-  ['take_screenshots', 'needs at least one size', { url: SITE, sizes: [' '] }, EARLIER.shots],
-  ['take_screenshots', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.shots],
-  ['take_screenshots', 'is not a page of', { url: SITE, page: ['https://other.example.com/x'] }, EARLIER.shots],
-  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/backdrop.bmp' }, { ...EARLIER.demo, 'backdrop.bmp': 'BM' }],
-  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/pictures' }, { ...EARLIER.demo, 'pictures/backdrop.png': 'png' }],
   ['make_brand_kit', "not the brand's own site", { url: 'https://x.com/acme' }, EARLIER.brand],
   // An App Store link under www., m. or mobile. is no listing, and easybrandkit refuses it as a page of Apple's, as its url says.
   ['make_brand_kit', "not the brand's own site", { url: 'https://m.itunes.apple.com/us/app/acme/id1234567890' }, EARLIER.brand],
@@ -4963,6 +4903,15 @@ const REFUSALS = [
 const REFUSED_HERE = [
   ['make_brand_kit', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.brand],
   ['make_font_kit', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.fonts],
+  ['take_screenshots', 'Unknown size: ', { url: SITE, sizes: ['huge'] }, EARLIER.shots],
+  ['take_screenshots', 'a scale goes from', { url: SITE, sizes: ['desktop@9'] }, EARLIER.shots],
+  ['take_screenshots', 'width and height go from', { url: SITE, sizes: ['100x100'] }, EARLIER.shots],
+  ['take_screenshots', 'is given twice in --sizes', { url: SITE, sizes: ['desktop', 'desktop'] }, EARLIER.shots],
+  ['take_screenshots', 'needs at least one size', { url: SITE, sizes: [' '] }, EARLIER.shots],
+  ['take_screenshots', 'Not a web address', { url: 'https://[bad]/' }, EARLIER.shots],
+  ['take_screenshots', 'is not a page of', { url: SITE, page: ['https://other.example.com/x'] }, EARLIER.shots],
+  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/backdrop.bmp' }, { ...EARLIER.demo, 'backdrop.bmp': 'BM' }],
+  ['record_demo_video', '--background takes a colour', { url: SITE, background: '@/pictures' }, { ...EARLIER.demo, 'pictures/backdrop.png': 'png' }],
   ['take_screenshots', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.shots],
   ['record_demo_video', '--hide takes a CSS selector', { url: SITE, hide: ['x-none /*'] }, EARLIER.demo],
   ['make_launch_film', 'is not a command or an address', { url: 'http://localhost:9/' }, EARLIER.film],

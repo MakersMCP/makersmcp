@@ -55,7 +55,7 @@
       "stdin": {"url": "{url}"},
       "out": {
         "flag": "--out",
-        "most": 4096,
+        "most": 3744,
         "name": "launch-film-{host}",
         "replaces": {
           "brand": {
@@ -132,7 +132,7 @@
       "stdin": {"command": "plan", "url": "{url}"},
       "out": {
         "flag": "--out",
-        "most": 4096,
+        "most": 3744,
         "name": "launch-film-{host}",
         "replaces": {
           "brand": {
@@ -240,7 +240,7 @@
       "stdin": {"command": "stills", "source": "{source}"},
       "out": {
         "flag": "--out",
-        "most": 4096,
+        "most": 3744,
         "name": "launch-film-{host}",
         "otherwise": "{dir:source}",
         "replaces": {
@@ -295,7 +295,7 @@
       "description": "Checks any video by measuring it with ffmpeg: size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping, and whether the cuts land on the beat. It writes CHECK.md (pass or fail, with every check), which the result shows, check.json, sheet.png (a frame from each shot) and wave.png (the sound over time). A failed check is a normal result here. It knows no platform, and does not measure file size, codec, bitrate or the space an app's buttons cover. For a place's limits, file size and codecs, use check_place_limits instead. A launch film is {fact:launch-film.fps} frames a second and measures about {fact:launch-film.lufs} LUFS as it was rendered.",
       "stdin": {"command": "check", "film": "{film}"},
       "needs": ["ffmpeg"],
-      "out": { "flag": "--out", "most": 4096, "name": "{dir:film}/check" },
+      "out": { "flag": "--out", "most": 4036, "name": "{dir:film}/check" },
       "destructive": true,
       "check": true,
       "report": "CHECK.md",
@@ -304,7 +304,7 @@
         "expect": { "type": "string", "flag": "--expect", "description": "The size and frame rate it should have, as WxH@fps, WxH or @fps: {fact:launch-film.size_16_9}@{fact:launch-film.fps} for a launch film ({fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16), and for a demo its size at the fps it was recorded with." },
         "seconds": { "type": "string", "flag": "--seconds", "description": "The length it should have: 30 is give or take {fact:launch-film.check_seconds_tolerance} seconds, and a range like 28-32 takes anything inside it. A launch film's exact length is seconds in its film.timeline.json." },
         "lufs": { "type": "number", "flag": "--lufs", "min": -69, "max": -1, "description": "The integrated loudness it should have, like {fact:launch-film.lufs_social}, give or take {fact:launch-film.check_lufs_tolerance} LU. A launch film is rendered to about {fact:launch-film.lufs}, the level YouTube, X and most social apps play at, so give a value only when the user needs another." },
-        "cues": { "type": "path", "flag": "--cues", "description": "The cues.json of the music under the video, to check the cuts land on the beat. analyze_music writes one for a track played as it is. fit_music writes one for a fitted track. A track with no steady beat gives empty beats, which this refuses." },
+        "cues": { "type": "path", "flag": "--cues", "description": "The cues.json of the music under the video, to check the cuts land on the beat. analyze_music writes one for a track played as it is. fit_music writes one for a fitted track. A track with no steady beat gives empty beats, and the cuts are judged by its hits and seams." },
         "cuts": { "type": "text_or_path", "most": 1048576, "flag": "--cuts", "pattern": "\\s*\\d+(?:\\.\\d+)?(?:\\s*,\\s*\\d+(?:\\.\\d+)?)*\\s*", "readsFirst": "file", "description": "The cuts in seconds, like 3.2,7.5, or a JSON file of seconds, of frames with their fps, or a launch-film timeline, when no timeline of the video's own name is next to it: a renamed or mixed copy of a launch film takes its film.timeline.json here. A demo's steps.json is not one: give its clicks' pressedAt as seconds." },
         "allow": { "type": "string", "most": 65536, "flag": "--allow", "description": "Stretches meant to hold still, black or silent, in seconds, like 27-30,0-0.5." }
       },

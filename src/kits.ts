@@ -1103,7 +1103,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       }
     }
     if (tool.out?.most !== undefined && !(Number.isInteger(tool.out.most) && tool.out.most >= 1 && tool.out.most <= MOST_TEXT_BYTES && tool.out.flag)) {
-      fail(`${tool.name}: out.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to ${MOST_TEXT_BYTES}, like 4096, for a tool whose folder the agent gives with out.flag`);
+      fail(`${tool.name}: out.most is the most bytes of UTF-8 the kit takes in the path of the folder it is handed, a whole number from 1 to ${MOST_TEXT_BYTES}, like 3553, for a tool whose folder the agent gives with out.flag`);
     }
   }
 }

@@ -4616,6 +4616,9 @@ test('checks and music say how check_video judges the cuts of a track with no st
   try {
     // Empty beats and bars with hits and seams, as musicfit writes them for such a track, a seam as an object with its frame.
     assert.equal(said({ fps: 30, beats: [], bars: [], hits: [90], seams: [{ time: 5, frame: 150 }] }), null);
+    // check_video's own text for cues says so too, where it said that such a track's cues are refused, as launch-film 0.3.5 did.
+    const { description } = loadKitDefinitions().find(kit => kit.kit === 'launch-film').tools.find(tool => tool.name === 'check_video').params.cues;
+    assert.ok(description.endsWith(' A track with no steady beat gives empty beats, and the cuts are judged by its hits and seams.'), description);
     // Each refusal, as the line quotes it with <key> for the list it names: beats alone is needed, and a seam's list says more.
     assert.deepEqual(
       [said({ fps: 0, beats: [0] }), said({ fps: 30 }), said({ fps: 30, beats: 'x' }), said({ fps: 30, beats: [0], bars: 'x' }), said({ fps: 30, beats: [0], hits: 'x' }), said({ fps: 30, beats: [0], seams: 'x' })],

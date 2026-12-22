@@ -399,7 +399,8 @@ test('a default folder with a name its disk does not take, made from a file\'s n
 // before any work: its bound of that folder (out.most) leaves room for the longest name a run can meet there, which few runs do.
 test('a whole path longer than the system takes, as macOS takes none of 1,024 bytes, is told as its path, never as a name in it', { skip: linux }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
-  const shots = tool('take_screenshots');
+  // A kit that takes 4,096 bytes of the folder's path, past what the system takes, so the system's words are the first to come.
+  const shots = { ...tool('take_screenshots'), out: { ...tool('take_screenshots').out, most: 4096 } };
   const out = (input, entry = shots) => JSON.parse(buildCommand(entry, { url: 'https://acme.com', ...input }, { baseDir: root, installed }).stdin).out;
   // lstat as a system answers that takes `most` bytes of a whole path and `names` bytes of a name in it.
   const takes = (most, names, callback) => withFs({
