@@ -72,7 +72,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- without check_video -->
 - Each kit tool that saves files uses one folder: `out_dir` when given, else a folder named after its input or the folder of a file it was given.
 <!-- end -->
-  A folder so named that is a link stops the call before its job: give `out_dir` the folder the link leads to.
+  A folder so named that is a link stops the call before its job: give another `out_dir`, or the folder the link leads to if the user means that one.
   In those names <host> is the address's host as a URL parser writes it, with a hyphen for each character other than a to z, 0 to 9, a dot or a hyphen, and without www and without the port, so two sites on one host share a folder, and so do two apps of one store.
 <!-- end -->
 <!-- with easybrandkit -->

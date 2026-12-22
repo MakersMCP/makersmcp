@@ -1970,7 +1970,7 @@ function outTooLongWords(tool: ToolDefinition, { why, shorter }: TooLong, given:
  * (held), and one that leads inside is taken.
  */
 function outLinkWords(tool: ToolDefinition, folder: string, baseDir: string): string {
-  return `out_dir: the folder ${tool.name} saves in here, ${shownGivenPath(folder, baseDir)}, is a link: give out_dir the folder the link leads to, or another one.`;
+  return `out_dir: the folder ${tool.name} saves in here, ${shownGivenPath(folder, baseDir)}, is a link: give out_dir another folder, or the one the link leads to if the user means that one.`;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */

@@ -4954,7 +4954,9 @@ const literalParts = words => words.split(/\{[a-z][a-z0-9_]*(?::name)?\}/).filte
 /**
  * What each tool's kit says when it fails once it has begun its work, in the words of its
  * code. None of them may hold a refusal of the tool's, nor be part of one, so a job that ran
- * gets its failed Next line, never the refused one.
+ * gets its failed Next line, never the refused one. A folder to save in that became a link while a
+ * kit worked is refused in the words of one that was a link before it: nothing there has changed
+ * either, so the refused line holds for both.
  */
 const AFTER_THE_FOLDER = {
   make_brand_kit: ['No Chrome, Chromium, Edge or Brave found', 'Could not open', 'answered with a bot check', 'still shows no content'],
@@ -5064,6 +5066,11 @@ const REFUSALS = [
   // file's whole path and whole name, which makersmcp's words for them match whole: a path and a name past 100 characters.
   ['record_demo_video', 'easyscreenshotkit demo: {steps:name}: ', { url: SITE, steps: `@/${'steps-with-a-long-name-'.repeat(6)}.yaml` }, { ...EARLIER.demo, [`${'steps-with-a-long-name-'.repeat(6)}.yaml`]: BAD_STEPS }],
   ['record_demo_video', 'could not read {steps}: ', { url: SITE, steps: `@/${'a-folder-with-a-long-name-'.repeat(5)}/sub` }, { ...EARLIER.demo, [`${'a-folder-with-a-long-name-'.repeat(5)}/sub/notes.txt`]: 'mine' }],
+  // A folder to save in that is a link out of the folder the kit runs in, or lies below one.
+  ...[['make_brand_kit', EARLIER.brand], ['make_font_kit', EARLIER.fonts], ['take_screenshots', EARLIER.shots], ['record_demo_video', EARLIER.demo, 'H.264']].flatMap(([tool, earlier, ffmpeg]) => [
+    [tool, 'writes to no folder that is one', { url: SITE }, earlier, ffmpeg, 'a link'],
+    [tool, ', on its way, ', { url: SITE }, earlier, ffmpeg, 'below a link'],
+  ]),
   ['make_launch_film', 'no brand.json at', { url: SITE, brand: 'kitless' }, EARLIER.film],
   ['make_launch_film', 'holds no earlier brand kit', { url: SITE }, { ...EARLIER.film, 'brand/notes.txt': 'mine' }],
   ['plan_launch_film', 'no brand.json at', { url: SITE, brand: 'kitless' }, EARLIER.film],
@@ -5164,12 +5171,13 @@ test('every refusal a kit file lists has a call here that the kit refuses with i
 
 /**
  * Folders that hold an earlier run, and calls in them through a LocalBackend whose launcher gives the kits no browser and the
- * ffmpeg a row names. run(tool, args, earlier, ffmpeg) gives the result, the call with each @/ path in its folder, the folder's
- * files before and after it, its Next line and the folder; close() ends the sessions and removes the folders. Each judgement of a
- * call may take what `judgement` says.
+ * ffmpeg a row names. run(tool, args, earlier, ffmpeg, link) gives the result, the call with each @/ path in its folder, the folder's
+ * files before and after it, its Next line and the folder, which with `link` is a link out of the base folder, or lies below one;
+ * close() ends the sessions and removes the folders. Each judgement of a call may take what `judgement` says.
  */
 async function refusalBench(judgement = NO_HURRY) {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refused-'));
+  const away = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refused-away-'));
   // No browser for the kits, which the launcher sets: each kit that gets past its own checks fails as it starts one.
   const env = { ...process.env };
   for (const name of ['CHROME_PATH', 'LAUNCH_FILM_CHROME', 'FFMPEG_PATH', 'LAUNCH_FILM_FFMPEG']) delete env[name];
@@ -5209,8 +5217,13 @@ async function refusalBench(judgement = NO_HURRY) {
     return sessions.get(ffmpeg).client;
   };
   let n = 0;
-  const run = async (tool, args, earlier, ffmpeg) => {
-    const out = `case-${++n}`;
+  const run = async (tool, args, earlier, ffmpeg, link) => {
+    let out = `case-${++n}`;
+    if (link) {
+      mkdirSync(path.join(away, out));
+      symlinkSync(path.join(away, out), path.join(baseDir, out));
+      if (link === 'below a link') out += '/run';
+    }
     const folder = path.join(baseDir, out);
     for (const [file, body] of Object.entries(earlier)) {
       mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
@@ -5228,16 +5241,16 @@ async function refusalBench(judgement = NO_HURRY) {
       await client.close();
       await server.close();
     }
-    rmSync(baseDir, { recursive: true, force: true });
+    for (const dir of [baseDir, away]) rmSync(dir, { recursive: true, force: true });
   };
   return { baseDir, run, close };
 }
 
 /** Each row's call is refused with the row's words and leaves its folder as it was, and its Next line says nothing was deleted. */
 async function refusedAsListed({ baseDir, run }, rows) {
-  for (const [tool, words, args, earlier, ffmpeg] of rows) {
-    const { result, call, before, after, next } = await run(tool, args, earlier, ffmpeg);
-    const label = `${tool} ${JSON.stringify(args)}`;
+  for (const [tool, words, args, earlier, ffmpeg, link] of rows) {
+    const { result, call, before, after, next } = await run(tool, args, earlier, ffmpeg, link);
+    const label = `${tool} ${JSON.stringify(args)}${link ? `, its folder ${link}` : ''}`;
     assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
     // The words as the kit wrote them, with the file the call gave in their place, and its flags as the result writes them.
     const kit = kits.find(entry => entry.tools.some(item => item.name === tool));
@@ -5793,73 +5806,94 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
 });
 
 // A link in the results folder that leads out of it is another thing, as a project or an archive can bring one and a run would write,
-// and replace files, wherever it leads. The kits that keep to that refuse such an out_dir, or one below it, before any work: the video
-// given to musicfit has no sound, the take given to voiceoverfit is silent and the words given to easycaptionkit start after the video
-// ends, which each finds as it reads the files, and says where the folder is no such link, a check of the take as a check that ends
-// well. Nothing is made where the link leads, and the topic the result sends to says what to give instead. Every other kit writes
-// there, so one that takes the rule in a later release fails the last part here until its tools are in this list.
+// and replace files, wherever it leads. Every kit but launch-film refuses such an out_dir, one below it, one below a link of the user's
+// own to it, and one below a link beside a file it is given that leads out of that file's folder, before it writes anything, in words
+// that name out_dir. The refusal comes before any work, but that reframekit reads the video of a crop first: the video given to musicfit
+// has no sound, the take given to voiceoverfit is silent, the words given to easycaptionkit start after the video ends and the check of
+// limits is given a sound file, which each finds as it reads the files, the brand, font and screenshot kits find no browser, and each
+// says so where the folder is no such link, a check of the take as a check that ends well. Nothing is made where the link leads, and the
+// topic the result sends to says what to give instead. launch-film writes there.
 const REFUSE_LINKS_OUT = new Map([
   ['fit_music', [{ track: 'no-sound.mp4', length: '6' }, 'ffmpeg finds no sound stream in ']],
   ['analyze_music', [{ track: 'no-sound.mp4' }, 'ffmpeg finds no sound stream in ']],
   ['fit_voice', [{ voice: 'silent.wav', cues: '0,4' }, ' holds no voice: it is silent']],
   ['clean_voice', [{ voice: 'silent.wav' }, ' holds no voice: it is silent']],
   ['check_voice', [{ voice: 'silent.wav' }, 'No voice was found', 'done']],
-  ['caption_video', [{ video: 'no-sound.mp4', words: 'late.srt' }, 'Every word starts after the video ends']],
+  ['caption_video', [{ video: 'no-sound.mp4', words: 'late.srt', libass: true }, 'Every word starts after the video ends']],
   ['make_subtitles', [{ video: 'no-sound.mp4', words: 'late.srt' }, 'Every word starts after the video ends']],
+  ['reframe_video', [{ video: 'no-sound.mp4', for: ['square'] }]],
+  ['plan_reframe', [{ video: 'no-sound.mp4', for: ['square'] }]],
+  ['check_place_limits', [{ target: 'silent.wav' }, 'it is not a kind of video reframekit reads']],
+  ['make_brand_kit', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
+  ['make_font_kit', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
+  ['take_screenshots', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
+  ['record_demo_video', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
 ]);
-test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by the kits that write behind none before any work, in words that name out_dir', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit but launch-film before it writes anything, in words that name out_dir', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
   const c = 'acme';
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
-  const baseDir = path.join(root, 'project');
-  const elsewhere = path.join(root, 'elsewhere');
-  const shared = path.join(baseDir, 'shared');
-  for (const dir of [baseDir, elsewhere]) mkdirSync(dir);
-  symlinkSync(elsewhere, shared);
-  let site;
+  const at = (...parts) => path.join(root, ...parts);
+  const baseDir = at('project');
+  const elsewhere = at('elsewhere');
+  const shared = at('project', 'shared');
+  // The user's own link to that one, outside the results folder, and a link beside a file there.
+  const mine = at('mine');
+  const beside = at('files', 'away');
+  for (const dir of [baseDir, elsewhere, at('files')]) mkdirSync(dir);
+  for (const [to, link] of [[elsewhere, shared], [shared, mine], [elsewhere, beside]]) symlinkSync(to, link);
+  const tools = kits.flatMap(kit => kit.tools.filter(tool => tool.out).map(tool => [tool.name, kit.kit]));
+  assert.deepEqual([...REFUSE_LINKS_OUT.keys()].sort(), tools.filter(([, kit]) => kit !== 'launch-film').map(([name]) => name).sort());
   let server;
   let client;
   try {
-    if (process.env.MAKERSMCP_SLOW === '1') {
-      site = http.createServer(canaryPage(c));
-      await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
-    }
-    const address = site && `http://127.0.0.1:${site.address().port}/`;
-    const calls = canaryCalls(c, baseDir, address, address);
+    const plan = canaryCalls(c, baseDir).find(([name]) => name === 'plan_launch_film');
     for (const args of [
-      ['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(baseDir, 'no-sound.mp4')],
-      ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=8', path.join(baseDir, 'silent.wav')],
+      ['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', at('files', 'no-sound.mp4')],
+      ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=8', at('files', 'silent.wav')],
     ]) {
       const made = spawnSync('ffmpeg', ['-v', 'error', ...args], { timeout: 120_000 });
       assert.equal(made.status, 0, String(made.stderr));
     }
-    writeFileSync(path.join(baseDir, 'late.srt'), '1\n00:00:07,000 --> 00:00:08,000\nHello there\n');
-    server = createMcpServer({ backend: judging(new LocalBackend({ baseDir, kitPaths })) });
+    writeFileSync(at('files', 'late.srt'), '1\n00:00:07,000 --> 00:00:08,000\nHello there\n');
+    for (const name of ['no-sound.mp4', 'silent.wav', 'late.srt']) fs.copyFileSync(at('files', name), path.join(baseDir, name));
+    server = createMcpServer({ backend: judging(new LocalBackend({ baseDir, kitPaths, launcher: launcherWith(noBrowser(root)) })) });
     client = new Client({ name: 'test-client', version: '1.0.0' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
-    const kitOf = name => kits.find(kit => kit.tools.some(tool => tool.name === name)).kit;
+    // Each way to such a folder for the first tool of a kit, and one below the link for the others.
+    const met = new Set();
     for (const [name, [args, heard, ends = 'failed']] of REFUSE_LINKS_OUT) {
-      for (const [out_dir, words, status = 'failed'] of [
-        ['shared', `Cannot write to ${shared}: it is a link, and ${kitOf(name)} writes to no folder through one: give the folder itself as out_dir`],
-        ['shared/new', `Cannot write to ${path.join(shared, 'new')}: ${shared}, on its way, is a link that leads out of the folder ${kitOf(name)} runs in: give the folder itself as out_dir`],
-        ['own', heard, ends],
-      ]) {
-        const result = await ended(client, { name, arguments: { ...args, out_dir } });
-        assert.equal(result.structuredContent?.status, status, `${name}, ${out_dir}: ${text(result)}`);
+      const kit = tools.find(([tool]) => tool === name)[1];
+      const file = Object.values(args).find(value => typeof value === 'string' && existsSync(at('files', value)));
+      const given = Object.fromEntries(Object.entries(args).map(([key, value]) => [key, typeof value === 'string' && existsSync(at('files', value)) ? at('files', value) : value]));
+      const real = 'give the folder by its real path as out_dir';
+      const ways = [
+        ['shared/new', args, `${path.join(shared, 'new')}: ${shared}, on its way, is a link that leads out of the folder ${kit} runs in: ${real}`],
+        ['shared', args, `${shared}: it is a link, and ${kit} writes to no folder that is one: give the folder it leads to as out_dir`],
+        [path.join(mine, 'new'), args, `${path.join(mine, 'new')}: ${mine}, on its way, leads through a link that leads out of the folder ${kit} runs in: ${real}`],
+        ...(file ? [[path.join(beside, 'new'), given, `${path.join(beside, 'new')}: ${beside}, on its way, is a link that leads out of the folder ${at('files', file)} is in: ${real}`]] : []),
+      ];
+      for (const [out_dir, call, words] of met.has(kit) ? ways.slice(0, 1) : ways) {
+        const result = await ended(client, { name, arguments: { ...call, out_dir } });
+        assert.equal(result.structuredContent?.status, 'failed', `${name}, ${out_dir}: ${text(result)}`);
         assert.ok(text(result).includes(words), `${name}, ${out_dir}: ${text(result)}`);
         assert.deepEqual(readdirSync(elsewhere), [], `${name}, ${out_dir}`);
-        if (out_dir === 'own') continue;
-        const [, topic] = /The (\S+) playbook \(makersmcp_playbook\) lists this tool's errors and their fixes\./.exec(result.structuredContent.next);
-        assert.match(text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [topic] } })), /: give `out_dir` the folder the link leads to\./, topic);
+        // The Next line sends to the topic, and says nothing that holds only of a run that began its work.
+        const [, topic] = /(?:makersmcp_playbook (\S+)|The (\S+) playbook \(makersmcp_playbook\)) lists this tool's errors and their fixes\.$/.exec(result.structuredContent.next)?.filter(Boolean) ?? [];
+        assert.ok(topic, `${name}, ${out_dir}: ${result.structuredContent.next}`);
+        assert.match(text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [topic] } })), /, of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it\./, topic);
       }
+      met.add(kit);
+      if (heard === undefined) continue;
+      const own = await ended(client, { name, arguments: { ...args, out_dir: `own-${name}` } });
+      assert.equal(own.structuredContent?.status, ends, `${name}: ${text(own)}`);
+      assert.ok(text(own).includes(heard), `${name}: ${text(own)}`);
     }
-    const refuse = new Set([...REFUSE_LINKS_OUT.keys()].map(kitOf));
-    for (const [name, args, kit] of oneOfEachKit(calls).filter(([, , kit]) => !refuse.has(kit))) openedIn(await ended(client, { name, arguments: { ...args, out_dir: `shared/${kit}` } }), elsewhere, `${name}, an out_dir below the link`);
+    openedIn(await ended(client, { name: plan[0], arguments: { ...plan[1], out_dir: 'shared/launch-film' } }), elsewhere, 'plan_launch_film, an out_dir below the link');
   } finally {
     await client?.close();
     await server?.close();
-    site?.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -5894,7 +5928,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
     for (const tool of tools) {
       const call = calls[tool.name];
       const { folder } = buildCommand(tool, call, context);
-      const refused = { message: `out_dir: the folder ${tool.name} saves in here, ${folder}, is a link: give out_dir the folder the link leads to, or another one.` };
+      const refused = { message: `out_dir: the folder ${tool.name} saves in here, ${folder}, is a link: give out_dir another folder, or the one the link leads to if the user means that one.` };
       for (const to of [elsewhere, path.join(root, 'nowhere')]) {
         symlinkSync(to, folder);
         assert.throws(() => buildCommand(tool, call, context), refused, `${tool.name}, ${to}`);
@@ -5903,7 +5937,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
         fs.unlinkSync(folder);
       }
     }
-    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` the folder the link leads to. The folder all of them go in can be a link.';
+    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` another folder, or the one the link leads to if you mean that one. Every kit but launch-film saves nothing in a folder that is a link either, nor below one that leads out of the folder all of them go in or out of the folder of a file you give, as next to a video in a folder that is a link to another disk: there too, give `out_dir` another folder, or the one the link leads to if you mean that one. The folder all of them go in can be a link.';
     assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(words));
     // As a client meets it, with a report of the user's own where the link leads.
     writeFileSync(path.join(elsewhere, 'CHECK.md'), 'mine');
@@ -5916,7 +5950,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
     const result = await client.callTool({ name: 'check_video', arguments: calls.check_video });
     assert.equal(result.isError, true);
     assert.match(text(result), /^## Check a video: not started\n/);
-    assert.ok(text(result).includes(`out_dir: the folder check_video saves in here, ${path.join(baseDir, 'films', 'check')}, is a link: give out_dir the folder the link leads to, or another one.`), text(result));
+    assert.ok(text(result).includes(`out_dir: the folder check_video saves in here, ${path.join(baseDir, 'films', 'check')}, is a link: give out_dir another folder, or the one the link leads to if the user means that one.`), text(result));
     assert.equal(readFileSync(path.join(elsewhere, 'CHECK.md'), 'utf8'), 'mine');
   } finally {
     await client?.close();

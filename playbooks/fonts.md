@@ -112,6 +112,7 @@ Each error as the result shows it, then the fix.
 - "<url> answered with an error, <status>, so no kit was made.": the page is missing or the server failed, as for a 404. Check the address with the user. A login page comes back done, as the address it led to.
 <!-- local -->
 - "<folder> is not empty and holds no earlier font kit. Pick another folder with out_dir.": the folder holds other files, and the kit never mixes into them. Give another `out_dir`.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 - A run puts its kit in place of an earlier one only once the new kit is whole: one that fails, is refused or is canceled leaves the folder as it was.
 <!-- end -->
 

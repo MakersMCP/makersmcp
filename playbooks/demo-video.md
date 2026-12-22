@@ -159,7 +159,7 @@ Then read the notes in the summary. "Left out <url>: <reason>." names a page the
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "The demo needs ffmpeg, and none was found": ask the user to install ffmpeg, or to set FFMPEG_PATH in this server's settings and start the client again.
+- "The demo needs ffmpeg, and none was found": the troubleshooting topic.
 - "<ffmpeg> has no H.264 encoder": the user needs a full ffmpeg build.
 <!-- end -->
 - "step <n> (<action>): <reason>": that step of the file failed, and the recording with it. The reasons:
@@ -174,13 +174,14 @@ Then read the notes in the summary. "Left out <url>: <reason>." names a page the
 - "opening <url>: <reason>" or "Could not open <url>: <reason>": the page at `url` did not open; check the address.
 - "<url> answered <status>, so no demo was recorded." or "<url> answered with a bot check ("<title>") instead of its page": check the address, or ask the user for another way to show the product. Never try to get past a bot check: the site asked for a person.
 - "time ran out while recording; give more with timeout_seconds": raise `timeout_seconds`, or record fewer pages.
-- "No frame was recorded.": try once more; a page that never drew leaves nothing to record.
+- "No frame was recorded.": try once more.
 - "pages and page are for the tour; a steps file says which pages to visit": leave them out next to `steps`.
 - "hide takes a CSS selector" with "<selector> is not one: <reason>": fix `hide`.
-- A steps file the kit cannot read stops it before the site opens, naming the file, and the step where one is at fault, with reasons like "a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors", "one action per step, got <actions>" or "<word> is read as a comment; put a selector that starts with # in quotes: <step>". Fix that step, or the file's hide.
+- A steps file the kit cannot read stops it before the site opens, naming the file, and the step where one is at fault, with reasons like "a target is a CSS selector or text=<words>, and this is <kind>", "hide takes CSS selectors", "one action per step, got <actions>" or "the # and what follows it are read as a comment". Fix that step, or the file's hide.
 <!-- local -->
 - MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server's entry, or tell the user what it says.
-- "<folder> is not empty and holds no earlier easyscreenshotkit demo": give another `out_dir`.
+- "holds no earlier easyscreenshotkit demo": give another `out_dir`.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 - "<param>: <file> is the <name> of <folder>, where <tool> saves, and a run there writes over that file.": nothing started. Give the steps file or the picture another name, or the demo another `out_dir`.
 <!-- end -->
 <!-- hosted -->

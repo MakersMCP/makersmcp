@@ -101,7 +101,7 @@ Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Pyth
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "No Chrome, Chromium, Edge or Brave found. Install one, or point CHROME_PATH at its binary.": the troubleshooting topic.
+- "No Chrome, Chromium, Edge or Brave found": the troubleshooting topic.
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made.": ask the user for the logo file and the main colors.
 <!-- end -->
 <!-- hosted -->
@@ -116,11 +116,11 @@ Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Pyth
 <!-- end -->
 - "lost its style sheet" or "lost its logo picture": that file's connection was closed while the page was read; run once more, and tell the user if it comes again.
 <!-- local -->
-- "Could not open <url>: <reason>": the address does not answer, as with net::ERR_NAME_NOT_RESOLVED; check it with the user.
+- "Could not open <url>: <reason>" or "is on a host whose name could not be looked up": check the address with the user.
 - "does not use the proxy": the network may reach the web only through a proxy the kit does not use; tell the user.
 <!-- end -->
 <!-- hosted -->
-- "Could not open <url>: <reason>": the address does not answer, as with net::ERR_NAME_NOT_RESOLVED. Check it with the user.
+- "Could not open <url>: <reason>" or "is on a host whose name could not be looked up": check the address with the user.
 <!-- end -->
 - "<url> answered <status>, so no kit was made.": the page answered an error, like 404; check the address with the user.
 - "<url> is a page on <host>, not the brand's own site.": find the product's own site, or ask for it.
@@ -133,7 +133,6 @@ Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Pyth
   With "on port", "not on the public internet" or "of this machine", ask the user for the product's own public address.
 <!-- end -->
 - "is on update.googleapis.com": Chrome's own reports go there, and the kit opens nothing on that host; ask the user for the product's own site.
-- "<url> is on a host whose name could not be looked up": check the address with the user.
 <!-- local -->
 - "answers with an address on the public internet": the kit opens no such name, even as `url`, until a line of the hosts file gives that name the address meant alone: tell the user.
 <!-- end -->
@@ -152,7 +151,8 @@ Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Pyth
 - A last line that says the browser was not started, did not answer, ended, refused, closed the check's connection or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.
 <!-- end -->
 <!-- local -->
-- "<folder> is not empty and holds no earlier brand kit. Pick another folder with out_dir.": give another `out_dir`.
+- "is not empty and holds no earlier brand kit": give another `out_dir`.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 <!-- end -->
 
 Notes in a finished result:

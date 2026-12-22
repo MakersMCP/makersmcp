@@ -9,7 +9,7 @@
 // tool, results) has tests of its own below.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -4859,41 +4859,90 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   }
 });
 
-// musicfit 0.3.2, voiceoverfit 0.2.6 and easycaptionkit 0.2.1 write to no folder through a link that could lead a run elsewhere, as a
-// project or an archive can bring one (writable, in out.js or caption.js), where the releases before wrote, replaced and removed files
-// behind it. Such a run fails as a job, so their topics say what to give on the user's own machine, and nothing hosted, where no call
-// gives a folder.
-test('music, voiceover and captions say what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kits refuse it, on the user\'s own machine alone', async () => {
-  for (const [kit, topic, file] of [['musicfit', 'music', 'out.js'], ['voiceoverfit', 'voiceover', 'out.js'], ['easycaptionkit', 'captions', 'caption.js']]) {
-    const definition = loadKitDefinitions().find(entry => entry.kit === kit);
-    const out = path.join(resolveKit(definition).dir, 'skills', kit, 'scripts', 'lib', file);
-    const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
-    try {
-      for (const name of ['base', 'base/fits', 'elsewhere']) mkdirSync(path.join(root, name));
-      symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'base', 'link'));
-      symlinkSync('fits', path.join(root, 'base', 'inside'));
-      // What the kit says of a folder, run in base/, in a call's own words: --out is out_dir there.
-      const said = folder => {
-        const code = 'try { require(process.argv[1]).writable(process.argv[2]); } catch (error) { process.stdout.write(error.message); }';
-        const run = spawnSync(process.execPath, ['-e', code, out, folder], { cwd: path.join(root, 'base'), encoding: 'utf8' });
-        assert.equal(run.stderr, '', kit);
-        return inParameterWords(run.stdout, flagWords(definition));
-      };
-      const through = said('link');
-      const below = said('link/fit');
-      assert.equal(through, `Cannot write to link: it is a link, and ${kit} writes to no folder through one: give the folder itself as out_dir`);
-      assert.equal(below, `Cannot write to link/fit: link, on its way, is a link that leads out of the folder ${kit} runs in: give the folder itself as out_dir`);
-      assert.deepEqual([said('fits'), said('inside/fit'), said(path.join(root, 'elsewhere', 'fit'))], ['', '', ''], kit);
-      const line = `- "it is a link, and ${kit} writes to no folder through one" or "is a link that leads out of the folder ${kit} runs in": give \`out_dir\` the folder the link leads to.`;
-      const [first, second] = doubleQuoted(line);
-      assert.ok(quotedPattern(first).test(through) && quotedPattern(second).test(below), kit);
-      for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
-        const wrong = sections(await readTopics(options, [topic])).find(section => section.heading === 'When something goes wrong').text.split('\n');
-        assert.deepEqual(wrong.filter(entry => entry.includes('is a link that leads out of')), options.where ? [] : [line], `${topic}, ${JSON.stringify(options)}`);
+// Every kit but launch-film writes to no folder through a link that could lead a run elsewhere, as a project or an archive can bring one,
+// by one rule they share (lib/links.js), where their releases before wrote, replaced and removed files behind it. It refuses a folder
+// that is a link, and one below a link that leads out of the folder the kit runs in or the one a file it was given is in, that another
+// user made, that leads through such a link, or that the kit cannot follow to its end, as one that leads by folders whose whole path is
+// longer than the system gives. Such a run fails as a job, so their topics say what to give on the user's own machine, and nothing
+// hosted, where no call gives a folder: the folder the link leads to only if the user means that one, as the link may be someone
+// else's, and in words two of which are in each of these refusals, so the line holds for all of them.
+test('the topic of every kit but launch-film says what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kit refuses it, on the user\'s own machine alone', async () => {
+  const line = '- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.';
+  const quotes = doubleQuoted(line).map(quotedPattern);
+  assert.equal(quotes.length, 2);
+  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'] };
+  assert.deepEqual(Object.keys(topicsOf).sort(), loadKitDefinitions().map(entry => entry.kit).filter(kit => kit !== 'launch-film').sort());
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
+  const at = (...parts) => path.join(root, ...parts);
+  // Names so long that folders by them, one below another, pass what the system gives of a path past the third link: only a path through
+  // a link reaches those, and the last one made is the first to go.
+  const far = Array(9).fill('n'.repeat(200)).join(path.sep);
+  const deepest = [];
+  const { lstatSync } = fs;
+  try {
+    for (const name of ['base', 'base/fits', 'elsewhere', 'takes']) mkdirSync(at(name));
+    writeFileSync(at('takes', 'take.wav'), 'x');
+    symlinkSync(at('elsewhere'), at('base', 'link'));
+    symlinkSync('fits', at('base', 'inside'));
+    symlinkSync('inside', at('base', 'own'));
+    // Links of the user's own, outside base/: to the one in it, and beside a file.
+    symlinkSync(at('base', 'link'), at('mine'));
+    symlinkSync(at('elsewhere'), at('takes', 'away'));
+    if (process.platform === 'linux') {
+      for (const [above, below] of [['s0', 's1'], ['s1', 's2'], ['s2', 'base/deep']]) {
+        mkdirSync(at(above, far), { recursive: true });
+        deepest.unshift(at(above, 'n'.repeat(200)));
+        symlinkSync(at(above, far), at(below));
       }
-    } finally {
-      rmSync(root, { recursive: true, force: true });
     }
+    for (const [kit, topics] of Object.entries(topicsOf)) {
+      const definition = loadKitDefinitions().find(entry => entry.kit === kit);
+      const { throughLink } = requireHere(path.join(resolveKit(definition).dir, 'skills', kit, 'scripts', 'lib', 'links.js'));
+      // What the kit says of a folder, run in base/, in a call's own words: --out is out_dir there. The link `theirs` is another user's
+      // to it.
+      const said = (folder, { files = [], theirs } = {}) => {
+        fs.lstatSync = (file, ...rest) => {
+          const found = lstatSync(file, ...rest);
+          if (found && file === theirs) found.uid = typeof found.uid === 'bigint' ? 4242n : 4242;
+          return found;
+        };
+        try {
+          return inParameterWords(throughLink(folder, { kit, start: at('base'), files }) ?? '', flagWords(definition));
+        } finally {
+          fs.lstatSync = lstatSync;
+        }
+      };
+      const real = 'give the folder by its real path as out_dir';
+      const through = said('link');
+      assert.equal(through, `it is a link, and ${kit} writes to no folder that is one: give the folder it leads to as out_dir`);
+      const onWay = [];
+      const refused = (words, folder, options) => {
+        onWay.push(said(folder, options));
+        assert.equal(onWay.at(-1), words, `${kit}, ${folder}`);
+      };
+      refused(`link, on its way, is a link that leads out of the folder ${kit} runs in: ${real}`, 'link/fit');
+      refused(`${at('mine')}, on its way, leads through a link that leads out of the folder ${kit} runs in: ${real}`, at('mine', 'fit'));
+      refused(`${at('takes', 'away')}, on its way, is a link that leads out of the folder ${at('takes', 'take.wav')} is in: ${real}`, at('takes', 'away', 'fit'), { files: [at('takes', 'take.wav')] });
+      if (process.platform !== 'win32') {
+        refused(`inside, on its way, is a link another user made: ${real}`, 'inside/fit', { theirs: at('base', 'inside') });
+        refused(`own, on its way, leads through a link another user made: ${real}`, 'own/fit', { theirs: at('base', 'inside') });
+      }
+      if (process.platform === 'linux') refused(`deep, on its way, is a link ${kit} cannot follow to its end: give a folder that is not below it as out_dir`, 'deep/fit');
+      for (const folder of ['fits', 'inside/fit', 'own/fit', at('elsewhere', 'fit'), at('takes', 'away', 'fit')]) assert.equal(said(folder), '', `${kit}, ${folder}`);
+      for (const [i, refusals] of [[through], onWay].entries()) {
+        for (const refusal of refusals) assert.deepEqual(quotes.map(quote => quote.test(refusal)), [i === 0, i === 1], refusal);
+      }
+      for (const topic of topics) {
+        for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+          const wrong = sections(await readTopics(options, [topic])).find(section => section.heading === 'When something goes wrong').text.split('\n');
+          assert.deepEqual(wrong.filter(entry => /writes to no folder|on its way/.test(entry)), options.where ? [] : [line], `${topic}, ${JSON.stringify(options)}`);
+        }
+      }
+    }
+  } finally {
+    fs.lstatSync = lstatSync;
+    for (const folder of deepest) rmSync(folder, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -5719,7 +5768,7 @@ test('the reframe topic answers reframekit\'s refusal of a path that holds a con
   const line = (await readTopics({}, ['reframe'])).split('\n').find(each => each.includes('which reframekit prints as it is'));
   assert.ok(line, 'the reframe topic does not answer the refusal');
   assert.match(said, quotedPattern(doubleQuoted(line)[0]));
-  assert.ok(line.includes(`makersmcp gives reframekit whole paths, so when that name is in the path of the base folder, ${LOCAL_DIR}, ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one;`), line);
+  assert.ok(line.includes(`, or, when it is in the path of the base folder, ${LOCAL_DIR}, to start makersmcp elsewhere or set --out or MAKERSMCP_OUT to another.`), line);
   assert.doesNotMatch(await readTopics({ where: 'hosted', limits: LIMITS }, ['reframe']), /which reframekit prints as it is/);
 });
 
@@ -5909,7 +5958,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
     [['<url> led to <address>, which <reason>, so no kit was made.'], { local: 'that address failed, or the kit does not open it; check it with the user.', hosted: 'that address failed, or the kit does not open it; check it with the user.' }],
     [['not on the public internet', 'of this machine', 'whose name answers'], { local: 'call with it as `url` once the user says it is their site; else ask for the public address.', hosted: null }],
     [['not on the public internet', 'of this machine'], { local: null, hosted: "ask the user for the product's own public address." }],
-    [['<url> is on a host whose name could not be looked up'], { local: 'check the address with the user.', hosted: 'check the address with the user.' }],
+    [['is on a host whose name could not be looked up'], { local: 'check the address with the user.', hosted: 'check the address with the user.' }],
     [['answers with an address on the public internet'], { local: 'until a line of the hosts file gives that name the address meant alone: tell the user.', hosted: "the kit opens no such name, even as `url`; ask the user for the product's own public address." }],
     [['tried in its place'], { local: 'check the address, or try again if the tab stopped answering.', hosted: 'check the address, or try again if the tab stopped answering.' }],
     [['does not use the proxy'], { local: 'the network may reach the web only through a proxy the kit does not use; tell the user.', hosted: null }],
@@ -6050,7 +6099,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['demo-video', '"A page asked for <address>, which is <reason>: nothing was sent there." and "the run does not open: nothing was sent there." mean the video shows that page without what was asked for: tell the user.', true, true],
     ['demo-video', '- MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server\'s entry, or tell the user what it says.\n', true, false],
     ['demo-video', '- MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran, and only the service can fix its own setup: tell the user.\n', false, true],
-    ['demo-video', '"a target is a CSS selector or text=<words>, not <value>", "hide takes CSS selectors",', true, true],
+    ['demo-video', '"a target is a CSS selector or text=<words>, and this is <kind>", "hide takes CSS selectors",', true, true],
     ['troubleshooting', 'Exit code 2 means it refused an argument or a setting before it changed anything.', true, true],
     ['troubleshooting', 'a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.', true, true],
     ['troubleshooting', '- easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],

@@ -46,7 +46,7 @@
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 30, "max": 900, "default": 300, "description": "Give up after this many seconds (default {default:take_screenshots.timeout_seconds}). A run takes two or three minutes, up to five on very long pages, and a slow site can take {fact:easyscreenshotkit.slow_timeout}.", "hostedDescription": "Give up after this many seconds (default {default:take_screenshots.timeout_seconds}). A job here stops after {limit:job_minutes} whatever this says, so more does not help." }
       },
       "docs": [{ "file": "SCREENSHOTS.md", "site": true }],
-      "refuses": ["Unknown size: ", "a scale goes from", "width and height go from", "is given twice in --sizes", "needs at least one size", "is not a page of", "holds no earlier easyscreenshotkit run", "Not a web address", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges"],
+      "refuses": ["Unknown size: ", "a scale goes from", "width and height go from", "is given twice in --sizes", "needs at least one size", "is not a page of", "holds no earlier easyscreenshotkit run", "Not a web address", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges", "writes to no folder that is one", ", on its way, "],
       "writes": ["SCREENSHOTS.md", "manifest.json", "sheet.png", "NN-*.png", "pwa/manifest-screenshots.json", "pwa/screenshots/wide-*.png", "pwa/screenshots/narrow-*.png"],
       "next": {
         "done": [
@@ -105,7 +105,7 @@
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 60, "max": 1800, "default": 900, "description": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone, and a step starts while {fact:easyscreenshotkit.demo.time_left} seconds are left, or a quarter of a shorter run's time.", "hostedDescription": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A job here stops after {limit:job_minutes} whatever this says, so more does not help. A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone." }
       },
       "docs": [{ "file": "steps.json", "site": true }],
-      "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges"],
+      "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges", "writes to no folder that is one", ", on its way, "],
       "writes": ["demo.mp4", "demo.gif", "poster.png", "steps.json", "demo.yaml"],
       "next": {
         "done": [

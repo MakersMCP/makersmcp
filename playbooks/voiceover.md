@@ -168,7 +168,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": more line files than this machine lets a run keep open: ask the user to join them into one take or raise the client's limit of open files.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
 - "another folder came in the place of the run's hidden folder": something else wrote in that folder while the run worked, and nothing of the run's went in. Tell the user, and run again with another `out_dir`.
-- "it is a link, and voiceoverfit writes to no folder through one" or "is a link that leads out of the folder voiceoverfit runs in": give `out_dir` the folder the link leads to.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 - "voiceoverfit needs ffmpeg" or "voiceoverfit needs ffprobe": the troubleshooting topic.
 - "musicfit failed": musicfit's own words follow, as for a track that is silent: ask the user for another track.
 <!-- end -->

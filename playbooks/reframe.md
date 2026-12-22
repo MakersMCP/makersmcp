@@ -176,12 +176,13 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "is not empty and holds no earlier reframekit run", "holds a run for <one video>, not for <another>" or "is not a file reframekit wrote", which is someone's or was changed since: give another `out_dir`.
+- "holds no earlier reframekit run", "holds a run for <one video>, not for <another>" or "is not a file reframekit wrote", someone's or changed since: give another `out_dir`.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 - "Another reframekit run (process <pid>) is writing in <folder>": wait for that job, or give another folder.
-- "<file> was edited by hand, and this run would plan over it.": render it with `crop`, or move it away to plan again.
+- "was edited by hand, and this run would plan over it": render it with `crop`, or move it away to plan again.
 - "crop already says each window's mode; leave out mode" or "crop already holds the shots; leave out cuts and steps": drop those arguments.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cuts`: the kit would read the entry of that name there, so give the seconds as text written another way, as the string 3.0 for 3, or rename the entry; a file of cuts goes by a name that ends in .json.
-- "<what>, <path>, holds <kind> (<code>), which reframekit prints as it is": a name on that path holds a line break, a control, bidi or tag character or a lone half of a surrogate pair, written as its escape. makersmcp gives reframekit whole paths, so when that name is in the path of the base folder, {base_dir}, ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one; else ask the user to rename the file or folder that holds it, or to copy the file to a path without it.
+- "<what>, <path>, holds <kind> (<code>), which reframekit prints as it is": a name on that path holds a line break, a control, bidi or tag character or a lone half of a surrogate pair, written as its escape. Ask the user to rename the file or folder that holds it, or, when it is in the path of the base folder, {base_dir}, to start makersmcp elsewhere or set --out or MAKERSMCP_OUT to another.
 - "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use, give that file itself.
 <!-- end -->
 - "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.

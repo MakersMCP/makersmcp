@@ -6527,7 +6527,7 @@ test('a confined backend reads no file and writes no folder outside its own',{ s
 // there, and one that leads inside starts. One through a link whose target is not UTF-8 is refused in the words of a link
 // makersmcp cannot follow wherever that link leads, inside too, and whether that target is there or not, held on Linux alone,
 // where CI runs. Without confine a folder a file is saved beside is taken as before, and a default folder that is a link is refused
-// in words that say to give out_dir the folder it leads to.
+// in words that say to give out_dir another one, or the folder it leads to if the user means that one.
 test('a confined backend refuses a folder a kit would save in by default, or a file a run writes there, that leads outside its own', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {
@@ -6542,7 +6542,7 @@ test('a confined backend refuses a folder a kit would save in by default, or a f
     const own = path.join(baseDir, 'easybrandkit-acme.com');
     symlinkSync(outside, own);
     assert.throws(() => buildCommand(tool('make_brand_kit'), { url: 'https://acme.com' }, confined), { message: outsideWords(own) });
-    assert.throws(() => buildCommand(tool('make_brand_kit'), { url: 'https://acme.com' }, open), { message: `out_dir: the folder make_brand_kit saves in here, ${own}, is a link: give out_dir the folder the link leads to, or another one.` });
+    assert.throws(() => buildCommand(tool('make_brand_kit'), { url: 'https://acme.com' }, open), { message: `out_dir: the folder make_brand_kit saves in here, ${own}, is a link: give out_dir another folder, or the one the link leads to if the user means that one.` });
     // A kit that took no out_dir for a folder named after the address's host would have it refused under the address's parameter.
     const bare = { ...tool('make_brand_kit'), out: { name: 'easybrandkit-{host}' } };
     assert.throws(() => buildCommand(bare, { url: 'https://acme.com' }, confined), { message: outsideWords(own).replace(/^out_dir/, 'url') });

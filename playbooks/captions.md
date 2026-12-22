@@ -141,7 +141,7 @@ A failed job gives its reason, and the folder is as it was:
 <!-- local -->
 - "holds words fixed by hand": the folder's words.json has fixes this run would lose. Give that words.json as `words`, or caption into another folder.
 - "Pick another out_dir" at the end of a refusal: the folder holds a file of one of the kit's names that it did not write, or changed since; give another folder.
-- "it is a link, and easycaptionkit writes to no folder through one" or "is a link that leads out of the folder easycaptionkit runs in": give `out_dir` the folder the link leads to.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 <!-- end -->
 <!-- hosted -->
 - "<param> is <size>: caption_video here takes a video of at most 2560x1440 pixels (or 1440x2560)" or "<tool> here takes a picture in 4:2:0 of 8 or 10 bits alone": ask the user for a smaller copy in H.264 or HEVC.

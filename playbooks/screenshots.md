@@ -121,7 +121,7 @@ check_pwa_screenshots {"manifest": "https://linear.app"}
 - "<url> answered <status>, so no screenshots were taken." or "Could not open <url>: <reason>": check the address with the user.
 - "<url> answered with a bot check ("<title>") instead of its page": ask the user for screenshots. Never try to get past a bot check: the site asked for a person.
 - "No page could be captured: <reason>": with "time ran out", run again with a larger `timeout_seconds`; else try once more, then ask the user for screenshots.
-- "lost its <file> while it was taken": the connection for it closed. Run again; if the same file is named again, tell the user the site drops it.
+- "lost its <file> while it was taken": run again; if the same file is named again, tell the user the site drops it.
 - "longer than the <n> KB that easyscreenshotkit's proxy takes", or for a very long address net::ERR_HTTP_RESPONSE_CODE_FAILURE or net::ERR_TUNNEL_CONNECTION_FAILED: its request, cookies included, is too long for the kit: give a shorter address, or tell the user.
 - "The pages stored <what> in the browser": the same pages can store as much again, so tell the user.
 - "Unknown size: <size>. Use desktop, mobile", "<size>: width and height go from 240 to 3840", "<size>: a scale goes from 0.5 to 4" or "<size> is given twice in sizes": fix `sizes`.
@@ -129,8 +129,9 @@ check_pwa_screenshots {"manifest": "https://linear.app"}
 - "page <page> is not a page of <site>": give that page's site as `url`. "lang takes a language code such as tr or pt-BR, not <lang>": fix `lang`.
 <!-- local -->
 - MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server's entry, or tell the user what it says.
-- "<folder> is not empty and holds no earlier easyscreenshotkit run": give another `out_dir`.
-- "Could not save <file> in <folder>: <reason>": with the reason "the disk, or your disk quota, is full", ask the user to free space, or give an `out_dir` on another disk.
+- "holds no earlier easyscreenshotkit run": give another `out_dir`.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
+- "the disk, or your disk quota, is full": ask the user to free space, or give an `out_dir` on another disk.
 <!-- end -->
 <!-- hosted -->
 - MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran, and only the service can fix its own setup: tell the user.

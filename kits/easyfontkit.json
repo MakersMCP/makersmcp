@@ -32,7 +32,7 @@
       "docs": [
         { "file": "FONTS.md", "site": true }
       ],
-      "refuses": ["holds no earlier font kit", "Not a web address"],
+      "refuses": ["holds no earlier font kit", "Not a web address", "writes to no folder that is one", ", on its way, "],
       "writes": ["FONTS.md", "fonts.css", "fonts.json", "files/*"],
       "next": {
         "done": [
