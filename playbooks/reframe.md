@@ -176,14 +176,14 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "holds no earlier reframekit run", "holds a run for <one video>, not for <another>" or "is not a file reframekit wrote", someone's or changed since: give another `out_dir`.
+- "holds no earlier reframekit run", "holds a run for <one>, not for <another>" or "<a run or the check> would replace it", someone's or changed since, or a link: give another `out_dir`.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 - "Another reframekit run (process <pid>) is writing in <folder>": wait for that job, or give another folder.
 - "left it half changed", from a check: repeat the `reframe_video` or `plan_reframe` call that was killed; it puts the folder back first.
 - "was edited by hand, and this run would plan over it": render it with `crop`, or move it away to plan again.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cuts`: the kit would read the entry of that name there, so give the seconds as text written another way, as the string 3.0 for 3, or rename the entry; a file of cuts goes by a name that ends in .json.
 - "<what>, <path>, holds <kind> (<code>), which reframekit prints as it is": a name on that path holds a line break, a control, bidi or tag character or a lone half of a surrogate pair, written as its escape. Ask the user to rename the file or folder that holds it, or, when it is in the path of the base folder, {base_dir}, to start makersmcp elsewhere or set --out or MAKERSMCP_OUT to another.
-- "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use, give that file itself.
+- "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs, give that file.
 <!-- end -->
 - "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.
 - "pad brand needs brand, an easybrandkit folder": give `brand`, or another `pad`.

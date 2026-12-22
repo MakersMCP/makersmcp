@@ -5025,7 +5025,8 @@ test('captions says what to ask for when a video is a list of other files, of no
 // folder from someone else can bring one that leads to a file of the user's. The reframe topic says what to ask for on both sides,
 // and to have the user say so before the file a link leads to is given, on the user's own machine, where a job's files can be links.
 // A link where a run or a check would write is refused with almost those words, "<file> is a link, which", and then with what to do,
-// to move it or to give another folder, so the topic's line quotes the words of a link the kit would read alone.
+// to move it or to give another folder. What is there may be the user's, so the topic says to give another out_dir there, in its line
+// on what reframekit would replace, by the words that follow, and its line on a link the kit would read quotes that one's words alone.
 test('reframe says what to ask for when a video is a list of other files or of no kind reframekit reads, and what to do about a link it does not follow, as the installed reframekit refuses them', async () => {
   const definition = loadKitDefinitions().find(kit => kit.kit === 'reframekit');
   const lib = name => createRequire(path.join(resolveKit(definition).dir, 'package.json'))(`./skills/reframekit/scripts/lib/${name}.js`);
@@ -5079,15 +5080,18 @@ test('reframe says what to ask for when a video is a list of other files or of n
   assert.equal(link, 'it is a link, which reframekit follows only for a file it is given');
   assert.ok(written.endsWith(`${path.join('checked', 'check.json')} is a link, which reframekit follows only for a file it is given, and the check would replace it. Move it, or give --out another folder.`), written);
   const asked = '- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.';
-  const linked = '- "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use, give that file itself.';
+  const linked = '- "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs, give that file.';
+  const kept = '- "holds no earlier reframekit run", "holds a run for <one>, not for <another>" or "<a run or the check> would replace it", someone\'s or changed since, or a link: give another `out_dir`.';
   const [itself, first] = doubleQuoted(asked);
   for (const refusal of lists) assert.ok(quotedPattern(itself).test(refusal), refusal);
   assert.ok(quotedPattern(first).test(other) && quotedPattern(doubleQuoted(linked)[0]).test(link) && !quotedPattern(doubleQuoted(linked)[0]).test(written));
+  const replaced = quotedPattern(doubleQuoted(kept)[2]);
+  assert.ok(replaced.test(written) && !replaced.test(link));
   for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
     const side = JSON.stringify(options);
     const topic = await readTopics(options, ['reframe']);
     const wrong = sections(topic).find(section => section.heading === 'When something goes wrong').text.split('\n');
-    assert.deepEqual([asked, linked].filter(line => wrong.includes(line)), options.where ? [asked] : [asked, linked], side);
+    assert.deepEqual([asked, linked, kept].filter(line => wrong.includes(line)), options.where ? [asked] : [asked, linked, kept], side);
     // What the tools take: the kinds are the kit's to list, and no text says that any file ffmpeg reads will do.
     assert.ok(topic.includes('\n- The video: a finished video in any common format. '), side);
     assert.doesNotMatch(topic, /any file ffmpeg reads/, side);
