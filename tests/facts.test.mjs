@@ -280,7 +280,7 @@ const READERS = [
   ['voiceoverfit', /^cues_mb$/, ({ read }) => {
     const cues = read('skills/voiceoverfit/scripts/lib/cues.js');
     const most = stated(cues, /refuseLarge\(file, \{ most: (\d+) \* 1048576, kind: "a cues file", what \}\);/, 'cues.js');
-    assert.equal(stated(cues, /text = readRegular\(file, \{ most: (\d+) \* 1048576 \}\)\.replace\(\/\^\uFEFF\/, ""\);/, 'cues.js'), most);
+    assert.equal(stated(cues, /text = readRegular\(file, \{ most: (\d+) \* 1048576, given: true \}\)\.replace\(\/\^\uFEFF\/, ""\);/, 'cues.js'), most);
     return most;
   }],
 ];

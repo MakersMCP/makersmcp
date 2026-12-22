@@ -2690,8 +2690,8 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
   const source = file => readFileSync(path.join(installed.dir, 'src', file), 'utf8');
   for (const [file, lines] of [
     ['frames.js', ['function readTimeline(film) {\n  try {\n    const t = JSON.parse(readDoc(film.replace(/\\.mp4$/i, "") + ".timeline.json", TIMELINE_MOST));\n    return Array.isArray(t.clips) && t.clips.length ? t.clips : null;\n  } catch {\n    return null;\n  }\n}']],
-    ['film.js', ['  try {\n    const read = JSON.parse(readDoc(path.join(beside, "cues.json"), CUES_MOST));\n    if (read && typeof read === "object" && read.musicfit !== undefined) cues = read;\n  } catch {\n    // No cues.json of musicfit\'s there.\n  }']],
-    ['doc.js', ['function readDoc(file, most, name = file) {\n  lookAt(file, most, name);\n  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));', 'const kindOf = (stat) => (stat.isFile() ? null : stat.isDirectory() ? "a folder" : stat.isFIFO() ? "a pipe" : stat.isSocket() ? "a socket" : "a device");']],
+    ['film.js', ['  const list = path.join(beside, "cues.json");\n  let cues = null;\n  try {\n    const read = confine.outside(dir, list, "film.json") ? null : JSON.parse(readDoc(list, CUES_MOST));\n    if (read && typeof read === "object" && read.musicfit !== undefined) cues = read;\n  } catch {\n    // No cues.json of musicfit\'s there.\n  }']],
+    ['doc.js', ['function readDoc(file, most, name = file) {\n  const at = placeOf(file);\n  lookAt(at, most, name);\n  const fd = fs.openSync(at, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));', 'const kindOf = (stat) => (stat.isFile() ? null : stat.isDirectory() ? "a folder" : stat.isFIFO() ? "a pipe" : stat.isSocket() ? "a socket" : "a device");']],
   ]) {
     for (const line of lines) assert.ok(source(file).includes(line), `launch-film reads it another way now: ${file}: ${line.split('\n')[0]}`);
   }
@@ -2887,7 +2887,8 @@ test('the files the kit files name beside a file and in a folder given are read 
     [check, 'const formats = folder ? path.join(target, "formats.json") : /formats\\.json$/i.test(target) ? target : null;'],
     [frames, 'const t = JSON.parse(readDoc(film.replace(/\\.mp4$/i, "") + ".timeline.json", TIMELINE_MOST));'],
     [film, 'const beside = path.dirname(track);'],
-    [film, 'const read = JSON.parse(readDoc(path.join(beside, "cues.json"), CUES_MOST));'],
+    [film, 'const list = path.join(beside, "cues.json");'],
+    [film, 'const read = confine.outside(dir, list, "film.json") ? null : JSON.parse(readDoc(list, CUES_MOST));'],
     [film, 'const fit = earlierFit(music.track, folder, dir);'],
   ]) assert.ok(text.includes(line), line);
   const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name === name);
@@ -2909,7 +2910,7 @@ test('the files the kit files name beside a file and in a folder given are read 
   const cuesCode = read('voiceoverfit', 'skills/voiceoverfit/scripts/lib/cues.js');
   for (const line of [
     'const named = /\\.timeline\\.json$/i.test(file) ? path.join(dir, path.basename(file).replace(/\\.timeline\\.json$/i, ".mp4")) : null;',
-    'const video = textOf(given.file) ? path.join(dir, path.basename(given.file.trim())) : null;',
+    'const video = typeof given.file === "string" && given.file.trim() ? path.join(dir, path.basename(given.file.trim())) : null;',
     'const was = typeof source.videoFile === "string" ? path.basename(source.videoFile) : null;',
   ]) assert.ok(cuesCode.includes(line), line);
   const [filmBeside] = tool('fit_voice').params.cues.beside;
@@ -2951,7 +2952,7 @@ test('the kit files say what the installed kits read by a cuts text\'s name, as 
   // its text, never as a name.
   const cues = read('voiceoverfit', 'skills/voiceoverfit/scripts/lib/cues.js');
   for (const line of [
-    'const isList = (value) => /^\\[[\\s\\S]*\\]$/.test(String(value).trim()) && !isFile(path.resolve(String(value).trim()));',
+    'function isList(value) {\n  const text = String(value).trim();\n  if (!/^\\[[\\s\\S]*\\]$/.test(text)) return false;\n  const at = path.resolve(text);\n  if (!LISTED.has(at)) LISTED.set(at, !isFile(at));\n  return LISTED.get(at);\n}',
     'return fs.statSync(f).isFile();',
     `const TIMES = new RegExp(\`^\\\\s*\${TIME}(?:\\\\s*,\\\\s*\${TIME})*\\\\s*$\`);`,
     'const inline = /\\n/.test(String(value));',
@@ -3519,9 +3520,9 @@ test('fit_voice\'s cues are read up to voiceoverfit\'s 16 MB, each place as one 
   // voiceoverfit takes a byte order mark off a cues file, and launch-film parses a film.json as it is, refusing one with a mark: its
   // reader of documents takes nothing off the text it reads (src/doc.js readDoc).
   assert.equal(cues.readsBom, true);
-  assert.ok(code.includes('text = readRegular(file, { most: 16 * 1048576 }).replace(/^\uFEFF/, "");'));
+  assert.ok(code.includes('text = readRegular(file, { most: 16 * 1048576, given: true }).replace(/^\uFEFF/, "");'));
   const filmDir = path.dirname(createRequire(import.meta.url).resolve('launch-film/package.json'));
-  assert.ok(readFileSync(path.join(filmDir, 'src', 'film.js'), 'utf8').includes('film = JSON.parse(readDoc(file, FILM_MOST));'));
+  assert.match(readFileSync(path.join(filmDir, 'src', 'film.js'), 'utf8'), /^ +read = readDoc\(file, FILM_MOST\);\n +film = JSON\.parse\(read\);$/m);
   assert.ok(readFileSync(path.join(filmDir, 'src', 'doc.js'), 'utf8').includes('return bytes.toString("utf8", 0, got);'));
 
   const installed = resolveKit(kit, kitPaths);
