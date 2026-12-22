@@ -77,10 +77,37 @@ Each error as the result shows it, then the fix.
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made. Open the site in a normal browser and try again later.": ask the user for the font names, or try again later.
 - "<url> showed no text and loaded no fonts, so nothing was read. The site may turn away headless browsers; check the page in a normal browser.": check the address with the user.
 - "lost its style sheet <sheet> while it was read", "lost its script <url> while it was read" or "lost the data <url> its script asked for": that file's connection was closed while the page was read, so no kit was made. Run once more, and if it says so again, tell the user.
-- "<url> could not be opened (<reason>), so no kit was made." or "Could not open <url>: <reason>": the address does not answer; check it with the user. With net::ERR_NAME_NOT_RESOLVED on update.googleapis.com, where Chrome's own reports go, the kit's browser finds no address for that host: ask for the site's own address.
+- "<url> could not be opened (<reason>), so no kit was made." or "Could not open <url>: <reason>": the address does not answer; check it with the user.
+<!-- local -->
+  With "does not use the proxy", the network may reach the web only through a proxy the kit does not use: tell the user.
+<!-- end -->
+- "<url> led to <address>, which <reason>, so no kit was made.": the page sent the browser to an address the kit does not open; check it with the user.
+<!-- local -->
+  With "on port", "not on the public internet" or "of this machine" and no "whose name answers", call with it as `url` once the user says it is their site; else ask for the public address.
+<!-- end -->
+<!-- hosted -->
+  With "on port", "not on the public internet" or "of this machine", ask the user for the site's own public address.
+<!-- end -->
+- "is on update.googleapis.com": Chrome's own reports go there, and the kit opens nothing on that host; ask the user for the site's own address.
+- "<url> is on a host whose name could not be looked up": check the address with the user.
+<!-- local -->
+- "answers with an address on the public internet": the kit opens no such name, even as `url`, until a line of the hosts file gives that name the address meant alone: tell the user.
+- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server's entry.
+- "easyfontkit's proxy": a Chrome policy or the CHROME_PATH program changes the browser; have the user lift it or point CHROME_PATH at the browser itself. With "closed the connection of the check's request", run again; tell the user if it comes again.
+- "could not connect to the proxy", "could not start the proxy", "could not check that the browser's WebRTC" or "network interfaces could not be read": the kit cannot run its checks here; tell the user why.
+<!-- end -->
+<!-- hosted -->
+- "answers with an address on the public internet": the kit opens no such name, even as `url`; ask the user for the site's own public address.
+- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the server refuses that address for every page; ask the user for the site's own public address. With "holds", the service's own setting is wrong, which only the service can fix: tell the user.
+- A last line that says the browser did not start, did not answer, closed the check's connection or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.
+<!-- end -->
 - "<url> was not a usable font file: <reason>.", a note in a finished result: that file could not be read, so its family has no license from a file. The reason is "not a font file", "too short to be a font", "the server answered <status>" or the like.
 - "Some of the <roles> <was or were> drawn with <fallback>", with "because <family> loaded too late for <it or them>" and "That text is counted as <family>, the font the site asks for.": a note, nothing to fix.
 - "The style sheet <sheet> did not load", "The script <url> did not load" or "The data <url> that a script of the page asked for did not load", and the count of the rest, notes: the kit was made without that file, so fonts it brings may be missing. With "Run easyfontkit again", call `make_font_kit` once more first; else tell the user.
+- "the browser asked for <address>, which <reason>: it was not reached." or "<file> was not reached: <reason>.", and the count of the rest, notes: the page was read without it, so fonts it brings may be missing.
+<!-- local -->
+  For this machine on another port or name, after the user's local site: offer `url` under that name on the port given, else have it all served on one port and name, as a built site is.
+<!-- end -->
 - "The run's time ran short before", a note: the walk down the page stopped early; run again with a longer `timeout_seconds` than that run had, like {fact:easyfontkit.late_timeout} after the default. With "The run scrolls at most", "stopped scrolling before its end" or "stopped moving before its end", tell the user that fonts used only further down may be missing.
 - "<url> answered with an error, <status>, so no kit was made.": the page is missing or the server failed, as for a 404. Check the address with the user. A login page comes back done, as the address it led to.
 <!-- local -->

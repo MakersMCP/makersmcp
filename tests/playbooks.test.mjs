@@ -5546,6 +5546,24 @@ test('getting-started, jobs-and-files and the README say where each tool that wr
   }
 });
 
+/**
+ * Holds that a topic answers each of a kit's last lines and notes on the side it comes on: `read` is the topic on each side, and
+ * each of `lines` the words a line of the topic quotes, all of them words the kit says (`corpus`), and what the line says to do on
+ * each side, or null on the one it is not on.
+ */
+function answersEach(kit, corpus, read, lines) {
+  for (const [quotes, sides] of lines) {
+    for (const quote of quotes) assert.ok(knownError(quote, corpus), `${kit} does not say "${quote}"`);
+    for (const [side, fix] of Object.entries(sides)) {
+      // A line of one side only is not on the other, with its fix.
+      const other = sides[side === 'local' ? 'hosted' : 'local'];
+      const has = words => read[side].split('\n').some(line => quotes.every(quote => line.includes(`"${quote}"`)) && line.includes(words));
+      if (fix !== null) assert.ok(has(fix), `${side}: ${quotes.join(', ')}: ${fix}`);
+      else assert.ok(!has(other), `${side} has the line of the other side: ${quotes.join(', ')}: ${other}`);
+    }
+  }
+}
+
 // easybrandkit 0.4.3 opens an address it was not given only on port 80 or 443 of the public internet, and never one of this
 // machine or of its networks, and sends every request of its browser through a proxy of its own on 127.0.0.1, which it stops
 // a run for when the browser goes past it or cannot reach it. Its last lines and notes say so, and make_brand_kit's failed Next
@@ -5555,9 +5573,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   const code = packageCode(definitions);
   const corpus = corpusOf([...code.shared, ...code.kits.easybrandkit], definitions);
   const read = { local: await readTopics({}, ['brand']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['brand']) };
-  const linesOf = side => read[side].split('\n');
-  // Each line: the words it quotes, all of them the kit's, and what it says to do on each side, or null where it is not.
-  const lines = [
+  answersEach('easybrandkit', corpus, read, [
     [['<url> could not be read: <reason>.'], { local: 'a store listing that is removed, private, not answering or whose host the kit does not open', hosted: 'a store listing that is removed, private, not answering or whose host the kit does not open' }],
     [['<url> led to <address>, which <reason>, so no kit was made.'], { local: 'that address failed, or the kit does not open it; check it with the user.', hosted: 'that address failed, or the kit does not open it; check it with the user.' }],
     [['not on the public internet', 'of this machine', 'whose name answers'], { local: 'call with it as `url` once the user says it is their site; else ask for the public address.', hosted: null }],
@@ -5575,17 +5591,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
     [['<url> still shows no content after 30 s, so nothing was read.', 'shows no content yet and the run has no time left to wait for it'], { local: 'run once more with `timeout_seconds` 240, then ask the user to check the page.', hosted: 'run once more with `timeout_seconds` 240, then ask the user to check the page.' }],
     [['<url> is a store listing that names no website', 'and the website it names, <page>, <reason>'], { local: 'ask the user for an address of the site that opens.', hosted: 'ask the user for an address of the site that opens.' }],
     [['was read in its place'], { local: 'nothing to fix.', hosted: 'nothing to fix.' }],
-  ];
-  for (const [quotes, sides] of lines) {
-    for (const quote of quotes) assert.ok(knownError(quote, corpus), `easybrandkit does not say "${quote}"`);
-    for (const [side, fix] of Object.entries(sides)) {
-      // A line of one side only is not on the other, with its fix.
-      const other = sides[side === 'local' ? 'hosted' : 'local'];
-      const has = words => linesOf(side).some(line => quotes.every(quote => line.includes(`"${quote}"`)) && line.includes(words));
-      if (fix !== null) assert.ok(has(fix), `${side}: ${quotes.join(', ')}: ${fix}`);
-      else assert.ok(!has(other), `${side} has the line of the other side: ${quotes.join(', ')}: ${other}`);
-    }
-  }
+  ]);
   // The setting's own last lines say "holds": locally the user fixes the setting in this server's entry, and hosted the service's
   // setting is wrong, so no address the user gives helps.
   assert.ok(knownError('<setting> holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
@@ -5918,15 +5924,7 @@ test('brand answers each last line and note easybrandkit 0.4.4 adds, on both sid
     [["easybrandkit's proxy", "closed the connection of the check's request"], { local: 'run again; tell the user if it comes again.', hosted: null }],
     [['did not load', 'was read without', 'Run it again', 'No logo was found in the page as it was read.'], both('was made without that file; tell the user what may be missing, and with "Run it again" or "No logo was found in the page as it was read.", run once more first.')],
   ];
-  for (const [quotes, sides] of lines) {
-    for (const quote of quotes) assert.ok(knownError(quote, corpus), `easybrandkit does not say "${quote}"`);
-    for (const [side, fix] of Object.entries(sides)) {
-      const other = sides[side === 'local' ? 'hosted' : 'local'];
-      const has = words => linesOf(side).some(line => quotes.every(quote => line.includes(`"${quote}"`)) && line.includes(words));
-      if (fix !== null) assert.ok(has(fix), `${side}: ${quotes.join(', ')}: ${fix}`);
-      else assert.ok(!has(other), `${side} has the line of the other side: ${quotes.join(', ')}: ${other}`);
-    }
-  }
+  answersEach('easybrandkit', corpus, read, lines);
   // The kit's own words for each, as its last lines and notes say them.
   for (const words of [
     "is on update.googleapis.com, where easybrandkit's browser opens nothing because Chrome's own reports go there",
@@ -5959,10 +5957,8 @@ test('brand answers each last line and note easybrandkit 0.4.4 adds, on both sid
 });
 
 // easyfontkit 0.1.7 gives no kit from a page that lost a style sheet, or a script or the data its script asked for without which
-// it shows no text, to a connection closed under the browser; notes those it was read without and where its walk down the page
-// stopped short; and its browser finds no address for update.googleapis.com, where Chrome's own reports go, so a page there
-// ends as one that "could not be opened", words the fonts topic did not quote, as its line held only the loop of redirects'
-// "Could not open".
+// it shows no text, to a connection closed under the browser, and notes those it was read without and where its walk down the page
+// stopped short; and a page that a redirect led to an address with no answer ends as one that "could not be opened".
 test('fonts answers each last line and note easyfontkit 0.1.7 adds, on both sides, in words of the kit\'s code', async () => {
   const definitions = loadKitDefinitions();
   const code = packageCode(definitions);
@@ -5970,7 +5966,7 @@ test('fonts answers each last line and note easyfontkit 0.1.7 adds, on both side
   const lines = [
     ['- "lost its style sheet <sheet> while it was read", "lost its script <url> while it was read" or "lost the data <url> its script asked for": that file\'s connection was closed while the page was read, so no kit was made. Run once more, and if it says so again, tell the user.\n',
       ['lost its style sheet <sheet> while it was read', 'lost its script <url> while it was read', 'lost the data <url> its script asked for', '<url> lost <what> while it was read (<error>), so no kit was made: read without it, the page showed no text and loaded no fonts.']],
-    ['- "<url> could not be opened (<reason>), so no kit was made." or "Could not open <url>: <reason>": the address does not answer; check it with the user. With net::ERR_NAME_NOT_RESOLVED on update.googleapis.com, where Chrome\'s own reports go, the kit\'s browser finds no address for that host: ask for the site\'s own address.\n',
+    ['- "<url> could not be opened (<reason>), so no kit was made." or "Could not open <url>: <reason>": the address does not answer; check it with the user.\n',
       ['<url> could not be opened (<reason>), so no kit was made.', 'Could not open <url>: <reason>']],
     ['- "The style sheet <sheet> did not load", "The script <url> did not load" or "The data <url> that a script of the page asked for did not load", and the count of the rest, notes: the kit was made without that file, so fonts it brings may be missing. With "Run easyfontkit again", call `make_font_kit` once more first; else tell the user.\n',
       ['The style sheet <sheet> did not load', 'The script <url> did not load', 'The data <url> that a script of the page asked for did not load', 'Run easyfontkit again', '<n> more of the page\'s style sheets did not load while it was read.', '<n> more of the page\'s scripts and data did not load while it was read.']],
@@ -5990,8 +5986,42 @@ test('fonts answers each last line and note easyfontkit 0.1.7 adds, on both side
   // that already had 240 was told again.
   assert.ok(knownError('fonts used only further down may be missing from the kit. Give it more time with --timeout.', corpus));
   for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /ran short before[^\n]*run again with `timeout_seconds` \d/, side);
-  // The line on update.googleapis.com holds while the kit's browser starts with the rule that gives that host no address.
-  assert.ok(code.kits.easyfontkit.some(text => text.includes('--host-resolver-rules=MAP update.googleapis.com ^NOTFOUND')));
+});
+
+// easyfontkit 0.2.2 opens an address it was not given only on port 80 or 443 of the public internet, and never one of this machine
+// or of its networks, as easybrandkit does, and sends every request of its browser through a proxy of its own on 127.0.0.1. Its last
+// lines and notes say so, and make_font_kit's failed Next line sends the assistant to the fonts topic, which answers each on the side
+// it can come on. A page on update.googleapis.com, where its browser found no address before, ends in the rule's words now.
+test('fonts answers each last line and note easyfontkit 0.2.2 gives for an address its rule refuses, its browser and its proxy, on the side each comes on, in words of the kit\'s code', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const corpus = corpusOf([...code.shared, ...code.kits.easyfontkit], definitions);
+  const read = { local: await readTopics({}, ['fonts']), hosted: await readTopics({ where: 'hosted', limits: LIMITS }, ['fonts']) };
+  const both = words => ({ local: words, hosted: words });
+  answersEach('easyfontkit', corpus, read, [
+    [['does not use the proxy'], { local: 'the network may reach the web only through a proxy the kit does not use: tell the user.', hosted: null }],
+    [['<url> led to <address>, which <reason>, so no kit was made.'], both('the page sent the browser to an address the kit does not open; check it with the user.')],
+    [['not on the public internet', 'of this machine', 'whose name answers'], { local: 'call with it as `url` once the user says it is their site; else ask for the public address.', hosted: null }],
+    [['not on the public internet', 'of this machine'], { local: null, hosted: "ask the user for the site's own public address." }],
+    [['is on update.googleapis.com'], both("Chrome's own reports go there, and the kit opens nothing on that host; ask the user for the site's own address.")],
+    [['<url> is on a host whose name could not be looked up'], both('check the address with the user.')],
+    [['answers with an address on the public internet'], { local: 'until a line of the hosts file gives that name the address meant alone: tell the user.', hosted: "the kit opens no such name, even as `url`; ask the user for the site's own public address." }],
+    [["easyfontkit's proxy"], { local: 'a Chrome policy or the CHROME_PATH program changes the browser; have the user lift it or point CHROME_PATH at the browser itself.', hosted: null }],
+    [["easyfontkit's proxy", "closed the connection of the check's request"], { local: 'run again; tell the user if it comes again.', hosted: null }],
+    [['could not connect to the proxy', 'could not start the proxy', "could not check that the browser's WebRTC", 'network interfaces could not be read'], { local: 'the kit cannot run its checks here; tell the user why.', hosted: null }],
+    [['the browser asked for <address>, which <reason>: it was not reached.', '<file> was not reached: <reason>.'], both('and the count of the rest, notes: the page was read without it, so fonts it brings may be missing.')],
+  ]);
+  for (const quote of ['is on port <port>, not 80 or 443', '<n> more addresses the browser asked for were not reached either.']) assert.ok(knownError(quote, corpus), `easyfontkit does not say "${quote}"`);
+  // The setting's own last lines say "holds": locally the user fixes the setting in this server's entry, and hosted the service's
+  // setting is wrong, so no address the user gives helps.
+  assert.ok(knownError('<setting> holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
+  assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server\'s entry.\n'));
+  assert.ok(read.hosted.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the server refuses that address for every page; ask the user for the site\'s own public address. With "holds", the service\'s own setting is wrong, which only the service can fix: tell the user.\n'));
+  assert.ok(read.hosted.includes("- A last line that says the browser did not start, did not answer, closed the check's connection or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
+  // A local site under development whose page takes its fonts from another port, as from Vite's dev server, comes without them.
+  const other = '  For this machine on another port or name, after the user\'s local site: offer `url` under that name on the port given, else have it all served on one port and name, as a built site is.\n';
+  assert.deepEqual([read.local.includes(other), read.hosted.includes(other)], [true, false]);
+  for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /ERR_NAME_NOT_RESOLVED on update\.googleapis\.com/, side);
 });
 
 // launch-film 0.3.3's Chrome that reads a page opens nothing on update.googleapis.com, and a page whose style sheet, script or

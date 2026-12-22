@@ -1298,11 +1298,15 @@ test('a kit file\'s judged is true or false, for a kit whose input is params', (
 // clock, the machine's time zone and language, randomness and a module loaded in the build, and every own property of the global
 // object, of its built-ins and of process, with the handles the process holds by kind. What it only notes is no act: the clock
 // read and an object of Intl made as the kit loads, an address list made in memory and a Segmenter of graphemes, which the worker's
-// own watch of the load (src/judge-worker.ts) lets by too. A kit whose build is not pure yet is held so, apart, until its release;
-// its judgement runs in the worker meanwhile, held to the worker's time and memory.
+// own watch of the load (src/judge-worker.ts) lets by too. A kit whose build is not pure yet is held to the acts it does, apart, until
+// its release; its judgement runs in the worker meanwhile, held to the worker's time and memory.
 const IMPURE = {
   // Its build requires lib/demo.js once a demo is asked for, until its open round has build() require nothing.
-  easyscreenshotkit: { release: 'its open round', build: true },
+  easyscreenshotkit: true,
+  // easycaptionkit 0.2.0's build asks whether the folder it runs in is there (startRefusal in its lib/paths.js), which the kit's run
+  // alone can tell. In a judgement that is makersmcp's own folder, and no worker starts in one that is gone, so LocalBackend leaves
+  // such a folder first (leaveGoneFolder), and the answer refuses nothing.
+  easycaptionkit: ['build: process.cwd()'],
 };
 const HARNESS = fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url));
 /**
@@ -1349,13 +1353,14 @@ test('each kit\'s main script loads with no act and no change, and its build jud
       assert.ok(lines.length >= 3, `${kit.kit}: ${lines.length} calls`);
       const report = purity(installed.script, lines.map(object => ({ object })), folder);
       const impure = IMPURE[kit.kit];
+      const did = [...new Set(report.build.acts)];
       assert.equal(report.loadError, undefined, kit.kit);
       assert.equal(report.stderr, '', kit.kit);
       assert.deepEqual([report.load.acts, report.load.changed], [[], []], `${kit.kit}: its load did ${[...report.load.acts, ...report.load.changed].slice(0, 5).join(', ')}`);
-      if (impure?.build) assert.ok(report.build.acts.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
-      else assert.deepEqual([report.build.acts, report.build.changed], [[], []], `${kit.kit}: its build did ${[...report.build.acts, ...report.build.changed].slice(0, 5).join(', ')}`);
+      if (impure) assert.ok(did.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
+      assert.deepEqual([did, report.build.changed], [impure === true ? did : impure ?? [], []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
       // Each call ends there as here, where nothing is stubbed, but in a build held apart, whose act is stubbed there.
-      if (impure?.build) continue;
+      if (impure) continue;
       const { readObject, build } = createRequire(import.meta.url)(installed.script);
       const here = [];
       for (const line of lines) {
@@ -4496,14 +4501,14 @@ test('each kit gets the Chrome, the ffmpeg and the ffprobe check_setup reports u
 // server's entry, so check_setup shows it while it is set: the addresses as the kits take them, or why it does not parse in the words
 // the refusalsProblem() of easyscreenshotkit's lib/address.js gives, from the easyscreenshotkit that runs, a --kit-path checkout among
 // them. The README's settings say what it does and how it is written.
-test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresses easybrandkit, easyscreenshotkit and launch-film refuse besides their own rule or easyscreenshotkit\'s own words for why it does not parse, and the README names it', async () => {
+test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresses easybrandkit, easyfontkit, easyscreenshotkit and launch-film refuse besides their own rule or easyscreenshotkit\'s own words for why it does not parse, and the README names it', async () => {
   const installed = kits.map(kit => resolveKit(kit, kitPaths));
   const screenshots = installed.find(kit => kit.definition.kit === 'easyscreenshotkit');
   assert.ok(screenshots.script, screenshots.reason);
   const { refusalsProblem } = createRequire(screenshots.script)(path.join(path.dirname(screenshots.script), 'lib', 'address.js'));
   const dir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refusals-'));
   try {
-    const readers = 'easybrandkit, easyscreenshotkit and launch-film';
+    const readers = 'easybrandkit, easyfontkit, easyscreenshotkit and launch-film';
     // With every kit on: the line names the kits that read the setting.
     const lines = (value, { given = installed, enabled = new Set(kits.map(kit => kit.kit)) } = {}) => setupReport({
       version: '9.9.9', baseDir: dir, kits: given, enabled, env: { PATH: dir, ...(value === undefined ? {} : { MAKERSMCP_REFUSE_ADDRESSES: value }) }, places: { chrome: [], ffmpeg: [] },
@@ -4514,10 +4519,12 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     // The addresses as the kits take them, without the white space and the empty entries, in a paragraph of their own at the end.
     assert.deepEqual(lines(' 192.0.2.7, ,198.51.100.0/24\n,2001:db8::/32').slice(-2), ['', refused('192.0.2.7,198.51.100.0/24,2001:db8::/32')]);
     assert.deepEqual(line('10.0.0.0/8'), [refused('10.0.0.0/8')]);
-    // A kit turned off by --kits runs nothing here, so it is not named: with launch-film alone of them on, launch-film alone, and
-    // with none of them on, the line says that no kit that is on reads it, a value that does not parse too.
-    assert.deepEqual(line('10.0.0.0/8', { enabled: new Set(['launch-film', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES: 10.0.0.0/8. launch-film refuses these addresses besides its own rule, the address it is given included.']);
-    for (const value of ['10.0.0.0/8', 'not-an-address']) assert.deepEqual(line(value, { enabled: new Set(['easyfontkit', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.'], value);
+    // A kit turned off by --kits runs nothing here, so it is not named: with one of them on, that one alone, and with none of them
+    // on, the line says that no kit that is on reads it, a value that does not parse too.
+    for (const one of ['launch-film', 'easyfontkit']) {
+      assert.deepEqual(line('10.0.0.0/8', { enabled: new Set([one, 'musicfit']) }), [`MAKERSMCP_REFUSE_ADDRESSES: 10.0.0.0/8. ${one} refuses these addresses besides its own rule, the address it is given included.`]);
+    }
+    for (const value of ['10.0.0.0/8', 'not-an-address']) assert.deepEqual(line(value, { enabled: new Set(['easycaptionkit', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.'], value);
     // Of a long list, the first ten and how many more.
     const many = Array.from({ length: 12 }, (_, i) => `198.51.100.${i}`);
     assert.deepEqual(line(many.join(',')), [refused(`${many.slice(0, 10).join(',')} and 2 more`)]);
@@ -4535,7 +4542,7 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     // its kit file's paramsSince runs it...
     const checkout = (kit, name, address) => {
       const folder = path.join(dir, name);
-      const [script, file] = kit === 'launch-film' ? ['bin/launch-film.js', 'src/address.js'] : [`bin/${kit}.js`, 'bin/lib/address.js'];
+      const [script, file] = kit === 'launch-film' ? ['bin/launch-film.js', 'src/address.js'] : [`bin/${kit}.js`, `bin/lib/${kit === 'easyfontkit' ? 'rule' : 'address'}.js`];
       mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
       mkdirSync(path.dirname(path.join(folder, script)), { recursive: true });
       writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: kit, version: kits.find(entry => entry.kit === kit).paramsSince, bin: { [kit]: script } }));
@@ -4547,9 +4554,9 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     const own = withCheckouts(installed, { easyscreenshotkit: checkout('easyscreenshotkit', 'own', 'module.exports = { refusalsProblem: value => (value === "x" ? "The checkout refuses x." : "") };') });
     assert.deepEqual(lines('x', { given: own }).slice(-2), ['', stops('The checkout refuses x.')]);
     assert.deepEqual(line('192.0.2.7', { given: own }), [refused('192.0.2.7')]);
-    // ...else easybrandkit's, which reads the setting by the same rule, and launch-film's, each in its own words, as when no
-    // easyscreenshotkit is there, or one is that cannot say: one that is not there, one with no lib/address.js, and one from
-    // before the setting, whose lib/address.js has no refusalsProblem.
+    // ...else easybrandkit's, which reads the setting by the same rule, easyfontkit's and launch-film's, each in its own words, as
+    // when no easyscreenshotkit is there, or one is that cannot say: one that is not there, one with no lib/address.js, and one
+    // from before the setting, whose lib/address.js has no refusalsProblem.
     const { refusedAddresses } = createRequire(installed.find(kit => kit.definition.kit === 'easybrandkit').script)('./lib/address.js');
     const theirs = value => {
       try {
@@ -4560,7 +4567,7 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
       }
     };
     assert.match(theirs('not-an-address'), /^MAKERSMCP_REFUSE_ADDRESSES holds "not-an-address", which is neither an IP address nor a range/);
-    const others = 'easybrandkit and launch-film';
+    const others = 'easybrandkit, easyfontkit and launch-film';
     for (const [label, given] of [
       ['no easyscreenshotkit', installed.filter(kit => kit.definition.kit !== 'easyscreenshotkit')],
       ['one that is not there', withCheckouts(installed, { easyscreenshotkit: path.join(dir, 'gone') })],
@@ -4570,17 +4577,18 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
       assert.deepEqual(lines('not-an-address', { given }).slice(-1), [`${theirs('not-an-address')} Until then, ${others} stop on it before any work that opens an address.`], label);
       assert.deepEqual(line('192.0.2.7', { given }), [`MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. ${others} refuse these addresses besides their own rule, the address they are given included.`], label);
     }
-    // A kit from before the setting reads none, so it is not named: with an easyscreenshotkit and an easybrandkit of that kind,
-    // launch-film alone.
+    // A kit from before the setting reads none, so it is not named: with an easyscreenshotkit and an easybrandkit of that kind, and
+    // an easyfontkit from before 0.2.2, which has no lib/rule.js, launch-film alone.
     const older = withCheckouts(installed, {
       easyscreenshotkit: checkout('easyscreenshotkit', 'older-esk', 'module.exports = {};'),
       easybrandkit: checkout('easybrandkit', 'older-ebk', 'module.exports = { isPublicAddress: () => true };'),
+      easyfontkit: checkout('easyfontkit', 'older-efk'),
     });
     assert.deepEqual(lines('not-an-address', { given: older }).slice(-1), [`${theirs('not-an-address')} Until then, launch-film stops on it before any work that opens an address.`]);
     assert.deepEqual(line('192.0.2.7', { given: older }), ['MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. launch-film refuses these addresses besides its own rule, the address it is given included.']);
     // With none of those kits here, no kit that is on reads it; with each of them from before the setting, which reads none, no
     // kit here says whether it parses.
-    assert.deepEqual(line('not-an-address', { given: installed.filter(kit => !['easyscreenshotkit', 'easybrandkit', 'launch-film'].includes(kit.definition.kit)) }),
+    assert.deepEqual(line('not-an-address', { given: installed.filter(kit => !['easyscreenshotkit', 'easybrandkit', 'easyfontkit', 'launch-film'].includes(kit.definition.kit)) }),
       ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.']);
     const oldest = withCheckouts(older, { 'launch-film': checkout('launch-film', 'older-lf', 'module.exports = {};') });
     assert.deepEqual(line('not-an-address', { given: oldest }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
