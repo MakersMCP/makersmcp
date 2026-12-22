@@ -4899,11 +4899,14 @@ test('music says what to give for an out_dir that is a link, or lies below one t
 // It follows no link it finds by itself, as a timeline beside the video or a file a formats.json names (folder.js readText), since a
 // folder from someone else can bring one that leads to a file of the user's. The reframe topic says what to ask for on both sides,
 // and to have the user say so before the file a link leads to is given, on the user's own machine, where a job's files can be links.
+// A link where a run or a check would write is refused with almost those words, "<file> is a link, which", and then with what to do,
+// to move it or to give another folder, so the topic's line quotes the words of a link the kit would read alone.
 test('reframe says what to ask for when a video is a list of other files or of no kind reframekit reads, and what to do about a link it does not follow, as the installed reframekit refuses them', async () => {
   const definition = loadKitDefinitions().find(kit => kit.kit === 'reframekit');
   const lib = name => createRequire(path.join(resolveKit(definition).dir, 'package.json'))(`./skills/reframekit/scripts/lib/${name}.js`);
   const { tell, READS } = lib('media');
   const { readText } = lib('folder');
+  const { checkPlan } = lib('check');
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-reframe-')));
   const said = (read, file) => {
     try {
@@ -4921,6 +4924,7 @@ test('reframe says what to ask for when a video is a list of other files or of n
   let lists;
   let other;
   let link;
+  let written;
   try {
     lists = [
       '#EXTM3U\n#EXTINF:3,\nother.mp4\n',
@@ -4933,6 +4937,9 @@ test('reframe says what to ask for when a video is a list of other files or of n
     symlinkSync(path.join(root, 'elsewhere.json'), path.join(root, 'film.timeline.json'));
     link = said(readText, path.join(root, 'film.timeline.json'));
     assert.equal(said(readText, path.join(root, 'elsewhere.json')), 'read');
+    mkdirSync(path.join(root, 'checked'));
+    symlinkSync(path.join(root, 'elsewhere.json'), path.join(root, 'checked', 'check.json'));
+    written = checkPlan(video, path.join(root, 'checked')).refused;
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -4945,11 +4952,12 @@ test('reframe says what to ask for when a video is a list of other files or of n
   ]);
   assert.equal(other, `it is not a kind of video reframekit reads, or it is cut short or damaged. It reads ${READS}: turn any other into an MP4 first`);
   assert.equal(link, 'it is a link, which reframekit follows only for a file it is given');
+  assert.ok(written.endsWith(`${path.join('checked', 'check.json')} is a link, which reframekit follows only for a file it is given, and the check would replace it. Move it, or give --out another folder.`), written);
   const asked = '- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.';
-  const linked = '- "a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use here, give that file itself.';
+  const linked = '- "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use, give that file itself.';
   const [itself, first] = doubleQuoted(asked);
   for (const refusal of lists) assert.ok(quotedPattern(itself).test(refusal), refusal);
-  assert.ok(quotedPattern(first).test(other) && quotedPattern(doubleQuoted(linked)[0]).test(link));
+  assert.ok(quotedPattern(first).test(other) && quotedPattern(doubleQuoted(linked)[0]).test(link) && !quotedPattern(doubleQuoted(linked)[0]).test(written));
   for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
     const side = JSON.stringify(options);
     const topic = await readTopics(options, ['reframe']);
