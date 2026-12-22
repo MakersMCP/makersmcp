@@ -15513,7 +15513,7 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     // A folder past the bytes its kit takes as a whole path, or past the system's where the kit takes more, given as out_dir or the
     // default in the folder makersmcp saves in, which a shorter out_dir moves. Under confine, where a service's tools may take no
     // out_dir, the refusal of the default one says what the folder is named after: a shorter host, or a file with a shorter path for
-    // one beside that file.
+    // one beside that file, and with a shorter name for one in baseDir, where the file's own path is no part of it.
     const shots = tool('take_screenshots');
     const { most } = shots.out;
     const count = most.toLocaleString('en-US');
@@ -15538,6 +15538,12 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
         message: `${confine ? 'video' : 'out_dir'}: reframekit takes at most 3,553 bytes in the path of the folder it saves in, and the folder reframe_video saves in here has 3,554 as a whole path: give ${confine ? 'a file' : 'out_dir a folder'} with a shorter path.`,
       });
     }
+    const inside = pathOfBytes(root, tool('fit_music').out.most + 1 - Buffer.byteLength('/musicfit-t'));
+    mkdirSync(inside, { recursive: true });
+    writeFileSync(path.join(inside, 't.wav'), '');
+    assert.throws(() => buildCommand(tool('fit_music'), { track: 't.wav', length: 30 }, { baseDir: inside, installed, confine: true }), {
+      message: 'track: musicfit takes at most 4,042 bytes in the path of the folder it saves in, and the folder fit_music saves in here has 4,043 as a whole path: give a file with a shorter name.',
+    });
     assert.equal(lineOf(buildCommand(shots, { url: 'https://acme.co' }, { baseDir: deep, installed })).out, path.join(deep, 'easyscreenshotkit-acme.co'));
     const deeper = pathOfBytes(root, 4096 - Buffer.byteLength('/easyscreenshotkit-acme.co'));
     mkdirSync(deeper, { recursive: true });
