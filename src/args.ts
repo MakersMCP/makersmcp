@@ -1271,64 +1271,12 @@ function outsideBase(name: string, shown: string, baseDir: string): string {
 }
 
 /**
- * The paths that lead to baseDir, from baseDir as the host gives it to `real`, its real path: baseDir as given, then at each link
- * on the way, the first one from the root, the path its target gives from the folder the link is in, with the names after the
- * link. The system follows each such link from baseDir to its real path, so a look under confine takes a path in any of them for
- * one in baseDir and may stat each such link (LinkHold): it reaches the folders in baseDir through them however many links the
- * host puts above baseDir, one to another or one below another. They are read once in a call, from baseDir alone, never from what
- * a call gives. At a target that holds a .. after a name, which its text takes back where the system goes up from the folder that
- * name leads to, or where the walk does not end at `real`, as at a target that is not UTF-8 or past MOST_LINKS links, they are
- * baseDir as given and `real` alone, and a look reads any other link on the way with lstat alone.
+ * The two paths by which a look under confine tells a path in baseDir and a folder above it (LinkHold): baseDir as the host gives it,
+ * and `real`, its real path. A look takes each link by reading its target, so it meets what is in baseDir by the real path, whatever
+ * links the host puts above it, and a link between those two paths, met on the way from one to the other, is read with lstat alone.
  */
 function baseForms(baseDir: string, real: string): string[] {
-  const given = path.resolve(baseDir);
-  const forms = [given];
-  let walked = given;
-  for (let links = 0; links <= MOST_LINKS; links += 1) {
-    const [root, names] = rootAndNames(walked);
-    let at = root;
-    let found = 0;
-    let link: string | undefined;
-    for (; found < names.length; found += 1) {
-      const next = found === 0 ? `${root}${names[0]}` : `${at}${path.sep}${names[found]}`;
-      let stats: Stats | undefined;
-      try {
-        stats = lstatSync(next, { throwIfNoEntry: false });
-      } catch {
-        return [given, real];
-      }
-      if (stats === undefined) return [given, real];
-      if (stats.isSymbolicLink()) {
-        link = next;
-        break;
-      }
-      at = next;
-    }
-    if (link === undefined) return walked === real ? forms : [given, real];
-    let target: string | undefined;
-    try {
-      target = linkTarget(link);
-    } catch {
-      return [given, real];
-    }
-    if (target === undefined || foldsAfterName(target)) return [given, real];
-    walked = path.resolve(path.resolve(at, target), names.slice(found + 1).join(path.sep));
-    forms.push(walked);
-  }
-  return [given, real];
-}
-
-/** Whether the text of a link's target holds a .. after a name, which path.resolve folds by the text (baseForms). */
-function foldsAfterName(target: string): boolean {
-  let named = false;
-  for (const name of target.split(process.platform === 'win32' ? /[\\/]/ : path.sep)) {
-    if (name === '..') {
-      if (named) return true;
-    } else if (name !== '' && name !== '.') {
-      named = true;
-    }
-  }
-  return false;
+  return [path.resolve(baseDir), real];
 }
 
 /** Why a walk stops at a link it cannot follow, or at a name in one's target; at any other error the system did not let it look. */
@@ -2365,7 +2313,7 @@ function paddedValue(name: string, param: ParamDefinition, text: string, context
     if (asFile?.(trimmed)) return undefined;
     return param.type === 'url_or_path' ? ADDRESS_PADDED : NOTHING_AT_PADDED;
   }
-  const full = resolvedPath(context.baseDir, trimmed, context.linked);
+  const full = resolvedPath(context.baseDir, trimmed);
   const there = (!context.confine || isInside(context.baseDir, full) === true) && existsSync(full) && (!asFile || asFile(full));
   return there ? NOTHING_AT_PADDED : undefined;
 }
@@ -2449,8 +2397,7 @@ function refuseReplacing(
   };
   // The bytes compared with a folder the kit copies, counted once for the whole call.
   const compared = { bytes: 0 };
-  // Under confine, the paths that lead to baseDir (baseForms), read from baseDir alone once in the call, where the copy's look
-  // first asks.
+  // Under confine, baseDir as given and by its real path (baseForms), asked for once in the call, where the copy's look first asks.
   let forms: string[] | undefined;
   const ownForms = () => (forms ??= baseForms(baseDir, base()));
   for (const [name, kind] of Object.entries(tool.out?.replaces ?? {})) {
@@ -2469,8 +2416,8 @@ function refuseReplacing(
       asked.add(file);
       held(param(file), file, true);
     };
-    // A link the copy's look meets in baseDir, which its stat would follow, is held first; a folder above a path that leads to
-    // baseDir, each link the host puts on the way among them, is one of baseDir's own. Any other link outside baseDir is met only
+    // A link the copy's look meets in baseDir, which its stat would follow, is held first; a folder above baseDir as given or by its
+    // real path, as a link the host gives it through, is one of baseDir's own. Any other link outside baseDir is met only
     // where the look walks a path as the system does (Places.followed, for sameEntry), whose hold has read that link with lstat
     // and readlink: the look reads it so too and never stats it, so no stat of the look follows a link outside baseDir. A raw path
     // is held by its bytes read as UTF-8, which they are here, as the hold refuses a link whose target is not UTF-8 before the
@@ -2866,9 +2813,9 @@ interface MetWalk {
  * with lstat alone and follows a link only by reading it (Met), as buildCommand holds a path to baseDir
  * under confine, and walks a path as walkDown does (walkDown). Under confine the copy's look is given
  * `guard` (LinkHold), which holds each link the look meets in baseDir as the system follows it before
- * stat follows it (look), while a link it meets outside baseDir that is no folder above a path that leads
- * to baseDir (baseForms) is looked at with lstat alone, and the look at the running jobs is given the same
- * rule without that hold (confinedLinks).
+ * stat follows it (look), while a link it meets outside baseDir that is no folder above baseDir as given or
+ * by its real path (baseForms) is looked at with lstat alone, and the look at the running jobs is given the
+ * same rule without that hold (confinedLinks).
  */
 export class Places {
   /** The paths met below each root, by the root. */
@@ -3347,8 +3294,8 @@ interface Hold {
 /**
  * Whether a look under confine may stat the link at `file`, a path it meets, written by its bytes one character a byte when
  * `raw` (Met): where it gives false, the look reads the link with lstat alone, and reads its target and walks it as before
- * (Met.look). True for a link in baseDir, by any path that leads to it (baseForms), and for a folder above such a path, one of
- * baseDir's own, as each link the host puts on the way to baseDir. The guard of the copy's look holds a link in baseDir as the
+ * (Met.look). True for a link in baseDir, as given or by its real path (baseForms), and for a folder above either path, one of
+ * baseDir's own, as a link the host gives baseDir through. The guard of the copy's look holds a link in baseDir as the
  * system follows it (Hold) before the look stats it, as that stat would follow one that leads outside there, so the call is
  * refused in the words of such a link. False for any other link outside baseDir, which only a walk as the system follows a path
  * meets (Places.followed), after the hold of that path has read the link.
@@ -3357,11 +3304,10 @@ type LinkHold = (file: string, raw: boolean) => boolean;
 
 /**
  * Under confine, the links the look at the running jobs (jobs.ts, WritingLook) may stat (LinkHold): one in `within`, the confined
- * folder, by any path that leads to it, from `within` as given to its real path (baseForms), and a folder above such a path, as
- * each link the host puts on the way to it. Any other link outside it, as one a link in it leads out through and back in, is read
- * with lstat alone, so no stat of that look follows a link outside the confined folder; its target is still read and walked, so
- * each path's walk reaches the folders it reached. Those paths are read from `within` alone, once, at the first link the look
- * meets.
+ * folder, as given or by its real path (baseForms), and a folder above either path, as a link the host gives it through. Any other
+ * link outside it, as one a link in it leads out through and back in, is read with lstat alone, so no stat of that look follows a
+ * link outside the confined folder; its target is still read and walked, so each path's walk reaches the folders it reached. The
+ * real path is asked for once, at the first link the look meets.
  */
 export function confinedLinks(within: string): { link: LinkHold } {
   let forms: string[] | undefined;
