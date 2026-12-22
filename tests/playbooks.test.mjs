@@ -4972,6 +4972,26 @@ test('reframe says what to ask for when a video is a list of other files or of n
   }
 });
 
+// launch-film refuses a film.json whose track is shorter than the film with a run of musicfit that fits it, as one JSON object to give
+// npx, which an assistant that has fit_music has no need of and may have no way to run. The object's members are fit_music's own
+// parameters but for out, the folder, so the film-json topic sends each to the tool, on the user's own machine, where alone a
+// film.json can be changed.
+test('film-json sends the musicfit run a refusal of a short track gives to fit_music, whose parameters its members are, where fit_music is on', async () => {
+  const definitions = loadKitDefinitions();
+  const { musicfitRun } = createRequire(path.join(resolveKit(definitions.find(kit => kit.kit === 'launch-film')).dir, 'package.json'))('./src/film.js');
+  const run = musicfitRun({ from: path.resolve('music', 'track.mp3'), folder: path.resolve('film', 'music'), seconds: 16, hit: 12 });
+  const members = Object.keys(JSON.parse(/^write (\{.*\}) into a new file and run npx -y musicfit@/.exec(run)[1]));
+  const line = '- `give a track at least as long as the film`, and then a run of musicfit that makes one: run it, or ask the user for a longer track, and set `music` as the line says.';
+  const tool = '  `fit_music` makes the same track: call it in place of that run, with the run\'s `track`, `length`, `hit` and `fps`, and its `out` as `out_dir`.';
+  assert.deepEqual(members, ['track', 'length', 'hit', 'fps', 'out']);
+  const fit = definitions.flatMap(kit => kit.tools).find(entry => entry.name === 'fit_music');
+  assert.deepEqual(members.filter(name => !Object.hasOwn(fit.params, name)), ['out']);
+  assert.equal(fit.out.flag, '--out');
+  for (const [options, shown] of [[{}, [line, tool]], [{ kits: ['launch-film'] }, [line]], [{ where: 'hosted', limits: SERVER_LIMITS }, []]]) {
+    assert.deepEqual((await readTopics(options, ['film-json'])).split('\n').filter(entry => [line, tool].includes(entry)), shown, JSON.stringify(options));
+  }
+});
+
 test('jobs-and-files, troubleshooting, the README and docs/kits.md say how makersmcp writes the paths no call gives: the base folder on the user\'s own machine, and, with launch-film on, a file a film.json names and a file or a folder in a brand/ folder, and the programs, kit folders, versions and settings check_setup and a refusal name', async () => {
   // A call is refused for a path it gives that holds a line break, a control, bidi or tag character or a lone half of a
   // surrogate pair (args.ts unprintablePath), but makersmcp does not look for one in the base folder, which results and

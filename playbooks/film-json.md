@@ -6,7 +6,7 @@ description: Explains film.json, the plan launch-film renders: its top-level fie
 kit: launch-film
 requires: [launch-film]
 any: [make_launch_film, plan_launch_film]
-optional: [easyscreenshotkit]
+optional: [easyscreenshotkit, fit_music]
 order: 66
 ---
 # film.json, the plan of a launch film
@@ -125,6 +125,10 @@ Words between asterisks take the accent color, as in `Notes that think with *you
 - `<clips[i]>.scene: <problem>`, like `"<field>" is missing`, `is longer than <n> characters` or `a <type> scene takes <n> "items"`: as `launch_film_guide` types and the limits above say.
 - `"<name>" is not an icon <(near: names)>; search with icons, its parameters <the search's>`, for an item's icon: take a name from the near list, since that search has no tool here.
 - `the film would last <n> s; keep it under 90`: drop a clip or shorten some.
+- `give a track at least as long as the film`, and then a run of musicfit that makes one: run it, or ask the user for a longer track, and set `music` as the line says.
+<!-- with fit_music -->
+  `fit_music` makes the same track: call it in place of that run, with the run's `track`, `length`, `hit` and `fps`, and its `out` as `out_dir`.
+<!-- end -->
 - `<file> is not valid JSON: <why>`: a comma or a quote is wrong at the place it names.
 <!-- end -->
 <!-- hosted -->
