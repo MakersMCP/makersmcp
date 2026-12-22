@@ -5430,6 +5430,12 @@ function canaryCalls(c, dir, site, named) {
   return calls;
 }
 
+/** The page every address of the local site gives, for the calls of canaryCalls that start Chrome. */
+const canaryPage = c => (request, response) => {
+  response.writeHead(200, { 'content-type': 'text/html' });
+  response.end(`<!doctype html><title>Acme ${c}</title><body style="font:24px sans-serif"><h1>${c} widgets</h1><p>For every team.</p><div style="height:2400px"></div><a href="/${c}/more">Features</a></body>`);
+};
+
 // The injection plan's I9 for every tool that runs here: a canary in every value from outside a call gives, a file's and a folder's
 // name, an address, a text and the texts of the files it reads, never stands in the command line or the environment of any process
 // while its job runs, read from /proc every 50 ms, nor in the arguments or the environment of a program a node process of the job
@@ -5456,13 +5462,9 @@ test('no value from outside a call stands on any command line or in any environm
   // The same site on ::1, where a name under localhost leads here.
   let loopback;
   if (process.env.MAKERSMCP_SLOW === '1') {
-    const page = (request, response) => {
-      response.writeHead(200, { 'content-type': 'text/html' });
-      response.end(`<!doctype html><title>Acme ${c}</title><body style="font:24px sans-serif"><h1>${c} widgets</h1><p>For every team.</p><div style="height:2400px"></div><a href="/${c}/more">Features</a></body>`);
-    };
-    site = http.createServer(page);
+    site = http.createServer(canaryPage(c));
     await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
-    loopback = http.createServer(page);
+    loopback = http.createServer(canaryPage(c));
     await new Promise(resolve => loopback.listen(site.address().port, '::1', resolve));
   }
   const wrong = new Set();
@@ -5569,6 +5571,73 @@ test('no value from outside a call stands on any command line or in any environm
     loopback?.close();
     rmSync(baseDir, { recursive: true, force: true });
     rmSync(helper, { recursive: true, force: true });
+  }
+});
+
+// Where files go can be a link the user made, as ~/makersmcp or MAKERSMCP_OUT to a folder on another disk, or lie below one, and so can
+// an out_dir. The kits refuse a link at the folder's own name, and one a project brings that leads out of the folder they run in, and
+// none of those, so every tool of every kit saves here as in any folder, twice: in a results folder that is a link, by the folder names
+// a call gives from it or none, and in one below a link, with each out_dir below another. The files a result lists are those in the
+// folder it names, opened by that path, and lie where the link leads, which is still the link it was. The tools that start Chrome run
+// with MAKERSMCP_SLOW=1, against a local site.
+test('a results folder that is a link or lies below one, and an out_dir below one, take the files of every tool\'s job, which its result lists and which open there', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+  const c = 'acme';
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const at = (...parts) => path.join(root, ...parts);
+  const links = { [at('makersmcp')]: at('disk', 'results'), [at('films')]: at('other-disk', 'films') };
+  let site;
+  try {
+    for (const [link, to] of Object.entries(links)) {
+      mkdirSync(to, { recursive: true });
+      symlinkSync(to, link);
+    }
+    if (process.env.MAKERSMCP_SLOW === '1') {
+      site = http.createServer(canaryPage(c));
+      await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+    }
+    const address = site && `http://127.0.0.1:${site.address().port}/`;
+    for (const [setup, baseDir, given] of [
+      ['a link', at('makersmcp'), args => args],
+      ['below a link', at('makersmcp', 'below'), args => (args.out_dir === undefined ? args : { ...args, out_dir: at('films', args.out_dir) })],
+    ]) {
+      mkdirSync(baseDir, { recursive: true });
+      const calls = canaryCalls(c, baseDir, address, address);
+      const server = createMcpServer({ backend: judging(new LocalBackend({ baseDir, kitPaths })) });
+      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const tools = new Set();
+      let opened = 0;
+      try {
+        for (const [name, args] of calls) {
+          const label = `${name}, the results folder ${setup}`;
+          const result = await ended(client, { name, arguments: given(args) });
+          assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
+          tools.add(name);
+          if (!kits.flatMap(kit => kit.tools).find(tool => tool.name === name).out) continue;
+          const { folder, files } = result.structuredContent;
+          const [link] = Object.keys(links).filter(each => folder.startsWith(`${each}${path.sep}`));
+          assert.ok(link && files.length > 0, `${label}: ${folder} holds ${files.length} files`);
+          for (const file of files) {
+            const full = path.join(folder, file.path);
+            assert.equal(readFileSync(full).length, file.bytes, `${label}: ${full}`);
+            assert.ok(realpathSync(full).startsWith(`${links[link]}${path.sep}`), `${label}: ${full} is ${realpathSync(full)}`);
+            opened += 1;
+          }
+        }
+      } finally {
+        await client.close();
+        await server.close();
+      }
+      const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).sort();
+      assert.deepEqual([...tools].sort(), site ? everyTool : everyTool.filter(name => !CANARY_CHROME_TOOLS.has(name)));
+      t.diagnostic(`the results folder ${setup}: ${tools.size} tools, ${opened} files opened`);
+    }
+    for (const [link, to] of Object.entries(links)) assert.ok(lstatSync(link).isSymbolicLink() && realpathSync(link) === to, link);
+  } finally {
+    site?.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
