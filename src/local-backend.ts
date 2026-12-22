@@ -487,6 +487,8 @@ export class LocalBackend implements KitBackend {
   private readonly launcher?: string[];
   /** What each judgement of a call may take (kitRefusal): makersmcp's own bounds, but where a test gives others. */
   private readonly judgement: JudgementOptions = {};
+  /** How many times close() was called, by which start() tells that it was while a kit judged its call. */
+  private closes = 0;
   private kits: Array<InstalledKit | MissingKit> = [];
   private readonly installed = new Map<string, InstalledKit>();
 
@@ -546,8 +548,14 @@ export class LocalBackend implements KitBackend {
     // Where that ran out of its time alone, the call goes on, as the kit's own run judges it again before any work.
     if (command.stdin !== undefined && installed.script) {
       leaveGoneFolder(this.baseDir);
+      const { closes } = this;
       const refusal = await kitRefusal(installed.script, installed.definition, tool, JSON.parse(command.stdin) as Record<string, unknown>, this.judgement);
       if (refusal !== undefined) throw new NotStartedError(refusal);
+      // A server on this backend closed meanwhile, which stops its jobs (close): one this call started now would run on after them. A
+      // call that comes later starts its job, as another server may still be on this backend.
+      if (this.closes !== closes) {
+        throw new NotStartedError(`makersmcp stopped its jobs, as a server of it closed, while ${installed.definition.kit} checked these parameters, so nothing was started: try the call again.`);
+      }
     }
 
     // The Chrome and ffmpeg a setting names, under each name a kit reads them by. A setting this
@@ -628,6 +636,7 @@ export class LocalBackend implements KitBackend {
   }
 
   close(): void {
+    this.closes += 1;
     void this.jobs.closeAll();
   }
 }

@@ -835,6 +835,61 @@ test('a judgement that runs out of its time lets the call go on to its job, with
   });
 });
 
+// A server that closes stops its backend's jobs, and a call whose kit still judges it then has none yet to stop: its job would start
+// after the others were stopped, run to its end and save, with no one to give it to. Another server may be on the same backend, whose
+// later calls start their jobs as before.
+test('a call whose kit still judges it as a server on its backend closes starts no job, and a later call through another server on that backend is done', async () => {
+  await withFolder(async ({ root, baseDir }) => {
+    // Its judgement says it began, by a file beside the call's, and waits in makersmcp's worker thread for the test's word.
+    const go = path.join(root, 'go');
+    const { definition, kitPaths: judgedPaths } = judgedParamskit(path.join(root, 'gatedkit'), `if (!isMainThread) {
+  fs.writeFileSync(object.source + '.judged', '');
+  while (!fs.existsSync(${JSON.stringify(go)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+}`);
+    const backend = unhurried(new LocalBackend({ baseDir, kitPaths: judgedPaths }));
+    const sessions = [];
+    const serve = async () => {
+      const server = createMcpServer({ definitions: [definition], backend });
+      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      sessions.push({ client, server });
+      return { server, make: name => client.callTool({ name: 'params_make', arguments: { source: `${name}.wav`, wait_seconds: 40 } }) };
+    };
+    const names = ['one', 'two', 'three'];
+    for (const name of names) writeFileSync(path.join(baseDir, `${name}.wav`), 'RIFF');
+    const saved = () => names.filter(name => existsSync(path.join(baseDir, `paramskit-${name}`)));
+    try {
+      const first = await serve();
+      const second = await serve();
+      const cut = first.make('one').then(text, error => `no answer: ${error.message}`);
+      const beside = second.make('two').then(text);
+      assert.ok(await until(() => ['one', 'two'].every(name => existsSync(path.join(baseDir, `${name}.wav.judged`)))), 'the two calls are judged');
+      await first.server.close();
+      writeFileSync(go, '');
+      assert.match(await cut, /^no answer: /);
+      assert.equal(await beside, '## Params make: not started\n\nmakersmcp stopped its jobs, as a server of it closed, while paramskit checked these parameters, so nothing was started: try the call again.');
+      // The judgement of the call that got no answer has ended too, and with it all its call would do.
+      assert.ok(await until(() => judgesRunning() === 0));
+      assert.deepEqual(await backend.list(), []);
+      assert.deepEqual(saved(), []);
+      const third = await serve();
+      for (const [name, { make }] of [['two', second], ['three', third]]) {
+        const result = await make(name);
+        assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
+      }
+      assert.deepEqual(saved(), ['two', 'three']);
+    } finally {
+      writeFileSync(go, '');
+      for (const { client, server } of sessions) {
+        await client.close();
+        await server.close();
+      }
+    }
+  });
+});
+
 // One makersmcp runs jobs side by side and each looks for its programs as it starts, so what a later one finds, or no longer finds,
 // is not what one already begun runs.
 test('each of the jobs side by side runs the ffmpeg that was on PATH as it started, whatever a later one finds', { skip: notPosix }, async () => {
