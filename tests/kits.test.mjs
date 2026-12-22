@@ -41,13 +41,24 @@ const member = (built, name) => Object.hasOwn(lineOf(built), name);
 const escapeRegExp = words => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasFfmpeg = ['ffmpeg', 'ffprobe'].every(name => spawnSync(name, ['-version'], { stdio: 'ignore' }).status === 0);
 
+// makersmcp gives a kit 2 s to judge a call (JUDGE_MS), and past them says to try the call again in a moment. Here a judgement took
+// about 0.2 s, the longest of 300 0.7 s, at a load of 110 on 24 processors, and two in a whole run at that load ran past the 2 s
+// (2026-12-22). So a test of a kit's own words gives kitRefusal a minute, and makes a call through a server again while makersmcp
+// says so, up to 20 times, and no pass rests on how much else a machine has to do.
+const NO_HURRY = { ms: 60_000 };
+async function called(client, request) {
+  let result = await client.callTool(request);
+  for (let calls = 1; calls < 20 && text(result).includes('makersmcp is temporarily unable to check these parameters with '); calls++) result = await client.callTool(request);
+  return result;
+}
+
 // A test waits for a real kit's job to its end, calling wait_for_job again while the job runs, so no pass rests on how fast this
 // machine runs the kit: each call waits 40 s at most, well under the client's 60 s request timeout, which a wait as long as
 // that timeout left no time to answer within, and a job still running after 15 more calls, 10 minutes, has hung. Here the
 // longest such test, the reframe and caption tools', took about 14 s, and a call of it ran past 60 s while six other suites
 // ran at a load average of 42 (2026-12-11).
 async function ended(client, request) {
-  let result = await client.callTool({ ...request, arguments: { ...request.arguments, wait_seconds: 40 } });
+  let result = await called(client, { ...request, arguments: { ...request.arguments, wait_seconds: 40 } });
   for (let calls = 0; calls < 15 && result.structuredContent?.status === 'running'; calls++) {
     result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: result.structuredContent.job_id, wait_seconds: 40 } });
   }
@@ -862,7 +873,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         }
         assert.equal(own, undefined, `${key}: makersmcp refused it before the kit: ${own}`);
         // The hosted path: kitRefusal, as a service's Start calls it, word for word the kit's own.
-        const said = await kitRefusal(installed.script, kit, tool, line);
+        const said = await kitRefusal(installed.script, kit, tool, line, NO_HURRY);
         const kitSaid = kitsOwn(installed, line);
         assert.equal(said, kitSaid === undefined ? undefined : shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${key}: word for word`);
         if (listed) {
@@ -881,7 +892,7 @@ for (const [name, cases] of Object.entries(JUDGE_CASES)) {
         if (said === undefined || Object.entries(others).some(([each, given]) => given === '' || (['number', 'integer'].includes(tool.params[each]?.type) && typeof given === 'string'))) continue;
         // This machine's path: the call through LocalBackend, with the values checkedCall gives its required parameters, as files
         // that are there, starts nothing and says the same words.
-        const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), ...others, [param]: value, wait_seconds: 0 } });
+        const result = await called(client, { name: toolName, arguments: { ...requiredArguments(tool, folder), ...others, [param]: value, wait_seconds: 0 } });
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${key}: on this machine`);
       }
     } finally {
@@ -921,7 +932,7 @@ test('a seeded sample of values is judged by each kit in its worker word for wor
             } catch {
               continue;
             }
-            const said = await kitRefusal(installed.script, kit, tool, line);
+            const said = await kitRefusal(installed.script, kit, tool, line, NO_HURRY);
             const kitSaid = kitsOwn(installed, line);
             assert.equal(said, kitSaid === undefined ? undefined : shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${tool.name}.${param} ${JSON.stringify(value)}`);
             judged += 1;
@@ -981,11 +992,11 @@ test('a value a kit quotes in its refusal reaches no client with a control, a fo
         assert.ok(kitSaid !== undefined, `${label}: its build took it`);
         if (RAW.test(kitSaid)) raw.add(name);
         // The hosted path: kitRefusal, as a service's Start calls it.
-        const said = await kitRefusal(installed.script, kit, tool, line);
+        const said = await kitRefusal(installed.script, kit, tool, line, NO_HURRY);
         assert.doesNotMatch(said, RAW, `${label}: ${JSON.stringify(said)}`);
         assert.equal(said, shownRefusal(inParameterWords(kitSaid, flagWords(kit, tool))), `${label}: word for word once escaped`);
         // This machine's path, through LocalBackend: the same words after the heading.
-        const result = await client.callTool({ name: toolName, arguments: { ...requiredArguments(tool, folder), [param]: value, wait_seconds: 0 } });
+        const result = await called(client, { name: toolName, arguments: { ...requiredArguments(tool, folder), [param]: value, wait_seconds: 0 } });
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${label}: on this machine`);
       }
     }
@@ -1067,16 +1078,16 @@ test('only the judgement\'s own port carries the answer, a refusal with no words
       ['port', `${post} workerData?.port?.postMessage({ taken: true });`, "throw new Error('the kit refuses this');", 'the kit refuses this'],
     ]) {
       const { script, kit } = judgedStandIn(folder, name, { top, build });
-      assert.equal(await kitRefusal(script, kit, NO_TOOL, {}), answer, name);
+      assert.equal(await kitRefusal(script, kit, NO_TOOL, {}, NO_HURRY), answer, name);
     }
     for (const [name, thrown] of [['undefined', 'undefined'], ['null', 'null'], ['number', '42'], ['object', "{ message: 'not an Error' }"], ['symbol', "Symbol('s')"], ['empty', "new Error()"], ['blank', "new Error('   ')"], ['text', "''"]]) {
       const { script, kit } = judgedStandIn(folder, `wordless-${name}`, { build: `throw ${thrown};` });
-      assert.equal(await kitRefusal(script, kit, NO_TOOL, {}), wordlessWords(`wordless-${name}`), name);
+      assert.equal(await kitRefusal(script, kit, NO_TOOL, {}, NO_HURRY), wordlessWords(`wordless-${name}`), name);
     }
     const long = judgedStandIn(folder, 'long', { build: "throw new Error('x'.repeat(10 * 2 ** 20));" });
-    assert.equal(await kitRefusal(long.script, long.kit, NO_TOOL, {}), `${'x'.repeat(REFUSAL_MOST)}...`);
+    assert.equal(await kitRefusal(long.script, long.kit, NO_TOOL, {}, NO_HURRY), `${'x'.repeat(REFUSAL_MOST)}...`);
     const pair = judgedStandIn(folder, 'pair', { build: `throw new Error('a'.repeat(${REFUSAL_MOST - 1}) + '\\u{1F600}' + 'b'.repeat(10));` });
-    assert.equal(await kitRefusal(pair.script, pair.kit, NO_TOOL, {}), `${'a'.repeat(REFUSAL_MOST - 1)}...`);
+    assert.equal(await kitRefusal(pair.script, pair.kit, NO_TOOL, {}, NO_HURRY), `${'a'.repeat(REFUSAL_MOST - 1)}...`);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -1103,14 +1114,14 @@ test('a kit\'s module that acts or changes the process as it loads, or cannot be
       ['json', 'JSON.parse = text => text;', 'a change of JSON.parse'],
     ]) {
       const { script, kit } = judgedStandIn(folder, name, { top, build: "throw new Error('judged');" });
-      const said = await kitRefusal(script, kit, NO_TOOL, {});
+      const said = await kitRefusal(script, kit, NO_TOOL, {}, NO_HURRY);
       assert.ok(said?.startsWith(`${name}'s module did `) && said.includes(did), `${name}: ${said}`);
       assert.ok(said.endsWith(impureWords(name, 'x').slice(impureWords(name, 'x').indexOf(' as makersmcp loaded it'))), `${name}: ${said}`);
     }
     const broken = judgedStandIn(folder, 'broken', { top: "throw new Error('broken');" });
-    assert.equal(await kitRefusal(broken.script, broken.kit, NO_TOOL, {}), unloadedWords('broken'));
+    assert.equal(await kitRefusal(broken.script, broken.kit, NO_TOOL, {}, NO_HURRY), unloadedWords('broken'));
     const pure = judgedStandIn(folder, 'pure', { top: 'const ok = new Map([[1, 2]]);', build: "throw new Error('judged ' + record.n);" });
-    assert.equal(await kitRefusal(pure.script, pure.kit, NO_TOOL, { n: 7 }), 'judged 7');
+    assert.equal(await kitRefusal(pure.script, pure.kit, NO_TOOL, { n: 7 }, NO_HURRY), 'judged 7');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -1127,7 +1138,7 @@ test('a judgement writes nothing on the process\'s stdout or stderr, whatever th
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
       const { kitRefusal } = await import(${JSON.stringify(judge)});
       const tool = { name: 'fake_make', params: {} };
-      const said = [await kitRefusal(${JSON.stringify(loud.script)}, ${JSON.stringify(loud.kit)}, tool, {}), await kitRefusal(${JSON.stringify(hung.script)}, ${JSON.stringify(hung.kit)}, tool, {}, { ms: 300 })];
+      const said = [await kitRefusal(${JSON.stringify(loud.script)}, ${JSON.stringify(loud.kit)}, tool, {}, ${JSON.stringify(NO_HURRY)}), await kitRefusal(${JSON.stringify(hung.script)}, ${JSON.stringify(hung.kit)}, tool, {}, { ms: 300 })];
       process.stdout.write('DONE ' + JSON.stringify(said) + '\\n');
     `], { encoding: 'utf8', timeout: 30_000 });
     assert.equal(run.stdout, `DONE ${JSON.stringify(['the loud kit refuses this', unjudgedWords('hung')])}\n`);
@@ -1145,7 +1156,7 @@ test('kitRefusal judges only a kit whose kit file says judged, run from its own 
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
     const { script, kit } = judgedStandIn(folder, 'own', { build: "throw new Error('judged');" });
-    assert.equal(await kitRefusal(script, kit, NO_TOOL, {}), 'judged');
+    assert.equal(await kitRefusal(script, kit, NO_TOOL, {}, NO_HURRY), 'judged');
     assert.equal(await kitRefusal(script, { ...kit, judged: undefined }, NO_TOOL, {}), undefined);
     assert.equal(await kitRefusal(script, { ...kit, package: 'another-package' }, NO_TOOL, {}), undefined);
     assert.ok(await judgesGone());
@@ -1196,8 +1207,8 @@ test('kitRefusal with where hosted writes a kit\'s --out as the kit wrote it, an
   try {
     const withKit = new Map([...USED_KITS, [kit.kit, { definition: kit, dir: installed.dir, script: installed.script, version: installed.version }]]);
     const line = checkedCall(tool, { url: 'https://acme.com', out_dir: folderOfBytes(folder, 4090) }, folder, withKit);
-    const local = await kitRefusal(installed.script, kit, tool, line);
-    const hosted = await kitRefusal(installed.script, kit, tool, line, { where: 'hosted' });
+    const local = await kitRefusal(installed.script, kit, tool, line, NO_HURRY);
+    const hosted = await kitRefusal(installed.script, kit, tool, line, { ...NO_HURRY, where: 'hosted' });
     assert.match(local, /: give a shorter out_dir$/);
     assert.match(hosted, /: give a shorter --out$/);
     assert.equal(hosted, shownRefusal(inParameterWords(kitsOwn(installed, line), flagWords(kit, tool, 'hosted'))));
@@ -4606,7 +4617,7 @@ test('a tool that reads a program from a setting that names no program file does
   const PATH = `${bin}${path.delimiter}${process.env.PATH ?? ''}`;
   // A tool that starts: its job is there, and it is stopped at once.
   const starts = async (client, tool, args) => {
-    const result = await client.callTool({ name: tool, arguments: { ...args, wait_seconds: 0 } });
+    const result = await called(client, { name: tool, arguments: { ...args, wait_seconds: 0 } });
     assert.ok(result.structuredContent?.job_id, `${tool} started: ${text(result)}`);
     await client.callTool({ name: 'cancel_job', arguments: { job_id: result.structuredContent.job_id } });
   };
@@ -4685,7 +4696,7 @@ test('a tool that reads a program from a setting that names no program file does
     assert.equal(styles.structuredContent?.status, 'done', text(styles));
     // A tool that runs fewer programs than its kit is not stopped by the others' settings: take_screenshots runs no ffmpeg,
     // and launch_film_guide no program at all.
-    const shots = await noFfmpeg.callTool({ name: 'take_screenshots', arguments: { url: 'http://127.0.0.1:9/', out_dir: 'shots', wait_seconds: 0 } });
+    const shots = await called(noFfmpeg, { name: 'take_screenshots', arguments: { url: 'http://127.0.0.1:9/', out_dir: 'shots', wait_seconds: 0 } });
     assert.ok(shots.structuredContent?.job_id, text(shots));
     await noFfmpeg.callTool({ name: 'cancel_job', arguments: { job_id: shots.structuredContent.job_id } });
     const guide = await ended(noFfmpeg, { name: 'launch_film_guide', arguments: { topic: 'looks' } });
@@ -5155,7 +5166,7 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
       const before = filesIn(folder);
       rmSync(`${gate}.ready`, { force: true });
       rmSync(`${gate}.go`, { force: true });
-      const started = await client.callTool({ name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out`, wait_seconds: 0 } });
+      const started = await called(client, { name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out`, wait_seconds: 0 } });
       const id = started.structuredContent?.job_id;
       assert.ok(id, text(started));
       // The run waits at the gate once its hidden folder in the folder above is its own; a job that ended first never got there.

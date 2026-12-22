@@ -412,9 +412,14 @@ async function withServer(callback, env) {
 
 const text = result => result.content.map(item => item.text).join('\n');
 
-/** A tool call that waits for its job to end, however long it takes. */
+/**
+ * A tool call that waits for its job to end, however long it takes, made again while makersmcp says the kit could not judge it in
+ * its 2 s, as its words ask: other test files run beside this one, each with work of its own.
+ */
 async function finished(client, name, args) {
-  let result = await client.callTool({ name, arguments: { ...args, wait_seconds: 600 } }, undefined, { timeout: 900_000 });
+  const call = () => client.callTool({ name, arguments: { ...args, wait_seconds: 600 } }, undefined, { timeout: 900_000 });
+  let result = await call();
+  for (let calls = 1; calls < 20 && text(result).includes('makersmcp is temporarily unable to check these parameters with '); calls++) result = await call();
   while (result.structuredContent?.status === 'running') {
     result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: result.structuredContent.job_id, wait_seconds: 600 } }, undefined, { timeout: 900_000 });
   }
