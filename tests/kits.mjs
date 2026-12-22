@@ -24,10 +24,10 @@ import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
 
 // One after another these tests took 883 of the 885 seconds of 0.2.10's publish run on GitHub, so npm test runs them in parts, each in a
-// process of its own: tests/kits-1.test.mjs and the next load this file with their number, ?part=1. The tests that took 10 seconds or
-// more there, by how their names start, are dealt first, each to the part with the least so far, and then every other one as it comes,
-// as a second, so each part's process deals them alike and each test runs in one part (tests/workflows.test.mjs holds that). With no
-// part this file runs them all, and with ?part=0 none, and tells in `dealt` which part each goes to.
+// process of its own: tests/kits-1.test.mjs and the next load this file as ./kits.mjs?dealt, which runs none, and hand node:test the
+// tests that `dealt` has for their number. The tests that took 10 seconds or more there, by how their names start, are dealt first, each
+// to the part with the least so far, and then every other one as it comes, as a second, so each part's process deals them alike and each
+// test runs in one part (tests/workflows.test.mjs holds that). Started by itself this file runs them all.
 export const PARTS = 4;
 export const SECONDS = {
   'a results folder that is a link takes the files of every tool\'s job': 262,
@@ -42,7 +42,7 @@ export const SECONDS = {
   'reframekit: the installed kit judges each case': 11,
 };
 export const dealt = [];
-const part = new URL(import.meta.url).searchParams.get('part');
+const alone = new URL(import.meta.url).search === '';
 const load = Array(PARTS).fill(0);
 function deal(seconds) {
   const least = load.indexOf(Math.min(...load));
@@ -51,9 +51,8 @@ function deal(seconds) {
 }
 const long = Object.entries(SECONDS).map(([start, seconds]) => [start, deal(seconds)]);
 function test(name, ...rest) {
-  const its = long.find(([start]) => name.startsWith(start))?.[1] ?? deal(1);
-  dealt.push({ name, part: its });
-  if (part === null || Number(part) === its) nodeTest(name, ...rest);
+  dealt.push({ name, part: long.find(([start]) => name.startsWith(start))?.[1] ?? deal(1), its: [name, ...rest] });
+  if (alone) nodeTest(name, ...rest);
 }
 
 // The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its

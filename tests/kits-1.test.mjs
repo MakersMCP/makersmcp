@@ -1,2 +1,5 @@
 // Part 1 of the tests in tests/kits.mjs, which says how they are dealt.
-import './kits.mjs?part=1';
+import test from 'node:test';
+import { dealt } from './kits.mjs?dealt';
+
+for (const { part, its } of dealt) if (part === 1) test(...its);

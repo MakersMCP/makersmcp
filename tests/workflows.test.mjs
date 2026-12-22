@@ -106,18 +106,20 @@ test('publish.yml runs the whole suite with its slow part on Node.js 22 and 24, 
 });
 
 // tests/kits.mjs deals its tests to parts, and npm test starts the files that match *.test.mjs, so a part with no file of its own would
-// run nowhere, and nothing would say so. Loaded with ?part=0 it runs no test and tells which part each goes to.
+// run nowhere, and nothing would say so: node:test passes a file with no test, and a test with no function. Loaded as ./kits.mjs?dealt it
+// runs no test and has in `dealt` what each part's file hands node:test, so each of those files is held word for word.
 test('npm test runs every test of tests/kits.mjs once, in parts side by side, with the two that take the longest in different ones', async () => {
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(scripts.test.endsWith(' node --test tests/*.test.mjs'), scripts.test);
-  const { dealt, PARTS, SECONDS } = await import('./kits.mjs?part=0');
+  const { dealt, PARTS, SECONDS } = await import('./kits.mjs?dealt');
   const parts = Array.from({ length: PARTS }, (_, at) => at + 1);
   const files = readdirSync(new URL('.', import.meta.url)).filter(name => /^kits.*\.test\.mjs$/.test(name)).sort();
   assert.deepEqual(files, parts.map(part => `kits-${part}.test.mjs`));
   for (const [at, file] of files.entries()) {
     const loads = readFileSync(new URL(file, import.meta.url), 'utf8').split('\n').filter(line => line !== '' && !line.startsWith('//'));
-    assert.deepEqual(loads, [`import './kits.mjs?part=${at + 1}';`], file);
+    assert.deepEqual(loads, ["import test from 'node:test';", "import { dealt } from './kits.mjs?dealt';", `for (const { part, its } of dealt) if (part === ${at + 1}) test(...its);`], file);
   }
+  assert.deepEqual(dealt.filter(({ name, its }) => its[0] !== name || typeof its.at(-1) !== 'function').map(({ name }) => name), []);
   assert.ok(dealt.length > 100, `${dealt.length} tests`);
   assert.deepEqual([...new Set(dealt.map(({ part }) => part))].sort(), parts);
   // Every test with a time of its own is there under that name, or it would count as a second.
