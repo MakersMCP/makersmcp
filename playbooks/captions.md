@@ -134,7 +134,12 @@ For a launch film, it copies the film's timeline beside the result as captioned.
 
 ## When something goes wrong
 
+<!-- local -->
+A failed job gives its reason, and the folder is as it was unless that says otherwise:
+<!-- end -->
+<!-- hosted -->
 A failed job gives its reason, and the folder is as it was:
+<!-- end -->
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "Every word starts after the video ends": the words are another video's, or their times are in milliseconds. Ask for the right file.
 - "give it the video itself": the file only names other files or a stream, like an HLS playlist. Ask the user for the video itself, as an MP4, and never open or fetch what the file names.

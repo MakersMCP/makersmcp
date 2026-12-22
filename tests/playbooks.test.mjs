@@ -6816,4 +6816,10 @@ test('no text says the folder of a failed run is as it was where the kit\'s reas
   }
   const trouble = (await readTopics({}, ['troubleshooting'])).split('\n');
   assert.ok(trouble.includes('- A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too, unless its reason names files that could not go back: tell the user where those are.'));
+  // The captions topic says it right above its reasons, and easycaptionkit 0.2.2 can say otherwise. A hosted job's folder is new.
+  for (const words of ['The new <files> are still in <folder>', 'The earlier <files> could not be put back and <are> in <folder>']) {
+    assert.ok(knownError(words, corpusOf(code.kits.easycaptionkit, definitions)), `easycaptionkit does not say "${words}"`);
+  }
+  assert.ok((await readTopics({}, ['captions'])).split('\n').includes('A failed job gives its reason, and the folder is as it was unless that says otherwise:'), 'the local captions topic');
+  assert.ok((await readTopics({ where: 'hosted' }, ['captions'])).split('\n').includes('A failed job gives its reason, and the folder is as it was:'), 'the hosted captions topic');
 });
