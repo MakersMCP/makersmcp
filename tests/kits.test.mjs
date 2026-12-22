@@ -2749,7 +2749,8 @@ test('a file a parameter\'s beside names next to a file given or named that read
 // (src/film.js earlierFit) through src/doc.js readDoc, which looks at a file before it opens it and refuses one that is no regular
 // file, and both pass over such a refusal as over a file that is not there: so check_video's film and render_launch_film's film
 // mark those files regularOnly, held here to launch-film's code as installed, and launch-film's own readTimeline gives no clips for
-// a film whose timeline is a fifo, at once, where makersmcp refused the call. A kit file's other beside files stay refused.
+// a film whose timeline is a fifo, at once, where makersmcp refused the call. Of the other kits' beside files only voiceoverfit's two
+// reports are marked so (the test of what the kit files name beside a file holds its code), and the rest stay refused.
 test('launch-film passes over a timeline beside a film and a cues.json beside a track that are no regular file, so makersmcp does not refuse them', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, () => {
   const kit = kits.find(entry => entry.kit === 'launch-film');
   const installed = resolveKit(kit, kitPaths);
@@ -2767,8 +2768,8 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
     'render_launch_film.film': [{ of: 'music', name: 'cues.json', regularOnly: true }],
     'check_video.film': [{ end: '\\.[mM][pP]4', name: '.timeline.json', regularOnly: true }],
   });
-  const others = kits.filter(entry => entry !== kit).flatMap(entry => entry.tools.flatMap(tool => Object.values(tool.params).flatMap(param => param.beside ?? [])));
-  assert.ok(others.length > 0 && others.every(entry => entry.regularOnly === undefined), JSON.stringify(others));
+  const others = kits.filter(entry => entry !== kit).flatMap(entry => entry.tools.flatMap(tool => Object.values(tool.params).flatMap(param => (param.beside ?? []).map(({ name, regularOnly }) => `${entry.kit} ${name} ${regularOnly}`))));
+  assert.deepEqual([...new Set(others)].sort(), ['reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   try {
     const film = path.join(baseDir, 'film.mp4');
@@ -2990,6 +2991,28 @@ test('the files the kit files name beside a file and in a folder given are read 
   assert.equal(filmBeside.endOnly, true);
   for (const name of ['reframe_video', 'plan_reframe']) assert.equal(tool(name).params.video.beside[1].endOnly, undefined, name);
   assert.equal(tool('check_video').params.film.beside[0].endOnly, undefined);
+  // The reports voiceoverfit tells a track of its own by, a fit's cues.json and a clean's clean.json, each only as a regular file:
+  // beside the voice of every tool and each line file of a folder, and by fitMix beside the video of a fit, given or the one its cues
+  // name. A video named by its base name or beside a film's timeline lies in the cues file's folder, one at source.videoAt anywhere.
+  const [checks, fits, cleans, errors] = ['voice-check.js', 'voice-fit.js', 'voice-clean.js', 'errors.js'].map(file => read('voiceoverfit', `skills/voiceoverfit/scripts/lib/${file}`));
+  for (const [text, line] of [
+    [checks, 'for (const [report, kind] of [["cues.json", "fit"], ["clean.json", "clean"]]) {'],
+    [checks, 'r = JSON.parse(readRegular(path.join(dir, report)));'],
+    [checks, 'for (const { sum } of sumsOf(file)) if (sum !== null) await heldSum(file, sum);'],
+    [checks, 'const t = madeOn(file, info);'],
+    [checks, 'const clean = read("clean.json");'],
+    [checks, 'const { file, name, info, dir, plan, links } = await planCheck(input, options);'],
+    [checks, '  await primeSums(file);'],
+    [cleans, '  await primeSums(file);'],
+    [fits, '  for (const f of files) await primeSums(f);'],
+    [fits, 'const mixOf = videoInfo ? fitMix(videoFile, videoInfo) : null;'],
+    [errors, 'const was = notFile(fs.statSync(file));'],
+  ]) assert.ok(text.includes(line), line);
+  const reports = [{ name: 'cues.json', regularOnly: true }, { name: 'clean.json', regularOnly: true }];
+  for (const name of ['fit_voice', 'clean_voice', 'check_voice']) assert.deepEqual(tool(name).params.voice.beside, reports, name);
+  assert.deepEqual(tool('fit_voice').params.voice.inFolder, ['cues.json', 'clean.json']);
+  assert.deepEqual(tool('fit_voice').params.video.beside, reports);
+  assert.deepEqual(tool('fit_voice').params.cues.beside.slice(1), [...reports, ...reports.map(report => ({ of: 'source.videoAt', ...report }))]);
 });
 
 // What a kit file's readsFirst says of a text_or_path is what the installed kit's code reads by the text's name in the folder it
@@ -3739,7 +3762,7 @@ test('a cues file of 16 MB of nested lists or of a list of many thousand videos 
       longest = 0;
       const built = buildCommand(tool, { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: USED_KITS });
       assert.ok(longest < 1000, `JSON.parse was given ${longest} characters`);
-      assert.deepEqual(built.reads.map(file => path.basename(file)), ['take.wav', 'steps.json']);
+      assert.deepEqual(built.reads.map(file => path.basename(file)), ['take.wav', 'steps.json', 'cues.json', 'clean.json']);
     }
   } finally {
     JSON.parse = parse;
@@ -3788,12 +3811,14 @@ test('fit_voice looks only at the files voiceoverfit reads by a cues file: a nam
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   const at = (...names) => path.join(baseDir, ...names);
   const build = (cues, options = {}) => buildCommand(tool, { voice: 'take.wav', cues }, { baseDir, installed: USED_KITS, ...options });
+  // The two reports the kit reads beside the voice and beside the cues file (the test after this one), last in what a call reads.
+  const reports = [at('cues.json'), at('clean.json')];
   try {
     writeFileSync(at('take.wav'), '');
     mkdirSync(at('demo'));
     writeFileSync(at('demo.mp4'), 'not the video');
     writeFileSync(at('demo', 'steps.json'), JSON.stringify({ kind: 'demo', steps: [{ start: 0, note: 'Open it.' }], video: { file: '../demo.mp4' } }));
-    assert.deepEqual(build('demo/steps.json').reads, [at('take.wav'), at('demo', 'steps.json'), at('demo', 'demo.mp4')]);
+    assert.deepEqual(build('demo/steps.json').reads, [at('take.wav'), at('demo', 'steps.json'), at('demo', 'demo.mp4'), ...reports, at('demo', 'cues.json'), at('demo', 'clean.json')]);
     if (hasFfmpeg) {
       // The kit's own dry run gives the video it takes: the demo.mp4 next to the steps.json.
       tinyVideo(baseDir);
@@ -3804,11 +3829,13 @@ test('fit_voice looks only at the files voiceoverfit reads by a cues file: a nam
     }
     // Under confine a path that leads out of baseDir names the file of its base name next to the steps.json all the same.
     writeFileSync(at('steps.json'), JSON.stringify({ kind: 'demo', steps: [{ start: 0 }], video: { file: '../outside.mp4' } }));
-    assert.deepEqual(build('steps.json', { confine: true }).reads, [at('take.wav'), at('steps.json'), at('outside.mp4')]);
+    assert.deepEqual(build('steps.json', { confine: true }).reads, [at('take.wav'), at('steps.json'), at('outside.mp4'), ...reports]);
     // video.file is trimmed and source.videoFile is not; a base name that is . or .. names no file.
     const named = json => {
       writeFileSync(at('demo', 'cues.json'), JSON.stringify(json));
-      return build('demo/cues.json').reads.slice(2);
+      const { reads } = build('demo/cues.json');
+      assert.deepEqual(reads.slice(-3), [...reports, at('demo', 'clean.json')]);
+      return reads.slice(2, -3);
     };
     assert.deepEqual(named({ video: { file: ' clips/demo.mp4 ' } }), [at('demo', 'demo.mp4')]);
     assert.deepEqual(named({ source: { videoFile: '../clips/v.mp4', videoAt: '../clips/v.mp4' } }), [at('demo', 'v.mp4'), at('clips', 'v.mp4')]);
@@ -3826,6 +3853,76 @@ test('fit_voice looks only at the files voiceoverfit reads by a cues file: a nam
   }
 });
 
+// voiceoverfit reads two reports beside a voice it is given, a fit's cues.json and a clean's clean.json, to tell a track of its own
+// (lib/voice-check.js sumsOf), and fit_voice reads them in a folder of line files too, beside its video and beside the video its cues
+// name, each only as a regular file (lib/errors.js readRegular). So under confine one of them that is a link out of baseDir refuses
+// the call before its job, named by its own path, as one the call gives, and nothing opens it, while one that leads inside, one that
+// is there itself, none, and one the kit passes over start, and so does a link out where nothing confines makersmcp.
+test('under confine a report voiceoverfit reads beside a voice or a video, or in a folder of line files, that is a link out of the folder refuses the call', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+  const kit = kits.find(entry => entry.kit === 'voiceoverfit');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-')));
+  const [baseDir, outside] = ['base', 'outside'].map(name => path.join(root, name));
+  const at = (...names) => path.join(baseDir, ...names);
+  const { openSync } = fs;
+  const opened = [];
+  try {
+    for (const folder of [outside, ...['take', 'lines', 'film', 'demo', 'launch', 'earlier', 'clips'].map(name => at(name))]) mkdirSync(folder, { recursive: true });
+    for (const file of ['take.wav', 'take/voice.wav', 'lines/01.wav', 'lines/02.wav', 'film/mix.mp4', 'demo/demo.mp4', 'launch/film.mp4', 'clips/v.mp4']) writeFileSync(at(file), 'x');
+    writeFileSync(at('demo', 'steps.json'), JSON.stringify({ kind: 'demo', steps: [{ start: 0, note: 'Open it.' }], video: { file: 'demo.mp4' } }));
+    writeFileSync(at('launch', 'film.timeline.json'), JSON.stringify({ seconds: 6, clips: [{ start: 0, seconds: 6 }] }));
+    writeFileSync(at('earlier', 'fit.json'), JSON.stringify({ voiceoverfit: '0.2.6', kind: 'fit', cues: [0], source: { videoAt: '../clips/v.mp4' } }));
+    fs.openSync = (file, ...rest) => {
+      opened.push(String(file));
+      return openSync(file, ...rest);
+    };
+    syncBuiltinESMExports();
+    for (const report of ['cues.json', 'clean.json']) {
+      writeFileSync(path.join(outside, report), '{}');
+      for (const [name, input, param, folder] of [
+        ['check_voice', { voice: 'take/voice.wav' }, 'voice', 'take'],
+        ['clean_voice', { voice: 'take/voice.wav' }, 'voice', 'take'],
+        ['fit_voice', { voice: 'take/voice.wav', cues: '0' }, 'voice', 'take'],
+        ['fit_voice', { voice: 'lines', cues: '0,1' }, 'voice', 'lines'],
+        ['fit_voice', { voice: 'take.wav', cues: '0', video: 'film/mix.mp4' }, 'video', 'film'],
+        ['fit_voice', { voice: 'take.wav', cues: 'demo/steps.json' }, 'cues', 'demo'],
+        ['fit_voice', { voice: 'take.wav', cues: 'launch/film.timeline.json' }, 'cues', 'launch'],
+        ['fit_voice', { voice: 'take.wav', cues: 'earlier/fit.json' }, 'cues', 'clips'],
+      ]) {
+        const tool = kit.tools.find(entry => entry.name === name);
+        const label = `${name} ${JSON.stringify(input)} ${report}`;
+        const file = at(folder, report);
+        const build = (confine = true) => buildCommand(tool, input, { baseDir, installed: USED_KITS, confine });
+        assert.ok(build().reads.includes(file), `${label}: there or not, it is one of the files the job reads`);
+        symlinkSync(path.join(outside, report), file);
+        opened.length = 0;
+        assert.throws(() => build(), { message: `${param}: ${file} is outside ${baseDir}, the only folder this server reads from` }, label);
+        assert.deepEqual(opened.filter(each => each === file || each.startsWith(outside)), [], label);
+        assert.ok(build(false).reads.includes(file), label);
+        rmSync(file);
+        // One that leads inside, and one that is there itself.
+        writeFileSync(at('own.json'), '{}');
+        symlinkSync(at('own.json'), file);
+        assert.ok(build().reads.includes(file), label);
+        rmSync(file);
+        writeFileSync(file, '{}');
+        assert.ok(build().reads.includes(file), label);
+        rmSync(file);
+      }
+      // One that is no regular file, which the kit passes over beside a voice, is neither refused nor opened.
+      if (spawnSync('mkfifo', [at('take', report)]).status === 0) {
+        opened.length = 0;
+        for (const name of ['check_voice', 'clean_voice']) assert.ok(buildCommand(kit.tools.find(entry => entry.name === name), { voice: 'take/voice.wav' }, { baseDir, installed: USED_KITS, confine: true }).stdin, `${name} ${report}`);
+        assert.ok(!opened.includes(at('take', report)), report);
+        rmSync(at('take', report));
+      }
+    }
+  } finally {
+    fs.openSync = openSync;
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // A file that starts with a UTF-8 byte order mark names files only for a kit that takes the mark off (readsBom): a steps.json with one
 // names its demo.mp4 to fit_voice, as voiceoverfit reads it after the mark, while a film.json with one names nothing to
 // render_launch_film, as launch-film parses it as it is and refuses it, so a link to /dev/zero it names as a picture is not looked
@@ -3837,7 +3934,7 @@ test('a file that starts with a byte order mark names files only where the kit t
   try {
     writeFileSync(at('take.wav'), '');
     writeFileSync(at('steps.json'), `\uFEFF${JSON.stringify({ kind: 'demo', steps: [{ start: 0 }], video: { file: 'demo.mp4' } })}`);
-    assert.deepEqual(buildCommand(tool('fit_voice'), { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: USED_KITS }).reads, [at('take.wav'), at('steps.json'), at('demo.mp4')]);
+    assert.deepEqual(buildCommand(tool('fit_voice'), { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: USED_KITS }).reads, [at('take.wav'), at('steps.json'), at('demo.mp4'), at('cues.json'), at('clean.json')]);
     symlinkSync('/dev/zero', at('pic.png'));
     writeFileSync(at('film.json'), `\uFEFF${JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] })}`);
     assert.deepEqual(buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS }).reads, [at('film.json')]);
@@ -3861,7 +3958,10 @@ test('a path a cues file names that takes more than 4096 bytes as the kit opens 
     writeFileSync(at('take.wav'), '');
     const named = json => {
       writeFileSync(at('cues.json'), typeof json === 'string' || Buffer.isBuffer(json) ? json : JSON.stringify(json));
-      return buildCommand(tool, { voice: 'take.wav', cues: 'cues.json' }, { baseDir, installed: USED_KITS }).reads.slice(2);
+      const { reads } = buildCommand(tool, { voice: 'take.wav', cues: 'cues.json' }, { baseDir, installed: USED_KITS });
+      // Last the report of a clean beside the voice, as the kit reads that too; a fit's there is the cues file itself.
+      assert.equal(reads.at(-1), at('clean.json'));
+      return reads.slice(2, -1);
     };
     // Up to 4096 bytes from the folder's path on, a name names its file, and one byte more names none.
     const room = 4096 - Buffer.byteLength(`${baseDir}${path.sep}`);
