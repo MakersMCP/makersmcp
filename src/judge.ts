@@ -214,8 +214,9 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
       } catch (error) {
         // Node 22.0 to 22.4 refuse a thread a given NODE_OPTIONS that holds an option for the whole process, as --use-openssl-ca,
         // though this process runs with it; 22.5 and later take the process's own. They refuse it before anything is handed over,
-        // port2 too. With no settings given, Node hands the thread a copy of all of them and takes its NODE_OPTIONS as it stands, so
-        // it is started once more so, and the worker takes each of them out the same way.
+        // port2 too. With no settings given, Node hands the thread a copy of all of them and refuses none, so it is started once more
+        // so, and the worker takes each of them out the same way. Those Nodes read that NODE_OPTIONS up to such an option, so a hook of
+        // the loader in front of it is there for the kit's modules, and one behind it is not.
         if (!isRecord(error) || error.code !== 'ERR_WORKER_INVALID_EXEC_ARGV') throw error;
         worker = start();
       }

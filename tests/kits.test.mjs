@@ -1242,8 +1242,9 @@ test('a kit\'s code finds none of the process\'s settings as it judges, while it
 // Node 22.0 to 22.4 refuse a thread a given NODE_OPTIONS that holds an option for the whole process, though makersmcp itself runs with
 // it (tests/fixtures/node-22-4-worker.cjs), so the thread is started once more there with no settings given, and Node hands it a copy of
 // all of them. A call is judged then as on any other Node, the kit's modules are found the same way and its code finds no setting
-// either. The answer comes over the port the refused start was given, which that start had not handed over. A second refusal, or one
-// for another reason, refuses the call as before, and nothing more is started.
+// either. Those Nodes read that NODE_OPTIONS up to such an option alone, so the hook is given in front of it here, and the test holds
+// on them as well. The answer comes over the port the refused start was given, which that start had not handed over. A second refusal,
+// or one for another reason, refuses the call as before, and nothing more is started.
 test('a call is judged where Node refuses the judge\'s thread the NODE_OPTIONS makersmcp runs with, as 22.0 to 22.4 do, and the kit\'s code finds no setting then either', { timeout: 60_000 }, () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
@@ -1258,7 +1259,7 @@ test('a call is judged where Node refuses the judge\'s thread the NODE_OPTIONS m
         judged.push([said, [...globalThis.threadStarts]]);
       }
       process.stdout.write(JSON.stringify([judged, Object.keys(process.env).sort().join(' and ')]));
-    `], { encoding: 'utf8', timeout: 30_000, env: { ...env, NODE_OPTIONS: `--openssl-legacy-provider ${env.NODE_OPTIONS}` } });
+    `], { encoding: 'utf8', timeout: 30_000, env: { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS} --openssl-legacy-provider` } });
     assert.equal(run.status, 0, run.stderr);
     const [judged, settings] = JSON.parse(run.stdout);
     const refused = { given: ['NODE_OPTIONS', 'NODE_PATH'], refused: 'ERR_WORKER_INVALID_EXEC_ARGV' };
