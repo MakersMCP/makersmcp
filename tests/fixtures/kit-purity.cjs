@@ -9,6 +9,12 @@
 // ends the process itself. Usage: node pure.js <script> <corpus.json>, the
 // corpus a JSON list of {"object": {...}} and {"argv": [...]}.
 //
+// In makersmcp's copy alone, the acts named after the corpus, each as the
+// report names it without its phase, like process.cwd(), are noted in the
+// build and go on, where any other is stubbed to throw: for a kit whose
+// build makes one until its next release. What the build does after it is
+// watched too, which a throw the build takes for an answer would hide.
+//
 // Acts, noted at load and in the build, and in the build stubbed to throw:
 // - a call or a construction of any function of fs and fs/promises, os,
 //   net, tls, http, https, http2, dns, dgram, child_process, cluster,
@@ -63,7 +69,7 @@
 const fs = require("node:fs");
 const Module = require("node:module");
 
-const [script, corpusFile] = process.argv.slice(2);
+const [script, corpusFile, ...goesOn] = process.argv.slice(2);
 const corpus = JSON.parse(fs.readFileSync(corpusFile, "utf8"));
 // The fixture's own ways out and reads, taken before anything is watched.
 const writeSync = fs.writeSync;
@@ -134,6 +140,7 @@ function act(what, kind = "act") {
       return;
     }
     acts.push(`build: ${what}`);
+    if (goesOn.includes(what)) return;
     throw new Error(`${STUB}${what}`);
   }
 }

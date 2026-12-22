@@ -1273,29 +1273,30 @@ test('a kit file\'s judged is true or false, for a kit whose input is params', (
 // object, of its built-ins and of process, with the handles the process holds by kind. What it only notes is no act: the clock
 // read and an object of Intl made as the kit loads, an address list made in memory and a Segmenter of graphemes, which the worker's
 // own watch of the load (src/judge-worker.ts) lets by too. A kit whose build is not pure yet is held to the acts it does, apart, until
-// its release; its judgement runs in the worker meanwhile, held to the worker's time and memory.
+// its release: makersmcp's copy of the fixture notes those and lets them go on, so what the build does after one is watched too and
+// each call ends as here. Its judgement runs in the worker meanwhile, held to the worker's time and memory.
 const IMPURE = {
   // easycaptionkit 0.2.0's build asks whether the folder it runs in is there (startRefusal in its lib/paths.js), which the kit's run
   // alone can tell. In a judgement that is makersmcp's own folder, and no worker starts in one that is gone, so LocalBackend leaves
   // such a folder first (leaveGoneFolder), and the answer refuses nothing.
-  easycaptionkit: ['build: process.cwd()'],
+  easycaptionkit: ['process.cwd()'],
 };
 const HARNESS = fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url));
 /**
  * The purity fixture's report on `script` over `corpus`, a list of { object } and { argv }, run in a process of its own, with its
- * stderr; a fixture that did not end at all fails here in words that say so.
+ * stderr, the acts of `goesOn` noted in the build and let go on; a fixture that did not end at all fails here in words that say so.
  */
-function purity(script, corpus, folder) {
+function purity(script, corpus, folder, goesOn = []) {
   const file = path.join(folder, `${path.basename(path.dirname(script))}-${path.basename(script)}.corpus.json`);
   writeFileSync(file, JSON.stringify(corpus));
-  const run = spawnSync(process.execPath, [HARNESS, script, file], { encoding: 'utf8', timeout: 120_000 });
+  const run = spawnSync(process.execPath, [HARNESS, script, file, ...goesOn], { encoding: 'utf8', timeout: 120_000 });
   assert.equal(run.error?.code, undefined, `${script}: the purity fixture did not end in 120 s, as with a build that never returns`);
   assert.equal(run.status, 0, `${script}: ${run.stderr}`);
   return { ...JSON.parse(run.stdout), stderr: run.stderr };
 }
 /** A value as the purity fixture's report gives what a build returned: as JSON writes it, a bigint as text. */
 const builtText = value => JSON.stringify(value, (key, inner) => (typeof inner === 'bigint' ? `${inner}n` : inner));
-test('each kit\'s main script loads with no act and no change, and its build judges each call with none and ends it as here, but those held apart', { timeout: 180_000 }, async () => {
+test('each kit\'s main script loads with no act and no change, and its build judges each call with no act but those held apart and ends it as here', { timeout: 180_000 }, async () => {
   const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
   try {
     for (const name of ['clip.mp4', 'words.srt', 'take.wav', 'film.json', 'K/brand.json']) {
@@ -1323,16 +1324,15 @@ test('each kit\'s main script loads with no act and no change, and its build jud
         }
       }
       assert.ok(lines.length >= 3, `${kit.kit}: ${lines.length} calls`);
-      const report = purity(installed.script, lines.map(object => ({ object })), folder);
-      const impure = IMPURE[kit.kit];
+      const impure = IMPURE[kit.kit] ?? [];
+      const report = purity(installed.script, lines.map(object => ({ object })), folder, impure);
       const did = [...new Set(report.build.acts)];
       assert.equal(report.loadError, undefined, kit.kit);
       assert.equal(report.stderr, '', kit.kit);
       assert.deepEqual([report.load.acts, report.load.changed], [[], []], `${kit.kit}: its load did ${[...report.load.acts, ...report.load.changed].slice(0, 5).join(', ')}`);
-      if (impure) assert.ok(did.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
-      assert.deepEqual([did, report.build.changed], [impure ?? [], []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
-      // Each call ends there as here, where nothing is stubbed, but in a build held apart, whose act is stubbed there.
-      if (impure) continue;
+      if (impure.length) assert.ok(did.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
+      assert.deepEqual([did, report.build.changed], [impure.map(act => `build: ${act}`), []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
+      // Each call ends there as here, where nothing is stubbed.
       const { readObject, build } = createRequire(import.meta.url)(installed.script);
       const here = [];
       for (const line of lines) {
@@ -1517,6 +1517,35 @@ Error.prepareStackTrace = (error, frames) => String(frames.length);`;
     const clean = purity(standIn(path.join(folder, 'clean'), 'const leak = new Date(0).getTime() + Date.UTC(2026, 0, 1) + Number("1.5");'), [{ object: {} }, { object: { a: 1 } }], folder);
     assert.deepEqual([clean.loadError, clean.load, clean.build.acts, clean.build.noted, clean.build.changed, clean.stderr], [undefined, { acts: [], noted: [], changed: [] }, [], [], [], '']);
     assert.deepEqual(clean.build.outcomes, [{ taken: '{"pure":true}' }, { taken: '{"pure":true}' }]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A build that asks for the folder its process runs in and takes any throw for an answer, as easycaptionkit 0.2.0's does (startRefusal
+// in its lib/paths.js), would end each call at the stub's throw, and what it does after that would never be seen: with that one act
+// noted and let go on, a setting it reads or a file it writes after it is found, and its call ends as it does here.
+test('the purity fixture notes an act held apart and lets it go on, so it finds what a build does after it, which a throw the build takes for an answer hides', () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const written = path.join(folder, 'written');
+    const start = `const judged = then => {
+  try {
+    process.cwd();
+  } catch {
+    throw new Error('the folder it was started in is not there');
+  }
+  return then();
+};`;
+    const script = standIn(path.join(folder, 'after'), start, ['judged(() => process.env.HOME)', `judged(() => fs.writeFileSync(${JSON.stringify(written)}, 'x'))`, "judged(() => 'judged')"]);
+    const calls = [0, 1, 2].map(at => ({ argv: [String(at)] }));
+    const hidden = purity(script, calls, folder).build;
+    assert.deepEqual([[...new Set(hidden.acts)], hidden.outcomes], [['build: process.cwd()'], calls.map(() => ({ refused: 'the folder it was started in is not there' }))]);
+    const { acts, outcomes } = purity(script, calls, folder, ['process.cwd()']).build;
+    const write = `fs.writeFileSync(${written.slice(0, 60)})`;
+    assert.deepEqual(acts, ['build: process.cwd()', 'build: process.env.HOME read', 'build: process.cwd()', `build: ${write}`, 'build: process.cwd()']);
+    assert.deepEqual(outcomes, [{ refused: 'PURE STUB process.env.HOME read' }, { refused: `PURE STUB ${write}` }, { taken: '"judged"' }]);
+    assert.equal(existsSync(written), false);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
