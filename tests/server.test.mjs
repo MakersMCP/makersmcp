@@ -3529,6 +3529,29 @@ test('a results folder that is a link, or lies below one, is given by its real p
   }
 });
 
+// A film tool that saves beside its film.json takes an out_dir only where it names that folder, and one written through the results
+// folder's own link names it (CommandContext.linked), as the user knows the folder by that path. Any other folder there is still told
+// to be left out.
+test('a film tool takes the folder it saves in as out_dir by the path through the results folder\'s own link too, and no other', { skip: process.platform === 'win32' && 'links need rights on Windows' }, () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const [baseDir, linked] = ['disk', 'makersmcp'].map(name => path.join(root, name));
+  try {
+    mkdirSync(path.join(baseDir, 'film'), { recursive: true });
+    writeFileSync(path.join(baseDir, 'film', 'film.json'), '{}');
+    symlinkSync(baseDir, linked);
+    const context = { baseDir, linked, installed: USED_KITS };
+    for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
+      const saves = out_dir => buildCommand(tool(name), { [param]: 'film/film.json', ...(out_dir === undefined ? {} : { out_dir }) }, context).folder;
+      for (const out_dir of [undefined, 'film', path.join(baseDir, 'film'), path.join(linked, 'film'), `${linked}/film/`, `${linked}/other/../film`]) assert.equal(saves(out_dir), path.join(baseDir, 'film'), `${name} ${out_dir}`);
+      for (const out_dir of ['other', linked, path.join(linked, 'other'), path.join(root, 'film')]) {
+        assert.throws(() => saves(out_dir), { message: `out_dir: with these arguments ${name} saves in ${path.join(baseDir, 'film')} and cannot save anywhere else. Leave out_dir out.` }, `${name} ${out_dir}`);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // Where the link leads is read for each job, as a disk it leads to can come later. One that leads nowhere is no folder and stays as it
 // is given: makersmcp makes nothing where it leads, as that may be the place of a disk that is not there now. Under confine the folder
 // stays as the service gives it, which holds each result against that path.
