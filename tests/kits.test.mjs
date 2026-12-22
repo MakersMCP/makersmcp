@@ -5763,6 +5763,67 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
   }
 });
 
+// A call that gives no out_dir leaves the folder to makersmcp, which picks it by the site, or beside the file given, and hands it to the
+// kit as one given. A project or an archive from someone else can bring a link by that name, as check/ beside its film, and a run
+// would write, and replace files of the same names, wherever the link leads, in a folder nobody named. So makersmcp refuses the call,
+// for every tool that saves in a folder of its own choice, whether the link leads to a folder or nowhere, and takes the same folder
+// from a call that gives it as out_dir, where the kit's own rule on links holds.
+test('a folder a tool saves in by default that is a link refuses the call before any job, for every tool, and out_dir gives that folder or another', { skip: process.platform === 'win32' && 'links need rights on Windows' }, async () => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const baseDir = path.join(root, 'project');
+  const elsewhere = path.join(root, 'elsewhere');
+  for (const dir of [baseDir, path.join(baseDir, 'films'), elsewhere]) mkdirSync(dir);
+  for (const file of ['film.mp4', 'track.wav', 'take.wav', 'words.srt']) writeFileSync(path.join(baseDir, 'films', file), file);
+  const site = { url: 'https://acme.com' };
+  const video = { video: 'films/film.mp4' };
+  const calls = {
+    make_brand_kit: site, make_font_kit: site, take_screenshots: site, record_demo_video: site, make_launch_film: site, plan_launch_film: site,
+    make_launch_stills: { source: site.url }, check_video: { film: video.video },
+    fit_music: { track: 'films/track.wav', length: '6' }, analyze_music: { track: 'films/track.wav' },
+    reframe_video: { ...video, for: ['square'] }, plan_reframe: { ...video, for: ['square'] }, check_place_limits: { target: video.video },
+    fit_voice: { voice: 'films/take.wav', cues: '0,2' }, clean_voice: { voice: 'films/take.wav' }, check_voice: { voice: 'films/take.wav' },
+    caption_video: { ...video, words: 'films/words.srt' }, make_subtitles: { words: 'films/words.srt' },
+  };
+  const tools = kits.flatMap(kit => kit.tools).filter(tool => tool.out?.flag);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), Object.keys(calls).sort());
+  const context = { baseDir, installed: USED_KITS };
+  let server;
+  let client;
+  try {
+    for (const tool of tools) {
+      const call = calls[tool.name];
+      const { folder } = buildCommand(tool, call, context);
+      const refused = { message: `out_dir: the folder ${tool.name} saves in here, ${folder}, is a link: give out_dir the folder the link leads to, or another one.` };
+      for (const to of [elsewhere, path.join(root, 'nowhere')]) {
+        symlinkSync(to, folder);
+        assert.throws(() => buildCommand(tool, call, context), refused, `${tool.name}, ${to}`);
+        assert.equal(buildCommand(tool, { ...call, out_dir: folder }, context).folder, folder, tool.name);
+        assert.equal(buildCommand(tool, { ...call, out_dir: elsewhere }, context).folder, elsewhere, tool.name);
+        fs.unlinkSync(folder);
+      }
+    }
+    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` the folder the link leads to. The folder all of them go in can be a link.';
+    assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(words));
+    // As a client meets it, with a report of the user's own where the link leads.
+    writeFileSync(path.join(elsewhere, 'CHECK.md'), 'mine');
+    symlinkSync(elsewhere, path.join(baseDir, 'films', 'check'));
+    server = createMcpServer({ backend: new LocalBackend({ baseDir, kitPaths }) });
+    client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const result = await client.callTool({ name: 'check_video', arguments: calls.check_video });
+    assert.equal(result.isError, true);
+    assert.match(text(result), /^## Check a video: not started\n/);
+    assert.ok(text(result).includes(`out_dir: the folder check_video saves in here, ${path.join(baseDir, 'films', 'check')}, is a link: give out_dir the folder the link leads to, or another one.`), text(result));
+    assert.equal(readFileSync(path.join(elsewhere, 'CHECK.md'), 'utf8'), 'mine');
+  } finally {
+    await client?.close();
+    await server?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('launch-film, from a temp folder it starts Chrome from, refuses a social profile with easybrandkit\'s words, and a film it planned but could not render leaves the earlier plan and film as they were', { skip: (process.platform === 'win32' && 'its launcher needs /usr/bin/env') || LAUNCH_FILM_TEMP }, async () => {
   const bench = await refusalBench();
   const { baseDir, run } = bench;

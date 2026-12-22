@@ -1689,6 +1689,7 @@ export function buildCommand(
       if (tooLong) throw new ArgumentError(outTooLongWords(tool, tooLong, given !== undefined));
       folder = given !== undefined ? resolve('out_dir', given) : wanted;
       if (given === undefined) held(asked, folder);
+      if (given === undefined && !context.confine && isLink(folder)) throw new ArgumentError(outLinkWords(tool, folder, baseDir));
       // A path longer than the system takes, and a name of a folder still to be made that its disk does not take, which the kit
       // would meet once its job had started, are asked of them here, once the folder is held to baseDir.
       const past = pastDisk(folder, baseDir);
@@ -1926,6 +1927,18 @@ function outTooLongWords(tool: ToolDefinition, { why, shorter }: TooLong, given:
   return given
     ? `out_dir: the folder given ${why}. Give a folder with a shorter ${shorter}.`
     : `out_dir: the folder ${tool.name} saves in here ${why}: give out_dir a folder with a shorter ${shorter}.`;
+}
+
+/**
+ * The refusal of a call that gives no out_dir where the folder makersmcp picks for the kit is a link. A project or an archive from
+ * someone else can bring a link by that name, as check/ beside the film it holds, and the run would write, and replace files of the
+ * same names, wherever the link leads, in a folder nobody named. The kit cannot tell, as makersmcp hands it the folder as one given.
+ * An out_dir is the person's own choice, and what the kit says of a link there holds, and a link on the way to the folder is one the
+ * call or the folder files go to is given by. Under confine a link that leads out of baseDir is refused as any path outside it is
+ * (held), and one that leads inside is taken.
+ */
+function outLinkWords(tool: ToolDefinition, folder: string, baseDir: string): string {
+  return `out_dir: the folder ${tool.name} saves in here, ${shownGivenPath(folder, baseDir)}, is a link: give out_dir the folder the link leads to, or another one.`;
 }
 
 /** The refusal of a call whose values, as one line of JSON, pass what makersmcp hands a kit (MOST_PARAMS_LINE_BYTES). */
