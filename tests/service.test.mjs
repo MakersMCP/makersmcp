@@ -404,18 +404,19 @@ test('a fifo given as a file, named in a film.json or as the brand.json of the b
 
 // A fifo where a parameter's beside names a file the kit reads next to a file given or named, as reframekit reads the steps.json
 // and the .timeline.json beside a video, would hold the kit for good, so it is refused before anything starts, and makersmcp only
-// looks at it; where the kit reads such a file only as a regular file and passes over anything else, as launch-film 0.3.5 reads a
-// film's timeline and the cues.json beside a film's music (regularOnly), the call starts, and makersmcp does not even look at it.
-// buildCommand runs in a process of its own, which this test kills after 30 s, and which tells every path it opened.
+// looks at it, and so is one a folder up that an entry's folder leads to; where the kit reads such a file only as a regular file
+// and passes over anything else, as launch-film 0.3.5 reads a film's timeline and the cues.json beside a film's music
+// (regularOnly), the call starts, and makersmcp does not even look at it. buildCommand runs in a process of its own, which this
+// test kills after 30 s, and which tells every path it opened.
 test('a fifo a parameter\'s beside names next to a file given or named is refused before anything starts, unless the kit reads it only as a regular file, and is never opened', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, async () => {
   const { NOT_ON_DISK } = await import('../dist/args.js');
   await withFolder(async ({ baseDir }) => {
-    for (const folder of ['steps', 'timeline', 'music/track']) mkdirSync(path.join(baseDir, folder), { recursive: true });
-    for (const file of ['steps/v.mp4', 'timeline/v.mp4', 'music/track/song.wav']) writeFileSync(path.join(baseDir, file), 'not a video');
+    for (const folder of ['steps', 'timeline', 'music/track', 'above/of']) mkdirSync(path.join(baseDir, folder), { recursive: true });
+    for (const file of ['steps/v.mp4', 'timeline/v.mp4', 'music/track/song.wav', 'above/of/v.mp4']) writeFileSync(path.join(baseDir, file), 'not a video');
     writeFileSync(path.join(baseDir, 'music', 'film.json'), JSON.stringify({ music: 'track/song.wav' }));
-    const fifos = [path.join(baseDir, 'steps', 'steps.json'), path.join(baseDir, 'timeline', 'v.timeline.json'), path.join(baseDir, 'music', 'track', 'cues.json')];
+    const fifos = [path.join(baseDir, 'steps', 'steps.json'), path.join(baseDir, 'timeline', 'v.timeline.json'), path.join(baseDir, 'music', 'track', 'cues.json'), path.join(baseDir, 'above', 'cues.json')];
     for (const fifo of fifos) assert.equal(spawnSync('mkfifo', [fifo]).status, 0, 'mkfifo');
-    const beside = [{ name: 'steps.json' }, { end: '\\.[^./\\\\]+', name: '.timeline.json' }, { of: 'music', name: 'cues.json' }];
+    const beside = [{ name: 'steps.json' }, { end: '\\.[^./\\\\]+', name: '.timeline.json' }, { of: 'music', name: 'cues.json' }, { name: '../cues.json', folder: 'of' }];
     const reframe = {
       name: 'fake_reframe', title: 'Fake reframe', description: 'Reframes a video next to it.', args: ['{file}'], out: { name: '{dir:file}' },
       params: { file: { type: 'path', required: true, reads: ['music'], beside, description: 'A video, or a film.json.' } },
@@ -426,14 +427,14 @@ test('a fifo a parameter\'s beside names next to a file given or named is refuse
       + 'fs.openSync = (file, ...rest) => { opened.push(String(file)); return openSync(file, ...rest); };\nsyncBuiltinESMExports();\n'
       + `const { buildCommand } = await import(${JSON.stringify(pathToFileURL(path.join(here, '..', 'dist', 'server.js')).href)});\n`
       + `const said = (tool, input) => { try { return { args: buildCommand(tool, input, { baseDir: ${JSON.stringify(baseDir)}, installed: new Map() }).args }; } catch (error) { return { refused: error.message }; } };\n`
-      + `const answers = [${JSON.stringify(reframe)}, ${JSON.stringify(passing)}].flatMap(tool => [said(tool, { file: 'steps/v.mp4' }), said(tool, { file: 'timeline/v.mp4' }), said(tool, { file: 'music/film.json' })]);\n`
+      + `const answers = [${JSON.stringify(reframe)}, ${JSON.stringify(passing)}].flatMap(tool => [said(tool, { file: 'steps/v.mp4' }), said(tool, { file: 'timeline/v.mp4' }), said(tool, { file: 'music/film.json' }), said(tool, { file: 'above/of/v.mp4' })]);\n`
       + `process.stdout.write(JSON.stringify({ answers, opened: opened.filter(file => ${JSON.stringify(fifos)}.includes(file)) }));`;
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     assert.equal(run.status, 0, run.error ? `buildCommand did not return: ${run.error.message}` : run.stderr);
     const { answers, opened } = JSON.parse(run.stdout);
     assert.deepEqual(answers, [
       ...fifos.map(fifo => ({ refused: `file: ${fifo} ${NOT_ON_DISK}` })),
-      ...['steps/v.mp4', 'timeline/v.mp4', 'music/film.json'].map(file => ({ args: [path.join(baseDir, file)] })),
+      ...['steps/v.mp4', 'timeline/v.mp4', 'music/film.json', 'above/of/v.mp4'].map(file => ({ args: [path.join(baseDir, file)] })),
     ]);
     assert.deepEqual(opened, []);
   });
