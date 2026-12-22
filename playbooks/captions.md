@@ -137,7 +137,8 @@ For a launch film, it copies the film's timeline beside the result as captioned.
 A failed job gives its reason, and the folder is as it was:
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "Every word starts after the video ends": the words are another video's, or their times are in milliseconds. Ask for the right file.
-- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names. For "it starts with an ID3v2 tag" ask for a copy without the tag.
+- "give it the video itself": the file only names other files or a stream, like an HLS playlist. Ask the user for the video itself, as an MP4, and never open or fetch what the file names.
+- "turn any other into an MP4 first": easycaptionkit reads no video of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as an MP4. For "it starts with an ID3v2 tag" ask for a copy without the tag.
 <!-- local -->
 - "holds words fixed by hand": the folder's words.json has fixes this run would lose. Give that words.json as `words`, or caption into another folder.
 - "Pick another out_dir" at the end of a refusal: the folder holds a file of one of the kit's names that it did not write, or changed since; give another folder.
@@ -151,6 +152,11 @@ A failed job gives its reason, and the folder is as it was:
 <!-- end -->
 - CAPTIONS.md says the brand font was asked for by name and this machine does not have it: give `fonts`, a font kit.
 - CAPTIONS.md says some letters show as boxes: no font drew them. Never hand over a video with boxes in its captions; ask the user for a font kit whose font has those letters.
+<!-- local -->
+<!-- with check_video -->
+- CAPTIONS.md of `caption_video` says the timeline next to a launch film "was not copied as captioned.timeline.json": give `check_video` the film's own film.timeline.json as `cuts`, so it finds the film's cuts.
+<!-- end -->
+<!-- end -->
 <!-- local -->
 - "easycaptionkit needs Chrome", "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe": the troubleshooting topic. With no Chrome that starts, `libass` can draw the captions without it, from a font kit's WOFF2 files only with an ffmpeg whose FreeType reads them.
 - "Chrome's profile could not be made in": the temp folder took no profile for the browser, as when it is full or cannot be written; have the user free room there or set TMPDIR in this server's entry, or call `caption_video` with `libass` true.

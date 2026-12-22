@@ -4445,6 +4445,50 @@ test('the reframe and caption tools run through makersmcp: a plan and a render i
   }
 });
 
+// easycaptionkit 0.2.1 copies a launch film's timeline beside the captioned film only from a file of its own, as a folder from someone
+// else can hold a link by that name to a file of the user's, and a note of CAPTIONS.md names what it did not copy. The check then
+// finds no timeline beside the captioned film, so the captions topic says to give check_video the film's own as cuts. The timeline
+// here has its cut half a second after the picture's, so the report shows which of the two the check took.
+test('a launch film\'s timeline that is a link is not copied beside the captioned film, and check_video takes it as the captions topic says to give it', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!/ ass +V->V /.test(ffmpegLists) && 'this machine\'s ffmpeg has no libass') }, async () => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-timeline-')));
+  const outDir = path.join(root, 'project');
+  const server = createMcpServer({ outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async (name, args) => {
+    const result = await ended(client, { name, arguments: args });
+    assert.equal(result.structuredContent?.status, 'done', text(result));
+    return result.structuredContent.folder;
+  };
+  try {
+    for (const folder of ['project', 'render']) mkdirSync(path.join(root, folder), { recursive: true });
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:size=640x360:rate=30:duration=1', '-f', 'lavfi', '-i', 'color=blue:size=640x360:rate=30:duration=1',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-map', '2:a', '-pix_fmt', 'yuv420p', path.join(outDir, 'film.mp4')], { timeout: 120_000 });
+    assert.equal(made.status, 0, String(made.stderr));
+    writeFileSync(path.join(outDir, 'words.srt'), '1\n00:00:00,200 --> 00:00:01,500\nKeep every plant alive\n');
+    writeFileSync(path.join(root, 'render', 'film.timeline.json'), JSON.stringify({ fps: 30, frames: 60, clips: [{ kind: 'title', start: 0, seconds: 1.5 }, { kind: 'end', start: 1.5, seconds: 0.5 }] }));
+    symlinkSync(path.join('..', 'render', 'film.timeline.json'), path.join(outDir, 'film.timeline.json'));
+    const captions = await call('caption_video', { video: 'film.mp4', words: 'words.srt', libass: true, out_dir: 'captions' });
+    assert.ok(!existsSync(path.join(captions, 'captioned.timeline.json')));
+    const topic = text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['captions'] } }));
+    const [line] = /^- CAPTIONS\.md of `caption_video` says the timeline next to a launch film "[^"]+": give `check_video` the film's own film\.timeline\.json as `cuts`, so it finds the film's cuts\.$/m.exec(topic) ?? [];
+    assert.ok(line, 'the captions topic says what to give check_video');
+    assert.match(readFileSync(path.join(captions, 'CAPTIONS.md'), 'utf8'), new RegExp(`^- film\\.timeline\\.json, next to the video, is a link, .*${escapeRegExp(line.split('"')[1])}\\.$`, 'm'));
+    const report = async args => readFileSync(path.join(await call('check_video', { film: 'captions/captioned.mp4', ...args }), 'CHECK.md'), 'utf8');
+    const [picture, given] = [/\| 1\.000 s \| 30 \|/, /\| 1\.500 s \| 45 \|/];
+    const alone = await report({ out_dir: 'alone' });
+    assert.ok(picture.test(alone) && !given.test(alone), alone);
+    const told = await report({ out_dir: 'told', cuts: 'film.timeline.json' });
+    assert.ok(given.test(told) && !picture.test(told), told);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 /** A program on PATH, or nothing. */
 const onPath = name => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map(dir => path.join(dir, name)).find(file => existsSync(file));
 

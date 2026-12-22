@@ -4994,15 +4994,19 @@ test('captions says what to ask for when a video is a list of other files, of no
     rmSync(root, { recursive: true, force: true });
   }
   assert.equal(other, `it is not a kind of video easycaptionkit reads, or it is cut short or damaged. It reads ${READS}: turn any other into an MP4 first`);
-  const line = '- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names. For "it starts with an ID3v2 tag" ask for a copy without the tag.';
-  const [itself, first, tag] = doubleQuoted(line).map(quotedPattern);
+  const lines = [
+    '- "give it the video itself": the file only names other files or a stream, like an HLS playlist. Ask the user for the video itself, as an MP4, and never open or fetch what the file names.',
+    '- "turn any other into an MP4 first": easycaptionkit reads no video of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as an MP4. For "it starts with an ID3v2 tag" ask for a copy without the tag.',
+  ];
+  const [itself, first, tag] = lines.flatMap(doubleQuoted).map(quotedPattern);
   for (const [i, kind] of ['an HLS playlist', 'an ffconcat list', 'a DASH manifest', 'an SDP description'].entries()) {
     assert.ok(lists[i].startsWith(`it is ${kind}`) && itself.test(lists[i]), lists[i]);
   }
   assert.ok(first.test(other) && tag.test(tagged) && tagged.endsWith(': give a copy of it without the tag'), tagged);
   for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
     const topic = await readTopics(options, ['captions']);
-    assert.ok(sections(topic).find(section => section.heading === 'When something goes wrong').text.split('\n').includes(line), JSON.stringify(options));
+    const wrong = sections(topic).find(section => section.heading === 'When something goes wrong').text.split('\n');
+    for (const line of lines) assert.ok(wrong.includes(line), `${JSON.stringify(options)}: ${line}`);
     assert.doesNotMatch(topic, /any file ffmpeg reads/);
   }
   assert.ok(definition.tools.find(tool => tool.name === 'caption_video').params.video.description.startsWith('The video to caption, in any common format, like film.mp4. '));
