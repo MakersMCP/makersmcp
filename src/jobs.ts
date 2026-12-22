@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as util from 'node:util';
-import { confinedLinks, placeHolds, placeOf, Places, shownGivenPath, type Place } from './args.js';
+import { confinedLinks, placeHolds, placeOf, Places, relativePath, shownGivenPath, type Place } from './args.js';
 import { launcherProgram, treeKillCommand } from './started.js';
 
 export type JobStatus = 'running' | 'done' | 'failed' | 'canceled';
@@ -78,7 +78,7 @@ export function launcherProblem(launcher: unknown): string | undefined {
 
 /** Whether `inner` is `outer` or a folder inside it, as both are written. */
 function writtenWithin(outer: string, inner: string): boolean {
-  const relative = path.relative(outer, inner);
+  const relative = relativePath(outer, inner);
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
@@ -92,7 +92,7 @@ interface WrittenNode {
 /**
  * The running jobs' folders as written, as names below their roots, so that the first job, in list
  * order, whose folder holds a path or lies inside it, as writtenWithin tells them, comes out of one
- * walk down the path's names, whatever the number of jobs. The names are those path.relative compares
+ * walk down the path's names, whatever the number of jobs. The names are those relativePath compares
  * for every path resolve gives, from the root or, on Windows, from a drive, a share or a device: the
  * path resolved, cut at its separators, and on Windows lowered, as path.win32.relative lowers them.
  * `paths` is path.posix or path.win32, as the system reads paths.

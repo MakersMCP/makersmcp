@@ -1499,7 +1499,8 @@ const BUILD_ACTS = [
   ['require("node:path")', /^build: module\._load\(node:path\)$/],
   // By the loader's own function in Node 22, by its hooks in Node 24.
   ['require.resolve("./data.json")', /^build: module(\._resolveFilename| resolved)\(\.\/data\.json\)$/],
-  ['process.getBuiltinModule("node:fs")', /^build: process\.getBuiltinModule\(node:fs\)$/],
+  // Node.js 22.0.0 has no such function yet, so no build can call it there.
+  ...(process.getBuiltinModule ? [['process.getBuiltinModule("node:fs")', /^build: process\.getBuiltinModule\(node:fs\)$/]] : []),
   ['import("./data.mjs")', /^build: module resolved\(\.\/data\.mjs\)$/],
   ['process.env.HOME', /^build: process\.env\.HOME read$/],
   ['"HOME" in process.env', /^build: process\.env\.HOME asked$/],

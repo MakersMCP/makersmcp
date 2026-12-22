@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
-import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, type BuiltCommand } from './args.js';
+import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, relativePath, type BuiltCommand } from './args.js';
 import { kitRefusal, type JudgementOptions } from './judge.js';
 import {
   NotStartedError,
@@ -43,7 +43,7 @@ function skipped(name: string): boolean {
 
 /** Whether `target` is `root` or inside it, as both are written. */
 function contains(root: string, target: string): boolean {
-  const relative = path.relative(root, target);
+  const relative = relativePath(root, target);
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
@@ -84,7 +84,7 @@ function makeFolder(dir: string): void {
   const there = nearestThere(dir);
   if (there !== dir) {
     try {
-      mkdirSync(path.join(there, path.relative(there, dir).split(path.sep)[0]!));
+      mkdirSync(path.join(there, relativePath(there, dir).split(path.sep)[0]!));
     } catch (error) {
       // One another process made meanwhile, or a link that leads nowhere, is left to the call below.
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
@@ -182,7 +182,7 @@ function eachFile(folder: string, within: string | undefined, visit: (relative: 
         noteUnread(unread, full, error);
         continue;
       }
-      if (stat.isFile() && !visit(path.relative(folder, full), stat)) return true;
+      if (stat.isFile() && !visit(relativePath(folder, full), stat)) return true;
     }
   }
   return true;
@@ -244,7 +244,7 @@ export function listFiles(folder: string, since?: number, within?: string, befor
  */
 function reachedFrom(within: string, file: string, fd: number, opened: BigIntStats): boolean {
   if (!contains(within, file)) return false;
-  const steps = path.relative(within, file).split(path.sep);
+  const steps = relativePath(within, file).split(path.sep);
   let at = within;
   for (const [i, step] of steps.entries()) {
     at = path.join(at, step);

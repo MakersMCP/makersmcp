@@ -668,10 +668,12 @@ test('on an NTFS disk makersmcp starts in, saves in and reads from names of 99 J
 // it leads to, so it can give another place than the one a file is opened at; and at a link such as out, to y/../out, where y leads to
 // a folder with another out beside it, it goes on without end, which no timer in the process stops. realpathSync.native asks the
 // system, so makersmcp's code uses no other.
-test('makersmcp asks the system where a link leads, and never Node\'s own realpathSync, which reads a link by its text and may never end', () => {
+// path.relative is asked by relativePath alone, as Node.js 22.0.0's cuts a letter off on Windows (tests/server.test.mjs holds that).
+test('makersmcp asks the system where a link leads, and never Node\'s own realpathSync, which reads a link by its text and may never end, and asks path.relative in relativePath alone', () => {
   const src = fileURLToPath(new URL('../src/', import.meta.url));
   const files = fs.readdirSync(src, { recursive: true }).map(String).filter(name => name.endsWith('.ts'));
   let asked = 0;
+  let own = 0;
   for (const name of files) {
     // The code alone, without its comments and its imports.
     const code = fs.readFileSync(path.join(src, name), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$|^import\s[\s\S]*?;$/gm, '');
@@ -679,8 +681,14 @@ test('makersmcp asks the system where a link leads, and never Node\'s own realpa
       assert.equal(use, 'realpathSync.native', name);
       asked += 1;
     }
+    const others = code.replace(/^export function relativePath\([\s\S]*?^}$/m, () => {
+      own += 1;
+      return '';
+    });
+    assert.doesNotMatch(others, /\.relative\(/, name);
   }
   assert.ok(asked >= 2, `${asked} uses found in ${files.length} files`);
+  assert.equal(own, 1);
 });
 
 // A kit starts in the folder the kits save in, so a temp folder given from no folder in particular, as TMPDIR=./tmp, would name

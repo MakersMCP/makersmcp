@@ -1874,7 +1874,50 @@ test('a look finds for each path the job that holding the path against each job 
   }
 });
 
-// The running jobs' folders as written are held in one index (WrittenIndex), by the names path.relative compares, which on Windows are
+// On Windows, Node.js 22.0.0's path.relative finds where two paths part in both of them lowered and cuts the path there as it is, and
+// lowered, \u0130 is two characters: each way below a folder with it in its name comes out a character short, so a folder beside
+// another reads as one in it, as the test after this one told in the suite's run on that Node. The stand-in cuts as that Node does.
+// relativePath (src/args.ts) parts such paths by their names, and gives what path.relative gives for all others.
+test('the way from one folder to another keeps every letter on Windows below a folder with \u0130 in its name, where Node.js 22.0.0 cuts one off', async () => {
+  // Read here, so a build without it fails this test and not every test of the file.
+  const { relativePath } = await import('../dist/args.js');
+  const older = {
+    ...path.win32,
+    relative(from, to) {
+      const [start, end] = [from, to].map(file => path.win32.resolve(file));
+      const [above, below] = [start, end].map(file => file.toLowerCase().split('\\'));
+      const parted = above.findIndex((name, at) => name !== below[at]);
+      const shared = (parted === -1 ? above : above.slice(0, parted)).join('\\').length;
+      return parted === -1 ? end.slice(shared + 1) : above.slice(parted).map(() => '..').join('\\') + end.slice(shared);
+    },
+  };
+  const out = 'C:\\Users\\\u0130smail\\out';
+  assert.deepEqual(['out\\video.mp4', 'out\\a\\b.mp4', 'other\\b.mp4'].map(file => older.relative(out, `C:\\Users\\\u0130smail\\${file}`)), ['ideo.mp4', '\\b.mp4', '..other\\b.mp4']);
+  for (const [from, to, way] of [
+    [out, `${out}\\video.mp4`, 'video.mp4'],
+    [out, `${out}\\a\\b.mp4`, 'a\\b.mp4'],
+    [out, 'c:\\USERS\\i\u0307smail\\OUT\\A', 'A'],
+    [out, 'C:\\Users\\\u0130smail\\other\\b.mp4', '..\\other\\b.mp4'],
+    [`${out}\\a\\b`, out, '..\\..'],
+    [out, 'c:\\users\\i\u0307smail\\out\\', ''],
+    [out, 'D:\\out', 'D:\\out'],
+    ['C:\\', out, 'Users\\\u0130smail\\out'],
+    ['\\\\srv\\sh\\\u0130', '\\\\SRV\\sh\\\u0130\\a\\b', 'a\\b'],
+    ['\\\\srv\\sh\\\u0130', '\\\\other\\sh\\a', '\\\\other\\sh\\a'],
+  ]) {
+    for (const paths of [older, path.win32]) assert.equal(relativePath(from, to, paths), way, `from ${from} to ${to}`);
+  }
+  // Every other pair gets what this Node's own path.relative gives.
+  const names = ['a', 'A', 'b c', 'ab', '\u0131', '\u212a', '\u0391\u03a3', '\u03b1\u03c2'];
+  const files = names.flatMap(name => [name, ...names.map(below => `${name}/${below}`)]);
+  const roots = { posix: ['/', '/a/', '', '//a//../'], win32: ['C:\\', 'c:/a/', '', '\\\\srv\\sh\\', '\\\\?\\C:\\', '\\'] };
+  for (const [kind, paths] of [['posix', path.posix], ['win32', path.win32]]) {
+    const all = roots[kind].flatMap(root => [root, ...files.map(file => `${root}${file}`)]);
+    for (const from of all) for (const to of all) assert.equal(relativePath(from, to, paths), paths.relative(from, to), `${kind}: from ${from} to ${to}`);
+  }
+});
+
+// The running jobs' folders as written are held in one index (WrittenIndex), by the names relativePath compares, which on Windows are
 // lowered, as path.win32.relative lowers them. The first folder it finds for each path is the first that writtenWithin finds either
 // way, as path.posix and as path.win32 read paths, in the list's order, reversed and turned: over the root, . and .., separators
 // doubled or at the end, names that begin others, names in other letters, letters that lower to two (U+0130) or by the words around
@@ -1882,6 +1925,7 @@ test('a look finds for each path the job that holding the path against each job 
 test('the index of the running jobs\' folders as written finds the first folder that holds a path or lies inside it, as path.posix and path.win32 read them', async () => {
   // Read here, so a build without it fails this test and not every test of the file.
   const { WrittenIndex } = await import('../dist/jobs.js');
+  const { relativePath } = await import('../dist/args.js');
   const shapes = {
     posix: [
       '/', '/a', '/a/b', '/a/b/c', '/ab', '/a/bc', '/A/b', '/a/./b/../b/c', '//a//b//', '/a/b/', 'a/b', 'rel', '.', '..', '/x/\u0130', '/x/i\u0307',
@@ -1897,7 +1941,7 @@ test('the index of the running jobs\' folders as written finds the first folder 
   };
   for (const [kind, paths] of [['posix', path.posix], ['win32', path.win32]]) {
     const written = (outer, inner) => {
-      const relative = paths.relative(outer, inner);
+      const relative = relativePath(outer, inner, paths);
       return relative === '' || (relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative));
     };
     const all = shapes[kind];
@@ -8523,6 +8567,8 @@ test('a confined backend refuses a path of 300,000 names below a link to a folde
 // and .. pairs cost them time that grows with the square of its length. A path a call gives, and one a film.json names, is folded
 // before either reads it (src/args.ts, plainPath), to what they make of it as it is: on Linux and macOS, and on Windows, as
 // path.win32 reads it, with its drive letters, shares and device roots; and expandHome joins the rest of a path after ~ as before.
+// Node.js 22.0.0 takes the name after \\.\ or \\?\ for a share's and keeps it where a .. follows, where Windows and later Nodes let
+// the device's root end before it, as plainPath does: a device's path is held to path.win32 on such a Node alone.
 test('a path a call gives, or one a film.json names, reaches path.resolve and path.join with no .. after a name, and leads where it led', async () => {
   // Read here, so a build without them fails this test and not every test of the file.
   const { plainPath, resolvedPath } = await import('../dist/args.js');
@@ -8539,11 +8585,13 @@ test('a path a call gives, or one a film.json names, reaches path.resolve and pa
   }
   const starts = ['', '/', '//', '\\', '~', '~/', '~\\', '../', 'C:', 'C:\\', 'D:/', '\\\\srv\\sh\\', '//srv/sh/', '//./', '\\\\?\\'];
   const bases = { posix: ['/base/in', '/'], win32: ['C:\\base\\in', 'D:\\', '\\\\srv\\sh\\x'] };
+  const devicesAsShares = path.win32.resolve('\\\\.\\a\\..') !== '\\\\.\\';
   let checked = 0;
   for (const start of starts) {
     for (const rest of rests) {
       for (const value of [`${start}${rest}`, `${start}${rest}/..`, `${start}${rest}\\..`]) {
         for (const [kind, p] of [['posix', path.posix], ['win32', path.win32]]) {
+          if (kind === 'win32' && devicesAsShares && /^[\\/]{2}[.?][\\/]/.test(value)) continue;
           for (const base of bases[kind]) {
             assert.equal(p.resolve(base, plainPath(value, kind === 'win32')), p.resolve(base, value), `${kind} ${base} ${JSON.stringify(value)}`);
             checked += 1;

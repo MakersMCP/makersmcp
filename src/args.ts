@@ -338,12 +338,27 @@ export function plainPath(value: string, windows = process.platform === 'win32')
 }
 
 /**
+ * The way from `from` to `to`, as path.relative gives it. On Windows, Node.js 22.0.0 finds where the two part in both paths lowered
+ * and cuts the path there as it is, and lowered, İ (U+0130) is two characters: below C:\Users\İsmail it made ideo.mp4 of video.mp4,
+ * and of a folder beside one ..other, a name in it. A pair of paths with such a letter is parted by its names, as later Nodes do.
+ */
+export function relativePath(from: string, to: string, paths: path.PlatformPath = path): string {
+  if (paths.sep === '/') return paths.relative(from, to);
+  const [start, end] = [paths.resolve(from), paths.resolve(to)];
+  if ([start, end].every(file => file.toLowerCase().length === file.length)) return paths.relative(start, end);
+  const [above, below] = [start, end].map(file => file.split(paths.sep).filter(name => name !== '')) as [string[], string[]];
+  let shared = 0;
+  while (shared < above.length && above[shared]!.toLowerCase() === below[shared]?.toLowerCase()) shared += 1;
+  return shared === 0 ? end : [...above.slice(shared).map(() => '..'), ...below.slice(shared)].join(paths.sep);
+}
+
+/**
  * A path a call gives, read from baseDir after a ~ for the home folder (expandHome), as path.resolve reads it, in time that grows
  * with its length (plainPath). One in `linked` is given as the same path in baseDir (CommandContext.linked).
  */
 export function resolvedPath(baseDir: string, value: string, linked?: string): string {
   const full = path.resolve(baseDir, plainPath(expandHome(value)));
-  return linked !== undefined && liesIn(linked, full) ? path.join(baseDir, path.relative(linked, full)) : full;
+  return linked !== undefined && liesIn(linked, full) ? path.join(baseDir, relativePath(linked, full)) : full;
 }
 
 /** The text a text_or_path parameter takes as it is; any other value is a file. */
@@ -1233,7 +1248,7 @@ function stoppedAt(stop: WalkStop, realBase: string): string | null {
   const { point, after } = stop.reached ?? { point: path.join(stop.above, stop.names[stop.found]!), after: stop.names.slice(stop.found + 1) };
   if (!liesIn(realBase, point)) return point;
   if (!nothingAtStop(stop, point)) return null;
-  const below = path.relative(realBase, point);
+  const below = relativePath(realBase, point);
   let depth = below === '' ? 0 : below.split(path.sep).length;
   for (let at = 0; at < after.length; at += 1) {
     if (after[at] === '..') depth -= 1;
@@ -1261,7 +1276,7 @@ function followedPath(file: string, realBase: string): string | null {
 
 /** Whether the real path `real` is the real path `realFolder` or one below it. */
 function liesIn(realFolder: string, real: string): boolean {
-  const relative = path.relative(realFolder, real);
+  const relative = relativePath(realFolder, real);
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
@@ -2531,7 +2546,7 @@ function identity(file: PathLike, follow = true): string | undefined {
 export function folderPath(dir: string): string {
   const there = nearestThere(dir);
   const real = realPath(there);
-  return identity(real) === identity(there) ? path.join(real, path.relative(there, dir)) : dir;
+  return identity(real) === identity(there) ? path.join(real, relativePath(there, dir)) : dir;
 }
 
 /** A path and each folder above it, up to the root. */
