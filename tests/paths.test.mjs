@@ -472,6 +472,55 @@ test('a whole path longer than the system takes, as macOS takes none of 1,024 by
   }
 });
 
+// Under confine a folder is looked in only where the system says it leads inside the confined one. It gives no path for one whose own
+// path is longer than it takes, which a link of a few letters leads to all the same, nor for one in a folder this process may not
+// search. Such a folder is left out, and told as unread, so the list never reads as whole. Without confine the first is read as any other.
+test('a folder a kit saved in under confine that the system gives no path of is told as unread, not left out without a word', { skip: linux }, () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const at = (...parts) => path.join(root, ...parts);
+  const long = `shots-${'n'.repeat(60)}`;
+  const told = (file, why) => `makersmcp could not read an entry of what the kit saved, so the files above may not be all of them: ${file}, as ${why}.`;
+  const listed = (folder, within) => {
+    const unread = { count: 0 };
+    const files = listFiles(folder, undefined, within, undefined, unread).map(file => file.path);
+    return { files, count: unread.count, words: unreadWords(unread) };
+  };
+  try {
+    const folder = pathOfBytes(root, 4050);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.symlinkSync(folder, at('near'));
+    fs.mkdirSync(at('near', long));
+    fs.writeFileSync(at('near', 'top.txt'), 'x');
+    fs.writeFileSync(at('near', long, 'shot.png'), 'x');
+    const why = 'its path, each link on it followed, is longer than the system takes';
+    assert.deepEqual(listed(at('near'), root), { files: ['top.txt'], count: 1, words: told(at('near', long), why) });
+    assert.deepEqual(listed(at('near', long), root), { files: [], count: 1, words: told(at('near', long), why) });
+    assert.deepEqual(listed(at('near')), { files: ['top.txt', path.join(long, 'shot.png')], count: 0, words: undefined });
+    // One that leads out of the confined folder, and one that is not there, are passed over as before.
+    fs.mkdirSync(at('job'));
+    fs.symlinkSync(folder, at('job', 'out'));
+    for (const name of ['out', 'none']) assert.deepEqual(listed(at('job', name), at('job')), { files: [], count: 0, words: undefined });
+    // A folder that may be listed and not searched, unless this process may search any.
+    fs.mkdirSync(at('job', 'listed', 'sub'), { recursive: true });
+    fs.chmodSync(at('job', 'listed'), 0o600);
+    let searched = true;
+    try {
+      fs.lstatSync(at('job', 'listed', 'sub'));
+    } catch {
+      searched = false;
+    }
+    if (!searched) {
+      const same = { files: [], count: 1, words: told(at('job', 'listed', 'sub'), 'makersmcp may not read it') };
+      assert.deepEqual(listed(at('job', 'listed'), at('job')), same);
+      assert.deepEqual(listed(at('job', 'listed')), same);
+    }
+  } finally {
+    if (fs.existsSync(at('job', 'listed'))) fs.chmodSync(at('job', 'listed'), 0o755);
+    if (fs.existsSync(at('near', long))) fs.rmSync(at('near', long), { recursive: true });
+    removeAll(root);
+  }
+});
+
 test('a folder a kit saved in whose files\' paths are too long to read is told so, not listed as holding no files', { skip: linux }, () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
   const here = process.cwd();

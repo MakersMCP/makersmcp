@@ -14,7 +14,7 @@ export const PATH_MOST = 4095;
 /** The most characters of a name makersmcp and the kits take, as UTF-16 counts them, NTFS's most, and the most bytes most of Linux's disks take. */
 export const NAME_MOST = 255;
 /** The bytes of a whole path, macOS's most, and of a name, eCryptfs's most, within which no system and no disk is asked. */
-const PATH_LEAST = 1023;
+export const PATH_LEAST = 1023;
 const NAME_LEAST = 143;
 
 /** What is too long in a path: why, in words that follow what the path is called, and whether its whole path or a name in it is to be shorter. */

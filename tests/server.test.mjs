@@ -7714,13 +7714,15 @@ test('a confined backend walks a link a film.json names from its folder, whateve
   }
 });
 
-// Under confine a link on the way to the files a film.json names is read once in the look that holds them to baseDir, but where a
-// walk reads a link and passes 40 links on its target's way only for those it followed before it, nothing is kept of that link, so
-// a later walk may read it again; a walk reads 40 links at most. Here c0 to c40 are a chain of 41 links, c40 to a folder that holds
-// f.mp3, and a film.json names f.mp3 in each of c0 to c39. Named c39 first, each walk after the first finds the links past its own
-// kept, and each link is read once. Named c0 first, the walk of c0 reads c0 to c39 and keeps nothing of c1 to c39, which the walk of
-// c1 reads again with c40, and no walk after it reads any. The call starts either way, with the same files.
-test('a confined backend reads each link on the way to the files a film.json names once, and again only where a walk past 40 links kept nothing of it', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, () => {
+// The look that holds the files a film.json names to baseDir under confine reads each link on the way once, but where a walk reads a
+// link and passes 40 links on its target's way only for those it followed before it, nothing is kept of that link, so a later walk may
+// read it again; a walk reads 40 links at most. Here c0 to c40 are a chain of 41 links, c40 to a folder that holds f.mp3. Walked down
+// from c39 first, each walk after the first finds the links past its own kept, and each link is read once. From c0 first, the walk of
+// c0 reads c0 to c39 and keeps nothing of c1 to c39, which the walk of c1 reads again with c40, and no walk after it reads any. A
+// film.json that names f.mp3 in c1 to c39 starts, and one that names it in c0 too, or c0 alone, is refused: the system opens nothing
+// by that path either, but would by one with a link less, as the folder's own.
+test('a confined backend reads each link on the way to the files a film.json names once, and again only where a walk past 40 links kept nothing of it, and refuses a path through more', { skip: process.platform === 'win32' && 'Windows makes links only with rights' }, async () => {
+  const { Places } = await import('../dist/args.js');
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   const { readlinkSync } = fs;
   try {
@@ -7729,10 +7731,8 @@ test('a confined backend reads each link on the way to the files a film.json nam
     writeFileSync(path.join(baseDir, 'a', 'f.mp3'), 'x');
     const links = Array.from({ length: 41 }, (_, i) => `c${i}`);
     links.forEach((link, i) => symlinkSync(i === 40 ? 'a' : links[i + 1], path.join(baseDir, link)));
-    const built = {};
-    const read = {};
-    for (const [order, folders] of [['c39 first', links.slice(0, 40).reverse()], ['c0 first', links.slice(0, 40)]]) {
-      writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ music: folders.map(folder => `${folder}/f.mp3`) }));
+    // How often each link is read while `run` runs.
+    const reading = run => {
       const times = new Map();
       fs.readlinkSync = Object.assign((file, ...rest) => {
         const name = path.relative(baseDir, String(file));
@@ -7741,16 +7741,28 @@ test('a confined backend reads each link on the way to the files a film.json nam
       }, readlinkSync);
       syncBuiltinESMExports();
       try {
-        built[order] = buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS, confine: true });
+        run();
       } finally {
         fs.readlinkSync = readlinkSync;
         syncBuiltinESMExports();
       }
-      read[order] = Object.fromEntries(times);
+      return Object.fromEntries(times);
+    };
+    const walked = folders => reading(() => {
+      const places = new Places(true);
+      for (const folder of folders) assert.equal(places.walkDown(path.join(baseDir, folder)).stop?.why, folder === 'c0' ? 'ELOOP' : undefined, folder);
+    });
+    assert.deepEqual(walked(links.slice(0, 40).reverse()), Object.fromEntries(links.map(link => [link, 1])));
+    assert.deepEqual(walked(links.slice(0, 40)), Object.fromEntries(links.map((link, i) => [link, i === 0 || i === 40 ? 1 : 2])));
+    const film = folders => {
+      writeFileSync(path.join(baseDir, 'film.json'), JSON.stringify({ music: folders.map(folder => `${folder}/f.mp3`) }));
+      return buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS, confine: true });
+    };
+    assert.deepEqual(reading(() => film(links.slice(1, 40).reverse())), Object.fromEntries(links.slice(1).map(link => [link, 1])));
+    for (const folders of [['c0'], links.slice(0, 40), links.slice(0, 40).reverse()]) {
+      assert.throws(() => film(folders), { message: unfollowed('film', path.join(baseDir, 'c0', 'f.mp3'), baseDir) });
     }
-    assert.deepEqual(read['c39 first'], Object.fromEntries(links.map(link => [link, 1])));
-    assert.deepEqual(read['c0 first'], Object.fromEntries(links.map((link, i) => [link, i === 0 || i === 40 ? 1 : 2])));
-    assert.deepEqual([...built['c0 first'].reads].sort(), [...built['c39 first'].reads].sort());
+    assert.throws(() => fs.statSync(path.join(baseDir, 'c0', 'f.mp3')), { code: 'ELOOP' });
   } finally {
     fs.readlinkSync = readlinkSync;
     syncBuiltinESMExports();
@@ -7921,6 +7933,127 @@ test('a confined backend refuses a path that goes through a link it cannot follo
   } finally {
     // The names made through the link are removed through it, as their own path is too long to remove them by.
     if (existsSync(path.join(baseDir, 'tall'))) rmSync(path.join(baseDir, 'tall', below[0]), { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** The refusal of a path that goes through a folder the system does not let a confined backend look into. */
+const shutOff = (name, value, baseDir) => `${name}: ${value} goes through a folder the system does not let makersmcp look into, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such folder.`;
+
+// A walk stops at a name whose real path is longer than the system takes, though a link of a few letters leads the system there. What
+// is at that name the walk does not know: a link there may lead out of the folder, to a path not there yet, by which the system finds
+// nothing, as it finds nothing by a name that is not there at all. So such a link, one to it and one to a path beyond it is refused
+// before that path is there as after, named by a film.json, given, or as the folder to save in, while a name that is not there in such a
+// folder, where the walk did get as far as the system does, starts named and as a folder, and given is told nothing is there.
+test('a confined backend refuses a link past where it can walk that leads to a path not there yet, as it does once that path is there', { skip: process.platform !== 'linux' && 'the lengths here are those of Linux' }, () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const baseDir = path.join(root, 'job');
+  const at = (...parts) => path.join(baseDir, ...parts);
+  // A folder whose own path is 4,050 bytes, which near leads to, and names in it that take their own paths past the 4,095 Linux takes.
+  const rest = 4050 - Buffer.byteLength(baseDir);
+  const folder = at('r'.repeat(99 + rest % 100), ...Array(Math.floor(rest / 100) - 1).fill('p'.repeat(99)));
+  const long = name => `${name}-${'n'.repeat(60)}`;
+  const answer = (name, input) => {
+    try {
+      buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine: true });
+      return 'start';
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const named = file => {
+    writeFileSync(at('film.json'), JSON.stringify({ clips: [{ kind: 'shot', image: file }] }));
+    return answer('render_launch_film', { film: 'film.json' });
+  };
+  const given = file => answer('reframe_video', { video: file });
+  const saved = out_dir => answer('make_brand_kit', { url: 'https://linear.app', out_dir });
+  try {
+    mkdirSync(folder, { recursive: true });
+    assert.equal(Buffer.byteLength(folder), 4050);
+    symlinkSync(folder, at('near'));
+    symlinkSync(path.join(root, 'later.png'), at('near', long('x')));
+    symlinkSync(path.join(root, 'laterdir'), at('near', long('d')));
+    symlinkSync(path.join('near', long('x')), at('short.png'));
+    symlinkSync(path.join('near', long('d'), 'x.png'), at('beyond.png'));
+    symlinkSync(path.join('near', long('d')), at('new'));
+    const refused = when => {
+      for (const file of [path.join('near', long('x')), 'short.png', path.join('near', long('d'), 'x.png'), 'beyond.png', path.join('new', 'x.png')]) {
+        assert.equal(named(file), unfollowed('film', at(file), baseDir), `named ${file}, ${when}`);
+        assert.equal(given(file), unfollowed('video', file, baseDir), `given ${file}, ${when}`);
+      }
+      for (const file of [path.join('near', long('d')), path.join('near', long('d'), 'kit'), 'new', path.join('new', 'kit')]) {
+        assert.equal(saved(file), unfollowed('out_dir', file, baseDir), `to save in ${file}, ${when}`);
+      }
+      for (const file of [path.join('near', long('none')), path.join('near', long('none'), 'x.png'), path.join('near', 'none.png')]) {
+        assert.equal(named(file), 'start', `named ${file}, ${when}`);
+        assert.equal(saved(file), 'start', `to save in ${file}, ${when}`);
+        assert.match(given(file), /^video: there is nothing at /, `given ${file}, ${when}`);
+      }
+    };
+    refused('not there yet');
+    writeFileSync(path.join(root, 'later.png'), 'p');
+    mkdirSync(path.join(root, 'laterdir'));
+    writeFileSync(path.join(root, 'laterdir', 'x.png'), 'p');
+    assert.equal(readFileSync(at('beyond.png'), 'utf8'), 'p');
+    refused('there');
+  } finally {
+    // The names made through the link are removed through it, as their own path is too long to remove them by.
+    if (existsSync(at('near'))) for (const name of fs.readdirSync(at('near'))) rmSync(at('near', name));
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A launcher may run the kits as another user, who may look into a folder this process may not, as one that user made at mode 700, and
+// follow a link there out of the confined folder. So under confine a path through such a folder is refused, a link into one too, and so
+// is a film.json this process may not read, as the files it names go unchecked. The folder itself may be saved in, as it is where its
+// name says. Without confine each such call goes as before.
+test('a confined backend refuses a path through a folder the system does not let it look into, and a film.json it may not read', { skip: LISTS_FOLDER_AT_MODE_ZERO && 'this process lists a folder it made at mode 0' }, () => {
+  const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
+  const baseDir = path.join(root, 'job');
+  const at = (...parts) => path.join(baseDir, ...parts);
+  const answer = (name, input, confine = true) => {
+    try {
+      buildCommand(tool(name), input, { baseDir, installed: USED_KITS, confine });
+      return 'start';
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const named = (file, confine) => {
+    writeFileSync(at('film.json'), JSON.stringify({ clips: [{ kind: 'shot', image: file }] }));
+    return answer('render_launch_film', { film: 'film.json' }, confine);
+  };
+  const given = (file, confine) => answer('reframe_video', { video: file }, confine);
+  const saved = (out_dir, confine) => answer('make_brand_kit', { url: 'https://linear.app', out_dir }, confine);
+  try {
+    mkdirSync(at('locked', 'in'), { recursive: true });
+    mkdirSync(at('listed'));
+    writeFileSync(path.join(root, 'secret.png'), 's');
+    for (const dir of ['locked', 'listed']) symlinkSync(path.join(root, 'secret.png'), at(dir, 'x.png'));
+    symlinkSync(root, at('locked', 'out'));
+    symlinkSync(path.join('locked', 'x.png'), at('into.png'));
+    symlinkSync(path.join('locked', 'out'), at('into'));
+    fs.chmodSync(at('locked'), 0o000);
+    // One that may be listed and not searched.
+    fs.chmodSync(at('listed'), 0o600);
+    for (const file of [path.join('locked', 'x.png'), path.join('locked', 'in', 'x.png'), path.join('locked', 'none.png'), path.join('listed', 'x.png'), 'into.png', path.join('into', 'secret.png')]) {
+      assert.equal(named(file), shutOff('film', at(file), baseDir), `named ${file}`);
+      assert.equal(given(file), shutOff('video', file, baseDir), `given ${file}`);
+      assert.equal(named(file, false), 'start', `named ${file}, without confine`);
+      assert.match(given(file, false), /^video: there is nothing at /, `given ${file}, without confine`);
+    }
+    for (const file of [path.join('locked', 'out', 'kit'), path.join('locked', 'kit'), path.join('into', 'kit')]) {
+      assert.equal(saved(file), shutOff('out_dir', file, baseDir), `to save in ${file}`);
+      assert.equal(saved(file, false), 'start', `to save in ${file}, without confine`);
+    }
+    assert.equal(saved('locked'), 'start');
+    writeFileSync(at('unread.json'), JSON.stringify({ clips: [{ kind: 'shot', image: path.join(root, 'secret.png') }] }));
+    fs.chmodSync(at('unread.json'), 0o000);
+    assert.equal(answer('render_launch_film', { film: 'unread.json' }),
+      `film: the system does not let makersmcp read ${at('unread.json')}, so makersmcp cannot tell whether the files it names are inside ${baseDir}, the only folder this server reads from.`);
+    assert.equal(answer('render_launch_film', { film: 'unread.json' }, false), 'start');
+  } finally {
+    for (const dir of ['locked', 'listed']) if (existsSync(at(dir))) fs.chmodSync(at(dir), 0o700);
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -8136,10 +8269,11 @@ test('a confined backend refuses a path through a link whose target is not UTF-8
 // system finds nothing at it either, as where it would lead is not known, in the job and outside it through a link in the job, and
 // so is a path whose link text goes up past the job with .. after such a link, as that target may name a folder in the job: the
 // system leads U, whose text is Lin then .. twice, into the job once the folder Lin's target names is made, as the test does last.
+// A loop of links and a chain of more links than Linux follows are refused so too, as what lies at their end is not known.
 // Where the walk stops at any other name the system does not find either, the path is not refused so: through folders that are
 // there, with no link, past the length Linux takes, a name longer than Linux takes, a folder that is not there, a path of 3,000
-// such, a name below a file and one below a folder at mode 0, which a process with root's rights can still look into, each through
-// a link too, a link that leads nowhere, a loop of links and a chain of more links than Linux follows.
+// such, a name below a file and one below a folder at mode 0, which a process with root's rights can still look into and any other
+// is told of in words of its own, each through a link too, and a link that leads nowhere.
 test('every path a confined backend refuses as one that goes through a link it cannot follow goes through a link', { skip: process.platform !== 'linux' && 'the lengths, the names that are not UTF-8 and /proc here are those of Linux' }, () => {
   // A real root, so the lengths below are those of the folders' own paths, and a path here goes through a link only where the
   // test makes one, whatever link TMPDIR goes through.
@@ -8188,11 +8322,12 @@ test('every path a confined backend refuses as one that goes through a link it c
     const refused = [
       path.join('S', 'X', 'secret.mp4'), path.join('tall', ...below, 'X', 'secret.mp4'), path.join('L', 'secret.mp4'), path.join('M', 'secret.mp4'),
       `/proc/self/fd/${open}`, path.join('Lgone', 'secret.mp4'), path.join('H', 'secret.mp4'), path.join('U', 'secret.mp4'),
+      path.join('loop', 'film.mp4'), path.join('c0', 'film.mp4'),
     ];
     const others = [
       path.join(path.relative(baseDir, deep), ...below, 'film.mp4'), 'n'.repeat(300), path.join('missing', 'film.mp4'), path.join(...Array(3000).fill('x')),
       path.join('file.txt', 'film.mp4'), path.join('filelink', 'film.mp4'), path.join('locked', 'in', 'film.mp4'), path.join('intolocked', 'film.mp4'),
-      path.join('dangling', 'film.mp4'), path.join('loop', 'film.mp4'), path.join('c0', 'film.mp4'),
+      path.join('dangling', 'film.mp4'),
     ];
     // Whether a folder on the path as written, from the root down, is a link, as far as the system finds the path.
     const throughLink = file => {
@@ -11781,6 +11916,20 @@ test('from a website, a brand/ that cannot be looked at stops a kind without nam
       } finally {
         fs.chmodSync(at('shut'), 0o755);
       }
+    }
+    // Under confine a link in a folder of brand/ that may be listed and not searched may lead out of the confined folder, as the
+    // system does not say where it leads, so it is refused, where the copy of a kit run as another user would follow it. Without
+    // confine the kit's own copy says what it cannot read.
+    kitIn('listed/brand');
+    mkdirSync(at('listed', 'brand', 'sub'));
+    symlinkSync(at('kit'), at('listed', 'brand', 'sub', 'x'));
+    fs.chmodSync(at('listed', 'brand', 'sub'), 0o600);
+    try {
+      const input = { url: 'https://acme.com', out_dir: 'listed' };
+      assert.throws(() => buildCommand(unnamed, input, { baseDir, installed: USED_KITS, confine: true }), { message: shutOff('out_dir', at('listed', 'brand', 'sub', 'x'), baseDir) });
+      assert.ok(member(call(input, unnamed), 'out'));
+    } finally {
+      fs.chmodSync(at('listed', 'brand', 'sub'), 0o755);
     }
     // One that can be searched but not listed is looked through as any other.
     fs.chmodSync(at('shut'), 0o300);

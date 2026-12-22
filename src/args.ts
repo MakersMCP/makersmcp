@@ -8,7 +8,7 @@ import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, typ
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
-import { nameTooLong, pastDisk, pathTooLong, type TooLong } from './names.js';
+import { nameTooLong, pastDisk, PATH_LEAST, PATH_MOST, pathTooLong, type TooLong } from './names.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
 
@@ -1137,9 +1137,9 @@ function stepReal(walk: RealWalk, name: string): string | undefined {
  * takes ends the walk too, and so does a link whose target, read as bytes, is not UTF-8 (NOT_UTF8),
  * whatever its text with U+FFFD names: the folders above are still the real ones, but the system
  * may go on where the walk stopped, through links the names joined below never show, so confine
- * refuses a path whose walk stops at a name the system still finds, or at a link whose target is
- * not UTF-8 (isInside), and holds one whose walk stops at any other name the system does not find
- * by where the walk reached (stoppedAt).
+ * refuses a path whose walk stops at a name the system still finds, at a link whose target is not
+ * UTF-8, or at a name the walk could not look at and cannot tell is not there (isInside), and holds
+ * one whose walk stops where nothing is by where the walk reached (stoppedAt).
  */
 export function realPath(file: string): string {
   return walkDown(file).real;
@@ -1175,6 +1175,36 @@ export function walkDown(file: string): { real: string; stop?: WalkStop } {
 }
 
 /**
+ * Whether a walk that stopped (walkDown, Places.walkDown) at a name by which the system finds nothing, each link followed, stopped
+ * where nothing is, at `point`, so that whatever is made there later lies where the walk got to. The walk knows it where lstat
+ * found nothing (ENOENT, or ENOTDIR for a name below a file), and where the name is longer than its disk takes, which no disk
+ * holds anything by. Where lstat could not look, a link may be there that leads on, out of baseDir too, to a path not there yet:
+ * at a real path longer than the system takes, which the system passes all the same by the few letters of a link that leads there,
+ * and in a folder this process may not search, which a kit run as another user may. So the path as written down to that name, which
+ * may be the shorter one, is asked for the name itself: only where nothing is there, or no kit opens anything by the path as
+ * written (opensNothing), did the walk get as far as the system does. More links than MOST_LINKS are no answer either, as a kit
+ * that opens the file by its folder's real path follows fewer.
+ */
+function nothingAtStop(stop: WalkStop, point: string): boolean {
+  if (stop.why === 'ENOENT' || stop.why === 'ENOTDIR') return true;
+  // In a path no longer than the system takes, what is too long is the name.
+  if (stop.why === 'ENAMETOOLONG' && Buffer.byteLength(point) <= (process.platform === 'linux' ? PATH_MOST : PATH_LEAST)) return true;
+  try {
+    return lstatSync(stop.at, { throwIfNoEntry: false }) === undefined;
+  } catch (error) {
+    return opensNothing(error);
+  }
+}
+
+/**
+ * Whether `error`, of a look at a path as a kit gets it, says that no kit opens anything by it: the path or a name in it is longer
+ * than the system takes, or it holds a NUL, which no path holds (ERR_INVALID_ARG_VALUE, Node's own).
+ */
+function opensNothing(error: unknown): boolean {
+  return ['ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE'].includes(codeOf(error));
+}
+
+/**
  * Under confine, the path a walk that stopped (walkDown, Places.walkDown) is held to baseDir by, whose
  * real path is `realBase`, or null where it is not known where the path leads. Where the system finds
  * the path down to the name the walk stopped at, it goes on from there where the walk could not: null.
@@ -1185,12 +1215,15 @@ export function walkDown(file: string): { real: string; stop?: WalkStop } {
  * stopped in a link's target, as at a link to a path not there yet, which a kit or another program may
  * make before the kit follows the link, then the names after it, read as from a plain folder made
  * there. Where that name, or a folder a .. after it goes up to, lies outside baseDir, the path down to
- * there is given, as what is made there is no part of baseDir; else the whole path.
+ * there is given, as what is made there is no part of baseDir; else the whole path. In baseDir, a walk
+ * that stopped where it could not look leads where it is not known, unless nothing is there: null
+ * (nothingAtStop).
  */
 function stoppedAt(stop: WalkStop, realBase: string): string | null {
   if (existsSync(stop.at) || stop.why === NOT_UTF8) return null;
   const { point, after } = stop.reached ?? { point: path.join(stop.above, stop.names[stop.found]!), after: stop.names.slice(stop.found + 1) };
   if (!liesIn(realBase, point)) return point;
+  if (!nothingAtStop(stop, point)) return null;
   const below = path.relative(realBase, point);
   let depth = below === '' ? 0 : below.split(path.sep).length;
   for (let at = 0; at < after.length; at += 1) {
@@ -1312,18 +1345,34 @@ function foldsAfterName(target: string): boolean {
   return false;
 }
 
-/** The refusal of a path under confine whose walk stops at a link makersmcp cannot follow (isInside), by the parameter `name`, with the path as `shown` writes it. */
-function unfollowedLink(name: string, shown: string, baseDir: string): string {
-  return `${name}: ${shown} goes through a link makersmcp cannot follow, as one to a folder whose path is longer than the system takes or to a name that is not UTF-8, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such link.`;
+/** Why a walk stops at a link it cannot follow, or at a name in one's target; at any other error the system did not let it look. */
+const LINK_STOPS = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'EINVAL', NOT_UTF8]);
+
+/**
+ * The refusal of `file`, a path under confine of which it is not known where it leads (isInside), by the parameter `name`,
+ * with the path as `shown` writes it: its walk stops at a link makersmcp cannot follow, or in a folder the system does not let
+ * makersmcp look into, as one of another user, whom a launcher may run the kits as (LocalBackend).
+ */
+function unknownWay(name: string, shown: string, file: string, baseDir: string): string {
+  const why = walkDown(file).stop?.why;
+  if (why === undefined || LINK_STOPS.has(why)) {
+    return `${name}: ${shown} goes through a link makersmcp cannot follow, as one to a folder whose path is longer than the system takes or to a name that is not UTF-8, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such link.`;
+  }
+  return `${name}: ${shown} goes through a folder the system does not let makersmcp look into, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such folder.`;
+}
+
+/** Whether lstat finds a link at `file`, false where nothing is there or no kit can open it (opensNothing), and undefined where the system does not say. */
+function linkAt(file: string): boolean | undefined {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  } catch (error) {
+    return opensNothing(error) ? false : undefined;
+  }
 }
 
 /** Whether lstat finds a link at `file`; false where it finds nothing or cannot look. */
 function isLink(file: string): boolean {
-  try {
-    return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
-  } catch {
-    return false;
-  }
+  return linkAt(file) === true;
 }
 
 /**
@@ -1369,7 +1418,7 @@ export function buildCommand(
   const resolve = (name: string, value: string): string => {
     const full = resolvedPath(baseDir, value);
     const inside = context.confine ? isInside(baseDir, full, base()) : true;
-    if (inside === undefined) throw new ArgumentError(unfollowedLink(name, shownGiven(value), baseDir));
+    if (inside === undefined) throw new ArgumentError(unknownWay(name, shownGiven(value), full, baseDir));
     if (!inside) throw new ArgumentError(outsideBase(name, shownGiven(value), baseDir));
     return full;
   };
@@ -1378,7 +1427,8 @@ export function buildCommand(
   // a path the call gives is, before makersmcp looks at what it is: one outside, or one through a link makersmcp cannot
   // follow, is refused, and is asked only what the walk to its real path asks, lstat of each name and readlink of each link,
   // and where the walk stops at a name, whether the system finds the path down to that name (existsSync, which follows its
-  // links): makersmcp calls neither statSync nor openSync on it. Where the system finds nothing there, as at a link to a path
+  // links), and where the walk could not look at that name, whether it is there itself (lstat, nothingAtStop): makersmcp calls
+  // neither statSync nor openSync on it. Where the system finds nothing there, as at a link to a path
   // not there yet, the file is held by the path the walk reached through that link's target (stoppedAt), where the kit would
   // follow it once a kit or another program makes that path; a stop at a link whose target is not UTF-8 refuses the file
   // wherever that link lies, as makersmcp cannot follow it. Such files may be many thousands in a few folders, so each
@@ -1404,10 +1454,11 @@ export function buildCommand(
   };
   const own = path.resolve(baseDir);
   // With `links`, a file that lstat does not find a link at is left as it is, as one in a folder held already lies inside.
+  // One lstat may not look at, as in a folder that may be listed but not searched, may be a link, so it is refused.
   const held = (name: string, file: string, links = false): void => {
     if (!context.confine || file === own || file === base()) return;
     let link: boolean | undefined;
-    if (links && !(link = isLink(file))) return;
+    if (links && (link = linkAt(file)) === false) return;
     const folder = path.dirname(file);
     let at = folderWalk.get(folder);
     if (at === undefined) {
@@ -1416,10 +1467,11 @@ export function buildCommand(
       folderWalk.set(folder, (at = real === null ? null : { walk: walked.stop === undefined ? walked.walk : undefined, real }));
     }
     const refused = (inside: boolean | undefined) => new ArgumentError(
-      (inside === undefined ? unfollowedLink : outsideBase)(name, shownGivenPath(file, baseDir), baseDir),
+      inside === undefined ? unknownWay(name, shownGivenPath(file, baseDir), file, baseDir) : outsideBase(name, shownGivenPath(file, baseDir), baseDir),
     );
     if (at === null) throw refused(undefined);
-    link ??= isLink(file);
+    link ??= linkAt(file);
+    if (link === undefined) throw refused(undefined);
     let inside: boolean | undefined = liesIn(base(), path.join(at.real, path.basename(file)));
     if (link) {
       const real = at.walk === undefined ? followedPath(file, base()) : realOf(walks.walkDown(file, at.walk));
@@ -1729,9 +1781,12 @@ export function buildCommand(
     if (!param?.reads) continue;
     let named: Array<[string, string]>;
     try {
-      named = namedIn(file, param);
+      named = namedIn(file, param, context.confine);
     } catch (error) {
       if (error instanceof PastSizeError) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${PAST_SIZE}`);
+      if (error instanceof UnreadError) {
+        throw new ArgumentError(`${name}: the system does not let makersmcp read ${shownGivenPath(file, baseDir)}, so makersmcp cannot tell whether the files it names are inside ${baseDir}, the only folder this server reads from.`);
+      }
       if (error instanceof TooLargeError) {
         // Past the kit's own bound (readsMost), the kit would refuse the file too, and the refusal says so, with what it takes.
         if (param.readsMost === undefined) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${TOO_LARGE_TO_NAME}`);
@@ -2024,6 +2079,9 @@ export const TOO_LARGE_TO_NAME = 'is larger than 1 MB, too large for makersmcp t
 /** A JSON file a parameter's `reads` looks in that is larger than its readsMost, or MAX_NAMING_BYTES (namedIn). */
 class TooLargeError extends Error {}
 
+/** A JSON file a parameter's `reads` looks in that the system does not let makersmcp read under confine (namedIn). */
+class UnreadError extends Error {}
+
 /**
  * What a refusal says after the path of a file a call gives, one a file it gives names, or the
  * marker of a folder it gives, that gives more bytes than the size the system gives for it, as
@@ -2166,16 +2224,20 @@ function readBounded(file: string, most: number): Buffer | null | undefined {
  * where readsBom says the kit takes one off). Nothing when it is no regular file or is no JSON, which the
  * kit says itself (readBounded); TooLargeError when it is larger than the parameter's readsMost, or
  * MAX_NAMING_BYTES, as the files it names would go unchecked, and PastSizeError when it gives more
- * bytes than its size. A path longer than MOST_PATH_BYTES is left out, as no kit opens it. Each comes
+ * bytes than its size. One that cannot be read otherwise is left to the kit too, but for UnreadError
+ * under `confined`, as the kit may run as a user who can read it, and the files it names would go
+ * unchecked. A path longer than MOST_PATH_BYTES is left out, as no kit opens it. Each comes
  * with its place, for the files the kit reads next to it (besideFiles).
  */
-function namedIn(file: string, param: ParamDefinition): Array<[string, string]> {
+function namedIn(file: string, param: ParamDefinition, confined = false): Array<[string, string]> {
   const places = param.reads ?? [];
   let bytes: Buffer | null | undefined;
   try {
     bytes = readBounded(file, param.readsMost ?? MAX_NAMING_BYTES);
   } catch (error) {
     if (error instanceof PastSizeError) throw error;
+    // Gone since it was looked at, it names nothing.
+    if (confined && !['ENOENT', 'ENOTDIR'].includes(codeOf(error))) throw new UnreadError(file);
     return [];
   }
   if (bytes === undefined) throw new TooLargeError(file);

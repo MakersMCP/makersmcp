@@ -50,13 +50,17 @@ function contains(root: string, target: string): boolean {
 /**
  * A folder with its links resolved as the system resolves them, by its own realpath, or nothing
  * when it is not there: realpathSync reads a .. in a link's target by its text, where the system
- * takes the folder above the one the target reached.
+ * takes the folder above the one the target reached. Any other error is thrown, as it does not say
+ * that nothing is there: the system follows a link into folders whose own path is longer than it
+ * takes, and gives no path for them (ENAMETOOLONG).
  */
 function resolved(folder: string): string | undefined {
   try {
     return realpathSync.native(folder);
-  } catch {
-    return undefined;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    throw error;
   }
 }
 
@@ -89,18 +93,18 @@ function makeFolder(dir: string): void {
   mkdirSync(dir, { recursive: true });
 }
 
-/** What a folder reader could not read of what a kit saved: how many entries, and the first, with why. */
+/** What a folder reader could not read of what a kit saved: how many entries, and the first, with why, and whether that was the way its links lead (resolved). */
 export interface Unread {
   count: number;
-  first?: { path: string; code: string | undefined };
+  first?: { path: string; code: string | undefined; followed?: boolean };
 }
 
 /** Notes an entry the reader could not read, but for one gone since its folder was read, as a lock file or a work file is. */
-function noteUnread(unread: Unread | undefined, full: string, error: unknown): void {
+function noteUnread(unread: Unread | undefined, full: string, error: unknown, followed = false): void {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   if (!unread || code === 'ENOENT') return;
   unread.count += 1;
-  unread.first ??= { path: full, code };
+  unread.first ??= { path: full, code, ...(followed ? { followed } : {}) };
 }
 
 /**
@@ -110,11 +114,11 @@ function noteUnread(unread: Unread | undefined, full: string, error: unknown): v
  */
 export function unreadWords(unread: Unread | undefined): string | undefined {
   if (!unread?.count || !unread.first) return undefined;
-  const { path: first, code } = unread.first;
+  const { path: first, code, followed } = unread.first;
   const bytes = Buffer.byteLength(first, 'utf8');
   const long = (than: string) => `its path is ${bytes.toLocaleString('en-US')} bytes, longer than the ${than}`;
   const why = bytes > PATH_MOST ? long(`${PATH_MOST.toLocaleString('en-US')} a path may have`)
-    : code === 'ENAMETOOLONG' ? long('system takes')
+    : code === 'ENAMETOOLONG' ? (followed ? 'its path, each link on it followed, is longer than the system takes' : long('system takes'))
       : code === 'EACCES' || code === 'EPERM' ? 'makersmcp may not read it' : `the system would not read it${code ? ` (${code})` : ''}`;
   const many = unread.count === 1 ? 'an entry' : `${unread.count.toLocaleString('en-US')} entries`;
   return `makersmcp could not read ${many} of what the kit saved, so the files above may not be all of them: ${shownPath(first)}, as ${why}.`;
@@ -126,18 +130,29 @@ export function unreadWords(unread: Unread | undefined): string | undefined {
  * `visit` returns false. Hidden files and node_modules are left out, and so are links, and
  * no folder is entered through one. With `within`, for a folder a kit wrote under confine,
  * a folder that leads out of `within`, like one a kit swapped for a link, is not looked
- * in: given such a folder, it visits nothing. Gives whether it looked at every entry,
- * which it does not when there are more than MAX_ENTRIES: it stops at the one past them.
+ * in: given such a folder, it visits nothing. One of which the system does not say where it
+ * leads (resolved) is not looked in either, and noted as unread. Gives whether it looked at
+ * every entry, which it does not when there are more than MAX_ENTRIES: it stops at the one
+ * past them.
  */
 function eachFile(folder: string, within: string | undefined, visit: (relative: string, stat: Stats) => boolean, unread?: Unread): boolean {
-  const root = within === undefined ? undefined : resolved(within);
+  // Where a folder leads as the system says, or nothing where it is not there or the system does not say, which is noted.
+  const leads = (dir: string): string | undefined => {
+    try {
+      return resolved(dir);
+    } catch (error) {
+      noteUnread(unread, dir, error, true);
+      return undefined;
+    }
+  };
+  const root = within === undefined ? undefined : leads(within);
   if (within !== undefined && root === undefined) return true;
   const queue = [folder];
   let seen = 0;
   while (queue.length) {
     const dir = queue.shift()!;
     if (root !== undefined) {
-      const real = resolved(dir);
+      const real = leads(dir);
       if (real === undefined || !contains(root, real)) continue;
     }
     let entries;

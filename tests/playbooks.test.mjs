@@ -5287,15 +5287,18 @@ test('docs/kits.md says what stops a kit that makes a folder again for another a
 // Where docs/kits.md says when a job does not start while another runs, it names the files a kit reads in a folder given or beside a
 // file, which the running jobs are held against too (BuiltCommand.reads in src/args.ts); where it says what the copy of `from` keeps,
 // it says that a path makersmcp would follow more than MOST_LINKS links to read stops the kit; and where it says how a file a kit
-// reads is refused for its kind, it says that under confine one outside baseDir gets the words of a path the call gives instead.
+// reads is refused for its kind, it says that under confine one outside baseDir, or whose path goes through a link or a folder makersmcp cannot follow,
+// gets the words of a path the call gives instead, and that a JSON file makersmcp may not read refuses the call.
 // tests/server.test.mjs holds all three.
 test('docs/kits.md says a running job holds back a call whose kit reads a file of its in a folder or beside a file, the links makersmcp follows for the copy, and what confine does to a file a kit reads', () => {
   const source = readFileSync(path.join(here, '..', 'src', 'args.ts'), 'utf8');
   assert.match(source, /^const MOST_LINKS = 40;/m, 'docs/kits.md says 40 links');
+  assert.ok(source.includes('return `${name}: ${shown} goes through a folder the system does not let makersmcp look into, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such folder.`;'), 'the words of a folder makersmcp may not look into');
+  assert.ok(source.includes('`${name}: the system does not let makersmcp read ${shownGivenPath(file, baseDir)}, so makersmcp cannot tell whether the files it names are inside ${baseDir}, the only folder this server reads from.`'), 'the words of a JSON file makersmcp may not read');
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
   assert.ok(doc.includes("nor while another writes in a folder that holds a file the call gives, one a file it gives names by a parameter's `reads`, or one the kit reads in a folder given or beside such a file, by a parameter's `inFolder` or `beside` or as the marker of a folder it copies, there or not, since that job may still change it."), 'the files held');
   assert.ok(doc.includes('makersmcp reads them the same way, and where it would follow more than 40 links to read one it needs, of this folder, of the folder given or of a link to a folder in either, it cannot tell what the copy keeps and does not start the kit.'), 'the links');
-  assert.ok(doc.includes("Under `LocalBackend`'s `confine`, a file of these that is outside `baseDir`, or whose path goes through a link makersmcp cannot follow, is refused in the words a path the call gives gets for it, and makersmcp does not open it or say what it is."), 'confine');
+  assert.ok(doc.includes("Under `LocalBackend`'s `confine`, a file of these that is outside `baseDir`, or whose path goes through a link makersmcp cannot follow or a folder the system does not let it look into, is refused in the words a path the call gives gets for it, and makersmcp does not open it or say what it is. So is a call whose JSON file the system does not let makersmcp read, as a kit run as another user may read it: makersmcp could not check the files it names."), 'confine');
 });
 
 // Where docs/kits.md says what a call that replaces or copies a folder is refused for, it says the limits the checks meet there, with
