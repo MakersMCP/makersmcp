@@ -56,7 +56,7 @@ fit_voice {"voice": "https://example.com/take.mp3", "cues": "job:<job_id>/steps.
 2. Read `VOICE.md`: where each line landed, and in its warnings each line that does not fit and the time it needs. Only the user can give a shorter line or more time for its step: tell them which and by how much.
 3. Show `wave.png`.
 <!-- with check_video -->
-4. Measure `mix.mp4` with `check_video`, `lufs` the loudness the fit was given, none where `VOICE.md` says `mix.wav` is under it on purpose, and the stretches `VOICE.md` gives after --allow as `allow`; they pass a black or still picture too.
+4. Measure `mix.mp4` with `check_video`, `lufs` the loudness the fit was given, none where `VOICE.md` says `mix.wav` is under it on purpose, and the `allow` `VOICE.md` gives, which passes a black or still picture too.
 <!-- local -->
 ```call
 check_video {"film": "audio/vo/mix.mp4", "lufs": -16}
@@ -165,10 +165,11 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "Give one file per": the line files and the cues differ in count; ask which belong.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for a JSON list given as `cues`: a file there has the list's name, and the kit would read that file in place of the list, so give ./ before the name to use it, or rename it to use the text.
 - "<kit> takes a file here only up to <n> MB", for `cues`: no cues file is larger than {fact:voiceoverfit.cues_mb} MB, so ask the user which file holds the cues.
-- "voiceoverfit keeps each open from the look that tells it to the end of the run": the folder holds more line files than this machine lets a run keep open. Ask the user to join them into one take, or to raise the limit of open files for the client.
+- "voiceoverfit keeps each open from the look that tells it to the end of the run": more line files than this machine lets a run keep open: ask the user to join them into one take or raise the client's limit of open files.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
 - "another folder came in the place of the run's hidden folder": something else wrote in that folder while the run worked, and nothing of the run's went in. Tell the user, and run again with another `out_dir`.
-- "voiceoverfit needs ffmpeg" or "voiceoverfit needs ffprobe": ask the user to install ffmpeg, which comes with ffprobe, or set FFMPEG_PATH and FFPROBE_PATH in this server's settings.
+- "it is a link, and voiceoverfit writes to no folder through one" or "is a link that leads out of the folder voiceoverfit runs in": give `out_dir` the folder the link leads to.
+- "voiceoverfit needs ffmpeg" or "voiceoverfit needs ffprobe": the troubleshooting topic.
 - "musicfit failed": musicfit's own words follow, as for a track that is silent: ask the user for another track.
 <!-- end -->
 <!-- hosted -->

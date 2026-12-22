@@ -4859,38 +4859,41 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   }
 });
 
-// musicfit 0.3.2 writes to no folder through a link that could lead a run elsewhere, as a project or an archive can bring one (out.js
-// throughLink), where 0.3.1 wrote, replaced and removed files behind it. Such a run fails as a job, so the music topic says what to
-// give on the user's own machine, and nothing hosted, where no call gives a folder.
-test('music says what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed musicfit refuses it, on the user\'s own machine alone', async () => {
-  const definition = loadKitDefinitions().find(kit => kit.kit === 'musicfit');
-  const out = path.join(resolveKit(definition).dir, 'skills', 'musicfit', 'scripts', 'lib', 'out.js');
-  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-music-')));
-  try {
-    for (const name of ['base', 'base/fits', 'elsewhere']) mkdirSync(path.join(root, name));
-    symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'base', 'link'));
-    symlinkSync('fits', path.join(root, 'base', 'inside'));
-    // What the kit says of a folder, run in base/, in a call's own words: --out is out_dir there.
-    const said = folder => {
-      const code = 'try { require(process.argv[1]).writable(process.argv[2]); } catch (error) { process.stdout.write(error.message); }';
-      const run = spawnSync(process.execPath, ['-e', code, out, folder], { cwd: path.join(root, 'base'), encoding: 'utf8' });
-      assert.equal(run.stderr, '');
-      return inParameterWords(run.stdout, flagWords(definition));
-    };
-    const through = said('link');
-    const below = said('link/fit');
-    assert.equal(through, 'Cannot write to link: it is a link, and musicfit writes to no folder through one: give the folder itself as out_dir');
-    assert.equal(below, 'Cannot write to link/fit: link, on its way, is a link that leads out of the folder musicfit runs in: give the folder itself as out_dir');
-    assert.deepEqual([said('fits'), said('inside/fit'), said(path.join(root, 'elsewhere', 'fit'))], ['', '', '']);
-    const line = '- "it is a link, and musicfit writes to no folder through one" or "is a link that leads out of the folder musicfit runs in": give `out_dir` the folder the link leads to.';
-    const [first, second] = doubleQuoted(line);
-    assert.ok(quotedPattern(first).test(through) && quotedPattern(second).test(below));
-    for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
-      const wrong = sections(await readTopics(options, ['music'])).find(section => section.heading === 'When something goes wrong').text.split('\n');
-      assert.deepEqual(wrong.filter(entry => /\ba link\b/.test(entry)), options.where ? [] : [line], JSON.stringify(options));
+// musicfit 0.3.2 and voiceoverfit 0.2.6 write to no folder through a link that could lead a run elsewhere, as a project or an archive
+// can bring one (out.js throughLink), where the releases before wrote, replaced and removed files behind it. Such a run fails as a
+// job, so the music and the voiceover topics say what to give on the user's own machine, and nothing hosted, where no call gives a
+// folder.
+test('music and voiceover say what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kits refuse it, on the user\'s own machine alone', async () => {
+  for (const [kit, topic] of [['musicfit', 'music'], ['voiceoverfit', 'voiceover']]) {
+    const definition = loadKitDefinitions().find(entry => entry.kit === kit);
+    const out = path.join(resolveKit(definition).dir, 'skills', kit, 'scripts', 'lib', 'out.js');
+    const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
+    try {
+      for (const name of ['base', 'base/fits', 'elsewhere']) mkdirSync(path.join(root, name));
+      symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'base', 'link'));
+      symlinkSync('fits', path.join(root, 'base', 'inside'));
+      // What the kit says of a folder, run in base/, in a call's own words: --out is out_dir there.
+      const said = folder => {
+        const code = 'try { require(process.argv[1]).writable(process.argv[2]); } catch (error) { process.stdout.write(error.message); }';
+        const run = spawnSync(process.execPath, ['-e', code, out, folder], { cwd: path.join(root, 'base'), encoding: 'utf8' });
+        assert.equal(run.stderr, '', kit);
+        return inParameterWords(run.stdout, flagWords(definition));
+      };
+      const through = said('link');
+      const below = said('link/fit');
+      assert.equal(through, `Cannot write to link: it is a link, and ${kit} writes to no folder through one: give the folder itself as out_dir`);
+      assert.equal(below, `Cannot write to link/fit: link, on its way, is a link that leads out of the folder ${kit} runs in: give the folder itself as out_dir`);
+      assert.deepEqual([said('fits'), said('inside/fit'), said(path.join(root, 'elsewhere', 'fit'))], ['', '', ''], kit);
+      const line = `- "it is a link, and ${kit} writes to no folder through one" or "is a link that leads out of the folder ${kit} runs in": give \`out_dir\` the folder the link leads to.`;
+      const [first, second] = doubleQuoted(line);
+      assert.ok(quotedPattern(first).test(through) && quotedPattern(second).test(below), kit);
+      for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+        const wrong = sections(await readTopics(options, [topic])).find(section => section.heading === 'When something goes wrong').text.split('\n');
+        assert.deepEqual(wrong.filter(entry => entry.includes('is a link that leads out of')), options.where ? [] : [line], `${topic}, ${JSON.stringify(options)}`);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
   }
 });
 
