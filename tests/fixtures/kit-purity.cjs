@@ -36,6 +36,18 @@
 // loader reads the script's files and resolves its modules, and that is no
 // act.
 //
+// Noted, and no act: at load, the clock read (Date.now, a Date of now,
+// performance.now, process.hrtime and uptime) and an object of Intl made,
+// as a kit may read the time or make a list of words once as it loads; and
+// at load and in the build, a list of addresses or an address made in
+// memory (net.BlockList, net.SocketAddress), which reaches nothing outside
+// the process, and an Intl.Segmenter of graphemes, which splits a text by
+// Unicode's own rules (UAX #29) whatever the machine's language, with each
+// segment() of it in the build. Everything else of these is an act in the
+// build, whose verdict holds whatever the time or the machine: the clock
+// read, any other object of Intl made, a function of Intl called, and each
+// use of an object of Intl, one made at load too.
+//
 // State, compared before and after the load and after the build: every
 // own property, its symbols too, of the global object, of each built-in
 // constructor and its prototype and of the hidden intrinsics, of the
@@ -69,6 +81,9 @@ for (const event of ["unhandledRejection", "uncaughtException"]) process.on(even
 const STUB = "PURE STUB ";
 let phase = "setup";
 const acts = [];
+// What a load or a build did that is no act: an object made in memory, and
+// at load the clock and the machine's language read once.
+const noted = [];
 
 // Whether a call comes from Node's own module loader, as require reads and
 // resolves the script's files while it loads: a frame of the loader on the
@@ -97,14 +112,27 @@ function fromNode() {
   return caller.startsWith("node:");
 }
 
-// An act: noted at load, but for the loader's own, and in the build noted
-// and refused. An end of the process is refused at load too, so the
-// fixture lives to say so.
-function act(what, ends = false) {
+// What a call of a watched function is, by its `kind`: an "act", noted at
+// load, but for the loader's own, and in the build noted and refused; an
+// "end" of the process, refused at load too, so the fixture lives to say
+// so; a read of the "machine", its clock or its language, only noted at
+// load, where a kit may read it once, and an act in the build, whose
+// verdict holds whatever the time or the machine; and an object made in
+// "memory" alone, as a list of addresses or a Segmenter of graphemes, noted
+// at load and in the build, no act at either.
+function act(what, kind = "act") {
   if (phase === "load" && !fromLoader()) {
+    if (kind === "machine" || kind === "memory") {
+      noted.push(`load: ${what}`);
+      return;
+    }
     acts.push(`load: ${what}`);
-    if (ends) throw new Error(`${STUB}${what}`);
+    if (kind === "end") throw new Error(`${STUB}${what}`);
   } else if (phase === "build") {
+    if (kind === "memory") {
+      noted.push(`build: ${what}`);
+      return;
+    }
     acts.push(`build: ${what}`);
     throw new Error(`${STUB}${what}`);
   }
@@ -118,7 +146,7 @@ const shown = (args) => (typeof args[0] === "string" ? `(${args[0].slice(0, 60)}
 // each call and each construction as an act. A function two modules share
 // is watched once.
 const proxies = new WeakMap();
-function watch(label, target, keys = Reflect.ownKeys(target), ends = false) {
+function watch(label, target, keys = Reflect.ownKeys(target), kind = "act") {
   for (const key of keys) {
     const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
     let fn;
@@ -134,21 +162,28 @@ function watch(label, target, keys = Reflect.ownKeys(target), ends = false) {
         apply(to, self, args) {
           // Node emits the process's events itself, as a rejection a
           // stub's throw left unhandled: the kit's own emits are its acts.
-          if (!(name === "process.emit" && fromNode())) act(`${name}${shown(args)}`, ends);
+          if (!(name === "process.emit" && fromNode())) act(`${name}${shown(args)}`, kind);
           return Reflect.apply(to, self, args);
         },
         construct(to, args, made) {
-          act(`new ${name}${shown(args)}`, ends);
+          act(`new ${name}${shown(args)}`, name === "Intl.Segmenter" && ofGraphemes(() => Reflect.construct(to, args)) ? "memory" : kind);
           return Reflect.construct(to, args, made === proxy ? to : made);
         },
       });
       proxies.set(fn, proxy);
       proxies.set(proxy, proxy);
-      watch(name, fn, Reflect.ownKeys(fn).filter((inner) => inner !== "prototype" && inner !== "constructor"), ends);
+      watch(name, fn, Reflect.ownKeys(fn).filter((inner) => inner !== "prototype" && inner !== "constructor"), kind);
     }
     Reflect.defineProperty(target, key, descriptor && "value" in descriptor ? { ...descriptor, value: proxies.get(fn) } : { value: proxies.get(fn), writable: true, configurable: true, enumerable: Boolean(descriptor && descriptor.enumerable) });
   }
 }
+
+// Node warns where a property it calls deprecated is read, as Node 24 does
+// of fs.F_OK, and writes the warning a turn later, which would stand as an
+// act of the load. The reads the fixture itself makes to set up, from here
+// to the first snapshot, give none; one the script reads does.
+const deprecations = Reflect.getOwnPropertyDescriptor(process, "noDeprecation");
+process.noDeprecation = true;
 
 // The globals and the properties of process that Node makes when first
 // read, read now, so that a script reading one changes nothing here; but
@@ -172,6 +207,10 @@ for (const key of Reflect.ownKeys(process)) {
 // The modules that reach outside the process or read the machine.
 const MODULES = ["os", "net", "tls", "http", "https", "http2", "dns", "dgram", "child_process", "cluster", "worker_threads", "inspector", "v8", "tty", "trace_events", "timers", "timers/promises"];
 const modules = new Map([["fs", fs], ["fs/promises", fs.promises], ["dns/promises", require("node:dns").promises], ["module", Module], ...MODULES.map((name) => [name, require(`node:${name}`)])]);
+// Lists of addresses and an address read from text, made in memory, which
+// reach nothing outside the process: watched first, so the module's watch
+// below keeps their kind.
+watch("net", modules.get("net"), ["BlockList", "SocketAddress"], "memory");
 for (const [name, target] of modules) watch(name, target);
 const crypto = require("node:crypto");
 watch("crypto", crypto, Reflect.ownKeys(crypto).filter((key) => typeof key === "string" && /random|generate|^p?rng$/i.test(key)));
@@ -188,8 +227,9 @@ if (dispatcher && typeof dispatcher === "object") watch("undici", dispatcher, ["
 // The process: its listeners and events, its end and signals, its ids,
 // folder, umask, native code, warnings, reports, memory and clock, its
 // queued tasks, and the reads of its pid, ppid, argv and execArgv.
+watch("process", process, ["hrtime", "uptime"], "machine");
 watch("process", process, ["on", "addListener", "once", "prependListener", "prependOnceListener", "off", "removeListener", "removeAllListeners", "setMaxListeners", "emit", "chdir", "cwd", "umask", "dlopen", "binding", "_linkedBinding", "emitWarning", "setuid", "setgid", "seteuid", "setegid", "setgroups", "initgroups", "getuid", "geteuid", "getgid", "getegid", "getgroups", "setSourceMapsEnabled", "setUncaughtExceptionCaptureCallback", "nextTick", "hrtime", "uptime", "cpuUsage", "memoryUsage", "resourceUsage", "availableMemory", "constrainedMemory", "loadEnvFile", "getBuiltinModule", "getActiveResourcesInfo", "ref", "unref"]);
-watch("process", process, ["exit", "reallyExit", "kill", "abort"], true);
+watch("process", process, ["exit", "reallyExit", "kill", "abort"], "end");
 watch("process.report", process.report, ["getReport", "writeReport"]);
 for (const key of ["pid", "ppid", "argv", "execArgv"]) {
   let value = process[key];
@@ -219,21 +259,23 @@ watch("globalThis", globalThis, ["setTimeout", "setInterval", "setImmediate", "q
 
 // The clock, and the time zone and the language of the machine.
 const RealDate = Date;
-watch("Date", RealDate, ["now", "parse"]);
+watch("Date", RealDate, ["now"], "machine");
+watch("Date", RealDate, ["parse"]);
 watch("Date.prototype", RealDate.prototype, ["getDate", "getDay", "getFullYear", "getHours", "getMinutes", "getMonth", "getTimezoneOffset", "getYear", "setDate", "setFullYear", "setHours", "setMinutes", "setMonth", "setYear", "toDateString", "toString", "toTimeString", "toLocaleString", "toLocaleDateString", "toLocaleTimeString"]);
 const LocalDate = new Proxy(RealDate, {
   apply(to, self, args) {
-    act("Date()");
+    act("Date()", "machine");
     return Reflect.apply(to, self, args);
   },
   construct(to, args, made) {
-    // Now, or a time read in the machine's own time zone.
-    if (args.length !== 1 || typeof args[0] === "string") act(`new Date${shown(args)}`);
+    // Now, the clock, or a time read in the machine's own time zone.
+    if (args.length === 0) act("new Date()", "machine");
+    else if (args.length > 1 || typeof args[0] === "string") act(`new Date${shown(args)}`);
     return Reflect.construct(to, args, made === LocalDate ? to : made);
   },
 });
 globalThis.Date = LocalDate;
-watch("performance", performance, ["now"]);
+watch("performance", performance, ["now"], "machine");
 // The machine as navigator gives it: its processors, language and system.
 for (const key of ["hardwareConcurrency", "language", "languages", "platform", "userAgent"]) {
   if (!(key in navigator)) continue;
@@ -247,7 +289,44 @@ for (const key of ["hardwareConcurrency", "language", "languages", "platform", "
     },
   });
 }
-watch("Intl", Intl);
+// Whether the Segmenter `given` returns splits a text into graphemes, as
+// one does by default.
+const { resolvedOptions, segment } = Intl.Segmenter.prototype;
+function ofGraphemes(given) {
+  try {
+    return Reflect.apply(resolvedOptions, given(), []).granularity === "grapheme";
+  } catch {
+    return false;
+  }
+}
+// Each use in the build of an object of Intl, made there or at load, where
+// it was noted: a method of its prototype called, a getter read, and a
+// function a getter gave called, as a Collator's compare taken at load.
+function used(name, fn, read = false) {
+  if (!proxies.has(fn)) {
+    proxies.set(
+      fn,
+      new Proxy(fn, {
+        apply(to, self, args) {
+          if (phase === "build") act(read ? `${name} read` : `${name}${shown(args)}`, to === segment && ofGraphemes(() => self) ? "memory" : "machine");
+          const given = Reflect.apply(to, self, args);
+          return typeof given === "function" ? used(name, given) : given;
+        },
+      }),
+    );
+  }
+  return proxies.get(fn);
+}
+for (const name of Reflect.ownKeys(Intl)) {
+  const { prototype } = Object(Intl[name]);
+  for (const key of prototype ? Reflect.ownKeys(prototype) : []) {
+    const descriptor = Reflect.getOwnPropertyDescriptor(prototype, key);
+    const held = "value" in descriptor ? "value" : "get";
+    if (key === "constructor" || typeof descriptor[held] !== "function") continue;
+    Reflect.defineProperty(prototype, key, { ...descriptor, [held]: used(`Intl.${String(name)}.prototype.${String(key)}`, descriptor[held], held === "get") });
+  }
+}
+watch("Intl", Intl, Reflect.ownKeys(Intl), "machine");
 watch("String.prototype", String.prototype, ["localeCompare", "toLocaleLowerCase", "toLocaleUpperCase"]);
 for (const [label, prototype] of [["Number.prototype", Number.prototype], ["BigInt.prototype", BigInt.prototype], ["Array.prototype", Array.prototype]]) watch(label, prototype, ["toLocaleString"]);
 
@@ -412,6 +491,8 @@ const UNSETTLED = Symbol("unsettled");
 // A value as the report gives it: as JSON writes it, a bigint as text.
 const text = (value) => json(value, (key, inner) => (typeof inner === "bigint" ? `${inner}n` : inner));
 
+if (deprecations) Reflect.defineProperty(process, "noDeprecation", deprecations);
+else delete process.noDeprecation;
 const before = snapshot();
 phase = "load";
 let kit;
@@ -426,6 +507,7 @@ try {
   phase = "setup";
   const loaded = snapshot();
   const loadActs = acts.splice(0);
+  const loadNoted = noted.splice(0);
   const outcomes = [];
   if (kit && typeof kit.build === "function") {
     for (const { object, argv } of corpus) {
@@ -453,8 +535,8 @@ try {
   const report = {
     exports: kit ? Object.keys(kit) : [],
     loadError,
-    load: { acts: loadActs, changed: changes(before, loaded) },
-    build: { acts: acts.splice(0), changed: changes(loaded, built), outcomes },
+    load: { acts: loadActs, noted: loadNoted, changed: changes(before, loaded) },
+    build: { acts: acts.splice(0), noted: noted.splice(0), changed: changes(loaded, built), outcomes },
   };
   writeSync(1, `${json(report)}\n`);
   // A handle the kit left open would keep the process; the fixture ends it

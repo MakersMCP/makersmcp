@@ -1219,19 +1219,16 @@ test('a kit file\'s judged is true or false, for a kit whose input is params', (
 // Each kit's main script, required in a fresh process and never as main, does no act and changes nothing there, and its build
 // judges each call of a corpus with no act and no change either, each way out of the process stubbed to throw, settles in a turn
 // of the event loop, and ends each call as it does here, in this process, where nothing is stubbed: the purity fixture of the
-// kits, the same file in each of them (tests/fixtures/kit-purity.cjs, musicfit's test/fixtures/pure.js of fcebcf3), which watches
-// every module that reaches outside the process or reads the machine, fetch, process.env, the process's listeners, folder, clock,
-// ids and streams, the clock, the machine's time zone and language, randomness and a module loaded in the build, and every own
-// property of the global object, of its built-ins and of process, with the handles the process holds by kind. A kit whose load or
-// build is not pure yet is held so, apart, with the kinds of act its load does, until its release; its judgement runs in the
-// worker meanwhile, held to the worker's time and memory, where the worker's own watch of the load (src/judge-worker.ts) refuses
-// only what changes the process or reaches outside it, not a read of the clock or an address list made in memory.
+// kits (tests/fixtures/kit-purity.cjs, musicfit's test/fixtures/pure.js of cac0f02), which watches every module that reaches
+// outside the process or reads the machine, fetch, process.env, the process's listeners, folder, clock, ids and streams, the
+// clock, the machine's time zone and language, randomness and a module loaded in the build, and every own property of the global
+// object, of its built-ins and of process, with the handles the process holds by kind. What it only notes is no act: the clock
+// read and an object of Intl made as the kit loads, an address list made in memory and a Segmenter of graphemes, which the worker's
+// own watch of the load (src/judge-worker.ts) lets by too. A kit whose build is not pure yet is held so, apart, until its release;
+// its judgement runs in the worker meanwhile, held to the worker's time and memory.
 const IMPURE = {
-  easybrandkit: { release: 'its next round', load: ['load: Date.now()', 'load: new net.BlockList()', 'load: net.SocketAddress.isSocketAddress()'] },
-  easycaptionkit: { release: 'its next round', load: ['load: new Intl.Segmenter()'] },
   // Its build requires lib/demo.js once a demo is asked for, until its open round has build() require nothing.
-  easyscreenshotkit: { release: 'its open round', load: ['load: Date.now()', 'load: new net.BlockList()', 'load: net.SocketAddress.isSocketAddress()'], build: true },
-  'launch-film': { release: 'its next round', load: ['load: new net.BlockList()', 'load: net.SocketAddress.isSocketAddress()'] },
+  easyscreenshotkit: { release: 'its open round', build: true },
 };
 const HARNESS = fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url));
 /**
@@ -1246,8 +1243,6 @@ function purity(script, corpus, folder) {
   assert.equal(run.status, 0, `${script}: ${run.stderr}`);
   return { ...JSON.parse(run.stdout), stderr: run.stderr };
 }
-/** The kinds of act a report names, each once, without what it was given. */
-const actKinds = acts => [...new Set(acts.map(each => each.replace(/\(.*\)$/, '()')))];
 /** A value as the purity fixture's report gives what a build returned: as JSON writes it, a bigint as text. */
 const builtText = value => JSON.stringify(value, (key, inner) => (typeof inner === 'bigint' ? `${inner}n` : inner));
 test('each kit\'s main script loads with no act and no change, and its build judges each call with none and ends it as here, but those held apart', { timeout: 180_000 }, async () => {
@@ -1282,10 +1277,7 @@ test('each kit\'s main script loads with no act and no change, and its build jud
       const impure = IMPURE[kit.kit];
       assert.equal(report.loadError, undefined, kit.kit);
       assert.equal(report.stderr, '', kit.kit);
-      assert.deepEqual(report.load.changed, [], `${kit.kit}: its load changed ${report.load.changed.join(', ')}`);
-      const loadActs = actKinds(report.load.acts);
-      if (impure?.load && !loadActs.length) assert.fail(`${kit.kit}'s load does no act now: take it off IMPURE`);
-      assert.deepEqual(loadActs, impure?.load ?? [], `${kit.kit}: its load did ${loadActs.join(', ')}`);
+      assert.deepEqual([report.load.acts, report.load.changed], [[], []], `${kit.kit}: its load did ${[...report.load.acts, ...report.load.changed].slice(0, 5).join(', ')}`);
       if (impure?.build) assert.ok(report.build.acts.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
       else assert.deepEqual([report.build.acts, report.build.changed], [[], []], `${kit.kit}: its build did ${[...report.build.acts, ...report.build.changed].slice(0, 5).join(', ')}`);
       // Each call ends there as here, where nothing is stubbed, but in a build held apart, whose act is stubbed there.
@@ -1310,10 +1302,11 @@ test('each kit\'s main script loads with no act and no change, and its build jud
 
 // The purity fixture finds each act a build makes, each change and act of a load, a build that waits on something outside the
 // call, a load that leaves a handle open or ends the process, and nothing in a kit with no act, with small kits of its own made
-// here, as its own test in musicfit holds it (test/pure.test.js of fcebcf3), the acts the verify of b4e1bdc found the earlier
+// here, as its own test in musicfit holds it (test/pure.test.js of cac0f02), the acts the verify of b4e1bdc found the earlier
 // fixture of makersmcp's missed among them: fetch, new fs.ReadStream, new net.Socket().connect, new dns.Resolver() and new Worker in
 // a build, and at a load a timer from require('timers'), Object.prototype polluted, JSON.parse replaced, and process.umask and
-// process.title set.
+// process.title set. What a load may read once or make in memory is noted, no act, and the clock and the machine's language stay
+// acts in a build, whose verdict holds whatever the time or the machine.
 /** A kit of the test's own in `folder`, beside a JSON file and a module to load: `top` runs as it loads, and its build the act its call names. */
 function standIn(folder, top, acts = []) {
   mkdirSync(folder, { recursive: true });
@@ -1351,7 +1344,8 @@ const BUILD_ACTS = [
   ['globalThis[Symbol.for("undici.globalDispatcher.1")].dispatch({ origin: "http://127.0.0.1:9", path: "/", method: "GET" }, {})', /^build: undici\.dispatch\(\)$/],
   ['require("./data.json")', /^build: module\._load\(\.\/data\.json\)$/],
   ['require("node:path")', /^build: module\._load\(node:path\)$/],
-  ['require.resolve("./data.json")', /^build: module\._resolveFilename\(\.\/data\.json\)$/],
+  // By the loader's own function in Node 22, by its hooks in Node 24.
+  ['require.resolve("./data.json")', /^build: module(\._resolveFilename| resolved)\(\.\/data\.json\)$/],
   ['process.getBuiltinModule("node:fs")', /^build: process\.getBuiltinModule\(node:fs\)$/],
   ['import("./data.mjs")', /^build: module resolved\(\.\/data\.mjs\)$/],
   ['process.env.HOME', /^build: process\.env\.HOME read$/],
@@ -1396,6 +1390,7 @@ const BUILD_ACTS = [
   ['crypto.randomBytes(4)', /^build: crypto\.randomBytes\(4\)$/],
   ['crypto.randomUUID()', /^build: crypto\.randomUUID\(\)$/],
   ['globalThis.crypto.getRandomValues(new Uint8Array(4))', /^build: crypto(\.webcrypto)?\.getRandomValues\(\)$/],
+  ['globalThis.crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"])', /^build: crypto\.subtle\.generateKey\(/],
   ['"a".localeCompare("b")', /^build: String\.prototype\.localeCompare\(b\)$/],
   ['(1234.5).toLocaleString()', /^build: Number\.prototype\.toLocaleString\(\)$/],
   ['new Intl.DateTimeFormat()', /^build: new Intl\.DateTimeFormat\(\)$/],
@@ -1459,11 +1454,17 @@ Error.prepareStackTrace = (error, frames) => String(frames.length);`;
     assert.deepEqual(waits.build.acts, ["build: a promise not settled once the build's own work was done"]);
     assert.deepEqual([waits.load.acts, waits.load.changed], [['load: timers.setInterval()'], ['handles opened: Timeout']]);
     assert.equal(waits.stderr, 'pure.js: the kit left a handle open (Timeout), so the fixture ends the process itself\n');
+    const noted = purity(standIn(path.join(folder, 'noted'), "const list = new net.BlockList(); list.addAddress('10.0.0.1'); const began = Date.now(); const words = new Intl.Segmenter('en', { granularity: 'word' });",
+      ['Date.now()', 'new net.BlockList()', 'words.segment("a b")']), [{ argv: ['0'] }, { argv: ['1'] }, { argv: ['2'] }], folder);
+    assert.deepEqual([noted.loadError, noted.load.acts, noted.load.changed], [undefined, [], []]);
+    for (const each of ['load: new net.BlockList()', 'load: Date.now()', 'load: new Intl.Segmenter(en)']) assert.ok(noted.load.noted.includes(each), `${each} in ${JSON.stringify(noted.load.noted)}`);
+    assert.deepEqual([noted.build.acts, noted.build.noted], [['build: Date.now()', 'build: Intl.Segmenter.prototype.segment(a b)'], ['build: new net.BlockList()']]);
+    assert.deepEqual(noted.build.outcomes.map(each => each.refused), ['PURE STUB Date.now()', undefined, 'PURE STUB Intl.Segmenter.prototype.segment(a b)']);
     const ends = purity(standIn(path.join(folder, 'ends'), 'process.exit(0);'), [{ object: {} }], folder);
     assert.match(ends.loadError, /^PURE STUB process\.exit\(0\)$/);
     assert.deepEqual(ends.load.acts, ['load: process.exit(0)']);
     const clean = purity(standIn(path.join(folder, 'clean'), 'const leak = new Date(0).getTime() + Date.UTC(2026, 0, 1) + Number("1.5");'), [{ object: {} }, { object: { a: 1 } }], folder);
-    assert.deepEqual([clean.loadError, clean.load, clean.build.acts, clean.build.changed, clean.stderr], [undefined, { acts: [], changed: [] }, [], [], '']);
+    assert.deepEqual([clean.loadError, clean.load, clean.build.acts, clean.build.noted, clean.build.changed, clean.stderr], [undefined, { acts: [], noted: [], changed: [] }, [], [], [], '']);
     assert.deepEqual(clean.build.outcomes, [{ taken: '{"pure":true}' }, { taken: '{"pure":true}' }]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
