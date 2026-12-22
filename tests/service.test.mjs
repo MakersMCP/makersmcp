@@ -779,10 +779,12 @@ test('a call is judged and run where the folder makersmcp runs in was removed, o
     const project = path.join(root, 'project');
     const saves = path.join(root, 'saves');
     const remove = () => rmSync(project, { recursive: true });
-    // A folder of 4,096 bytes, made and entered one name at a time, as no path names it whole.
+    // A folder of 4,096 bytes, made and entered one name at a time, as no path names it whole. The last name takes a letter and the
+    // slash before it, so one before it leaves room for both, wherever the temp folder is.
     const enterDeep = () => {
       for (let at = Buffer.byteLength(project); at < 4096;) {
-        const name = 'n'.repeat(Math.min(200, 4096 - at - 1));
+        const left = 4096 - at;
+        const name = 'n'.repeat(left === 202 ? 199 : Math.min(200, left - 1));
         mkdirSync(name);
         process.chdir(name);
         at += 1 + name.length;
