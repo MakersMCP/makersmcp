@@ -710,11 +710,15 @@ test('started in a folder the system gives no path of, makersmcp saves in ~/make
     const { status, stdout, stderr } = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', input: '', timeout: 60_000, env: { ...process.env, HOME: home, MAKERSMCP_OUT: '', ...env } });
     return { status, stdout, stderr };
   };
-  /** Goes into a new folder whose whole path is exactly `bytes` bytes, made and entered one name at a time, as no path names it whole. */
+  /**
+   * Goes into a new folder whose whole path is exactly `bytes` bytes, made and entered one name at a time, as no path names it whole.
+   * A name of 200 bytes with one byte left after it would leave room for a separator and no name, so that one is a byte shorter.
+   */
   const enterDeep = bytes => {
     process.chdir(root);
     for (let at = Buffer.byteLength(root), n = 0; at < bytes; n++) {
-      const name = `${bytes}-${n}`.padEnd(Math.min(200, bytes - at - 1), 'n').slice(0, bytes - at - 1);
+      const left = bytes - at - 1;
+      const name = `${bytes}-${n}`.padEnd(200, 'n').slice(0, left === 201 ? 199 : left);
       fs.mkdirSync(name);
       process.chdir(name);
       at += 1 + name.length;
