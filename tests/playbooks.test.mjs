@@ -6706,3 +6706,47 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number, a ratio as the number it makes to the thousandth, like 29.97 for 30000/1001, 23.976 for 24000/1001, 59.94 for 60000/1001 or 12.5 for 25/2, which renders at that same rate.'));
   assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
 });
+
+// A run of a kit makes its files in a hidden folder and moves them in at its end. The versions package.json asks for look right before
+// each step there whether that folder is still the one the run made: where another program, or another user of a folder several may
+// write in, took it away or put something else at its name, the run moves and removes nothing through that name and fails. Each kit says
+// so in words of its own, and any tool that saves can, so one line of jobs-and-files quotes what they share and says what to do, as the
+// kits' own guides do: tell the user, leave what is there to them, and give a folder nobody else writes in. A hosted job's folder is its
+// own, so nothing there says it. The voiceover topic, which quotes voiceoverfit's words whole, points to that line. jobs-and-files also
+// said that a killed run's hidden folder goes with the next run there, where most kits leave one for 15 or 30 minutes first, as it can
+// be a run's that works on another machine.
+test('jobs-and-files says locally what to do when something else took the place of a run\'s hidden folder, in a line that holds each kit\'s own words, and that a later run removes a killed one\'s', async () => {
+  const definitions = loadKitDefinitions();
+  const code = packageCode(definitions);
+  const SAID = [
+    ['easybrandkit', 'Something else took the place of the hidden folder the new kit was made in, so no kit was saved.'],
+    ['easybrandkit', 'Some files of the earlier kit could not be put back: the hidden folder they are in is not there any more.'],
+    ['easyfontkit', 'something else took the place of the folder <folder> meanwhile, and nothing was moved or removed through it'],
+    ['easyfontkit', 'the folder <folder> is not there any more'],
+    ['easyscreenshotkit', 'Nothing was saved in <folder>: the folder this run builds its files in is not there any more, or another stands in its place'],
+    ['easyscreenshotkit', '<folder> cannot be written to: the folder the run had just made there to build its files in is not there any more, or another stands in its place.'],
+    ['launch-film', 'is not there any more, or something else stands in its place, so nothing is moved or removed through that name'],
+    ['launch-film', 'something else came in the place of <name>, the folder the run had just made in <folder>'],
+    ['musicfit', 'something else took the place of <its hidden folder>'],
+    ['musicfit', '<its hidden folder> is not there any more'],
+    ['reframekit', 'something else took the place of its hidden folder <name>. The run moved and removed nothing there, and the rest of the folder is as it was.'],
+    ['voiceoverfit', "another folder came in the place of <the run's hidden folder> while the run worked"],
+  ];
+  const line = '- "took the place of", "came in the place of" or "is not there any more", of a run\'s hidden folder: another program or person writes where the run saves. The run moved and removed nothing there. Tell the user, leave what is there now to them, and run again with an `out_dir` where nobody else writes.';
+  const quotes = doubleQuoted(line).map(quotedPattern);
+  assert.equal(quotes.length, 3);
+  for (const [kit, said] of SAID) {
+    assert.ok(knownError(said, corpusOf(code.kits[kit], definitions)), `${kit} does not say "${said}"`);
+    assert.ok(quotes.some(quote => quote.test(said)), `the line does not hold ${kit}'s "${said}"`);
+  }
+  const local = await readTopics({}, ['jobs-and-files']);
+  const listing = sections(local).find(section => section.heading === 'Listing, cancelling and running several jobs').text.split('\n');
+  assert.ok(listing.includes(line), 'the local topic');
+  assert.ok(listing.some(each => each.endsWith(' A kit killed before it could tidy up can leave a hidden folder there, which a later run there removes.')), 'a killed run\'s folder');
+  const voice = await readTopics({}, ['voiceover']);
+  assert.ok(voice.split('\n').includes('- "another folder came in the place of the run\'s hidden folder": the jobs-and-files topic.'), 'the voiceover topic');
+  for (const limits of [LIMITS, SERVER_LIMITS]) {
+    const hosted = await readTopics({ where: 'hosted', limits }, ['jobs-and-files', 'voiceover']);
+    assert.ok(!hosted.includes('hidden folder'), JSON.stringify(limits));
+  }
+});
