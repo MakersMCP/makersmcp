@@ -18,7 +18,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
 import { impureWords, JUDGE_GONE_MS, JUDGE_MEMORY_MOST, unloadedWords, wordlessWords } from '../dist/judge.js';
-import { kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
+import { findChrome, kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
 
@@ -4270,6 +4270,8 @@ test('a file that only names other files is refused by every tool given one as a
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     for (const [name, param, others, words] of READS_MEDIA) {
+      // These two say that Chrome is missing before they open a file, so their rows need one on this machine.
+      if (['render_launch_film', 'caption_video'].includes(name) && findChrome() === undefined) continue;
       const label = `${name}, ${param}`;
       const file = name === 'render_launch_film' ? 'film.json' : 'list.mp4';
       const result = await ended(client, { name, arguments: { ...others, [param]: file } });

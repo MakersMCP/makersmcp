@@ -5177,9 +5177,10 @@ test('checks, film-json and troubleshooting say what to ask for when a film or a
 // launch-film 0.4.1 refuses a plan from a kit with a link that leads out of it, as a kit or a project from someone else can hold one to a
 // file of the user's, and says to put the file itself there: done as told, that file would go into the film's brand/ all the same. So
 // the launch-film topic has the user asked first, on their own machine, where alone a kit can hold a link. So it does before a link in
-// the place of the frames/ or the stills/ of a run is taken away, as that refusal says to do, since the link may be the user's own.
+// the place of the frames/ or the stills/ of a run is taken away, as that refusal says to do, since the link may be the user's own. The
+// calls name the installed easybrandkit, as makersmcp's do, so launch-film looks for no npx to get one with.
 test('launch-film has the user asked before the file a link in a kit leads to goes into the kit and before the link of a run\'s pictures is removed, as the installed launch-film asks for both, on the user\'s own machine alone', async () => {
-  const { script } = resolveKit(loadKitDefinitions().find(kit => kit.kit === 'launch-film'));
+  const [script, easybrandkit] = ['launch-film', 'easybrandkit'].map(name => resolveKit(loadKitDefinitions().find(kit => kit.kit === name)).script);
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-link-')));
   const said = [];
   try {
@@ -5191,8 +5192,9 @@ test('launch-film has the user asked before the file a link in a kit leads to go
     symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'film', 'brand'));
     writeFileSync(path.join(root, 'film', 'film.json'), '{}');
     for (const name of ['frames', 'stills']) symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'film', name));
-    const plan = { command: 'plan', url: 'https://acme.com', words: 'words.json' };
-    for (const call of [{ ...plan, brand: 'kit', out: 'planned' }, { ...plan, out: 'film' }, { url: 'https://acme.com', out: 'film' }, { command: 'stills', source: 'film/film.json' }]) {
+    const film = { url: 'https://acme.com', easybrandkit };
+    const plan = { ...film, command: 'plan', words: 'words.json' };
+    for (const call of [{ ...plan, brand: 'kit', out: 'planned' }, { ...plan, out: 'film' }, { ...film, out: 'film' }, { command: 'stills', source: 'film/film.json' }]) {
       const run = spawnSync(process.execPath, [script, '--params', '-'], { cwd: root, encoding: 'utf8', timeout: 60_000, input: `${JSON.stringify(call)}\n` });
       assert.equal(run.status, 1, run.stderr);
       said.push(run.stderr);
