@@ -36,11 +36,12 @@ export const FAILED_NEXT = "The {topic} playbook (makersmcp_playbook) lists this
  */
 export const FALLBACK_TOPIC = 'troubleshooting';
 /**
- * A hosted job's whole Next line once its files are gone: a service gives a job past the
- * time it keeps files as done with no file listed, so nothing of it can be shown or passed on.
+ * A hosted job's whole Next line when it is done with no file listed, so nothing of it can be
+ * shown or passed on. A service gives a job past the time it keeps files so, and one that stored
+ * none, and the view does not tell the two apart, so the line says only what is true of both.
  * Only for a tool that writes files: a guide's or a manifest check's result is all in its text.
  */
-export const FILES_GONE_NEXT = "This job's files are gone: run the tool again to make them anew.";
+export const FILES_GONE_NEXT = 'This job has no files here: run the tool again if the user needs them.';
 /** What a result that lists links says under them, so each file goes to the user with its own. */
 export const LINKS_NOTE = 'Each link opens only the file it names, and none opens a folder: hand each file over with its own link.';
 // A doc's heading, the line above it, the words of its fence and where the rest is, at most;
@@ -305,8 +306,8 @@ function unlisted(context: ResultContext): string[] {
  * parameter, here only, like the film.json a stills job took. A refused job, whose kit
  * stopped before it touched its folder, has the refused lines, or else the playbook line:
  * never the failed ones, which may say what a run that got further deleted. A hosted job of a
- * tool that writes files, done with none listed, as one past the time its files are kept, has
- * FILES_GONE_NEXT alone.
+ * tool that writes files, done with none listed, as one past the time its files are kept or one
+ * that stored none, has FILES_GONE_NEXT alone.
  */
 export function nextSentences(view: JobView, context: ResultContext): string[] {
   const { tool } = context;

@@ -2830,7 +2830,7 @@ test('{input:<param>} names the file the call gave for that parameter, on this m
   assert.throws(() => validateKitDefinition(kits[0]), /paint_picture\.hostedNext\.done: \{input:sketch\} is for a local text only/);
 });
 
-test('hosted, a job done with no file listed, as one past the days its files are kept, says its files are gone and nothing else', async () => {
+test('hosted, a job done with no file listed, as one past the days its files are kept or one that stored none, says it has none here and nothing else', async () => {
   const id = '0f5c2e9a-1b2c-4d3e-8f90-123456789abc';
   // As MakersMCP-Api gives a job whose files it deleted: done, with no file and no link.
   const expired = { id, kit: 'easybrandkit', tool: 'make_brand_kit', title: 'Brand kit from a website', status: 'done', exitCode: 0, elapsedSeconds: 31,
@@ -2843,6 +2843,12 @@ test('hosted, a job done with no file listed, as one past the days its files are
       assert.equal(result.structuredContent.next, FILES_GONE_NEXT);
       assert.equal(text(result), `## Brand kit from a website: done in 31 s\n\nNext: ${FILES_GONE_NEXT}\n\n`
         + `${SUMMARY_NOTE}\n\`\`\`text\nSaved the Example brand kit.\n\nIts files were deleted after 3 days.\n\`\`\`\n\nFiles:\n\nNo files.`);
+      // One that stored none and is inside its days, as its expiresAt says, gets the same line, which so says of no file that it was
+      // there and is gone.
+      session.backend.wait = async () => ({ ...expired, summary: 'Saved the Example brand kit.', expiresAt: 1800000000 });
+      const none = await session.client.callTool({ name: 'wait_for_job', arguments: { job_id: id } });
+      assert.equal(none.structuredContent.next, FILES_GONE_NEXT);
+      assert.doesNotMatch(text(none), /gone|deleted|anew/);
       // A check past its days too, and a job that lists its files keeps its own line.
       session.backend.wait = async () => ({ ...expired, tool: 'plan_launch_film', kit: 'launch-film', title: 'Plan a launch film' });
       assert.equal((await session.client.callTool({ name: 'wait_for_job', arguments: { job_id: id } })).structuredContent.next, FILES_GONE_NEXT);
@@ -2857,6 +2863,7 @@ test('hosted, a job done with no file listed, as one past the days its files are
       await session.close();
     }
   }
+  assert.ok(readFileSync(new URL('../docs/kits.md', import.meta.url), 'utf8').includes(`has the one line "${FILES_GONE_NEXT}"`));
   // On this machine files are not deleted after a time: a job that lists none keeps the sentences that need no file.
   const local = await connect({ definitions: loadKitDefinitions(), view: () => ({ ...expired, folder: `${LOCAL_DIR}/easybrandkit-example.com` }) });
   try {
