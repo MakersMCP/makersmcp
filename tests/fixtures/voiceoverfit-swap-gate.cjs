@@ -1,5 +1,5 @@
 // Loaded with --require, through NODE_OPTIONS, into each node of the voiceoverfit jobs the hidden folder test in
-// tests/kits.test.mjs runs. In voiceoverfit's own process alone, once the run has made its hidden folder its own (opened it, held
+// tests/kits.mjs runs. In voiceoverfit's own process alone, once the run has made its hidden folder its own (opened it, held
 // it by a descriptor and made its .work in it), it writes <gate>.ready, the gate being VOICEOVERFIT_SWAP_GATE, and goes on only once
 // the test has written <gate>.go, after it put another folder in the hidden folder's place. So the swap comes after the run holds
 // its folder and before any step of its work, whatever the machine's speed: a swap made as the folder was made, before the run

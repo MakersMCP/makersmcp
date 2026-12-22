@@ -3035,7 +3035,7 @@ test('the files a parameter reads come from the places of its JSON file, read fr
 // never end, as with /proc/self/pagemap. So a file a call gives that reads on past its size is refused before anything starts,
 // given by any tool's parameter, by its path or through a link, or named in a film.json, and so is a film.json larger than 1 MB
 // given to a parameter that gives no readsMost, as fake_render's file gives none, whose files makersmcp does not read; an empty file
-// and an ordinary one start. launch-film's own film.json gives readsMost, and tests/kits.test.mjs holds its refusal.
+// and an ordinary one start. launch-film's own film.json gives readsMost, and tests/kits.mjs holds its refusal.
 test('a file that reads on past the size the system gives for it, given or named in a film.json, is refused before anything starts, and an empty or an ordinary file starts', { skip: process.platform !== 'linux' && 'only Linux has /proc/self/status' }, async () => {
   const { PAST_SIZE, TOO_LARGE_TO_NAME } = await import('../dist/args.js');
   assert.equal(PAST_SIZE, 'reads on past the size the system gives for it, as files under /proc do: give a file saved on a disk instead.');
@@ -3512,7 +3512,7 @@ test('~ is the home folder in the folder settings and in out_dir', () => {
 
 // The folder the kits save in can be the user's own link, as ~/makersmcp to a folder on another disk, or lie below one. makersmcp names
 // it by its real path, to the kits and in what a person reads (LocalBackend.folder), as a kit writes nothing through a link that leads
-// out of a folder one of its files is in: tests/kits.test.mjs holds each kit to that. A relative path is read from that folder, one
+// out of a folder one of its files is in: tests/kits.mjs holds each kit to that. A relative path is read from that folder, one
 // that goes up from it too, as the kits read one in the folder they run in, and a path through the link, as the user or the result of
 // an earlier version gives it, is the same path there. A path that does not go through it stays as the call gives it.
 test('a results folder that is a link, or lies below one, is given by its real path to a kit and in every text, and a path through that link is the same path there', { skip: process.platform === 'win32' && 'links need rights on Windows' }, async () => {
@@ -15325,7 +15325,7 @@ test('a refusal says how a name that reads as a kit\'s own or listed one is writ
 
 // The start check looks through brand/ and the kit given once per folder, so a chain of folders costs it calls on the file system
 // in proportion to its depth, with brand given and for a site, up to the 64 levels it looks through (a deeper one refuses the call,
-// tests/kits.test.mjs). Building the real paths of every folder above each one again cost seconds at 200 folders, while the server
+// tests/kits.mjs). Building the real paths of every folder above each one again cost seconds at 200 folders, while the server
 // answered nothing else. Node's realpathSync looks at each part of a path, so a call of it counts once for each part.
 test('the start check makes calls on the file system in proportion to the depth of a chain of folders in brand/', { skip: process.platform === 'win32' && 'a path through 60 folders may be longer than Windows takes' }, () => {
   const counted = ['realpathSync', 'statSync', 'lstatSync', 'readdirSync'];

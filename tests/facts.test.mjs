@@ -96,7 +96,7 @@ function device(read, file, name) {
 /**
  * How to read each fact from its kit: the kit, a pattern for the fact's key, and what the
  * installed kit says, from `read(file)` (a file of its package) and `params` (its tools'
- * parameters in kits/, whose bounds tests/kits.test.mjs tries with the kit). A fact no
+ * parameters in kits/, whose bounds tests/kits.mjs tries with the kit). A fact no
  * reader takes must at least be written in the kit's own files (its code, README.md or
  * SKILL.md), or be one of MEASURED below. Add a reader for a number a kit keeps in code.
  */
@@ -276,7 +276,7 @@ const READERS = [
     return ({ 2: 'stereo' })[stated(read('skills/voiceoverfit/scripts/lib/voice-fit.js'), /writeWav\(mixed\.raw\.data \|\| mixed\.raw\.file, out\.file\("mix\.wav"\), \{ channels: (\d+), comment: mark \}\)/, 'voice-fit.js')];
   }],
   // The largest cues file voiceoverfit reads, in MB of 1,048,576 bytes, as readJson in lib/cues.js refuses a larger one by its
-  // size and reads no more of one; the kit file's readsMost for fit_voice's cues is the same in bytes (tests/kits.test.mjs).
+  // size and reads no more of one; the kit file's readsMost for fit_voice's cues is the same in bytes (tests/kits.mjs).
   ['voiceoverfit', /^cues_mb$/, ({ read }) => {
     const cues = read('skills/voiceoverfit/scripts/lib/cues.js');
     const most = stated(cues, /refuseLarge\(file, \{ most: (\d+) \* 1048576, kind: "a cues file", what \}\);/, 'cues.js');

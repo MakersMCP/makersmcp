@@ -2,11 +2,13 @@
 // lowest package.json's engines take, and 24 on every push, the same with the slow part before a release, ffmpeg installed
 // and its version printed before the tests, and a publish that waits for every test job, alone holds the token npm and the
 // MCP Registry take, runs the npm it pins and checks it, and in its own step does not publish a version npm has already, so
-// a rerun can still bring the registry up to date; no step or job of either runs on a condition or goes on past a failure.
+// a rerun can still bring the registry up to date; no step or job of either runs on a condition or goes on past a failure, and
+// each job, and the step that installs ffmpeg, has a limit of minutes. And npm test, which both run, starts every part of the
+// kits' tests (tests/kits.mjs).
 // Read as text: Node comes with no YAML parser. No test read them before, so an edit that dropped a Node.js, the slow part,
 // ffmpeg or the wait for the tests would have shown only at a release.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const read = name => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
@@ -36,19 +38,24 @@ function nodes(text) {
   return found[1].split(', ');
 }
 
-// The step that installs ffmpeg, which the runner does not have and the kits' refusals and checks run, and prints its version.
-const FFMPEG = '      - name: Install ffmpeg\n        run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1\n';
+/** The minutes a job may take before GitHub stops it, which without the line is 6 hours. */
+const minutes = text => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(text)?.[1]);
+
+// The step that installs ffmpeg, which the runner does not have and the kits' refusals and checks run, and prints its version, in
+// 10 minutes at most: Ubuntu's servers held one run in it for 11, where it takes half a minute.
+const FFMPEG = '      - name: Install ffmpeg\n        timeout-minutes: 10\n        run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1\n';
 
 /** Neither file has a step or a job that runs on a condition, or one that goes on when it fails. */
 function noGates(name, text) {
   assert.doesNotMatch(text, /^\s*(?:-\s+)?(?:if|continue-on-error):/m, `${name} has a step or a job that runs on a condition, or goes on when it fails`);
 }
 
-test('test.yml tests on Node.js 22, the lowest package.json takes, and 24, on every push, with ffmpeg installed and its version printed first', () => {
+test('test.yml tests on Node.js 22, the lowest package.json takes, and 24, on every push to a branch and no tag, with ffmpeg installed and its version printed first', () => {
   const text = read('test.yml');
-  assert.match(text, /\non:\n {2}push:\n {2}pull_request:\n/);
+  assert.match(text, /\non:\n(?: {2}#.*\n)* {2}push:\n {4}branches: \["\*\*"\]\n {2}pull_request:\n/);
   assert.deepEqual(jobs(text), ['test']);
   const tests = job(text, 'test');
+  assert.equal(minutes(tests), 20);
   assert.deepEqual(nodes(tests), ['22', '24']);
   assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.node, '>=22');
   const ffmpeg = tests.indexOf(FFMPEG);
@@ -64,6 +71,7 @@ test('publish.yml runs the whole suite with its slow part on Node.js 22 and 24, 
   assert.deepEqual(jobs(text), ['test', 'publish']);
   const tests = job(text, 'test');
   const publish = job(text, 'publish');
+  assert.deepEqual([minutes(tests), minutes(publish)], [30, 15]);
   assert.deepEqual(nodes(tests), ['22', '24']);
   // The slow part needs ffmpeg and starts Chrome, whose sandbox the step before it lets start.
   const ffmpeg = tests.indexOf(FFMPEG);
@@ -95,4 +103,26 @@ test('publish.yml runs the whole suite with its slow part on Node.js 22 and 24, 
   assert.ok(publishing.includes(asked) && publishing.indexOf(asked) < publishing.indexOf('npm publish --provenance --access public'), 'the step that publishes does not first ask npm for the version');
   assert.ok(at('npm publish --provenance --access public') < at('"$RUNNER_TEMP/mcp-publisher" publish'), 'the registry is not after npm');
   assert.doesNotMatch(text, /npm@latest/);
+});
+
+// tests/kits.mjs deals its tests to parts, and npm test starts the files that match *.test.mjs, so a part with no file of its own would
+// run nowhere, and nothing would say so. Loaded with ?part=0 it runs no test and tells which part each goes to.
+test('npm test runs every test of tests/kits.mjs once, in parts side by side, with the two that take the longest in different ones', async () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(scripts.test.endsWith(' node --test tests/*.test.mjs'), scripts.test);
+  const { dealt, PARTS, SECONDS } = await import('./kits.mjs?part=0');
+  const parts = Array.from({ length: PARTS }, (_, at) => at + 1);
+  const files = readdirSync(new URL('.', import.meta.url)).filter(name => /^kits.*\.test\.mjs$/.test(name)).sort();
+  assert.deepEqual(files, parts.map(part => `kits-${part}.test.mjs`));
+  for (const [at, file] of files.entries()) {
+    const loads = readFileSync(new URL(file, import.meta.url), 'utf8').split('\n').filter(line => line !== '' && !line.startsWith('//'));
+    assert.deepEqual(loads, [`import './kits.mjs?part=${at + 1}';`], file);
+  }
+  assert.ok(dealt.length > 100, `${dealt.length} tests`);
+  assert.deepEqual([...new Set(dealt.map(({ part }) => part))].sort(), parts);
+  // Every test with a time of its own is there under that name, or it would count as a second.
+  const timed = Object.keys(SECONDS).map(start => dealt.filter(({ name }) => name.startsWith(start)));
+  assert.deepEqual(timed.map(found => found.length), timed.map(() => 1));
+  const [first, second] = Object.entries(SECONDS).sort((a, b) => b[1] - a[1]).map(([start]) => dealt.find(({ name }) => name.startsWith(start)).part);
+  assert.notEqual(first, second);
 });

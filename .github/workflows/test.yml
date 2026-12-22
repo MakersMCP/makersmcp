@@ -1,7 +1,9 @@
 name: test
 
 on:
+  # Not on a tag: its commit was tested as a branch got it, and publish.yml tests a release's again, the slow part too.
   push:
+    branches: ["**"]
   pull_request:
 
 jobs:
@@ -12,6 +14,9 @@ jobs:
       matrix:
         node: [22, 24]
     runs-on: ubuntu-latest
+    # The longest of late took 6 minutes. GitHub's own limit is 6 hours. The step below that asks Ubuntu's servers took 11 of
+    # one run's 16, where it takes half a minute, so it has 10 of its own.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -20,5 +25,6 @@ jobs:
       - run: npm ci
       # The kits' refusals and checks run ffmpeg, which the runner does not have.
       - name: Install ffmpeg
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1
       - run: npm test

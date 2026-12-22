@@ -3407,7 +3407,7 @@ test('a sentence that holds only while a tool is held back or off is not there w
 });
 
 // Which pages of a site give the same brand kit, in the words of every text that answers a wrong brand, a bot check or a
-// missing logo: what easybrandkit's homePageOf reads for each address, the cases tests/kits.test.mjs holds the kit to. It
+// missing logo: what easybrandkit's homePageOf reads for each address, the cases tests/kits.mjs holds the kit to. It
 // reads a path of at most two parts as it is when each is two letters, with a region or not, home or index.html, so a
 // deeper page of two letters, like /ai, is read as it is too.
 const HOME_PAGES = "A brand is read from the home page at a site's root, so a deeper page, like /pricing or /en/about, gives the same brand kit, "
@@ -5369,7 +5369,7 @@ test('docs/kits.md says what readsMost and readsOne do, the refusal past readsMo
   assert.ok(most.includes('the largest file the kit reads there, in bytes, a whole number of MiB from 1 to 16 (1048576 to 16777216), like 16777216 for voiceoverfit\'s `cues`, which it refuses past 16 MB.'), most);
   const quoted = said.replace(path.join(root, 'cues.json'), '<path>').replace(cues.description, '').trim().replace(/^cues: voiceoverfit/, '<parameter>: <kit>').replace('16 MB', '<n> MB');
   assert.ok(most.includes(`makersmcp reads such a file up to that size, and refuses a larger one before anything starts, as the kit would: "${quoted}" then the parameter's description.`), most);
-  // launch-film's film.json gives readsMost too, the 1 MB launch-film reads of one (tests/kits.test.mjs reads it from its code),
+  // launch-film's film.json gives readsMost too, the 1 MB launch-film reads of one (tests/kits.mjs reads it from its code),
   // so 1 MB read without readsMost is no longer said of a film.json.
   const launchFilm = kits.find(kit => kit.kit === 'launch-film');
   for (const [tool, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
@@ -5501,7 +5501,7 @@ test('the voiceover topic gives the largest cues file on each side, with the ref
 // From an address the kit deletes no folder for, makersmcp lets the kit make the folder again in its copy, but not while the folder
 // holds what the copy leaves out, cannot be read, or holds more folders or deeper ones than makersmcp looks through (MOST_FOLDERS
 // and MOST_DEPTH in src/args.ts), nor while its marker reads on past its size, whether the kind has names or not. docs/kits.md says so where it says what `addresses` does, with
-// the numbers the code has; tests/server.test.mjs and tests/kits.test.mjs hold the refusals.
+// the numbers the code has; tests/server.test.mjs and tests/kits.mjs hold the refusals.
 test('docs/kits.md says what stops a kit that makes a folder again for another address, the folders makersmcp looks through among it', async () => {
   // Read here, so a build without the constant fails this test and not every test of the file.
   const { PAST_SIZE } = await import('../dist/args.js');
@@ -5571,7 +5571,7 @@ test('docs/kits.md says a link the system leads outside is told as a path outsid
 // docs/kits.md says what a parameter's inFolder and beside name and that a file there is checked as a file given is, and that the
 // copy's folder is looked through once per folder, so a folder two links it looks through lead to refuses the call (src/args.ts
 // notOwn, TwiceError), while a link the folder given holds too, to the same path outside it, is not looked through (sameEntry);
-// tests/kits.test.mjs holds them.
+// tests/kits.mjs holds them.
 test('docs/kits.md says what a parameter\'s inFolder names, and that a folder the copy would replace is looked through once per folder', () => {
   const source = readFileSync(path.join(here, '..', 'src', 'kits.ts'), 'utf8');
   assert.match(source, /^ {2}inFolder\?: string\[\];$/m, 'the field docs/kits.md names');
@@ -6278,7 +6278,7 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
     assert.match(tool.params.url.description, noListing, tool.name);
     assert.match(tool.params.url.hostedDescription, /An App Store listing is read at apps\.apple\.com or itunes\.apple\.com, and a link to one at another host is refused with the listing's own address\./, tool.name);
   }
-  // launch-film takes no such link for a listing of its own, and hands it to easybrandkit, which refuses it (tests/kits.test.mjs).
+  // launch-film takes no such link for a listing of its own, and hands it to easybrandkit, which refuses it (tests/kits.mjs).
   for (const host of ['geo.itunes.apple.com', 'www.apps.apple.com', 'm.itunes.apple.com', 'mobile.apps.apple.com']) assert.equal(appStoreId(`https://${host}/us/app/acme/id1234567890`), null, host);
   assert.match(definition.tools.find(entry => entry.name === 'make_launch_stills').params.source.hostedDescription, /The address needs a dot in its host, and an IPv6 address is refused\./);
   // Without easybrandkit, its own tool, make_brand_kit, is not listed, so the topic does not send the assistant to it.
@@ -6681,7 +6681,7 @@ test('launch-film answers the notes easybrandkit 0.4.4 writes in a plan\'s brand
 // launch-film's copy of brand/ leaves out a link to brand/ or to a folder in it on the way down to the link, as its eachPlain does.
 // Since 0.4.1 a link in the kit it copies that leads out of it, to the film's folder too, stops the plan before anything is copied,
 // and so does a brand/ that is a link out of the film's folder where no kit is given. With one given, launch-film looks at neither in
-// brand/, which makes way for the copy. tests/kits.test.mjs runs the kit with each. The copy tells folders apart by the path
+// brand/, which makes way for the copy. tests/kits.mjs runs the kit with each. The copy tells folders apart by the path
 // the system gives each, and makersmcp asks for the same one (src/args.ts, copiedPath): tests/server.test.mjs holds makersmcp's
 // answers against the installed kit's own copy, a `..` after another link in a link's target and names that are no UTF-8 among them.
 test('the README says which links stop a plan and which the copy of brand/ follows and leaves out, and docs/kits.md that makersmcp asks the system where a link leads as the copy does', () => {

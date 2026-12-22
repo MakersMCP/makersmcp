@@ -2,6 +2,7 @@
 // the bounds of every number are tried with each kit's own parser, so a schema never offers
 // a value the kit refuses. MAKERSMCP_KIT_PATHS runs a kit's checkout instead of its package,
 // the way the CLI takes it, like MAKERSMCP_KIT_PATHS=musicfit=../musicfit npm test.
+// npm test runs these tests in parts side by side (SECONDS below), and node --test tests/kits.mjs all of them, one after another.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import test, { mock } from 'node:test';
+import nodeTest, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import threads from 'node:worker_threads';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -21,6 +22,39 @@ import { impureWords, JUDGE_GONE_MS, JUDGE_MEMORY_MOST, unloadedWords, wordlessW
 import { findChrome, kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
+
+// One after another these tests took 883 of the 885 seconds of 0.2.10's publish run on GitHub, so npm test runs them in parts, each in a
+// process of its own: tests/kits-1.test.mjs and the next load this file with their number, ?part=1. The tests that took 10 seconds or
+// more there, by how their names start, are dealt first, each to the part with the least so far, and then every other one as it comes,
+// as a second, so each part's process deals them alike and each test runs in one part (tests/workflows.test.mjs holds that). With no
+// part this file runs them all, and with ?part=0 none, and tells in `dealt` which part each goes to.
+export const PARTS = 4;
+export const SECONDS = {
+  'a results folder that is a link takes the files of every tool\'s job': 262,
+  'no value from outside a call stands on any command line': 252,
+  'started with MAKERSMCP_OUT a link': 77,
+  'a value a kit quotes in its refusal reaches no client': 36,
+  'a results folder that is the user\'s own link': 33,
+  'a seeded sample of values is judged by each kit': 24,
+  'easyscreenshotkit: the installed kit judges each case': 22,
+  'an out_dir that is a link in the results folder': 14,
+  'the reframe and caption tools run through makersmcp': 12,
+  'reframekit: the installed kit judges each case': 11,
+};
+export const dealt = [];
+const part = new URL(import.meta.url).searchParams.get('part');
+const load = Array(PARTS).fill(0);
+function deal(seconds) {
+  const least = load.indexOf(Math.min(...load));
+  load[least] += seconds;
+  return least + 1;
+}
+const long = Object.entries(SECONDS).map(([start, seconds]) => [start, deal(seconds)]);
+function test(name, ...rest) {
+  const its = long.find(([start]) => name.startsWith(start))?.[1] ?? deal(1);
+  dealt.push({ name, part: its });
+  if (part === null || Number(part) === its) nodeTest(name, ...rest);
+}
 
 // The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
 // real path.
@@ -245,7 +279,7 @@ for (const kit of kits) {
         }
       }
       const [refusedTool, refusedArgs] = REFUSED[kit.kit] ?? [];
-      assert.ok(refusedTool, `${kit.kit} has no refused value in tests/kits.test.mjs: add one`);
+      assert.ok(refusedTool, `${kit.kit} has no refused value in tests/kits.mjs: add one`);
       const refused = await run(kit.tools.find(tool => tool.name === refusedTool), refusedArgs);
       assert.equal(refused.ran, false, `${refusedTool} ${JSON.stringify(refusedArgs)} should be refused, so the check can tell`);
       assert.ok(tried > 0 || !kit.tools.some(tool => Object.values(tool.params).some(param => param.min !== undefined)), 'nothing was tried');
@@ -2827,9 +2861,9 @@ test('the socket tests\' comments give the most bytes of a path at which Node bi
     const most = at.at(-1);
     assert.deepEqual(at, Array.from({ length: most - 99 }, (_, index) => 100 + index));
     assert.ok(most < 116, `a socket is at a path of ${most} bytes`);
-    const said = ['kits.test.mjs', 'server.test.mjs'].flatMap(file => [...readFileSync(new URL(file, import.meta.url), 'utf8')
+    const said = ['kits.mjs', 'server.test.mjs'].flatMap(file => [...readFileSync(new URL(file, import.meta.url), 'utf8')
       .replace(/\n *\/\/ ?/g, ' ').matchAll(/path (?:is|takes) at most (\d+) bytes/g)].map(match => `${file}: ${match[1]}`));
-    assert.deepEqual(said, [...Array(3).fill(`kits.test.mjs: ${most}`), ...Array(2).fill(`server.test.mjs: ${most}`)]);
+    assert.deepEqual(said, [...Array(3).fill(`kits.mjs: ${most}`), ...Array(2).fill(`server.test.mjs: ${most}`)]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -5453,7 +5487,7 @@ test('every refusal a kit file lists has a call here that the kit refuses with i
   const rows = [...REFUSALS, ...REFUSED_HERE, ...LAUNCH_FILM_CHROME_REFUSALS, ...VOICE_REFUSALS, ...VOICE_SWAPS];
   for (const [name, tool] of tools) {
     for (const words of tool.refuses ?? []) {
-      assert.ok(rows.some(([which, entry]) => which === name && entry === words), `${name}.refuses: "${words}" has no call in REFUSALS or LAUNCH_FILM_CHROME_REFUSALS of tests/kits.test.mjs`);
+      assert.ok(rows.some(([which, entry]) => which === name && entry === words), `${name}.refuses: "${words}" has no call in REFUSALS or LAUNCH_FILM_CHROME_REFUSALS of tests/kits.mjs`);
     }
   }
   for (const [name, words] of rows) assert.ok(tools.get(name)?.refuses?.includes(words), `REFUSALS: "${words}" is not in ${name}.refuses`);

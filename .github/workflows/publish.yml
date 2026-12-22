@@ -14,6 +14,8 @@ jobs:
       matrix:
         node: [22, 24]
     runs-on: ubuntu-latest
+    # About twice the longest, 0.2.10's 16 minutes, where GitHub's own limit is 6 hours.
+    timeout-minutes: 30
 
     permissions:
       contents: read
@@ -32,7 +34,9 @@ jobs:
 
       # The tests also check that every manifest carries the same version.
       # The kits' refusals and checks run ffmpeg, which the runner does not have.
+      # Ubuntu's servers held this step for 11 minutes once, where it takes half a one.
       - name: Install ffmpeg
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg && ffmpeg -version | head -n 1
 
       # The slow part starts Chrome, and Ubuntu 24.04 and later block the user namespaces its sandbox needs.
@@ -45,6 +49,8 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
+    # The longest took 5 minutes, and the wait for npm below may take 10.
+    timeout-minutes: 15
 
     permissions:
       contents: read
