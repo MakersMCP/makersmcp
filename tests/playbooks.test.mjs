@@ -4894,6 +4894,76 @@ test('music says what to give for an out_dir that is a link, or lies below one t
   }
 });
 
+// reframekit 0.2.2 tells what a video is by its own first bytes (media.js tell), so a list of other files or streams, as a playlist
+// is, and a file of no kind it reads are refused in words of its own, where 0.2.1 had ffprobe and ffmpeg open what such a list names.
+// It follows no link it finds by itself, as a timeline beside the video or a file a formats.json names (folder.js readText), since a
+// folder from someone else can bring one that leads to a file of the user's. The reframe topic says what to ask for on both sides,
+// and to have the user say so before the file a link leads to is given, on the user's own machine, where a job's files can be links.
+test('reframe says what to ask for when a video is a list of other files or of no kind reframekit reads, and what to do about a link it does not follow, as the installed reframekit refuses them', async () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'reframekit');
+  const lib = name => createRequire(path.join(resolveKit(definition).dir, 'package.json'))(`./skills/reframekit/scripts/lib/${name}.js`);
+  const { tell, READS } = lib('media');
+  const { readText } = lib('folder');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-reframe-')));
+  const said = (read, file) => {
+    try {
+      read(file);
+      return 'read';
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const video = path.join(root, 'film.mp4');
+  const told = bytes => {
+    writeFileSync(video, bytes);
+    return said(tell, video);
+  };
+  let lists;
+  let other;
+  let link;
+  try {
+    lists = [
+      '#EXTM3U\n#EXTINF:3,\nother.mp4\n',
+      "ffconcat version 1.0\nfile 'other.mp4'\n",
+      '<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"></MPD>\n',
+      'v=0\nc=IN IP4 127.0.0.1\nm=video 5004 RTP/AVP 96\n',
+    ].map(told);
+    other = told('no video here');
+    writeFileSync(path.join(root, 'elsewhere.json'), '{}');
+    symlinkSync(path.join(root, 'elsewhere.json'), path.join(root, 'film.timeline.json'));
+    link = said(readText, path.join(root, 'film.timeline.json'));
+    assert.equal(said(readText, path.join(root, 'elsewhere.json')), 'read');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const rest = 'and reframekit reads video files: give it the video itself';
+  assert.deepEqual(lists, [
+    `it is an HLS playlist, a list of other files for ffmpeg to open, ${rest}`,
+    `it is an ffconcat list, a list of other files for ffmpeg to open, ${rest}`,
+    `it is a DASH manifest, a list of other files for ffmpeg to open, ${rest}`,
+    `it is an SDP description, which has ffmpeg wait for a stream from the network, ${rest}`,
+  ]);
+  assert.equal(other, `it is not a kind of video reframekit reads, or it is cut short or damaged. It reads ${READS}: turn any other into an MP4 first`);
+  assert.equal(link, 'it is a link, which reframekit follows only for a file it is given');
+  const asked = '- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.';
+  const linked = '- "a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use here, give that file itself.';
+  const [itself, first] = doubleQuoted(asked);
+  for (const refusal of lists) assert.ok(quotedPattern(itself).test(refusal), refusal);
+  assert.ok(quotedPattern(first).test(other) && quotedPattern(doubleQuoted(linked)[0]).test(link));
+  for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
+    const side = JSON.stringify(options);
+    const topic = await readTopics(options, ['reframe']);
+    const wrong = sections(topic).find(section => section.heading === 'When something goes wrong').text.split('\n');
+    assert.deepEqual([asked, linked].filter(line => wrong.includes(line)), options.where ? [asked] : [asked, linked], side);
+    // What the tools take: the kinds are the kit's to list, and no text says that any file ffmpeg reads will do.
+    assert.ok(topic.includes('\n- The video: a finished video in any common format. '), side);
+    assert.doesNotMatch(topic, /any file ffmpeg reads/, side);
+  }
+  for (const name of ['reframe_video', 'plan_reframe']) {
+    assert.ok(definition.tools.find(tool => tool.name === name).params.video.description.startsWith('The finished video, like film.mp4 from a launch film or demo.mp4 from a demo. '), name);
+  }
+});
+
 test('jobs-and-files, troubleshooting, the README and docs/kits.md say how makersmcp writes the paths no call gives: the base folder on the user\'s own machine, and, with launch-film on, a file a film.json names and a file or a folder in a brand/ folder, and the programs, kit folders, versions and settings check_setup and a refusal name', async () => {
   // A call is refused for a path it gives that holds a line break, a control, bidi or tag character or a lone half of a
   // surrogate pair (args.ts unprintablePath), but makersmcp does not look for one in the base folder, which results and

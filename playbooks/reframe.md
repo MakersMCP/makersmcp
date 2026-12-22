@@ -14,7 +14,7 @@ order: 72
 
 ## Decide first
 
-- The video: a finished video, any file ffmpeg reads. Nothing here edits it, adds a title or changes its sound but for its loudness.
+- The video: a finished video in any common format. Nothing here edits it, adds a title or changes its sound but for its loudness.
 - The places, as `for`, from the table below. When the user names none, make all of them and say which those are.
 <!-- hosted -->
 - The video's size here: at most 8,294,400 pixels, as many as 3840x2160 has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in `for` at most 3,686,400 pixels, as many as 2560x1440 has, like 1920x1920 too. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A larger video, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy first.
@@ -176,15 +176,15 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
-- "is not empty and holds no earlier reframekit run": give another `out_dir`, or the default one.
-- "holds a run for <one video>, not for <another>": that folder is another video's; give another `out_dir`.
-- "is not a file reframekit wrote": a file there of that name is someone's, or was changed since reframekit wrote it; give another `out_dir`.
+- "is not empty and holds no earlier reframekit run", "holds a run for <one video>, not for <another>" or "is not a file reframekit wrote", which is someone's or was changed since: give another `out_dir`.
 - "Another reframekit run (process <pid>) is writing in <folder>": wait for that job, or give another folder.
 - "<file> was edited by hand, and this run would plan over it.": render it with `crop`, or move it away to plan again.
-- "crop already says each window's mode; leave out mode, or give mode fit to keep the picture's shape" and "crop already holds the shots; leave out cuts and steps": drop those arguments.
+- "crop already says each window's mode; leave out mode" or "crop already holds the shots; leave out cuts and steps": drop those arguments.
 - "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for `cuts`: the kit would read the entry of that name there, so give the seconds as text written another way, as the string 3.0 for 3, or rename the entry; a file of cuts goes by a name that ends in .json.
 - "<what>, <path>, holds <kind> (<code>), which reframekit prints as it is": a name on that path holds a line break, a control, bidi or tag character or a lone half of a surrogate pair, written as its escape. makersmcp gives reframekit whole paths, so when that name is in the path of the base folder, {base_dir}, ask the user to start makersmcp in a folder whose path holds none, or to set --out or MAKERSMCP_OUT to one; else ask the user to rename the file or folder that holds it, or to copy the file to a path without it.
+- "a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs to use here, give that file itself.
 <!-- end -->
+- "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.
 - "pad brand needs brand, an easybrandkit folder": give `brand`, or another `pad`.
 - "gives no cut inside the video": the `cuts` are another video's, or frames given as seconds.
 - A window on the wrong thing, a talking head padded beside a busy shelf, or words cut by a crop: motion stands in for the subject.
@@ -202,7 +202,7 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 - "It ran longer than <time> and was stopped.": the footage took longer than easy footage, as grain does; ask for fewer places or `seconds`.
 <!-- end -->
 <!-- local -->
-- "reframekit needs ffmpeg and ffprobe": the troubleshooting topic. It needs an ffmpeg built with --enable-gpl, as Ubuntu's is.
+- "reframekit needs ffmpeg and ffprobe": the troubleshooting topic.
 <!-- end -->
 
 ## Hand over
