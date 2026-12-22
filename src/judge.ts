@@ -43,6 +43,12 @@ const MEMORY_EVERY_MS = 10;
 /** The most UTF-16 code units of a kit's refusal makersmcp hands on: the worker cuts a longer one there, with ... after it. */
 export const REFUSAL_MOST = 4096;
 
+/**
+ * The settings Node's own loader reads as a thread starts, by which it finds the packages a package manager keeps in a store of its
+ * own, as Yarn's PnP hooks it through NODE_OPTIONS.
+ */
+const LOADER_SETTINGS = ['NODE_OPTIONS', 'NODE_PATH'];
+
 /** The resources a kit's judgement may take: a heap and a stack far past what a call's parameters need. */
 const LIMITS = { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32, codeRangeSizeMb: 64, stackSizeMb: 4 };
 
@@ -195,6 +201,9 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
         // A plain Node, as a kit's own run is: no option of makersmcp's own process, as one that reads its code from the command
         // line, which no worker can start with.
         execArgv: [],
+        // None of this process's settings, which in a service's hold its keys: Node's loader has its two as the thread starts, and
+        // the worker takes them out before any code of the kit's runs.
+        env: Object.fromEntries(LOADER_SETTINGS.flatMap(name => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))),
         // What the kit's code writes on stdout or stderr goes to the worker's own streams, read and dropped here, never to the
         // process's, which are the MCP channel of a stdio server.
         stdout: true,

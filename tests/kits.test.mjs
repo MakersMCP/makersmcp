@@ -1168,6 +1168,31 @@ test('a judgement writes nothing on the process\'s stdout or stderr, whatever th
   }
 });
 
+// A kit's code finds none of the process's settings as it judges, which in a service's hold its keys. Its thread is given two of them,
+// NODE_OPTIONS and NODE_PATH, which Node's own loader reads as the thread starts, so a kit whose modules only a hook of the loader
+// finds, as Yarn's PnP hooks it, is judged as any other; the kit's code finds those two no more than the rest.
+test('a kit\'s code finds none of the process\'s settings as it judges, while its modules are found by a hook of Node\'s loader or by NODE_PATH as in its own run', { timeout: 60_000 }, () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const { script, kit } = judgedStandIn(folder, 'settings', {
+      top: "const found = [require('by-a-hook'), require('by-node-path')].join(' and ');",
+      build: "throw new Error(`${Object.keys(process.env).length} settings, ${process.env.MAKERSMCP_TEST_KEY} read, a module ${found}, the thread given ${globalThis.given}`);",
+    });
+    const [store, packages, hook] = ['store.cjs', 'packages', 'hook.cjs'].map(name => path.join(folder, name));
+    mkdirSync(path.join(packages, 'by-node-path'), { recursive: true });
+    writeFileSync(store, "module.exports = 'by a hook';\n");
+    writeFileSync(path.join(packages, 'by-node-path', 'index.js'), "module.exports = 'by NODE_PATH';\n");
+    writeFileSync(hook, `globalThis.given = Object.keys(process.env).sort().join(' and ');\nconst Module = require('node:module');\nconst find = Module._resolveFilename;\nModule._resolveFilename = function (request, ...rest) { return request === 'by-a-hook' ? ${JSON.stringify(store)} : find.call(this, request, ...rest); };\n`);
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      const { kitRefusal } = await import(${JSON.stringify(new URL('../dist/judge.js', import.meta.url).href)});
+      process.stdout.write(await kitRefusal(${JSON.stringify(script)}, ${JSON.stringify(kit)}, { name: 'fake_make', params: {} }, {}, ${JSON.stringify(NO_HURRY)}));
+    `], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, MAKERSMCP_TEST_KEY: 'a key', NODE_PATH: packages, NODE_OPTIONS: `--require ${JSON.stringify(hook)}` } });
+    assert.equal(run.stdout, '0 settings, undefined read, a module by a hook and by NODE_PATH, the thread given NODE_OPTIONS and NODE_PATH', run.stderr);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 // kitRefusal judges a kit whose kit file says judged, run from a package of the kit file's own name, and no other: a kit file
 // without judged, or a script of another package, as a stand-in a kit path gives in a kit's place, is not judged, and no worker
 // starts for it.
@@ -1190,7 +1215,7 @@ test('the README and docs/kits.md give the bounds of a judgement as the code has
   const [readme, doc] = ['README.md', 'docs/kits.md'].map(name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
   const [time, gone] = [JUDGE_MS, JUDGE_GONE_MS].map(ms => `${ms / 1000} seconds`);
   for (const words of [
-    `at most ${JUDGES_AT_ONCE} at once and the rest waiting`,
+    `in a worker thread of its own, which finds none of your settings, at most ${JUDGES_AT_ONCE} at once and the rest waiting`,
     `${time} to answer, counted from its own start, and ended once the process's resident memory has grown by ${JUDGE_MEMORY_MOST / 2 ** 20} MiB since it began`,
     `cut at ${REFUSAL_MOST.toLocaleString('en-US')} characters`,
     `One that only runs out of its ${time}, as on a slow machine or a cold disk, refuses nothing on your own machine once its worker has ended: the call starts its job`,

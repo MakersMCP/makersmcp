@@ -1,16 +1,16 @@
 /**
  * The worker thread in which kitRefusal (judge.ts) has a kit judge a call. It takes the judgement's own port out of workerData
- * before any code of the kit's runs, so only this file posts on it, and what the kit's code posts on parentPort reaches no one. It
- * requires the kit's main script, never as main, watching what its module does as it loads, as the purity fixture of the kits
- * watches it (tests/fixtures/kit-purity.cjs): a call of a module that reaches outside the thread or reads the machine, a timer, a
- * listener of process, a read or a write of process.env, a network global, and a change of an own property of the global object,
- * of a built-in constructor or prototype, of process, or of the thread's active handles or listeners. A module that does any of
- * these is not asked to judge. Else it runs the kit's own build(readObject()) on the call's parameters, given as JSON text, and posts
- * the kit's answer: taken, or refused with the message of the Error the kit threw, cut at the bound it is given, or without words
- * where the kit threw something else or an Error with no message; a build whose promise has not settled a turn of the event loop
- * after it returned, as one that waits on something outside the call, is told so, as the purity fixture tells it. The thread then
- * waits for makersmcp to end it, so the answer reaches it first. It has no top-level await, so a build whose promise never settles
- * leaves no warning on any stream.
+ * before any code of the kit's runs, so only this file posts on it, and what the kit's code posts on parentPort reaches no one, and
+ * it takes every setting out of its process.env, so the kit's code finds none. It requires the kit's main script, never as main,
+ * watching what its module does as it loads, as the purity fixture of the kits watches it (tests/fixtures/kit-purity.cjs): a call
+ * of a module that reaches outside the thread or reads the machine, a timer, a listener of process, a read or a write of
+ * process.env, a network global, and a change of an own property of the global object, of a built-in constructor or prototype, of
+ * process, or of the thread's active handles or listeners. A module that does any of these is not asked to judge. Else it runs the
+ * kit's own build(readObject()) on the call's parameters, given as JSON text, and posts the kit's answer: taken, or refused with
+ * the message of the Error the kit threw, cut at the bound it is given, or without words where the kit threw something else or an
+ * Error with no message; a build whose promise has not settled a turn of the event loop after it returned, as one that waits on
+ * something outside the call, is told so, as the purity fixture tells it. The thread then waits for makersmcp to end it, so the
+ * answer reaches it first. It has no top-level await, so a build whose promise never settles leaves no warning on any stream.
  */
 import { createRequire } from 'node:module';
 import { workerData, type MessagePort } from 'node:worker_threads';
@@ -19,6 +19,8 @@ const data = workerData as { script: string; line: string; port?: MessagePort; m
 const port = data.port!;
 delete data.port;
 port.on('message', () => {});
+// The thread's settings are the loader's alone (LOADER_SETTINGS in judge.ts), read by now, so the kit's code finds none.
+for (const name of Object.keys(process.env)) delete process.env[name];
 const post = (answer: Record<string, unknown>) => port.postMessage(answer);
 /** One turn of the event loop, by this file's own setImmediate, taken before any code of the kit's runs. */
 const setImmediateOwn = setImmediate;
