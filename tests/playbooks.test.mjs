@@ -4972,6 +4972,31 @@ test('reframe says what to ask for when a video is a list of other files or of n
   }
 });
 
+// launch-film looks for its programs before any work, so where it finds no ffmpeg or no ffprobe a check, a film and the launch
+// pictures stop with "launch-film needs <program>", and no file is called one that could not be read, as it was up to 0.3.5. The
+// topics that say what to do name that refusal, on the user's own machine, where alone a program can be missing.
+test('the topics name the refusal launch-film gives where it finds no ffmpeg or no ffprobe', async t => {
+  const empty = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-no-programs-'));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  const video = path.join(empty, 'film.mp4');
+  writeFileSync(video, 'a file launch-film does not come to');
+  const { script } = resolveKit(loadKitDefinitions().find(kit => kit.kit === 'launch-film'));
+  const settings = Object.entries(process.env).filter(([name]) => !/^(path|launch_film_\w+)$/i.test(name));
+  const run = args => spawnSync(process.execPath, args, { cwd: empty, env: { ...Object.fromEntries(settings), PATH: empty }, encoding: 'utf8', timeout: 60_000 });
+  // A check of a file that is no video says what is missing first. The next program it looks for, once it has an ffmpeg, is ffprobe.
+  const quote = 'launch-film needs <ffmpeg or ffprobe>';
+  const checked = run([script, 'check', video]);
+  assert.match(checked.stderr, /^launch-film needs ffmpeg, and none is in your PATH's absolute folders\./, `${checked.status} ${checked.stdout}`);
+  const probe = run(['-e', 'process.stdout.write(require(process.argv[1]).check("ffprobe").problem)', path.join(path.dirname(script), '..', 'src', 'programs.js')]);
+  assert.match(probe.stdout, /^launch-film needs ffprobe, and none is in your PATH's absolute folders\./, probe.stderr);
+  for (const words of [checked.stderr, probe.stdout]) assert.match(words, quotedPattern(quote));
+  for (const topic of ['checks', 'launch-film', 'troubleshooting']) {
+    for (const [options, shown] of [[{}, true], [{ where: 'hosted', limits: SERVER_LIMITS }, false]]) {
+      assert.equal((await readTopics(options, [topic])).includes(quote), shown, `${topic}, ${JSON.stringify(options)}`);
+    }
+  }
+});
+
 // launch-film refuses a film.json whose track is shorter than the film with a run of musicfit that fits it, as one JSON object to give
 // npx, which an assistant that has fit_music has no need of and may have no way to run. The object's members are fit_music's own
 // parameters but for out, the folder, so the film-json topic sends each to the tool, on the user's own machine, where alone a

@@ -113,7 +113,7 @@ Read the result before anything else: its first line says what happened, and the
 - easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
 - "could not write the browser's Local State": have the user set TMPDIR in this server's entry to a folder they can write to, or do what the words say.
 <!-- end -->
-- ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop, with "musicfit needs ffmpeg", "The demo needs ffmpeg, and none was found", a crash that names spawn ffmpeg ENOENT, or "<file> could not be read as a video" from a check.
+- ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop, with "musicfit needs ffmpeg", "launch-film needs <ffmpeg or ffprobe>" or "The demo needs ffmpeg, and none was found".
 <!-- with reframekit -->
   reframekit says "reframekit needs ffmpeg and ffprobe", and needs an ffmpeg built with --enable-gpl, as Ubuntu's is.
 <!-- end -->
@@ -125,7 +125,7 @@ Read the result before anything else: its first line says what happened, and the
 - ffprobe "not found beside ffmpeg or on PATH.": the kits that line names read videos with it, and makersmcp gives every kit the ffprobe that line names once there is one. Ask the user for an ffmpeg that comes with ffprobe, or to set FFPROBE_PATH to it, then run the tool again.
 <!-- end -->
 <!-- with launch-film -->
-  launch-film reads pictures with it too. Without one, its check says "<file> could not be read as a video", and a render stops at its logo clip with "clip <n>: no logo could close the film: <reasons>", each reason saying "could not be read as a picture". The launch pictures of `make_launch_stills` stop the same way, or lack the logo and the screen, as the launch-film topic says: make them again once it is fixed. A line "launch-film's ffmpeg: <path>" means LAUNCH_FILM_FFMPEG names another ffmpeg than FFMPEG_PATH, and launch-film runs that one, and "launch-film's ffprobe: <path>" that LAUNCH_FILM_FFPROBE names another ffprobe than FFPROBE_PATH.
+  launch-film reads pictures with it too: without one, a check, a film and the launch pictures stop before any work, with "launch-film needs <ffmpeg or ffprobe>". A line "launch-film's ffmpeg: <path>" means LAUNCH_FILM_FFMPEG names another ffmpeg than FFMPEG_PATH, and launch-film runs that one, and "launch-film's ffprobe: <path>" that LAUNCH_FILM_FFPROBE names another ffprobe than FFPROBE_PATH.
 <!-- end -->
 - "It cannot be written to, so no kit can save there." or "It does not exist, and it cannot be made in <folder>.", after the folder: every job fails, before it starts or with an error that names EACCES. Ask the user to set MAKERSMCP_OUT to a folder they can write to.
 - A kit "turned off by --kits" has no tools here. The user turns it on in the --kits list, or MAKERSMCP_KITS, of this server's entry.

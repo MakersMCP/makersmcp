@@ -188,6 +188,9 @@ A run writes only the places it is given, and `stills/STILLS.md` lists only thos
 ## When something goes wrong
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
+<!-- local -->
+- "launch-film needs <ffmpeg or ffprobe>": the troubleshooting topic.
+<!-- end -->
 - `film.json has problems:` and a list: each line names a clip and a field, as the film-json topic explains.
 <!-- local -->
   Fix each one and render again.
@@ -197,7 +200,7 @@ A run writes only the places it is given, and `stills/STILLS.md` lists only thos
 <!-- end -->
 - `clip <n>: no logo could close the film: <reasons>`: no logo file of the brand kit, nor its app's icon, could be used. `make_launch_stills` stops with it too when `for` holds ph, as it does by default.
 <!-- local -->
-  Point the logo clip at another logo file or an app icon, as the film-json topic says, or ask the user for a logo file. When every reason says "could not be read as a picture", launch-film may have no ffprobe: the troubleshooting topic has the fix.
+  Point the logo clip at another logo file or an app icon, as the film-json topic says, or ask the user for a logo file.
 <!-- end -->
 <!-- hosted -->
   No tool here takes a logo the user gives in place of the site's own, and a plan cannot be changed, so tell the user that no film can be made from this brand kit here. For an app, a plan whose `url` is its App Store or Google Play listing, with no `brand`, uses the app's icon, which can close the film instead. Pictures for places without ph still come out, with the name where the logo goes.
