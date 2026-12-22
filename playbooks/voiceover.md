@@ -167,9 +167,9 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "<kit> takes a file here only up to <n> MB", for `cues`: no cues file is larger than {fact:voiceoverfit.cues_mb} MB, so ask the user which file holds the cues.
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": more line files than this machine lets a run keep open: ask the user to join them into one take or raise the client's limit of open files.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
-- "another folder came in the place of the run's hidden folder": the jobs-and-files topic.
+- "came in its place", "came in the place of" or "was moved or removed", of a folder: the jobs-and-files topic.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
-- "voiceoverfit needs ffmpeg" or "voiceoverfit needs ffprobe": the troubleshooting topic.
+- "voiceoverfit needs ffmpeg", "voiceoverfit needs ffprobe" or "did not get the file voiceoverfit holds open": the troubleshooting topic.
 - "musicfit failed": musicfit's own words follow, as for a track that is silent: ask the user for another track.
 <!-- end -->
 <!-- hosted -->

@@ -6733,10 +6733,14 @@ test('jobs-and-files says locally what to do when something else took the place 
     ['musicfit', '<its hidden folder> is not there any more'],
     ['reframekit', 'something else took the place of its hidden folder <name>. The run moved and removed nothing there, and the rest of the folder is as it was.'],
     ['voiceoverfit', "another folder came in the place of <the run's hidden folder> while the run worked"],
+    ['voiceoverfit', 'another folder came in its place while the run worked'],
+    ['voiceoverfit', '<it> was moved or removed while the run worked'],
+    ['voiceoverfit', '<the folder voiceoverfit runs in> was moved or removed, or another came in its place, while the run worked'],
+    ['voiceoverfit', "The run stopped: <folder>, <musicfit's folder>, was moved, or another folder came in its place, while the run worked"],
   ];
-  const line = '- "took the place of", "came in the place of" or "is not there any more", of a run\'s hidden folder: another program or person writes where the run saves. The run moved and removed nothing there. Tell the user, leave what is there now to them, and run again with an `out_dir` where nobody else writes.';
+  const line = '- "took the place of", "came in its place", "came in the place of", "was moved or removed" or "is not there any more", of a folder a run works in: another program or person writes in it. The run moved and removed nothing there. Tell the user, leave what is there now to them, and run again with an `out_dir` where nobody else writes.';
   const quotes = doubleQuoted(line).map(quotedPattern);
-  assert.equal(quotes.length, 3);
+  assert.equal(quotes.length, 5);
   for (const [kit, said] of SAID) {
     assert.ok(knownError(said, corpusOf(code.kits[kit], definitions)), `${kit} does not say "${said}"`);
     assert.ok(quotes.some(quote => quote.test(said)), `the line does not hold ${kit}'s "${said}"`);
@@ -6746,7 +6750,9 @@ test('jobs-and-files says locally what to do when something else took the place 
   assert.ok(listing.includes(line), 'the local topic');
   assert.ok(listing.some(each => each.endsWith(' A kit killed before it could tidy up can leave a hidden folder there, which a later run there removes.')), 'a killed run\'s folder');
   const voice = await readTopics({}, ['voiceover']);
-  assert.ok(voice.split('\n').includes('- "another folder came in the place of the run\'s hidden folder": the jobs-and-files topic.'), 'the voiceover topic');
+  const pointer = '- "came in its place", "came in the place of" or "was moved or removed", of a folder: the jobs-and-files topic.';
+  assert.ok(voice.split('\n').includes(pointer), 'the voiceover topic');
+  for (const [, said] of SAID.filter(([kit]) => kit === 'voiceoverfit')) assert.ok(doubleQuoted(pointer).map(quotedPattern).some(quote => quote.test(said)), `the voiceover topic does not hold "${said}"`);
   for (const limits of [LIMITS, SERVER_LIMITS]) {
     const hosted = await readTopics({ where: 'hosted', limits }, ['jobs-and-files', 'voiceover']);
     assert.ok(!hosted.includes('hidden folder'), JSON.stringify(limits));
@@ -6765,6 +6771,18 @@ test('the local reframe topic says which call to make again where a check refuse
   const wrong = sections(await readTopics({}, ['reframe'])).find(section => section.heading === 'When something goes wrong').text.split('\n');
   assert.ok(wrong.includes(line), 'the local topic');
   for (const limits of [LIMITS, SERVER_LIMITS]) assert.ok(!(await readTopics({ where: 'hosted', limits }, ['reframe'])).includes('half changed'), JSON.stringify(limits));
+});
+
+// voiceoverfit 0.2.6 hands ffprobe and ffmpeg the file it holds open, which a script that starts them can fail to pass on. Its refusal says to
+// set FFPROBE_PATH or FFMPEG_PATH to the program itself, not where such a setting goes, which the troubleshooting topic says.
+test('the local voiceover topic leads from the refusal of an ffprobe or an ffmpeg that gets no open file to where a setting goes', async () => {
+  const definitions = loadKitDefinitions();
+  const said = 'Cannot read <file>: the <ffprobe> this run uses did not get the file voiceoverfit holds open and hands to it, as when a script that starts <ffprobe> passes no open file on. Set <FFPROBE_PATH> to <ffprobe> itself.';
+  assert.ok(knownError(said, corpusOf(packageCode(definitions).kits.voiceoverfit, definitions)), 'the kit does not say it');
+  const line = (await readTopics({}, ['voiceover'])).split('\n').find(each => each.includes('"voiceoverfit needs ffprobe"'));
+  assert.ok(doubleQuoted(line).map(quotedPattern).some(quote => quote.test(said)), line);
+  assert.match(line, /: the troubleshooting topic\.$/);
+  assert.match(await readTopics({}, ['troubleshooting']), /Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again\./);
 });
 
 // A run moves the files it replaces aside and its own in at its end, and puts everything back where that fails. Where a file cannot go
