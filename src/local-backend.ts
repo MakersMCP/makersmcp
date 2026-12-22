@@ -18,7 +18,7 @@ import {
 import { FolderBusyError, JobManager, launcherProblem, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
 import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
-import { PATH_MOST } from './names.js';
+import { nearestThere, PATH_MOST } from './names.js';
 import { shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
@@ -453,6 +453,26 @@ export interface LocalBackendOptions {
   launcher?: string[];
 }
 
+/**
+ * Goes to `dir`, the folder the kits start in, or the nearest above it that is there, where the folder this process runs in is gone,
+ * as an agent's project is once it is removed, or removed and cloned again, while makersmcp runs, or where the system gives no path of
+ * it. Node starts no worker thread in a process whose own folder it cannot name, and a kit judges a call in one (kitRefusal), so every
+ * call would be refused until makersmcp is started again. Nothing is read from such a folder.
+ */
+function leaveGoneFolder(dir: string): void {
+  try {
+    // Node keeps the path it read until the next chdir, so this asks the system again, as a worker thread does as it starts.
+    process.chdir('.');
+    process.cwd();
+  } catch {
+    try {
+      process.chdir(nearestThere(dir));
+    } catch {
+      // In a worker thread, which cannot change its process's folder.
+    }
+  }
+}
+
 /** Runs kits on this machine, each job a process of its own, saving into baseDir. */
 export class LocalBackend implements KitBackend {
   readonly where = 'local';
@@ -522,6 +542,7 @@ export class LocalBackend implements KitBackend {
     // The installed kit judges the call before any job starts, by its own build(readObject()) in a worker thread (kitRefusal),
     // which judges a kit whose kit file says so, run from its own package, as a checkout of it is, never a stand-in in its place.
     if (command.stdin !== undefined && installed.script) {
+      leaveGoneFolder(this.baseDir);
       const refusal = await kitRefusal(installed.script, installed.definition, tool, JSON.parse(command.stdin) as Record<string, unknown>);
       if (refusal !== undefined) throw new NotStartedError(refusal);
     }

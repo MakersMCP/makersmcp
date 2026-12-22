@@ -720,6 +720,68 @@ test('a params job\'s cancel stops the kit and what it started, through a launch
   });
 });
 
+// An agent's project folder is removed, or removed and cloned again, while makersmcp runs in it. Node starts no worker thread in a
+// process whose own folder the system gives no path of, as one that is gone ("ENOENT: no such file or directory, uv_cwd") or one of
+// more than 4,095 bytes, and a kit judges each call in one (src/judge.ts).
+test('a call is judged and run where the folder makersmcp runs in was removed, or removed and made again, while it runs, or has a path longer than the system takes', { skip: notPosix }, async () => {
+  await withFolder(async ({ root }) => {
+    const before = process.cwd();
+    // paramskit with a judgement of its own, which refuses a count makersmcp takes, and a run that saves one file.
+    const kit = path.join(root, 'judgedkit');
+    mkdirSync(kit);
+    writeFileSync(path.join(kit, 'package.json'), readFileSync(path.join(paramskitDir, 'package.json')));
+    writeFileSync(path.join(kit, 'params.js'), `const build = object => { if (object.count > 3) throw new Error('--count takes at most 3 here'); return object; };
+module.exports = { readObject: object => object, build };
+if (require.main === module) {
+  const fs = require('fs');
+  const { out } = build(JSON.parse(fs.readFileSync(0, 'utf8')));
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(out + '/PARAMS.json', '{}');
+}
+`);
+    const source = path.join(root, 'take.wav');
+    writeFileSync(source, 'RIFF');
+    const project = path.join(root, 'project');
+    const saves = path.join(root, 'saves');
+    const remove = () => rmSync(project, { recursive: true });
+    // A folder of 4,096 bytes, made and entered one name at a time, as no path names it whole.
+    const enterDeep = () => {
+      for (let at = Buffer.byteLength(project); at < 4096;) {
+        const name = 'n'.repeat(Math.min(200, 4096 - at - 1));
+        mkdirSync(name);
+        process.chdir(name);
+        at += 1 + name.length;
+      }
+    };
+    for (const [label, baseDir, leaves] of [
+      ['removed and made again', project, () => { remove(); mkdirSync(project); }],
+      ['removed', project, remove],
+      ['removed, the kits saving in another folder', saves, remove],
+      ['of 4,096 bytes', saves, enterDeep],
+    ]) {
+      mkdirSync(project, { recursive: true });
+      process.chdir(project);
+      // makersmcp reads its folder's path as it starts, and Node gives that path on, whatever became of the folder.
+      assert.equal(path.basename(process.cwd()), 'project');
+      try {
+        const backend = new LocalBackend({ baseDir, kitPaths: { paramskit: kit } });
+        const [installed] = backend.available([{ ...paramsDefinition, judged: true }]).filter(isAvailable);
+        const start = count => backend.start({ kit: installed, tool: installed.definition.tools[0], input: { source, count } });
+        leaves();
+        await assert.rejects(start(4), { message: 'count takes at most 3 here' }, label);
+        const view = await endedJob(backend, (await start(3)).id);
+        assert.equal(view.status, 'done', `${label}: ${view.failure}`);
+        assert.ok(existsSync(path.join(baseDir, 'paramskit-take', 'PARAMS.json')), label);
+        await backend.close();
+      } finally {
+        process.chdir(before);
+        // A path of more than 4,095 bytes is removed only from inside, as rm does.
+        spawnSync('rm', ['-rf', project]);
+      }
+    }
+  });
+});
+
 test('a params call identical to a running job\'s is told that job is its own, and one with other words is not', { skip: notPosix }, async () => {
   await withFolder(async ({ baseDir }) => {
     writeFileSync(path.join(baseDir, 'slow.wav'), 'RIFF');
