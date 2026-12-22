@@ -162,7 +162,7 @@
         "passed": ["Tell the user which screenshots a desktop and a phone will show."],
         "check_failed": [
           "Tell the user what the report lists to fix, and what it lists under \"Not checked:\" with why: the check did not read those, so it cannot say whether Chrome shows them.",
-          "When it asks for the manifest's own address on a host and port it names, call check_pwa_screenshots again with that address as manifest once the user gives it, for one at an address of the user's machine or network only when the user says the manifest and that server are their own.",
+          "When it says to check the manifest at its own address, call check_pwa_screenshots again with that address as manifest once the user gives it, for one at an address of the user's machine or network only when the user says the manifest and that server are their own.",
           "For faults it lists to fix, take_screenshots with pwa true makes screenshots that meet these rules, with their manifest entries."
         ],
         "failed": [

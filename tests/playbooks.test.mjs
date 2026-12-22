@@ -6074,7 +6074,14 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
   says(demo.next.failed, 'tell the user that this machine never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out, or record that site as url.', 'record_demo_video.next.failed');
   says(demo.hostedNext.failed, 'tell the user that the service never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out.', 'record_demo_video.hostedNext.failed');
   says(demo.hostedNext.failed, 'is not opened as url either: tell the user the service does not open that site.', 'record_demo_video.hostedNext.failed');
-  says(pwa.next.check_failed, "When it asks for the manifest's own address on a host and port it names, call check_pwa_screenshots again with that address as manifest", 'check_pwa_screenshots.next.check_failed');
+  // The report asks for the manifest's own address where the check read a screenshot on another port not, and since 0.2.1 one outside a
+  // manifest file's folder, in the words the Next line has.
+  says(pwa.next.check_failed, 'When it says to check the manifest at its own address, call check_pwa_screenshots again with that address as manifest once the user gives it', 'check_pwa_screenshots.next.check_failed');
+  const asks = corpusOf(packageCode(loadKitDefinitions()).kits.easyscreenshotkit, loadKitDefinitions());
+  for (const said of [
+    "To have a screenshot outside the manifest file's folder read, check the manifest at its own address, as pwa-check, where the site serves both.",
+    "To have a screenshot on <host and port> read, check the manifest at its own address on that host and port, as pwa-check: the host and port of the address it is given are the check's own.",
+  ]) assert.ok(knownError(said, asks), `the kit does not say "${said}"`);
   // Locally alone, where a proxy setting and the user's own machine and network can be: the proxy, and a site of the machine or
   // network that leads on to another address of its own or to another program.
   for (const entry of [shots, demo, pwa]) {
