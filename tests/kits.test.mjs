@@ -14,6 +14,7 @@ import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import threads from 'node:worker_threads';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
 import { impureWords, JUDGE_GONE_MS, JUDGE_MEMORY_MOST, unloadedWords, wordlessWords } from '../dist/judge.js';
@@ -5574,6 +5575,25 @@ test('no value from outside a call stands on any command line or in any environm
   }
 });
 
+/** Opens each file the result of a job lists, by the folder it names and the file's name there, each of which lies in `real`, and gives how many. */
+function openedIn(result, real, label) {
+  assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
+  const { folder, files } = result.structuredContent;
+  assert.ok(files.length > 0, `${label}: ${folder} holds no file`);
+  for (const file of files) {
+    const full = path.join(folder, file.path);
+    assert.equal(readFileSync(full).length, file.bytes, `${label}: ${full}`);
+    assert.ok(realpathSync(full).startsWith(`${real}${path.sep}`), `${label}: ${full} is ${realpathSync(full)}`);
+  }
+  return files.length;
+}
+/** The first call of `calls` for each kit, by a tool that saves files: [tool, arguments, kit]. */
+const oneOfEachKit = calls => kits.flatMap(kit => {
+  const saves = kit.tools.filter(tool => tool.out).map(tool => tool.name);
+  const call = calls.find(([name]) => saves.includes(name));
+  return call ? [[call[0], call[1], kit.kit]] : [];
+});
+
 // Where files go can be a link the user made, as ~/makersmcp or MAKERSMCP_OUT to a folder on another disk, or lie below one, and so can
 // an out_dir. The kits refuse a link at the folder's own name, and one a project brings that leads out of the folder they run in, and
 // none of those, so every tool of every kit saves here as in any folder, twice: in a results folder that is a link, by the folder names
@@ -5616,15 +5636,9 @@ test('a results folder that is a link or lies below one, and an out_dir below on
           assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
           tools.add(name);
           if (!kits.flatMap(kit => kit.tools).find(tool => tool.name === name).out) continue;
-          const { folder, files } = result.structuredContent;
-          const [link] = Object.keys(links).filter(each => folder.startsWith(`${each}${path.sep}`));
-          assert.ok(link && files.length > 0, `${label}: ${folder} holds ${files.length} files`);
-          for (const file of files) {
-            const full = path.join(folder, file.path);
-            assert.equal(readFileSync(full).length, file.bytes, `${label}: ${full}`);
-            assert.ok(realpathSync(full).startsWith(`${links[link]}${path.sep}`), `${label}: ${full} is ${realpathSync(full)}`);
-            opened += 1;
-          }
+          const [link] = Object.keys(links).filter(each => result.structuredContent.folder.startsWith(`${each}${path.sep}`));
+          assert.ok(link, `${label}: ${result.structuredContent.folder}`);
+          opened += openedIn(result, links[link], label);
         }
       } finally {
         await client.close();
@@ -5636,6 +5650,112 @@ test('a results folder that is a link or lies below one, and an out_dir below on
     }
     for (const [link, to] of Object.entries(links)) assert.ok(lstatSync(link).isSymbolicLink() && realpathSync(link) === to, link);
   } finally {
+    site?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// makersmcp itself comes to such a folder in three ways, as the program a client starts: by MAKERSMCP_OUT, by ~/makersmcp where it
+// cannot save in the folder it was started in, and by that folder, which the system names by its real path. A tool of each kit saves
+// there, as above.
+test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder reached through one, makersmcp saves there with every kit', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+  const c = 'acme';
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const at = (...parts) => path.join(root, ...parts);
+  const { MAKERSMCP_OUT, MAKERSMCP_KITS, ...env } = process.env;
+  const bin = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+  const paths = Object.entries(kitPaths).flatMap(([kit, dir]) => ['--kit-path', `${kit}=${path.resolve(dir)}`]);
+  let site;
+  try {
+    if (process.env.MAKERSMCP_SLOW === '1') {
+      site = http.createServer(canaryPage(c));
+      await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+    }
+    const address = site && `http://127.0.0.1:${site.address().port}/`;
+    mkdirSync(at('home'));
+    for (const [setup, link, start, settings, named] of [
+      ['MAKERSMCP_OUT', at('results'), root, { MAKERSMCP_OUT: at('results') }, at('results')],
+      ['~/makersmcp', at('home', 'makersmcp'), path.parse(root).root, { HOME: at('home') }, at('home', 'makersmcp')],
+      ['the start folder', at('project'), at('project'), {}, at('disk', 'project')],
+    ]) {
+      const real = at('disk', path.basename(link));
+      mkdirSync(real, { recursive: true });
+      symlinkSync(real, link);
+      const calls = oneOfEachKit(canaryCalls(c, link, address, address));
+      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      try {
+        await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, ...paths], cwd: start, env: { ...env, ...settings }, stderr: 'ignore' }));
+        for (const [name, args] of calls) {
+          const label = `${name}, ${setup} a link`;
+          const result = await ended(client, { name, arguments: args });
+          openedIn(result, real, label);
+          assert.ok(result.structuredContent.folder.startsWith(`${named}${path.sep}`), `${label}: ${result.structuredContent.folder}`);
+        }
+      } finally {
+        await client.close();
+      }
+      // easyscreenshotkit's one tool without Chrome, its check of a manifest, saves no file.
+      assert.deepEqual(calls.map(([, , kit]) => kit).sort(), kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit'].includes(kit)).sort(), setup);
+      assert.ok(lstatSync(link).isSymbolicLink() && realpathSync(link) === real, link);
+    }
+  } finally {
+    site?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A link in the results folder that leads out of it is another thing, as a project or an archive can bring one and a run would write,
+// and replace files, wherever it leads. The kits that keep to that refuse such an out_dir, or one below it, before any work: the video
+// given here has no sound, which ffmpeg finds as they read it, and which they say where the folder is no such link. Nothing is made
+// where the link leads. Every other kit writes there, so one that takes the rule in a later release fails the last part here, as its
+// topic needs the line on it then: give out_dir the folder the link leads to.
+const REFUSE_LINKS_OUT = new Map([
+  ['fit_music', [{ track: 'no-sound.mp4', length: '6' }, 'ffmpeg finds no sound stream in ']],
+  ['analyze_music', [{ track: 'no-sound.mp4' }, 'ffmpeg finds no sound stream in ']],
+]);
+test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by the kits that write behind none before any work, in words that name out_dir', { skip: (process.platform === 'win32' && 'links need rights on Windows') || (!hasFfmpeg && 'ffmpeg is not installed') }, async t => {
+  const c = 'acme';
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
+  const baseDir = path.join(root, 'project');
+  const elsewhere = path.join(root, 'elsewhere');
+  const shared = path.join(baseDir, 'shared');
+  for (const dir of [baseDir, elsewhere]) mkdirSync(dir);
+  symlinkSync(elsewhere, shared);
+  let site;
+  let server;
+  let client;
+  try {
+    if (process.env.MAKERSMCP_SLOW === '1') {
+      site = http.createServer(canaryPage(c));
+      await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+    }
+    const address = site && `http://127.0.0.1:${site.address().port}/`;
+    const calls = canaryCalls(c, baseDir, address, address);
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(baseDir, 'no-sound.mp4')], { timeout: 120_000 });
+    assert.equal(made.status, 0, String(made.stderr));
+    server = createMcpServer({ backend: judging(new LocalBackend({ baseDir, kitPaths })) });
+    client = new Client({ name: 'test-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const kitOf = name => kits.find(kit => kit.tools.some(tool => tool.name === name)).kit;
+    for (const [name, [args, noSound]] of REFUSE_LINKS_OUT) {
+      for (const [out_dir, words] of [
+        ['shared', `Cannot write to ${shared}: it is a link, and ${kitOf(name)} writes to no folder through one: give the folder itself as out_dir`],
+        ['shared/new', `Cannot write to ${path.join(shared, 'new')}: ${shared}, on its way, is a link that leads out of the folder ${kitOf(name)} runs in: give the folder itself as out_dir`],
+        ['own', noSound],
+      ]) {
+        const result = await ended(client, { name, arguments: { ...args, out_dir } });
+        assert.equal(result.structuredContent?.status, 'failed', `${name}, ${out_dir}: ${text(result)}`);
+        assert.ok(text(result).includes(words), `${name}, ${out_dir}: ${text(result)}`);
+        assert.deepEqual(readdirSync(elsewhere), [], `${name}, ${out_dir}`);
+      }
+    }
+    const refuse = new Set([...REFUSE_LINKS_OUT.keys()].map(kitOf));
+    for (const [name, args, kit] of oneOfEachKit(calls).filter(([, , kit]) => !refuse.has(kit))) openedIn(await ended(client, { name, arguments: { ...args, out_dir: `shared/${kit}` } }), elsewhere, `${name}, an out_dir below the link`);
+  } finally {
+    await client?.close();
+    await server?.close();
     site?.close();
     rmSync(root, { recursive: true, force: true });
   }
