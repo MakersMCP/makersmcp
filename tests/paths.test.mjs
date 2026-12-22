@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { buildCommand, LocalBackend, loadKitDefinitions } from '../dist/server.js';
-import { folderProblem, kitEnvironment, SAVE_FOLDER_MOST } from '../dist/setup.js';
+import { folderProblem, kitEnvironment, SAVE_FOLDER_MOST, startFolderProblem } from '../dist/setup.js';
 import { ADDRESS_PADDED } from '../dist/args.js';
 import { listFiles, unreadWords } from '../dist/local-backend.js';
 
@@ -587,4 +587,63 @@ test('where the folder makersmcp runs in is gone, a temp folder given from it st
   } finally {
     process.chdir(here);
   }
+});
+
+// The system gives no path of a folder that is gone, nor of one whose path is longer than it takes, and process.cwd() then throws in
+// Node's raw words, "ENOENT: no such file or directory, uv_cwd". makersmcp cannot write in such a folder, so its files go to
+// ~/makersmcp, as from any other folder it cannot write in, and only a path given from that folder leads nowhere.
+test('started in a folder the system gives no path of, makersmcp saves in ~/makersmcp, and refuses an --out, a MAKERSMCP_OUT or a --kit-path from that folder in its own words', { skip: linux }, () => {
+  const here = process.cwd();
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'makersmcp-paths-')));
+  const home = path.join(root, 'home');
+  const run = (args, env = {}) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', input: '', timeout: 60_000, env: { ...process.env, HOME: home, MAKERSMCP_OUT: '', ...env } });
+    return { status, stdout, stderr };
+  };
+  /** Goes into a new folder whose whole path is exactly `bytes` bytes, made and entered one name at a time, as no path names it whole. */
+  const enterDeep = bytes => {
+    process.chdir(root);
+    for (let at = Buffer.byteLength(root), n = 0; at < bytes; n++) {
+      const name = `${bytes}-${n}`.padEnd(Math.min(200, bytes - at - 1), 'n').slice(0, bytes - at - 1);
+      fs.mkdirSync(name);
+      process.chdir(name);
+      at += 1 + name.length;
+    }
+  };
+  const enterGone = () => {
+    const gone = path.join(root, 'gone');
+    fs.mkdirSync(gone);
+    process.chdir(gone);
+    fs.rmdirSync(gone);
+  };
+  const tooLong = 'has a path longer than the system takes: run it from a folder nearer the root.';
+  try {
+    fs.mkdirSync(home);
+    for (const [label, enter, why] of [
+      ['a folder that is gone', enterGone, 'is not there any more: run it from one that is there.'],
+      ['a folder of 4,096 bytes', () => enterDeep(4096), tooLong],
+      ['a folder of 4,300 bytes', () => enterDeep(4300), tooLong],
+    ]) {
+      enter();
+      const checked = run(['--check']);
+      assert.deepEqual([checked.status, checked.stderr], [0, ''], label);
+      assert.ok(checked.stdout.includes(`Files go to ${path.join(home, 'makersmcp')} (`), `${label}: ${checked.stdout.slice(0, 200)}`);
+      const given = [[['--out', 'made']], [['--check', '--out', './made']], [['--check'], { MAKERSMCP_OUT: 'made' }], [['--check', '--kit-path', 'musicfit=../musicfit']]];
+      for (const [args, env] of enter === enterGone ? given : given.slice(0, 1)) {
+        assert.deepEqual(run(args, env), { status: 1, stdout: '', stderr: `The folder makersmcp was started in ${why}\n` }, `${label}: ${args.join(' ')} ${JSON.stringify(env ?? {})}`);
+      }
+    }
+    // The server starts there too, and a whole --out is read from no folder.
+    enterGone();
+    const served = run([]);
+    assert.deepEqual([served.status, served.stdout], [0, ''], served.stderr);
+    assert.equal(run(['--check', '--out', path.join(root, 'made')]).status, 0);
+  } finally {
+    process.chdir(here);
+    removeAll(root);
+  }
+  // As macOS answers in a folder the terminal has no permission for.
+  const refused = Object.assign(new Error('EPERM: operation not permitted, uv_cwd'), { code: 'EPERM', syscall: 'uv_cwd' });
+  assert.equal(startFolderProblem(refused), 'The system does not give the path of the folder makersmcp was started in (EPERM): run it from another folder.');
+  for (const other of [new Error('no'), Object.assign(new Error('ENOENT: no such file or directory, open \'x\''), { code: 'ENOENT', syscall: 'open' }), undefined, 'text']) assert.equal(startFolderProblem(other), undefined);
 });

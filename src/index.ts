@@ -2,6 +2,7 @@
 
 import { parseArgs } from 'node:util';
 import { describeSetup, serveStdio, version, type MakersMcpOptions } from './server.js';
+import { startFolderProblem } from './setup.js';
 
 const HELP = `Usage: makersmcp [options]
 
@@ -83,6 +84,6 @@ try {
   await serveStdio(options);
   console.error(`makersmcp ${version} running on stdio`);
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(startFolderProblem(error) ?? (error instanceof Error ? error.message : String(error)));
   process.exit(1);
 }

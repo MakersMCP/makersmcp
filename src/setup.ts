@@ -309,20 +309,37 @@ export function settingProblems(env: Env, lists: string[][], cwd: string = proce
 }
 
 /**
+ * Why no path from the folder makersmcp was started in leads anywhere, in words, where `error` is what process.cwd() throws as the
+ * system does not give that folder's own path, and else nothing: the folder is gone, or its path is longer than the system takes, or
+ * makersmcp has no permission for it, as macOS answers in a folder the terminal was not let into. Only a relative --out,
+ * MAKERSMCP_OUT or --kit-path is read from it: the kits start in the folder files go to (defaultOutDir).
+ */
+export function startFolderProblem(error: unknown): string | undefined {
+  const { code, syscall } = (error ?? {}) as NodeJS.ErrnoException;
+  if (syscall !== 'uv_cwd') return undefined;
+  if (code === 'ENOENT') return 'The folder makersmcp was started in is not there any more: run it from one that is there.';
+  if (code === 'ENOBUFS' || code === 'ERANGE' || code === 'ENAMETOOLONG') {
+    return 'The folder makersmcp was started in has a path longer than the system takes: run it from a folder nearer the root.';
+  }
+  return `The system does not give the path of the folder makersmcp was started in (${code}): run it from another folder.`;
+}
+
+/**
  * Where the kits save: MAKERSMCP_OUT, else the folder makersmcp was started in
- * (an agent's project), else ~/makersmcp when that folder is / or read-only.
+ * (an agent's project), else ~/makersmcp when that folder is / or read-only, or
+ * one the system gives no path of (startFolderProblem).
  */
 export function defaultOutDir(): string {
   const given = process.env['MAKERSMCP_OUT'];
   if (given) return path.resolve(expandHome(given));
-  const cwd = process.cwd();
   try {
+    const cwd = process.cwd();
     if (path.parse(cwd).root !== cwd) {
       accessSync(cwd, constants.W_OK);
       return cwd;
     }
   } catch {
-    // Not writable: fall through.
+    // Not writable, or gone: fall through.
   }
   return path.join(os.homedir(), 'makersmcp');
 }
