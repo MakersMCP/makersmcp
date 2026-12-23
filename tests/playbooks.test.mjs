@@ -3152,8 +3152,8 @@ test('each side\'s instructions are held whole: where the kits run, the rules, w
     'Before a job with more than one step, like a launch film, call makersmcp_playbook with its topic, wait for it and follow it.',
     'A tool still working returns a job_id: call wait_for_job with it, never the same tool again, which starts a second job.',
     'A call that ended with no result may have started one: call list_jobs before trying again.',
-    "From a website or a file, the kits make a website's brand kit, captions burned into a video, subtitle files, a page's fonts with their licenses, screenshots, "
-      + "demo videos, launch films, launch pictures, a check of any video, music fitted to a video, each place's version of a video, a check of a video against "
+    "From a website or a file, the kits make a site's brand kit, captions burned into a video, subtitle files, a page's fonts with their licenses, screenshots, "
+      + "demo videos, sound effects, launch films, launch pictures, a check of any video, music fitted to a video, each place's version of a video, a check against "
       + "each place's limits, voiceovers fitted to a video, cleaned voice recordings and checks of a voice track.",
   ];
   const sides = {
@@ -3385,7 +3385,7 @@ test('a sentence that holds only while a tool is held back or off is not there w
     assert.doesNotMatch(await read(hosted(held), ['demo-video']), /Pass the video on as job/, held.join());
   }
   // A demo's times go to a tool as numbers only while fit_music or check_video is listed, and to the user while neither is, nor
-  // a kit that takes steps.json as it is, reframekit or easycaptionkit.
+  // a kit that takes steps.json as it is, reframekit, easycaptionkit or easysfxkit.
   const asNumbers = /The check and the music take no `steps\.json`: read the times from it in the result and give them as numbers\./;
   const toUser = /No tool here takes `steps\.json` or its times: give them to the user/;
   for (const options of [{}, { kits: ['easyscreenshotkit', 'musicfit'] }, { kits: ['easyscreenshotkit', 'launch-film'] }, hosted(), hosted(['check_video']), hosted(['fit_music'])]) {
@@ -3398,6 +3398,9 @@ test('a sentence that holds only while a tool is held back or off is not there w
     assert.match(demo, toUser, JSON.stringify(options));
     assert.doesNotMatch(demo, /give them as numbers|`reframe_video` finds `steps\.json`/, JSON.stringify(options));
   }
+  const sounds = await read({ kits: ['easyscreenshotkit', 'easysfxkit'] }, ['demo-video']);
+  assert.match(sounds, /`add_sound_effects` finds `steps\.json` beside `demo\.mp4`/);
+  assert.doesNotMatch(sounds, toUser);
   const takesIt = /`reframe_video` finds `steps\.json` beside `demo\.mp4`/;
   for (const options of [hosted(['check_video', 'fit_music']), { kits: ['easyscreenshotkit', 'reframekit'] }]) {
     const demo = await read(options, ['demo-video']);
@@ -4939,7 +4942,7 @@ test('the topic of every kit says what to give for an out_dir that is a link, or
   const line = '- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.';
   const quotes = doubleQuoted(line).map(quotedPattern);
   assert.equal(quotes.length, 2);
-  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'], 'launch-film': ['launch-film', 'checks'] };
+  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easysfxkit: ['sound-effects'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'], 'launch-film': ['launch-film', 'checks'] };
   assert.deepEqual(Object.keys(topicsOf).sort(), loadKitDefinitions().map(entry => entry.kit).sort());
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
   const at = (...parts) => path.join(root, ...parts);
@@ -5218,7 +5221,7 @@ test('checks, film-json and troubleshooting say what to ask for when a film or a
   for (const [options, topic, shown] of [
     [{}, 'checks', [filmItself, checked]], [hosted, 'checks', [filmItself, checked]],
     [{}, 'film-json', [trackItself, trackKind]], [hosted, 'film-json', []],
-    ...['launch-film', 'musicfit', 'reframekit', 'easycaptionkit', 'voiceoverfit'].map(kit => [{ kits: [kit] }, 'troubleshooting', [any]]),
+    ...['launch-film', 'musicfit', 'reframekit', 'easycaptionkit', 'voiceoverfit', 'easysfxkit'].map(kit => [{ kits: [kit] }, 'troubleshooting', [any]]),
     [{ kits: ['easybrandkit', 'easyfontkit', 'easyscreenshotkit'] }, 'troubleshooting', []], [hosted, 'troubleshooting', [any]],
   ]) {
     assert.deepEqual((await readTopics(options, [topic])).split('\n').filter(line => lines.includes(line)), shown, `${topic}, ${JSON.stringify(options)}`);
@@ -6251,7 +6254,7 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
 test('every topic a failed job points to sends "spawn <program> <code> (<words>)" on to troubleshooting, on both sides', async () => {
   const definitions = loadKitDefinitions();
   const topics = [...new Set(definitions.flatMap(kit => kit.tools.map(tool => tool.playbook)).filter(Boolean))];
-  assert.deepEqual(topics.sort(), ['brand', 'captions', 'checks', 'demo-video', 'fonts', 'launch-film', 'music', 'reframe', 'screenshots', 'voiceover']);
+  assert.deepEqual(topics.sort(), ['brand', 'captions', 'checks', 'demo-video', 'fonts', 'launch-film', 'music', 'reframe', 'screenshots', 'sound-effects', 'voiceover']);
   for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
     for (const topic of topics) {
       const read = await readTopics(options, [topic]);
@@ -6924,4 +6927,69 @@ test('no text says the folder of a failed run is as it was where the kit\'s reas
   }
   assert.ok((await readTopics({}, ['captions'])).split('\n').includes('A failed job gives its reason, and the folder is as it was unless that says otherwise:'), 'the local captions topic');
   assert.ok((await readTopics({ where: 'hosted' }, ['captions'])).split('\n').includes('A failed job gives its reason, and the folder is as it was:'), 'the hosted captions topic');
+});
+
+// What easysfxkit's result offers as its own parameters goes into a call here as the topic says: each member whose form differs here,
+// by the kit file, is named in the sentence on it. The texts also promise no typing a call leaves silent, say what a change in the list
+// is, what a card stands for and when a list still fits a video, each as the installed kit has it.
+test('the sound-effects topic and tools say which of the kit\'s own members differ here, that typing waits for its times, what a change tells and what sheet-1.png draws, on both sides', async () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'easysfxkit');
+  const lib = name => createRequire(path.join(resolveKit(definition).dir, 'package.json'))(`./skills/easysfxkit/scripts/lib/${name}.js`);
+  const tool = name => definition.tools.find(entry => entry.name === name);
+  const differ = new Set();
+  // A list goes in as the result writes it only where the kit takes one there too, and writes one.
+  const { build, readObject } = createRequire(path.join(resolveKit(definition).dir, 'package.json'))('./skills/easysfxkit/scripts/easysfxkit.js');
+  const takesList = member => { try { return Boolean(build(readObject({ video: 'd.mp4', [member]: ['clicks'] }))); } catch { return false; } };
+  for (const { params, stdin } of definition.tools) {
+    for (const [name, param] of Object.entries(params)) {
+      if (!param.flag) continue;
+      const member = param.flag.replace(/^--/, '');
+      if (member !== name || (param.type === 'list' && !takesList(member)) || stdin[member] === true) differ.add(name);
+    }
+  }
+  assert.deepEqual([...differ].sort(), ['keys_level', 'look']);
+  // The kit's cards: one that sounds and typing without times, not a silent scroll or click.
+  const moment = (n, more) => ({ n, kind: 'click', time: n, end: n, play: false, why: 'kind', keys: null, ...more });
+  assert.deepEqual(lib('sheet').carded([moment(1), moment(2, { play: true, why: null }), moment(3, { kind: 'keys', why: 'typing', keys: [], end: 4 }), moment(5, { kind: 'scroll' })]).map(({ n }) => n), [2, 3]);
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const side = JSON.stringify(options);
+    const topic = await readTopics(options, ['sound-effects']);
+    const has = words => assert.ok(topic.includes(words), `${side}: ${words}`);
+    const [sentence] = topic.match(/^.*differ here: .*$/m) ?? assert.fail(side);
+    assert.match(sentence, /\bTwo differ here\b/);
+    for (const name of differ) assert.ok(sentence.includes(`\`${name}\``), `${side}: ${name} in ${sentence}`);
+    has(`The result lists up to ${lib('look').TELLS} times at which much more of the picture changes than just before, each with its share.`);
+    has('A click may change less than 1% of the picture, and a press can lie up to 0.3 s before the change');
+    has('as one that changes nothing on the screen is in no list');
+    has('a strip of time with every moment, and a card with number and pictures for each one that sounds or waits for its times.');
+    has('once a picture is coded again its `moments.json` no longer fits it.');
+    has("A demo's `steps.json` fits a copy only while its size, frame rate and number of pictures stay the same.");
+    has("with the earlier run's `moments.json` as `moments`, which keeps the typing and every change.");
+    has('"it was made for another video than <name>" or "it is of another video, as its"');
+    has('Where text is typed in it, find out first when the letters appear (What a steps.json brings).');
+    const brings = sections(topic).find(section => section.heading === 'What a steps.json brings').text;
+    assert.match(brings, /\nplan_sound_effects \{[^\n]*"look": "1\.6-3\.1"\}\n[\s\S]*\nadd_sound_effects \{[^\n]*"add": \["1\.7-2\.5 keys 11"\]\}\n/, side);
+    assert.match(brings, options.where === 'hosted'
+      ? /give the user the links, ask between which times the letters appear, and give that part:[\s\S]*Without an answer give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so\./
+      : /When neither you nor the user can tell the part, give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so\./, side);
+    if (options.where === 'hosted') has('With an https link nothing comes along: give the link to it as `moments`.');
+    else has('Of a run of keys the times of its `keys` count, not its own.');
+    const session = await connect({ definitions: loadKitDefinitions(), ...options });
+    try {
+      for (const name of ['add_sound_effects', 'plan_sound_effects']) {
+        const { description, inputSchema: { properties } } = session.tools.find(entry => entry.name === name);
+        assert.doesNotMatch(description, /much of the picture changes at once|each moment's number and picture/, `${name}, ${side}`);
+        assert.match(properties.video.description, /gives its clicks, and where its typing is\./, `${name}, ${side}`);
+        assert.match(properties.kinds.description, /its typing stays silent until add gives the stretch or the number\)/, `${name}, ${side}`);
+        assert.match(properties.moments.description, /either also after music or a voice was laid under the video/, `${name}, ${side}`);
+      }
+      assert.match(session.tools.find(entry => entry.name === 'add_sound_effects').description, /the steps\.json beside it is that list, and its typing stays silent until add says when\./, side);
+    } finally {
+      await session.close();
+    }
+    const [line] = (await readTopics(options, ['launch-kit'])).match(/^.*`add_sound_effects`.*$/m) ?? assert.fail(side);
+    assert.match(line, /For its clicks to be heard, run `add_sound_effects` on it; its typing sounds once `add` says when \(the sound-effects topic\)\./, side);
+  }
+  // A plan has a folder of its own, which its offered call names as out, so the Next line that lays the sounds leaves it out.
+  for (const line of tool('plan_sound_effects').next.done.filter(entry => /add_sound_effects/.test(entry))) assert.match(line, /without out_dir, as the video gets a folder of its own\.$/);
 });

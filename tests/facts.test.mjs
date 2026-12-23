@@ -82,6 +82,7 @@ function sceneMax(dir, read, key) {
 }
 
 const SHOTS = 'skills/easyscreenshotkit/scripts/lib';
+const SOUND = 'skills/easysfxkit/scripts/lib';
 
 /** reframekit's places, as its places.js exports them. */
 const reframekitPlaces = dir => createRequire(path.join(dir, 'package.json'))('./skills/reframekit/scripts/lib/places.js');
@@ -252,6 +253,26 @@ const READERS = [
   ['reframekit', /^looks_max$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/focus.js'), /const LOOKS_MOST = (\d+);/, 'focus.js')],
   ['reframekit', /^limits_read$/, ({ read }) => phrase(read('skills/reframekit/scripts/lib/places.js'), /const READ = "([\d-]+)";/, 'places.js')],
   ['musicfit', /^analyze_fps$/, ({ read }) => stated(read('skills/musicfit/scripts/musicfit.js'), /raw\.fps !== undefined \? parseFps\(raw\.fps\) : (\d+)/, 'musicfit.js')],
+  // easysfxkit's bounds of a call, from words.js; of a look, whose pictures are its pages times those on one; of a run, and how soon
+  // after a click a cut stays silent, from moments.js; and of a video, in seconds, from probe.js.
+  ['easysfxkit', /^(?:add_max|stretches_max|keys_a_second|sounds_max)$/, ({ read, key }) => {
+    const name = { add_max: 'ADD_MOST', stretches_max: 'LOOK_MOST', keys_a_second: 'FASTEST', sounds_max: 'SOUNDS_MOST' }[key];
+    return stated(read(`${SOUND}/words.js`), new RegExp(`^const ${name} = (\\d+);$`, 'm'), 'words.js');
+  }],
+  ['easysfxkit', /^keys_max$/, ({ read }) => {
+    const words = read(`${SOUND}/words.js`);
+    const said = stated(words, /takes how many keys are typed after the word keys, 1 to (\d+), as in/, 'words.js');
+    assert.ok(words.includes(String.raw`!/^[1-9]\d{0,2}$/.test(count)`), 'words.js takes up to three digits');
+    return said;
+  }],
+  ['easysfxkit', /^look_(?:before|after)$/, ({ read, key }) => stated(read(`${SOUND}/words.js`), { look_before: /^const \[LEAD, TRAIL\] = \[([\d.]+), [\d.]+\];$/m, look_after: /^const \[LEAD, TRAIL\] = \[[\d.]+, ([\d.]+)\];$/m }[key], 'words.js')],
+  ['easysfxkit', /^pictures_max$/, ({ read }) => {
+    assert.ok(read(`${SOUND}/look.js`).includes('const PICTURES = LOOKS * PAGE;'), 'a look has its pages times the pictures of one');
+    return stated(read(`${SOUND}/out.js`), /^const LOOKS = (\d+);$/m, 'out.js') * stated(read(`${SOUND}/look.js`), /^const PAGE = (\d+);$/m, 'look.js');
+  }],
+  ['easysfxkit', /^changes_max$/, ({ read }) => stated(read(`${SOUND}/look.js`), /^const TELLS = (\d+);$/m, 'look.js')],
+  ['easysfxkit', /^cut_after_click$/, ({ read }) => stated(read(`${SOUND}/moments.js`), /^const CLOSE = ([\d.]+);$/m, 'moments.js')],
+  ['easysfxkit', /^seconds_(?:min|max)$/, ({ read, key }) => stated(read(`${SOUND}/probe.js`), { seconds_min: /^const LEAST = (\d+);$/m, seconds_max: /^const MOST = (\d+);$/m }[key], 'probe.js')],
   // voiceoverfit holds --length to these, a fit to MAX_SECONDS and a clean to four hours, in voiceoverfit.js.
   ['voiceoverfit', /^length_min$/, ({ read }) => stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /options\.length >= (\d+) && options\.length <= most/, 'voiceoverfit.js')],
   ['voiceoverfit', /^fit_length_max$/, ({ read }) => 60 * stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /const MAX_SECONDS = (\d+) \* 60;/, 'voiceoverfit.js')],
@@ -341,6 +362,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['easybrandkit', ['screen_size', 'card_size', 'logo_min_side', 'facts_timeout', 'slow_timeout', 'run_seconds', 'facts_run_minutes']],
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'focus_max', 'looks_max', 'limits_read']],
+    ['easysfxkit', ['add_max', 'keys_max', 'keys_a_second', 'stretches_max', 'pictures_max', 'changes_max', 'look_before', 'look_after', 'cut_after_click', 'sounds_max', 'seconds_min', 'seconds_max']],
     ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'sample_rate', 'bits', 'channels', 'cues_mb']],
   ];
   const reached = new Set();
@@ -387,6 +409,14 @@ test('the readers find what they look for in the installed kits', () => {
   assert.equal(value('reframekit', 'places_max'), 12);
   assert.equal(value('reframekit', 'focus_max'), 40);
   assert.equal(value('reframekit', 'looks_max'), 8);
+  assert.equal(value('easysfxkit', 'add_max'), 500);
+  assert.equal(value('easysfxkit', 'keys_max'), 999);
+  assert.equal(value('easysfxkit', 'pictures_max'), 48);
+  assert.equal(value('easysfxkit', 'changes_max'), 40);
+  assert.equal(value('easysfxkit', 'look_before'), 0.3);
+  assert.equal(value('easysfxkit', 'look_after'), 0.2);
+  assert.equal(value('easysfxkit', 'cut_after_click'), 0.35);
+  assert.equal(value('easysfxkit', 'seconds_max'), 600);
   // The phrases the guides say, word for word.
   assert.equal(value('easybrandkit', 'run_seconds'), '20 to 90');
   assert.equal(value('launch-film', 'plan_seconds'), '30 to 90');

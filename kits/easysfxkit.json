@@ -1,0 +1,106 @@
+{
+  "kit": "easysfxkit",
+  "package": "easysfxkit",
+  "input": "params",
+  "paramsSince": "0.1.0",
+  "judged": true,
+  "field": "sound",
+  "about": "Clicks, keys and other small sounds on the moments of a finished demo video, under the sound it has.",
+  "repository": "https://github.com/MakersMCP/easysfxkit",
+  "needs": ["ffmpeg"],
+  "facts": {
+    "add_max": 500,
+    "keys_max": 999,
+    "keys_a_second": 20,
+    "stretches_max": 12,
+    "pictures_max": 48,
+    "changes_max": 40,
+    "look_before": 0.3,
+    "look_after": 0.2,
+    "cut_after_click": 0.35,
+    "sounds_max": 5000,
+    "seconds_min": 1,
+    "seconds_max": 600
+  },
+  "tools": [
+    {
+      "name": "add_sound_effects",
+      "title": "Sound effects on a video's moments",
+      "makes": ["sound effects"],
+      "asks": "to hear a demo's or a screen recording's clicks and typing, or sound effects on a video",
+      "playbook": "sound-effects",
+      "description": "Puts clicks, keys, whooshes, slides and pops on the moments of a finished video, their loudness set by the sound it has there, and copies the picture as it is. It finds no moment by itself: the times come from add or from a list, moments. Of a demo from record_demo_video, the steps.json beside it is that list, and its typing stays silent until add says when. Writes video.mp4 (video.webm for a WebM), effects.wav, the effects alone, sheet-1.png, every moment's number and pictures of those that sound, moments.json, the list to go on from, and SOUNDS.md. Where nobody knows the times, call plan_sound_effects first. Lay music and a voice before it, reframe and caption after it. A video it made is refused: to change one, give the video it was made from, with that run's moments.json as moments.",
+      "stdin": {"video": "{video}"},
+      "out": {"flag": "--out", "most": 4035, "name": "{dir:video}/easysfxkit-{stem:video}", "runFiles": ["video.mp4", "video.webm", "effects.wav", "moments.json", "SOUNDS.md", "sheet-1.png", "sheet-2.png", "sheet-3.png", "sheet-4.png", "sheet-5.png", "sheet-6.png", "sheet-7.png", "sheet-8.png", "sheet-9.png", "sheet-10.png", "sheet-11.png", "sheet-12.png", "look-1.png", "look-2.png", "look-3.png", "look-4.png"]},
+      "destructive": true,
+      "params": {
+        "video": {"type": "path", "required": true, "beside": [{"name": "steps.json", "regularOnly": true}], "description": "The finished video, {fact:easysfxkit.seconds_min} to {fact:easysfxkit.seconds_max} seconds long, like demo.mp4 from a demo or video.mp4 from a music fit. The steps.json of a demo beside it gives its clicks, and where its typing is.", "hostedDescription": "The finished video, {fact:easysfxkit.seconds_min} to {fact:easysfxkit.seconds_max} seconds long, like demo.mp4 from a demo or video.mp4 from a music fit. Give an https link to the file, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave: the steps.json of a demo's job comes with its demo.mp4 and gives its clicks, and where its typing is."},
+        "add": {"type": "repeat", "most": 200, "mostItems": 500, "flag": "--add", "description": "The sounds to put on it, each one text of a time and a sound, like \"3.2 click\", \"1:05.5 whoosh-in\" or \"375f pop\", 375f a frame. The sounds are click, tap, key, space, enter, whoosh-in, slide and pop. slide and keys take a stretch of time: \"12.3-13.1 slide\", and \"12.3-14.1 keys 18\" for 18 keys typed in it. A number alone, like \"14\", plays moment 14 of the list. At most {fact:easysfxkit.add_max}."},
+        "moments": {"type": "path", "flag": "--moments", "description": "The list of moments: the moments.json of an earlier run or plan on this video, or the steps.json of the demo it is, either also after music or a voice was laid under the video (default: the steps.json beside the video)."},
+        "skip": {"type": "string", "mostUnits": 22000, "flag": "--skip", "description": "Moments that stay silent, by their numbers on the sheet, as text like \"7, 21\", or \"11.3\" for the third key of moment 11."},
+        "kinds": {"type": "list", "most": 200, "flag": "--kinds", "values": ["clicks", "keys", "scrolls", "slides", "cuts", "popups", "none"], "description": "Which moments of the list sound, or none alone for those of add only (default: what a moments.json says, or the clicks of a steps.json and its keys pressed by themselves; its typing stays silent until add gives the stretch or the number)."},
+        "mouse": {"type": "enum", "flag": "--mouse", "values": ["mouse", "tap"], "description": "What each click sounds like, of the list and of add: a mouse, or tap, a finger on a phone (default: what the list says, and mouse for a click of add)."},
+        "keyboard": {"type": "enum", "flag": "--keyboard", "values": ["laptop", "mechanical"], "description": "What each key sounds like, of the list and of add (default: what the list says, and laptop without one)."},
+        "level": {"type": "number", "flag": "--level", "min": -12, "max": 12, "default": 0, "description": "Every effect louder or quieter, in dB (default {default:add_sound_effects.level}). moments.json does not hold it: give it again in a call that goes on from one."},
+        "keys_level": {"type": "number", "flag": "--keys-level", "min": -12, "max": 12, "default": 0, "description": "The keys louder or quieter on top of level, in dB (default {default:add_sound_effects.keys_level}). Give it again too."},
+        "anyway": {"type": "boolean", "flag": "--anyway", "default": false, "description": "Set to true to lay the effects although the video seems to have clicks or keys in its sound already, only once the user has listened there and wants them."}
+      },
+      "docs": ["SOUNDS.md"],
+      "writes": ["video.mp4", "video.webm", "effects.wav", "sheet-*.png", "moments.json", "SOUNDS.md"],
+      "next": {
+        "done": [
+          "Show {file:sheet-1.png} to the user, and any sheet-2.png and on beside it, and ask whether a moment is wrong or missing.",
+          "Nobody has listened to {file:video.mp4}: ask the user to play it on a laptop and on a phone before it goes out.",
+          "Nobody has listened to {file:video.webm}: ask the user to play it on a laptop and on a phone before it goes out.",
+          "To change it, call add_sound_effects again with the same video, moments {file:moments.json}, the numbers to silence in skip, new sounds in add and a new folder as out_dir, which the call below names as out: a run does not write over the list it goes on from."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Give the user the {name:sheet-1.png} link from the list below, and those of any sheet-2.png and on, and ask whether a moment is wrong or missing.",
+          "Nobody has listened to {name:video.mp4}: give the user its link, to play on a laptop and on a phone before it goes out.",
+          "Nobody has listened to {name:video.webm}: give the user its link, to play on a laptop and on a phone before it goes out.",
+          "To change it, call add_sound_effects again with the same video, moments {file:moments.json}, the numbers to silence in skip and new sounds in add."
+        ]
+      }
+    },
+    {
+      "name": "plan_sound_effects",
+      "title": "Look for a video's moments",
+      "asks": "to see when things happen in a video",
+      "playbook": "sound-effects",
+      "description": "Looks at a video before add_sound_effects lays sounds on it, and makes no video and no sound. Without moments it draws look-1.png and up to three more, pictures of the video each with its time as add takes it, and the result names up to {fact:easysfxkit.changes_max} times at which much more of the picture changes than just before, each with its share. It does not say what happened there: a change may be a click, a cut or an animation. With a list, given as moments or found beside a demo, or with add, it draws sheet-1.png, a card for each moment that would sound or waits for its times, with its number, and lists the silent ones. With look it draws the pictures of the stretches given, every one of them up to {fact:easysfxkit.pictures_max}. Writes moments.json and SOUNDS.md too. For the video itself, use add_sound_effects instead.",
+      "stdin": {"video": "{video}", "look": true},
+      "out": {"flag": "--out", "most": 4035, "name": "{dir:video}/easysfxkit-{stem:video}.look", "runFiles": ["video.mp4", "video.webm", "effects.wav", "moments.json", "SOUNDS.md", "sheet-1.png", "sheet-2.png", "sheet-3.png", "sheet-4.png", "sheet-5.png", "sheet-6.png", "sheet-7.png", "sheet-8.png", "sheet-9.png", "sheet-10.png", "sheet-11.png", "sheet-12.png", "look-1.png", "look-2.png", "look-3.png", "look-4.png"]},
+      "destructive": true,
+      "params": {
+        "video": {"type": "path", "required": true, "beside": [{"name": "steps.json", "regularOnly": true}], "description": "The finished video, {fact:easysfxkit.seconds_min} to {fact:easysfxkit.seconds_max} seconds long, as add_sound_effects will get it. The steps.json of a demo beside it gives its clicks, and where its typing is.", "hostedDescription": "The finished video, {fact:easysfxkit.seconds_min} to {fact:easysfxkit.seconds_max} seconds long, as add_sound_effects will get it. Give an https link to the file, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave: the steps.json of a demo's job comes with its demo.mp4 and gives its clicks, and where its typing is."},
+        "look": {"type": "string", "mostUnits": 2000, "flag": "--look", "description": "Stretches of time whose pictures to draw, like \"41.2-41.7, 48.6-49.1\", at most {fact:easysfxkit.stretches_max}. One time, \"41.5\", is {fact:easysfxkit.look_before} s before it to {fact:easysfxkit.look_after} s after (default: the whole video, or the sheet of its moments where it has a list)."},
+        "add": {"type": "repeat", "most": 200, "mostItems": 500, "flag": "--add", "description": "The sounds to put on it, each one text of a time and a sound, like \"3.2 click\", \"1:05.5 whoosh-in\" or \"375f pop\", 375f a frame. The sounds are click, tap, key, space, enter, whoosh-in, slide and pop. slide and keys take a stretch of time: \"12.3-13.1 slide\", and \"12.3-14.1 keys 18\" for 18 keys typed in it. A number alone, like \"14\", plays moment 14 of the list. At most {fact:easysfxkit.add_max}."},
+        "moments": {"type": "path", "flag": "--moments", "description": "The list of moments: the moments.json of an earlier run or plan on this video, or the steps.json of the demo it is, either also after music or a voice was laid under the video (default: the steps.json beside the video)."},
+        "skip": {"type": "string", "mostUnits": 22000, "flag": "--skip", "description": "Moments that stay silent, by their numbers on the sheet, as text like \"7, 21\", or \"11.3\" for the third key of moment 11."},
+        "kinds": {"type": "list", "most": 200, "flag": "--kinds", "values": ["clicks", "keys", "scrolls", "slides", "cuts", "popups", "none"], "description": "Which moments of the list sound, or none alone for those of add only (default: what a moments.json says, or the clicks of a steps.json and its keys pressed by themselves; its typing stays silent until add gives the stretch or the number)."},
+        "mouse": {"type": "enum", "flag": "--mouse", "values": ["mouse", "tap"], "description": "What each click sounds like, of the list and of add: a mouse, or tap, a finger on a phone (default: what the list says, and mouse for a click of add)."},
+        "keyboard": {"type": "enum", "flag": "--keyboard", "values": ["laptop", "mechanical"], "description": "What each key sounds like, of the list and of add (default: what the list says, and laptop without one)."}
+      },
+      "docs": ["SOUNDS.md"],
+      "writes": ["look-*.png", "sheet-*.png", "moments.json", "SOUNDS.md"],
+      "next": {
+        "done": [
+          "Look at {file:look-1.png}, and at any look-2.png to look-4.png beside it: a time under a picture is what add takes, and a change named below is a sound only where a picture shows what happened.",
+          "Where {name:look-1.png} and the others leave out pictures around a change, call plan_sound_effects again with look, the stretches the call below names.",
+          "Then call add_sound_effects with the same video, in add the times {name:look-1.png} and the others show, and moments {file:moments.json} where the list has moments, and without out_dir, as the video gets a folder of its own.",
+          "Show {file:sheet-1.png} to the user, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}, without out_dir, as the video gets a folder of its own."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Nothing here shows you a picture: give the user the {name:look-1.png} link from the list below, and those of any look-2.png to look-4.png, and ask what happens at the times under them.",
+          "Where {name:look-1.png} and the others leave out pictures around a change, call plan_sound_effects again with look, the stretches the call below names.",
+          "Then call add_sound_effects with the same video, in add the times {name:look-1.png} and the others show, and moments {file:moments.json} where the list has moments.",
+          "Give the user the {name:sheet-1.png} link, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}."
+        ]
+      }
+    }
+  ]
+}

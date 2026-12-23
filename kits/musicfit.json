@@ -51,6 +51,7 @@
         "done": [
           "Show {file:seams.png} to the user and tell them to listen at the start, the seams, the hit and the end that FIT.md lists below.",
           "{file:video.mp4} is the video with the track under it: that is the file to hand over, once the user has heard it.",
+          "When that video is a demo whose clicks are to be heard, call add_sound_effects with video {file:video.mp4} and the demo's steps.json as moments.",
           "{file:fitted.wav} is the fitted track alone; the {topic} playbook says how it goes under a video.",
           "With the voice, {file:mix.wav} is the voice over the ducked music, to use in place of fitted.wav."
         ]
@@ -59,6 +60,7 @@
         "done": [
           "Show the user the {name:seams.png} link from the list below and tell them to listen at the start, the seams, the hit and the end that FIT.md lists below.",
           "{name:video.mp4} is the video with the track under it: give the user its link from the list below to watch and hand over.",
+          "When that video is a demo whose clicks are to be heard, call add_sound_effects with video {file:video.mp4} and the demo's steps.json as moments.",
           "{name:fitted.wav} is the fitted track alone, to put under the whole video from its first frame without trimming it.",
           "{name:mix.wav} is the voice over the ducked music, to use in place of fitted.wav."
         ]

@@ -422,8 +422,10 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   }
   // The members of the tool's stdin: one a parameter fills is that parameter, like pwa-check for manifest, and one the tool always
   // gives, like "command": "subtitles", is the tool itself.
+  // One that is true and gives way to a parameter's value is that parameter, told above.
+  const flagged = new Set(Object.values(tool.params).map(param => param.flag?.replace(/^-+/, '')));
   for (const [member, text] of Object.entries(tool.stdin ?? {})) {
-    if (Object.hasOwn(shape, member)) continue;
+    if (Object.hasOwn(shape, member) || flagged.has(member)) continue;
     const filled = typeof text === 'string' ? /^\{(\w+)\}$/.exec(text)?.[1] : undefined;
     if (filled !== undefined) {
       if (Object.hasOwn(shape, filled)) kitNames[member] = `\`${filled}\``;

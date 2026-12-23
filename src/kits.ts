@@ -341,7 +341,9 @@ export interface ToolDefinition {
    * JSON object the kit reads on its stdin, like { "command": "clean", "voice": "{voice}" }, each a text
    * or {<param>}, that parameter's value, filled as args are, or true for a switch the tool always gives,
    * like { "analyze": true }. Each parameter with a flag adds the member named by its flag without its
-   * dashes (buildCommand).
+   * dashes (buildCommand). A member that is true may be one such a parameter gives too, like
+   * { "look": true } beside a parameter look with the flag --look: the call's value then stands in place
+   * of true, and true stands where the call has none.
    */
   stdin?: Record<string, string | true>;
   params: Record<string, ParamDefinition>;
@@ -814,8 +816,11 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       if (tool.args !== undefined) fail(`${tool.name}: a kit whose input is params takes no args: give its fixed members and positional parameters in stdin`);
       const stdin = tool.stdin as unknown;
       if (!stdin || typeof stdin !== 'object' || Array.isArray(stdin)) fail(`${tool.name}: stdin is an object of the members the kit reads, like { "command": "clean", "voice": "{voice}" }`);
-      // Each member once: those of stdin, each parameter's flag without its dashes, out.flag's and each flag's of uses.
+      // Each member once: those of stdin, each parameter's flag without its dashes, out.flag's and each flag's of uses. One of
+      // stdin that is true gives way to one parameter's value (buildCommand writes the parameters after it), but for a switch's,
+      // which gives nothing but the true that is there.
       const members = new Set<string>();
+      const givesWay = new Set<string>();
       const member = (name: string, from: string) => {
         if (!MEMBER.test(name)) fail(`${tool.name}: ${from} gives the member "${name}", which is no name a flag gives without its dashes, like max-speed`);
         if (members.has(name)) fail(`${tool.name}: the member "${name}" is given twice, by ${from} and before it`);
@@ -824,14 +829,19 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       for (const [name, value] of Object.entries(stdin as Record<string, unknown>)) {
         member(name, `stdin.${name}`);
         // A switch the tool always gives, like reframekit's plan for plan_reframe, is true: the kit reads no text there.
-        if (value === true) continue;
+        if (value === true) {
+          givesWay.add(name);
+          continue;
+        }
         if (typeof value !== 'string') fail(`${tool.name}: stdin.${name} is a text, {<param>} for a parameter's value, or true for a switch the tool always gives`);
         const whole = /^\{(\w+)\}$/.exec(value as string);
         if (whole && !Object.hasOwn(tool.params, whole[1]!)) fail(`${tool.name}: stdin.${name} uses {${whole[1]}}, which is not a parameter`);
         if (!whole && /[{}]/.test(value as string)) fail(`${tool.name}: stdin.${name} is a text without braces, or {<param>} alone, as an argument of args is`);
       }
       for (const [name, param] of Object.entries(tool.params)) {
-        if (typeof param?.flag === 'string') member(flagMember(param.flag), `${name}'s flag ${param.flag}`);
+        if (typeof param?.flag !== 'string') continue;
+        if (param.type !== 'boolean' && givesWay.delete(flagMember(param.flag))) continue;
+        member(flagMember(param.flag), `${name}'s flag ${param.flag}`);
       }
       if (typeof tool.out?.flag === 'string') member(flagMember(tool.out.flag), `out.flag ${tool.out.flag}`);
       // The used kit's script goes in as the member its flag names, like easybrandkit, a path makersmcp chose, so no parameter's

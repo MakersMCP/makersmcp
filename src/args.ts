@@ -1603,7 +1603,8 @@ export function buildCommand(
   if (object) {
     // A member of stdin is its text filled as an argument of args is, a number or integer parameter's value as the number the
     // call gave (jsonNumber), or true for a switch the tool always gives, like "analyze": true, which the kit reads as that switch
-    // given.
+    // given. The parameters below come after it, so one whose flag names a member that is true here writes its value over that
+    // true where the call has one, like the times of easysfxkit's look, and leaves it where the call has none.
     for (const [member, text] of Object.entries(tool.stdin!) as Array<[string, unknown]>) {
       // A definition no load checked, as one a service hands LocalBackend itself, may hold any value here: only true and a text go
       // in, as a kit file holds no other (validateKitDefinition), and any other starts nothing, so no object reaches the kit nested.

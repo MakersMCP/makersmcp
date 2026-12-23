@@ -112,6 +112,7 @@
           "Show {file:poster.png} to the user before building on the video; it has no sound.",
           "{file:demo.gif} is the same video as a GIF, for a README or a post.",
           "Music, a voice and captions take their times from {file:steps.json}: video.duration is the length and each click's pressedAt its moment.",
+          "For its clicks to be heard, call add_sound_effects with video {file:demo.mp4}; music or a voice goes under it first.",
           "To change the tour, edit {file:demo.yaml} and record again with it as steps."
         ],
         "failed": [
@@ -131,6 +132,7 @@
           "Show the user the {name:poster.png} link from the list below before building on the video; it has no sound.",
           "{name:demo.gif} is the same video as a GIF, for a README or a post.",
           "Music, a voice and captions take their times from {name:steps.json} below: video.duration is the length and each click's pressedAt its moment.",
+          "For its clicks to be heard, call add_sound_effects with video {file:demo.mp4}; music or a voice goes under it first.",
           "To record this tour again, give steps {file:demo.yaml}; it cannot be changed here."
         ],
         "failed": [

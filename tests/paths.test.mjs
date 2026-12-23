@@ -356,7 +356,7 @@ test('an address given where a kit reads a file is told as one, for every parame
         return error.message;
       }
     };
-    assert.equal(taking('path').length, 37);
+    assert.equal(taking('path').length, 41);
     for (const confine of [false, true]) {
       for (const [entry, name, param] of taking('path')) {
         for (const value of [signed, 'HTTP://acme.com/film.mp4', ` ${signed}`, `s3://films/${'s'.repeat(300)}.mp4`, `file://${root}/take.mp4`, `https://acme.com/${'s'.repeat(5_000)}`]) {
@@ -391,7 +391,7 @@ test('a folder to save in with a name its disk does not take starts nothing, for
   const tools = kits.flatMap(kit => kit.tools).filter(entry => entry.out?.flag);
   try {
     fs.writeFileSync(path.join(root, 'take.mp4'), '');
-    assert.equal(tools.length, 18);
+    assert.equal(tools.length, 20);
     for (const entry of tools) {
       for (const confine of [false, true]) {
         const out = out_dir => JSON.parse(buildCommand(entry, { ...callOf(entry), ...(out_dir === undefined ? {} : { out_dir }) }, { baseDir: root, installed, confine }).stdin).out;

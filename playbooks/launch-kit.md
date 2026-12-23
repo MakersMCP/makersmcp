@@ -6,7 +6,7 @@ description: Runs the whole set of launch files for a product's site with the Ma
 kit: makersmcp
 requires: [launch-film]
 any: [make_launch_film, plan_launch_film]
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, musicfit, reframekit, easycaptionkit, voiceoverfit, check_video, fit_music]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music]
 order: 20
 ---
 # Everything a launch needs
@@ -77,6 +77,9 @@ Here a person's jobs run one at a time, in the order they were started, and a jo
    - `record_demo_video` when the user wants a demo.
 <!-- with check_video -->
      Check its demo.mp4 with `check_video` right after it ends, with `expect` {fact:easyscreenshotkit.demo.size}@{default:record_demo_video.fps}.
+<!-- end -->
+<!-- with easysfxkit -->
+     For its clicks to be heard, run `add_sound_effects` on it; its typing sounds once `add` says when (the sound-effects topic). A launch film has effects of its own.
 <!-- end -->
 <!-- end -->
 <!-- with easyfontkit -->

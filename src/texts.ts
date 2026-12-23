@@ -428,7 +428,7 @@ export function fillText(text: string, context: TextContext, options: FillOption
 }
 
 /**
- * What the kits that are on make, joined: a website's brand kit, ... and music fitted to a
+ * What the kits that are on make, joined: a site's brand kit, ... and music fitted to a
  * video. A kit's own phrases count while it is on, a tool's while the server lists it.
  */
 export function makesText(context: TextContext): string {

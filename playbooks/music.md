@@ -5,7 +5,7 @@ index: analyze_music and fit_music: a track fitted to a film or a demo and laid 
 description: Fits a music track to a video's length, to a frame, with musicfit, lands its drop on a chosen moment, ducks it under a voice, sets its loudness and lays it under the video, keeping, voicing or dropping the video's own sound. Use it when a track from the user, a library or a music model has to fit a launch film, a demo or any cut.
 kit: musicfit
 requires: [musicfit, fit_music]
-optional: [easyscreenshotkit, reframekit, voiceoverfit, check_video, make_launch_film, plan_launch_film]
+optional: [easyscreenshotkit, easysfxkit, reframekit, voiceoverfit, check_video, make_launch_film, plan_launch_film]
 order: 70
 ---
 # Music fitted to a film or a demo
@@ -15,8 +15,8 @@ order: 70
 ## Decide first
 
 - The video's length to a frame, its frame rate and the moment for the drop.
-- The track: any common sound file, a video's sound too. No tool here makes music, so when the user has none, say so and ask for one. An instrumental a little longer than the video fits best: seams follow bars and can cut a sung line, and the tempo and pitch never change.
-- The video's own sound, when the track goes under it as `video`: `video_sound` keep for sound effects, voice for speech, drop for music of its own. A video with more than a faint room tone is refused until it is given, so ask the user what that sound is when it is not known.
+- The track: any common sound file, a video's sound too. No tool here makes music: when the user has none, say so and ask for one. An instrumental a little longer than the video fits best: seams follow bars and can cut a sung line, and the tempo and pitch never change.
+- The video's own sound, when the track goes under it as `video`: `video_sound` keep for sound effects, voice for speech, drop for music of its own. A video with more than a faint room tone is refused until it is given, so ask the user what it is when it is not known.
 - Never call a track cleared for use: musicfit does not check rights.
 <!-- with make_launch_film, plan_launch_film -->
 - A launch film that is to carry the user's track is planned with `music` false, after reading the track's tempo (A launch film's tempo, below), so its own sound is its effects: lay the track under its film.mp4 with `video_sound` keep.
@@ -89,7 +89,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "32", "hit": "27.
    Without it, the next section says how the track goes under the video.
 <!-- end -->
 <!-- with check_video -->
-5. Check it with `check_video`, then hand it over.
+5. Check it with `check_video` first.
 <!-- end -->
 <!-- without check_video -->
 5. Hand it over.
@@ -97,7 +97,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "32", "hit": "27.
 
 ## Laying it under the video
 
-`video` lays it: video.mp4 keeps the video's picture as it was, copied, with the track under it at `lufs`, and the video's own sound as `video_sound` says. The video has to be `length` long, to a frame.
+`video` lays it: video.mp4 has the video's picture, copied, with the track under it at `lufs`, and the video's own sound as `video_sound` says. The video has to be `length` long, to a frame.
 <!-- local -->
 Without `video`, one ffmpeg command does it when you can run commands, with the paths the results gave:
 
@@ -224,10 +224,15 @@ Warnings come with a done job:
 - video.mp4, the video with the track under it, or the video and the track to lay in, with their paths.
 <!-- end -->
 <!-- hosted -->
-- The link to video.mp4, or the links to the video and to the track to lay in.
+- The link to video.mp4, or to the video and the track to lay in.
+<!-- end -->
+<!-- with easysfxkit -->
+<!-- with easyscreenshotkit -->
+- For sounds on a demo's clicks, `add_sound_effects` on video.mp4 with the demo's steps.json as `moments`.
+<!-- end -->
 <!-- end -->
 <!-- with reframekit -->
-- Each place's version made with `reframe_video` from video.mp4, which carries the track, never from the video it went under. No timeline or steps file is beside video.mp4 under its name, so give `reframe_video` the shots of the video it went under, as the reframe topic shows.
+- Each place's version made with `reframe_video` from video.mp4, which carries the track, never from the video it went under. No timeline or steps file is beside video.mp4 under its name, so give `reframe_video` that video's shots, as the reframe topic shows.
 <!-- with make_launch_film, plan_launch_film -->
   For a launch film, that is its film.timeline.json as `cuts`.
 <!-- end -->
@@ -237,9 +242,9 @@ Warnings come with a done job:
 <!-- end -->
 - From `FIT.md`: the length and level, the tempo, where the drop landed, and the moments to listen at.
 <!-- with check_video -->
-- What `check_video` measured: cuts on the beat, loudness, true peak.
+- What `check_video` measured.
 <!-- end -->
-- That nothing here checked whether the track may be used.
+- That nothing here checked the track's rights.
 <!-- hosted -->
-- That the links work for anyone who has them until the time the result gives, with that time.
+- That the links work for anyone until the time the result gives, with that time.
 <!-- end -->

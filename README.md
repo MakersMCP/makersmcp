@@ -18,6 +18,7 @@ Each kit lives in its own repository and works on its own too, as a CLI and an a
 | Video | [easycaptionkit](https://github.com/MakersMCP/easycaptionkit): captions burned into a video in the brand's fonts, clear of each app's buttons, with the subtitle files | `caption_video`, `make_subtitles`, `list_caption_styles` |
 | Sound | [musicfit](https://github.com/MakersMCP/musicfit): a music track cut to fit your video and laid under it | `fit_music`, `analyze_music` |
 | Sound | [voiceoverfit](https://github.com/MakersMCP/voiceoverfit): a voice fitted to a video, each line on its step or scene, cleaned and leveled, with captions from the script | `fit_voice`, `clean_voice`, `check_voice` |
+| Sound | [easysfxkit](https://github.com/MakersMCP/easysfxkit): clicks, keys and whooshes on the moments of a video, from a demo's steps or the times you give | `add_sound_effects`, `plan_sound_effects` |
 
 More kits are on the way.
 
@@ -27,7 +28,7 @@ If you want the easy way, the hosted MakersMCP at `https://mcp.makersmcp.com/v1`
 
 ## Set it up
 
-On your own machine, you need Node 22 or newer, and Chrome, Chromium, Edge or Brave for every kit but musicfit, reframekit and voiceoverfit: makersmcp hands each kit the one it finds, or the one `CHROME_PATH` names. Demo videos, launch films and launch pictures, video checks, music, reframed videos, captions and voiceovers also need ffmpeg 4.4 or newer, which comes with ffprobe. Launch films need an ffmpeg built with libx264, and reframekit's tools one built with `--enable-gpl`, as Homebrew's and Ubuntu's are. Every setup runs `npx -y makersmcp@0.2.11`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
+On your own machine, you need Node 22 or newer, and Chrome, Chromium, Edge or Brave for every kit but musicfit, reframekit, voiceoverfit and easysfxkit: makersmcp hands each kit the one it finds, or the one `CHROME_PATH` names. Demo videos, launch films and launch pictures, video checks, music, reframed videos, captions, voiceovers and sound effects also need ffmpeg 4.4 or newer, which comes with ffprobe. Launch films need an ffmpeg built with libx264, and reframekit's tools one built with `--enable-gpl`, as Homebrew's and Ubuntu's are. Every setup runs `npx -y makersmcp@0.2.11`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
 
 Then ask your agent for what you need, like "make a launch film for linear.app" or "get the brand kit and the fonts of stripe.com".
 

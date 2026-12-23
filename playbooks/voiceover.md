@@ -5,7 +5,7 @@ index: fit_voice, clean_voice and check_voice: a take laid on a demo's steps or 
 description: Fits a voiceover to a video with voiceoverfit: splits one take into the script's lines, cleans it, lays each line on its step or scene so it ends before the next one, sets the loudness, writes captions from the script and mixes the voice over the video's own sound. Also cleans one recording or a video's sound, and checks a voice track. Use it when the user wants narration on a demo or a launch film, a recording cleaned, or a voice track checked.
 kit: voiceoverfit
 requires: [voiceoverfit]
-optional: [easyscreenshotkit, check_video, fit_music, make_launch_film, plan_launch_film]
+optional: [easyscreenshotkit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
 order: 76
 ---
 # A voiceover fitted to a video
@@ -35,7 +35,7 @@ order: 76
 - The video: the one the cues file goes with, which comes with it; any other goes as `video`. An earlier fit's `cues.json` comes without its video: give `video` again as you gave it to that fit, or that fit's `mix.mp4` with `video_sound` drop for its picture alone. With a video the run also writes `mix.wav` and `mix.mp4`, and `voice.wav` is as long as the video; without one, as long as the cues file says, `length`, or half a second past the last line.
 <!-- end -->
 - A screen recording narrated in its own sound: give that sound, or the video itself, as `voice`, and the video as `video`; it is left out of the mix.
-- A take with an intro or outro jingle: ask for one without it, as a fit can give it a line of its own.
+- A take with an intro or outro jingle: ask for one without it, as a fit can give that a line.
 
 ## Steps
 
@@ -186,12 +186,12 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 <!-- end -->
 <!-- end -->
 - "is a fit's mix": as the voice, give the take that fit was made from; as the video, the one that fit was laid on, or `video_sound` drop. `clean_voice` takes that fit's `voice.wav`.
-- A refusal that the script or the step notes have more or fewer lines than the cues: start a line with [n] for its cue, or put lines that share a cue on one line, as it says.
+- A refusal that the script or the step notes have more or fewer lines than the cues: start a line with [n] for its cue, or put lines that share a cue on one line.
 - "holds no voice": the take is silent, or nothing in it rises above its background; check it with the user. "that stands out": no word rises 10 dB over a loud steady sound; ask for a quieter take.
 - "do not follow the script closely enough", "does not speak them" or "none of the script's words is among those inside it": the words file or the script is another take's. Ask for this take's; a filler its words leave out, or a breath, in most pauses can have a take's own refused: clean without `words` then.
 - A note that the split may be off, or that a line starts or ends with a sound apart from its words: give the script, and its word times as `words` if still off, before shortening a line, and ask the user to listen there.
 - A note that softer words went down with a loud room, or that the room was read before the first word or after the last: ask the user to listen at the lines' ends, and whether the take starts or ends with near silence to trim off.
-- Classic filters take out steady noise only: reverb, other voices and music under the voice stay, and a clipped recording stays clipped. Say so rather than promise a clean result.
+- Classic filters take out steady noise only: reverb, other voices, music under the voice and clipping stay. Say so rather than promise a clean result.
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 
 ## Hand over
@@ -200,8 +200,13 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - `mix.mp4`, or `voice.wav` (`mix.wav` with music) to lay under the video from its first frame as it is. When `VOICE.md` says the video's sound starts before its picture, so does `voice.wav`: lay it where that sound starts.
 <!-- end -->
 <!-- hosted -->
-- The links to `mix.mp4`, or to `voice.wav` to lay under the video from its first frame without trimming or stretching it. When `VOICE.md` says the video's own sound starts before its picture, so does `voice.wav`: lay it where that sound starts, as `mix.mp4` has it.
+- The links to `mix.mp4`, or to `voice.wav` to lay under the video from its first frame as it is. When `VOICE.md` says the video's sound starts before its picture, so does `voice.wav`: lay it where that sound starts.
+<!-- end -->
+<!-- with easysfxkit -->
+<!-- with easyscreenshotkit -->
+- For sounds on a demo's clicks, `add_sound_effects` on `mix.mp4` with the demo's `steps.json` as `moments`.
+<!-- end -->
 <!-- end -->
 - From `VOICE.md`: the lines that do not fit, the time each needs, and any warning.
-- The captions, when there are any, to read once against the sound.
+- Any captions, to read once against the sound.
 - That nothing here checked whose voice it is or whether it may be used.

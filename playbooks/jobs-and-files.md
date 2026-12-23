@@ -5,7 +5,7 @@ index: long jobs, calls that end early, cancelling, folders, passing one job's f
 description: Explains how a MakersMCP job runs and ends, how to wait for a long one, what to do after a call that ended with no result, what cancel_job and list_jobs do, where each job's files go and, locally, what a new run replaces, and how one job's files go into the next. Use it before running several jobs, after a call ended early, before reusing a folder, or when a file from one job has to go into another.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, check_video, fit_music, make_launch_film, plan_launch_film]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
 order: 80
 ---
 # Jobs, waits and files
@@ -99,7 +99,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with musicfit -->
 <!-- local -->
-- `fit_music` saves in musicfit-<track's name> and `analyze_music` in musicfit-<track's name>.analysis. A run replaces the files an earlier run of musicfit wrote there, and stops at a file of the user's under a name it writes.
+- `fit_music` saves in musicfit-<track's name> and `analyze_music` in musicfit-<track's name>.analysis. A run replaces the files an earlier run of musicfit wrote there.
 <!-- end -->
 <!-- end -->
 <!-- with reframekit -->
@@ -109,7 +109,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with easycaptionkit -->
 <!-- local -->
-- `caption_video` saves in easycaptionkit-<video's name> next to the video, and `make_subtitles` in easycaptionkit-subtitles-<words file's name> next to the words file. A run replaces the files an earlier run wrote there.
+- `caption_video` saves in easycaptionkit-<video's name> next to the video, and `make_subtitles` in easycaptionkit-subtitles-<words file's name> next to the words file.
 <!-- end -->
 <!-- end -->
 <!-- with voiceoverfit -->
@@ -117,8 +117,13 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - `fit_voice` saves in voiceoverfit-fit-<take's name> and `clean_voice` in voiceoverfit-clean-<name>, in {base_dir}, and `check_voice` in check-<name> next to the track. A run replaces only what an earlier voiceoverfit run wrote in its folder, and is refused there when one of those files changed since, as the size and hash its report keeps tell; an earlier fit's cues.json given as `cues` may be replaced.
 <!-- end -->
 <!-- end -->
+<!-- with easysfxkit -->
 <!-- local -->
-- Every kit puts a run's files in place only once the run has ended well, so one that fails or is canceled leaves its folder as it was. A kit stops before any work at a file of the user's under a name it writes, and the brand, font, screenshot and reframe kits at any folder that holds neither nothing nor an earlier run of theirs. A run that ends well replaces an earlier result there, so before a run into a folder that holds a result the user wants, give another `out_dir`.
+- `add_sound_effects` saves in easysfxkit-<video's name> next to the video, `plan_sound_effects` in easysfxkit-<video's name>.look.
+<!-- end -->
+<!-- end -->
+<!-- local -->
+- Every kit puts a run's files in place only once the run has ended well, so one that fails or is canceled leaves its folder as it was. A kit stops before any work at a file of the user's under a name it writes, and the brand, font, screenshot and reframe kits at any folder that holds neither nothing nor an earlier run of theirs. A run that ends well replaces an earlier result there: to keep one, give another `out_dir`.
 <!-- with launch-film -->
 - launch-film's tools do not stop at a file of the user's under a name they write: they replace it, unless it is read-only.
 <!-- end -->

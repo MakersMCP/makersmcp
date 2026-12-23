@@ -157,6 +157,7 @@ const REFUSED = {
   reframekit: ['reframe_video', { lufs: -4 }],
   easycaptionkit: ['caption_video', { size: 21 }],
   voiceoverfit: ['clean_voice', { lufs: -4 }],
+  easysfxkit: ['add_sound_effects', { level: 13 }],
 };
 
 // What a number needs beside it before its kit takes it at all: reframekit's steady, how calmly the windows follow a focus.
@@ -337,6 +338,12 @@ const AT_BOUND = {
   // One point of reframekit's focus, its second and its place, with as many spaces between them as make up the bytes.
   focus: bytes => [`2${' '.repeat(bytes - 8)}280,180`],
   font: units => 'a'.repeat(units),
+  // One sound of easysfxkit's add, its second and its name, with as many spaces between them as make up the bytes, and its other
+  // texts, which it trims.
+  add: bytes => [`1${' '.repeat(bytes - 6)}click`],
+  skip: units => `7${' '.repeat(units - 1)}`,
+  look: units => `1${' '.repeat(units - 1)}`,
+  kinds: bytes => listOfBytes(bytes, 'cuts', 'popups'),
 };
 
 // For each parameter a kit counts in UTF-16 code units (mostUnits), a value of exactly the units given outside ASCII that the kit
@@ -346,6 +353,8 @@ const AT_BOUND_WIDE = {
   length: units => `30${'\u00a0'.repeat(units - 2)}`,
   hit: units => `10${'\u00a0'.repeat(units - 2)}`,
   drop: units => `10${'\u00a0'.repeat(units - 2)}`,
+  skip: units => `7${'\u00a0'.repeat(units - 1)}`,
+  look: units => `1${'\u00a0'.repeat(units - 1)}`,
 };
 
 // The parameters each kit file bounds, as each kit's reader bounds them before any work: a kit file that leaves one out fails here.
@@ -358,6 +367,7 @@ const BOUNDED = {
   reframekit: ['reframe_video.for', 'reframe_video.focus', 'reframe_video.cuts', 'plan_reframe.for', 'plan_reframe.focus', 'plan_reframe.cuts', 'check_place_limits.for'],
   easycaptionkit: ['caption_video.for', 'caption_video.font', 'make_subtitles.for', 'make_subtitles.font'],
   voiceoverfit: ['fit_voice.cues'],
+  easysfxkit: ['add_sound_effects.add', 'add_sound_effects.skip', 'add_sound_effects.kinds', 'plan_sound_effects.look', 'plan_sound_effects.add', 'plan_sound_effects.skip', 'plan_sound_effects.kinds'],
 };
 
 /** Whether a kit file bounds a parameter's value: in bytes (most), in UTF-16 code units (mostUnits) or in items (mostItems). */
@@ -424,8 +434,8 @@ for (const kit of kits) {
           }
         }
         if (param.mostItems !== undefined) {
-          // A page's path and a selector may be the same many times over; each point of a focus has a second of its own.
-          const one = i => ({ page: '/a', focus: `${i / 10} 280,180` })[name] ?? '.a';
+          // A page's path and a selector may be the same many times over; each point of a focus and each sound has a second of its own.
+          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click` })[name] ?? '.a';
           const items = count => Array.from({ length: count }, (_, i) => one(i));
           cases.push([`${param.mostItems} items`, items(param.mostItems), items(param.mostItems + 1), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
         }
@@ -791,6 +801,47 @@ const JUDGE_CASES = {
     ['fit_voice', 'hit', `1${'0'.repeat(400)}`, false, { music: 'music.wav' }],
     ['fit_voice', 'length', `1${'0'.repeat(400)}`, false],
   ],
+  easysfxkit: [
+    // A time and a sound, in each form of a time, and the number of a moment.
+    ['add_sound_effects', 'add', ['12.3 click', '1:05.5 whoosh-in', '375f pop', '2s TAP', '3 key', '3.2 space', '4 enter'], true],
+    ['add_sound_effects', 'add', ['12.3-13.1 slide', '14 slide', '12.3-14.1 keys 18', '375f-400f keys 12'], true],
+    ['plan_sound_effects', 'add', ['5'], true, { moments: 'steps.json' }],
+    ['add_sound_effects', 'add', ['click 12.3'], false],
+    ['add_sound_effects', 'add', ['12.3'], false],
+    ['add_sound_effects', 'add', ['12.3 boom'], false],
+    ['add_sound_effects', 'add', ['1:02:03 click'], false],
+    ['add_sound_effects', 'add', ['12.3-13.1 click'], false],
+    ['add_sound_effects', 'add', ['12.3 keys'], false],
+    ['add_sound_effects', 'add', ['12.3-14.1 keys'], false],
+    ['plan_sound_effects', 'add', ['12.3-14.1 keys 0'], false],
+    ['add_sound_effects', 'add', ['13.1-12.3 slide'], false],
+    ['add_sound_effects', 'add', ['12.3 click twice'], false],
+    // 20 keys a second at most: 20 in one second, and not 21.
+    ['add_sound_effects', 'add', ['1-2 keys 20'], true],
+    ['add_sound_effects', 'add', ['1-2 keys 21'], false],
+    ['add_sound_effects', 'add', ['0-60 keys 999'], true],
+    ['add_sound_effects', 'add', ['0-60 keys 1000'], false],
+    ['add_sound_effects', 'skip', '7, 21, 11.3', true, { moments: 'steps.json' }],
+    ['plan_sound_effects', 'skip', '7', true],
+    ['add_sound_effects', 'skip', '0', false],
+    ['add_sound_effects', 'skip', '7;21', false],
+    ['add_sound_effects', 'skip', '7,', false],
+    ['add_sound_effects', 'skip', '7, 5', false, { add: ['5'] }],
+    ['add_sound_effects', 'kinds', ['clicks', 'cuts'], true],
+    ['add_sound_effects', 'kinds', ['none'], true, { add: ['1 click'] }],
+    ['add_sound_effects', 'kinds', ['none'], false],
+    ['plan_sound_effects', 'kinds', ['none'], true],
+    ['add_sound_effects', 'kinds', ['none', 'clicks'], false, { add: ['1 click'] }],
+    ['plan_sound_effects', 'look', '41.2-41.7, 48.6-49.1, 1:05', true],
+    ['plan_sound_effects', 'look', '1,2,3,4,5,6,7,8,9,10,11,12', true],
+    ['plan_sound_effects', 'look', '1,2,3,4,5,6,7,8,9,10,11,12,13', false],
+    ['plan_sound_effects', 'look', '5-4', false],
+    ['plan_sound_effects', 'look', 'all', false],
+    ['plan_sound_effects', 'look', 'true', false],
+    ['add_sound_effects', 'level', -12, true],
+    ['add_sound_effects', 'keys_level', 12, true],
+    ['add_sound_effects', 'anyway', true, true],
+  ],
 };
 
 // The cases the kit refuses only once it has read a file, judged after the call is taken by design, each kit's with why: what
@@ -984,6 +1035,7 @@ const QUOTED = {
   reframekit: ['reframe_video', 'pad', 'purple'],
   easycaptionkit: ['caption_video', 'highlight', 'red'],
   voiceoverfit: ['fit_voice', 'length', 'x'],
+  easysfxkit: ['add_sound_effects', 'skip', 'x'],
 };
 test('a value a kit quotes in its refusal reaches no client with a control, a format character or one that does not show as it is, on the hosted path and on this machine\'s', async () => {
   assert.deepEqual(Object.keys(QUOTED).sort(), kits.map(kit => kit.kit).sort());
@@ -2802,7 +2854,8 @@ test('a file a parameter\'s beside names next to a file given or named that read
 // file, and both pass over such a refusal as over a file that is not there: so check_video's film and render_launch_film's film
 // mark those files regularOnly, held here to launch-film's code as installed, and launch-film's own readTimeline gives no clips for
 // a film whose timeline is a fifo, at once, where makersmcp refused the call. Of the other kits' beside files only voiceoverfit's two
-// reports are marked so (the test of what the kit files name beside a file holds its code), and the rest stay refused.
+// reports and easysfxkit's steps.json are marked so (the test of what the kit files name beside a file holds their code), and the
+// rest stay refused.
 test('launch-film passes over a timeline beside a film and a cues.json beside a track that are no regular file, so makersmcp does not refuse them', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, () => {
   const kit = kits.find(entry => entry.kit === 'launch-film');
   const installed = resolveKit(kit, kitPaths);
@@ -2821,7 +2874,7 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
     'check_video.film': [{ end: '\\.[mM][pP]4', name: '.timeline.json', regularOnly: true }],
   });
   const others = kits.filter(entry => entry !== kit).flatMap(entry => entry.tools.flatMap(tool => Object.values(tool.params).flatMap(param => (param.beside ?? []).map(({ name, regularOnly }) => `${entry.kit} ${name} ${regularOnly}`))));
-  assert.deepEqual([...new Set(others)].sort(), ['reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit ../cues.json true', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
+  assert.deepEqual([...new Set(others)].sort(), ['easysfxkit steps.json true', 'reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit ../cues.json true', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   try {
     const film = path.join(baseDir, 'film.mp4');
@@ -3021,6 +3074,18 @@ test('the files the kit files name beside a file and in a folder given are read 
     assert.deepEqual(tool(name).params.brand.inFolder, ['brand.json', '_brand.yml']);
   }
   assert.deepEqual(tool('check_place_limits').params.target.inFolder, ['formats.json']);
+  // easysfxkit reads the steps.json beside a video where the call gives no moments, only where it is a regular file, and otherwise goes
+  // on as if none were there. A call that gives moments reads no other, and no file a list names is opened.
+  const place = read('easysfxkit', 'skills/easysfxkit/scripts/lib/place.js');
+  for (const line of [
+    'const at = path.join(path.dirname(where(video)), "steps.json");',
+    'return stat && stat.isFile() ? at : null;',
+    'const steps = options.moments ? null : stepsBeside(options.video);',
+  ]) assert.ok(place.includes(line), line);
+  for (const name of ['add_sound_effects', 'plan_sound_effects']) {
+    assert.deepEqual(tool(name).params.video.beside, [{ name: 'steps.json', regularOnly: true }], name);
+    assert.deepEqual([tool(name).params.moments.beside, tool(name).params.moments.reads], [undefined, undefined], name);
+  }
   const [timeline] = tool('check_video').params.film.beside;
   for (const each of names) assert.equal(made(timeline, each), `${each.replace(/\.mp4$/i, '')}.timeline.json`, `check_video ${each}`);
   assert.deepEqual(tool('render_launch_film').params.film.beside, [{ of: 'music', name: 'cues.json', regularOnly: true }]);
@@ -4520,6 +4585,8 @@ const READS_MEDIA = [
   ['fit_music', 'track', { length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
   ['fit_music', 'voice', { track: 'tiny.mp4', length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
   ['fit_music', 'video', { track: 'tiny.mp4', length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
+  ['add_sound_effects', 'video', { add: ['0.2 click'] }, 'and easysfxkit reads video files: give it the recording itself'],
+  ['plan_sound_effects', 'video', {}, 'and easysfxkit reads video files: give it the recording itself'],
   ['check_voice', 'voice', {}, 'and voiceoverfit reads media files: give the recording or the video itself'],
   ['clean_voice', 'voice', {}, 'and voiceoverfit reads media files: give the recording or the video itself'],
   ['fit_voice', 'voice', { cues: '0,1' }, 'and voiceoverfit reads media files: give the recording or the video itself'],
@@ -4699,6 +4766,132 @@ test('focus goes through makersmcp as texts: a plan numbers what moves, a second
     const many = await call('plan_reframe', { ...plan, focus: Array.from({ length: 41 }, (_, i) => `${i / 20} 280,180`) });
     assert.equal(many.result.isError, true, many.words);
     assert.match(many.words, /focus: reframekit takes at most 40 items here, and was given 41\./);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+// easysfxkit through makersmcp on a short video of moving test bars with sound: a plan of the whole video writes pictures of it and no
+// video, a plan of stretches the same, three sounds of add give the video with its effects, their list and a sheet, and the call that
+// goes on from that list with one moment skipped writes the folder it is given and leaves the first as it was. A plan of a list shows
+// it on a sheet. A video easysfxkit made is refused in its own words, and nothing is written for it.
+test('the sound tools run through makersmcp: a plan that writes no video, three sounds of add, the call that goes on from their list with one skipped, and a video easysfxkit made is refused', { skip: !hasFfmpeg && 'ffmpeg is not installed', timeout: 300_000 }, async () => {
+  const outDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-sound-')));
+  const server = createMcpServer({ kits: ['easysfxkit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async (name, args) => {
+    const result = await ended(client, { name, arguments: args });
+    const view = result.structuredContent ?? {};
+    return { result, view, words: text(result), files: (view.files ?? []).map(file => file.path).sort() };
+  };
+  const listOf = folder => JSON.parse(readFileSync(path.join(folder, 'moments.json'), 'utf8')).moments;
+  try {
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', path.join(outDir, 'clip.mp4')], { timeout: 120_000 });
+    assert.equal(made.status, 0, String(made.stderr));
+
+    // The look at the whole video, in a folder of its own, and at two stretches of it.
+    const plan = await call('plan_sound_effects', { video: 'clip.mp4' });
+    assert.equal(plan.view.status, 'done', plan.words);
+    assert.equal(plan.view.folder, path.join(outDir, 'easysfxkit-clip.look'));
+    assert.deepEqual(plan.files, ['SOUNDS.md', 'look-1.png', 'look-2.png', 'look-3.png', 'look-4.png', 'moments.json']);
+    const stretches = await call('plan_sound_effects', { video: 'clip.mp4', look: '1-1.5, 3' });
+    assert.equal(stretches.view.status, 'done', stretches.words);
+    assert.ok(stretches.files.includes('look-1.png') && !stretches.files.some(file => /^(?:video\.|effects\.)/.test(file)), stretches.files.join(', '));
+
+    // Without a list, a steps.json beside the video or a sound, the kit has nothing to lay, and says so in its own words.
+    const nothing = await call('add_sound_effects', { video: 'clip.mp4' });
+    assert.equal(nothing.view.status, 'failed', nothing.words);
+    assert.match(nothing.words, /does not find clicks, keys or other moments in the picture by itself/);
+
+    const three = await call('add_sound_effects', { video: 'clip.mp4', add: ['0.5 click', '1.5-2.5 keys 8', '3 whoosh-in'] });
+    assert.equal(three.view.status, 'done', three.words);
+    const first = path.join(outDir, 'easysfxkit-clip');
+    assert.equal(three.view.folder, first);
+    assert.deepEqual(three.files, ['SOUNDS.md', 'effects.wav', 'moments.json', 'sheet-1.png', 'video.mp4']);
+    assert.deepEqual(listOf(first).map(({ n, kind, play }) => [n, kind, play]), [[1, 'click', true], [2, 'keys', true], [3, 'cut', true]]);
+    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type:format=duration', '-of', 'json', path.join(first, 'video.mp4')], { encoding: 'utf8' });
+    const info = JSON.parse(probe.stdout);
+    assert.deepEqual(info.streams.map(stream => stream.codec_type).sort(), ['audio', 'video']);
+    assert.ok(Math.abs(Number(info.format.duration) - 4) < 0.15, `${info.format.duration} s`);
+
+    // The list goes on in a plan, which draws its sheet and makes no video, and in a run with one moment skipped, in another folder.
+    const before = filesIn(first);
+    const looked = await call('plan_sound_effects', { video: 'clip.mp4', moments: 'easysfxkit-clip/moments.json', skip: '3' });
+    assert.equal(looked.view.status, 'done', looked.words);
+    assert.deepEqual(looked.files, ['SOUNDS.md', 'moments.json', 'sheet-1.png']);
+    const next = await call('add_sound_effects', { video: 'clip.mp4', moments: 'easysfxkit-clip/moments.json', skip: '2', out_dir: 'easysfxkit-clip-2' });
+    assert.equal(next.view.status, 'done', next.words);
+    assert.deepEqual(next.files, ['SOUNDS.md', 'effects.wav', 'moments.json', 'sheet-1.png', 'video.mp4']);
+    assert.deepEqual(listOf(path.join(outDir, 'easysfxkit-clip-2')).map(({ n, play }) => [n, play]), [[1, true], [2, false], [3, true]]);
+    assert.deepEqual(filesIn(first), before);
+    // In the folder it goes on from, the run would write over the list it reads, so nothing starts.
+    const over = await call('add_sound_effects', { video: 'clip.mp4', moments: 'easysfxkit-clip/moments.json', skip: '2' });
+    assert.equal(over.result.isError, true, over.words);
+    assert.match(over.words, /: not started\n/);
+    assert.deepEqual(filesIn(first), before);
+
+    const again = await call('add_sound_effects', { video: 'easysfxkit-clip/video.mp4', add: ['1 pop'], out_dir: 'again' });
+    assert.equal(again.view.status, 'failed', again.words);
+    assert.match(again.words, /is a video easysfxkit made, so its effects are in its sound already/);
+    assert.ok(!existsSync(path.join(outDir, 'again')));
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+// The parts of easysfxkit the texts on a demo go by, through makersmcp: of a steps.json beside a video its click sounds and its typing
+// stays silent until `add` gives its number, the result offers `kinds` as the list the tool takes, and once the video is coded again its
+// steps.json still fits it and the run's moments.json does not.
+test('a demo\'s steps.json gives add_sound_effects its click and leaves its typing silent until add says when, the kinds it offers go in as they stand, and a copy coded again takes the steps.json and not the moments.json', { skip: !hasFfmpeg && 'ffmpeg is not installed', timeout: 300_000 }, async () => {
+  const outDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-steps-')));
+  const server = createMcpServer({ kits: ['easysfxkit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async (name, args) => {
+    const result = await ended(client, { name, arguments: args });
+    return { result, view: result.structuredContent ?? {}, words: text(result) };
+  };
+  const playing = folder => JSON.parse(readFileSync(path.join(outDir, folder, 'moments.json'), 'utf8')).moments.filter(({ play }) => play).map(({ kind }) => kind);
+  try {
+    const encode = (file, quality) => spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=4', '-c:v', 'libx264', '-crf', quality, '-pix_fmt', 'yuv420p', path.join(outDir, file)], { timeout: 120_000 });
+    mkdirSync(path.join(outDir, 'demo'));
+    mkdirSync(path.join(outDir, 'copy'));
+    for (const [file, quality] of [['demo/demo.mp4', '23'], ['copy/demo.mp4', '35']]) assert.equal(encode(file, quality).status, 0, file);
+    writeFileSync(path.join(outDir, 'demo', 'steps.json'), JSON.stringify({
+      version: 1, kind: 'demo', tool: 'easyscreenshotkit 0.2.2', video: { file: 'demo.mp4', width: 640, height: 360, fps: 30, frames: 120, duration: 4 },
+      steps: [
+        { n: 1, action: 'click', start: 0.2, end: 1, startFrame: 6, endFrame: 30, at: [320, 180], pressedAt: 0.5, pressedFrame: 15 },
+        { n: 2, action: 'type', text: 'acme inc', start: 1.5, end: 3, startFrame: 45, endFrame: 90 },
+        { n: 3, action: 'scroll', start: 3.2, end: 3.8, startFrame: 96, endFrame: 114 },
+      ],
+    }));
+    const demo = await call('add_sound_effects', { video: 'demo/demo.mp4' });
+    assert.equal(demo.view.status, 'done', demo.words);
+    assert.deepEqual(playing('demo/easysfxkit-demo'), ['click']);
+    const [, kinds] = demo.words.match(/"kinds": (\["[a-z]+"(?:, "[a-z]+")*\])/) ?? assert.fail(demo.words);
+    const [, typing] = demo.words.match(/8 letters typed in moment (\d+)/) ?? assert.fail(demo.words);
+    const typed = await call('add_sound_effects', { video: 'demo/demo.mp4', add: [typing], out_dir: 'typed' });
+    assert.equal(typed.view.status, 'done', typed.words);
+    assert.deepEqual(playing('typed'), ['click', 'keys']);
+    // As the result writes them.
+    const offered = await call('add_sound_effects', { video: 'demo/demo.mp4', kinds: JSON.parse(kinds), out_dir: 'offered' });
+    assert.equal(offered.view.status, 'done', offered.words);
+    assert.deepEqual(playing('offered'), ['click', 'scroll']);
+    const steps = await call('add_sound_effects', { video: 'copy/demo.mp4', moments: 'demo/steps.json' });
+    assert.equal(steps.view.status, 'done', steps.words);
+    const moments = await call('add_sound_effects', { video: 'copy/demo.mp4', moments: 'typed/moments.json', out_dir: 'moments' });
+    assert.equal(moments.view.status, 'failed', moments.words);
+    assert.match(moments.words, /it was made for another video than demo\.mp4/);
   } finally {
     await client.close();
     await server.close();
@@ -5903,6 +6096,8 @@ function canaryCalls(c, dir, site, named) {
     ['plan_reframe', { video: film, for: ['square'] }, 'ffmpeg'],
     ['reframe_video', { video: film, for: ['square'], seconds: '3' }, 'ffmpeg'],
     ['check_place_limits', { target: `films-${c}/reframekit-clip-${c}` }, 'ffmpeg'],
+    ['plan_sound_effects', { video: film }, 'ffmpeg'],
+    ['add_sound_effects', { video: film, add: ['1.2 click', '3 whoosh-in'] }, 'ffmpeg'],
     ['make_subtitles', { words: `words-${c}.srt`, video: film, for: ['youtube'] }, 'ffmpeg'],
     ['caption_video', { video: film, words: `words-${c}.srt`, libass: true, font: `${c}Sans`, out_dir: `captions-${c}` }, 'ffmpeg'],
     ['check_video', { film, expect: '640x360', cuts: '3' }, 'ffmpeg'],
@@ -6281,9 +6476,9 @@ test('a results folder that is the user\'s own link takes the files of a job who
 // and replace files, wherever it leads. Every kit refuses such an out_dir, one below it, one below a link of the user's
 // own to it, and one below a link beside a file it is given that leads out of that file's folder, before it writes anything, in words
 // that name out_dir. The refusal comes before any work, but that reframekit reads the video of a crop first: the video given to musicfit
-// has no sound, the take given to voiceoverfit is silent, the words given to easycaptionkit start after the video ends and the check of
-// limits is given a sound file, which each finds as it reads the files, the brand, font and screenshot kits find no browser, and each
-// says so where the folder is no such link, a check of the take or of the film as one that ends well. Nothing is made where the link
+// has no sound, the take given to voiceoverfit is silent, the words given to easycaptionkit and the sound given to easysfxkit start
+// after the video ends and the check of limits is given a sound file, which each finds as it reads the files, the brand, font and screenshot kits find no browser, and each
+// says so where the folder is no such link, a check of the take or of the film and a look at the video as one that ends well. Nothing is made where the link
 // leads, and the topic the result sends to says what to give instead.
 const REFUSE_LINKS_OUT = new Map([
   ['fit_music', [{ track: 'no-sound.mp4', length: '6' }, 'ffmpeg finds no sound stream in ']],
@@ -6296,6 +6491,8 @@ const REFUSE_LINKS_OUT = new Map([
   ['reframe_video', [{ video: 'no-sound.mp4', for: ['square'] }]],
   ['plan_reframe', [{ video: 'no-sound.mp4', for: ['square'] }]],
   ['check_place_limits', [{ target: 'silent.wav' }, 'it is not a kind of video reframekit reads']],
+  ['add_sound_effects', [{ video: 'no-sound.mp4', add: ['9 click'] }, 'is at 9 s, and the video ends at 2 s']],
+  ['plan_sound_effects', [{ video: 'no-sound.mp4' }, 'SOUNDS.md', 'done']],
   ['make_brand_kit', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['make_font_kit', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['take_screenshots', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
@@ -6415,6 +6612,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
     make_launch_stills: { source: site.url }, check_video: { film: video.video },
     fit_music: { track: 'films/track.wav', length: '6' }, analyze_music: { track: 'films/track.wav' },
     reframe_video: { ...video, for: ['square'] }, plan_reframe: { ...video, for: ['square'] }, check_place_limits: { target: video.video },
+    add_sound_effects: video, plan_sound_effects: video,
     fit_voice: { voice: 'films/take.wav', cues: '0,2' }, clean_voice: { voice: 'films/take.wav' }, check_voice: { voice: 'films/take.wav' },
     caption_video: { ...video, words: 'films/words.srt' }, make_subtitles: { words: 'films/words.srt' },
   };
@@ -6740,6 +6938,7 @@ test('a params kit\'s stdin takes true for a switch its tool always gives, which
   for (const value of [false, 0, 1, null, [], ['true'], {}]) {
     assert.throws(() => validateKitDefinition(switched(tool => { tool.stdin.plan = value; })), /params_make: stdin\.plan is a text, \{<param>\} for a parameter's value, or true for a switch the tool always gives/, JSON.stringify(value));
   }
+  // A switch's flag gives nothing but the true that is there, so it stands beside no true of the same member.
   assert.throws(() => validateKitDefinition(switched(tool => { tool.stdin.deep = true; })), /params_make: the member "deep" is given twice, by deep's flag --deep and before it/);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
   try {
@@ -6752,6 +6951,49 @@ test('a params kit\'s stdin takes true for a switch its tool always gives, which
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
+});
+
+// easysfxkit looks at a whole video with "look": true and at stretches of it with their times in the same member, so plan_sound_effects
+// gives it true and has a parameter look beside it: the call's value stands in place of true, and true where the call has none. Any
+// other member two places give is still refused as the kit file loads, as one of the two values would be lost.
+test('a member of stdin that is true gives way to the value of one parameter of the same member, and stays where the call has none', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/paramskit.json', import.meta.url), 'utf8'));
+  const changed = change => {
+    const copy = structuredClone(fixture);
+    change(copy.tools[0]);
+    return copy;
+  };
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-params-'));
+  try {
+    writeFileSync(path.join(baseDir, 'take.wav'), 'RIFF');
+    const lineFor = (definition, input) => JSON.parse(buildCommand(definition.tools[0], { source: 'take.wav', ...input }, { baseDir, installed: USED_KITS }).stdin);
+    // Each kind of parameter but a switch, by the member its flag names, with what it writes there and what leaves the true: no
+    // value, and a list or a repeat with nothing in it.
+    for (const [member, given, written, nothing] of [
+      ['count', { count: 5 }, 5, [{}]],
+      ['sizes', { sizes: ['a', 'b'] }, 'a,b', [{}, { sizes: [] }]],
+      ['page', { page: ['a', 'b'] }, ['a', 'b'], [{}, { page: [] }]],
+      ['words', { words: 'a\nb' }, 'a\nb', [{}]],
+    ]) {
+      const definition = changed(tool => { tool.stdin[member] = true; });
+      assert.doesNotThrow(() => validateKitDefinition(definition), member);
+      assert.deepEqual(lineFor(definition, given)[member], written, member);
+      for (const input of nothing) assert.equal(lineFor(definition, input)[member], true, `${member} ${JSON.stringify(input)}`);
+    }
+    // The member and not the parameter's name says which it is.
+    const other = changed(tool => { tool.stdin.look = true; tool.params.count.flag = '--look'; });
+    assert.doesNotThrow(() => validateKitDefinition(other));
+    assert.equal(lineFor(other, { count: 2 }).look, 2);
+    assert.equal(lineFor(other, {}).look, true);
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+  const twice = (change, words) => assert.throws(() => validateKitDefinition(changed(change)), words);
+  twice(tool => { tool.stdin.count = '5'; }, /the member "count" is given twice, by count's flag --count and before it/);
+  twice(tool => { tool.stdin.count = '{source}'; }, /the member "count" is given twice, by count's flag --count and before it/);
+  twice(tool => { tool.stdin.count = true; tool.params.sizes.flag = '--count'; }, /the member "count" is given twice, by count's flag --count and before it/);
+  twice(tool => { tool.stdin.out = true; }, /the member "out" is given twice, by out\.flag --out and before it/);
+  twice(tool => { tool.stdin.with = true; tool.uses = { '--with': 'otherkit' }; }, /the member "with" is given twice, by uses' flag --with and before it/);
 });
 
 test('buildCommand makes a params kit\'s call one line of JSON after the checks it makes of any call, and --params - its arguments', () => {
@@ -6886,7 +7128,7 @@ test('a params kit\'s file says since which version the kit takes its call on it
   assert.doesNotThrow(() => validateKitDefinition(fixture));
   // Every kit of makersmcp takes its call so, each since the release its kit file names.
   assert.deepEqual(Object.fromEntries(kits.map(kit => [kit.kit, kit.paramsSince])), {
-    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0',
+    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0', easysfxkit: '0.1.0',
   });
   for (const since of [undefined, '', '2', '2.0', '2.0.0.0', 'v2.0.0', '02.0.0', '2.00.0', '2.0.0-rc.1', ' 2.0.0', '2.0.0\n', '1234567890.0.0', 2, null, ['2.0.0']]) {
     const copy = structuredClone(fixture);
@@ -6990,8 +7232,8 @@ test('createMcpServer holds the definitions a service hands in to what a kit fil
     assert.throws(built(changed(kit => { kit.tools[1].params.brand.flag = '--fakekit'; })), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
     assert.throws(built(changed(kit => { kit.tools[0].args = ['{source}']; })), /^Error: paramskit: params_make: a kit whose input is params takes no args/);
     assert.throws(built(changed(kit => { delete kit.paramsSince; })), /^Error: paramskit: paramsSince is the first version of the kit/);
-    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[8\]: needs kit and package$/);
-    assert.throws(built(null), /^TypeError: definitions\[8\] is a kit definition, an object$/);
+    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[9\]: needs kit and package$/);
+    assert.throws(built(null), /^TypeError: definitions\[9\] is a kit definition, an object$/);
     // makersmcp reads a list of definitions once, and a server built again from it reads none of them over (tests/playbooks.test.mjs),
     // so each definition is checked once for each object, and a changed one comes as a new object, which is checked: here brand's flag
     // set to the used kit's member, where the call's brand path would have gone. The README says so.

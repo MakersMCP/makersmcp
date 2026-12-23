@@ -121,7 +121,7 @@
     {
       "name": "check_place_limits",
       "title": "Check videos against each place's limits",
-      "makes": ["a check of a video against each place's limits"],
+      "makes": ["a check against each place's limits"],
       "asks": "a video checked against a place's limits, or burned captions against a phone app's safe area",
       "playbook": "reframe",
       "description": "Measures finished MP4 files against each place's published limits without changing them: shape, size, frame rate, length, file size, codecs, and whether the MP4 is whole and laid out as Instagram and YouTube ask. Give it a folder reframe_video made, its formats.json, or one MP4 with the places in for. With captions, the ASS, SRT or WebVTT file burned into the video, it checks their timing, and an ASS file's text against each 9:16 place's safe area. It writes CHECK.md, which the result shows, and check.json. A failed check is a normal result, with what failed and the limit's source. It does not say whether a video may be posted. For loudness, black, still and silent stretches, use check_video instead.",
