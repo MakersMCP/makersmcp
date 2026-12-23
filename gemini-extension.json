@@ -1,11 +1,11 @@
 {
   "name": "makersmcp",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "Free kits for makers in one MCP: brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape, burned captions, fitted voiceovers and sound effects, made on your own machine.",
   "mcpServers": {
     "makersmcp": {
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.11"]
+      "args": ["-y", "makersmcp@0.2.12"]
     }
   }
 }

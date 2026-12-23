@@ -1,6 +1,6 @@
 {
   "name": "makersmcp",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "Free kits for makers, one MCP: brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape, burned captions, fitted voiceovers and sound effects for your agent, all made on your own machine.",
   "type": "module",
   "main": "dist/server.js",
@@ -65,12 +65,13 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "easybrandkit": "^0.5.2",
-    "easycaptionkit": "^0.2.3",
+    "easycaptionkit": "^0.2.4",
     "easyfontkit": "^0.2.5",
     "easyscreenshotkit": "^0.2.2",
-    "launch-film": "^0.4.2",
-    "musicfit": "^0.3.6",
-    "reframekit": "^0.2.4",
+    "easysfxkit": "^0.1.1",
+    "launch-film": "^0.4.3",
+    "musicfit": "^0.3.7",
+    "reframekit": "^0.3.3",
     "voiceoverfit": "^0.2.8",
     "zod": "^4.6.7"
   },
