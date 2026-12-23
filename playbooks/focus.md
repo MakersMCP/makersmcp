@@ -63,6 +63,7 @@ reframe_video {"video": "match.mp4", "for": ["tiktok"], "crop": "reframekit-matc
 ```call
 reframe_video {"video": "job:<job_id>/match.mp4", "for": ["tiktok"], "focus": ["3 670,511", "10 643,290"]}
 ```
+   Following takes time from the job, in the plan and again in the render: about a second for each second of a 1920x1080 video in every shot that has a point, four times that at 3840x2160, and about 3 seconds for each point. When a shot is many minutes long, ask the user for the part that matters or for a smaller copy.
 <!-- end -->
 
 ## A point
