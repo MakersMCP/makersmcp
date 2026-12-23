@@ -2372,7 +2372,7 @@ test('render_launch_film and make_launch_stills read the brand and every picture
   const film = source('film.js');
   // loadFilm reads the brand from film.json's folder, and each clip's files through fileOf, a list of them like images too,
   // and from launch-film 0.3 the user's own track that music names, a path from that folder too (musicOf).
-  const brand = /readBrand\(path\.resolve\(dir, film\.(\w+)\)\)/.exec(film)?.[1];
+  const brand = /readBrand\(path\.resolve\(dir, film\.(\w+)\), dir\)/.exec(film)?.[1];
   assert.ok(brand && /Array\.isArray\(film\.clips\)/.test(film) && /fileOf\(rel,/.test(film), 'launch-film\'s loadFilm reads its brand and clips another way now');
   const track = /musicOf\(film\.(\w+), dir, problems\)/.exec(film)?.[1];
   assert.ok(track && /track: path\.resolve\(dir, value\)/.test(film), 'launch-film\'s loadFilm reads a track another way now');
@@ -2790,7 +2790,8 @@ test('a file a parameter\'s beside names next to a file given or named that read
 });
 
 // launch-film 0.3.5 reads the timeline beside a film (src/frames.js readTimeline) and the cues.json beside a track a film.json names
-// (src/film.js earlierFit) through src/doc.js readDoc, which looks at a file before it opens it and refuses one that is no regular
+// (src/film.js earlierFit) through src/doc.js readDoc, since 0.4.2 the cues.json through its readGiven, which ends in readDoc and
+// holds the file to what it was. readDoc looks at a file before it opens it and refuses one that is no regular
 // file, and both pass over such a refusal as over a file that is not there: so check_video's film and render_launch_film's film
 // mark those files regularOnly, held here to launch-film's code as installed, and launch-film's own readTimeline gives no clips for
 // a film whose timeline is a fifo, at once, where makersmcp refused the call. Of the other kits' beside files only voiceoverfit's two
@@ -2802,8 +2803,8 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
   const source = file => readFileSync(path.join(installed.dir, 'src', file), 'utf8');
   for (const [file, lines] of [
     ['frames.js', ['function readTimeline(film) {\n  try {\n    const t = JSON.parse(readDoc(film.replace(/\\.mp4$/i, "") + ".timeline.json", TIMELINE_MOST));\n    return Array.isArray(t.clips) && t.clips.length ? t.clips : null;\n  } catch {\n    return null;\n  }\n}']],
-    ['film.js', ['  const list = path.join(beside, "cues.json");\n  let cues = null;\n  try {\n    const read = confine.outside(dir, list, "film.json") ? null : JSON.parse(readDoc(list, CUES_MOST));\n    if (read && typeof read === "object" && read.musicfit !== undefined) cues = read;\n  } catch {\n    // No cues.json of musicfit\'s there.\n  }']],
-    ['doc.js', ['function readDoc(file, most, name = file) {\n  const at = placeOf(file);\n  lookAt(at, most, name);\n  const fd = fs.openSync(at, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));', 'const kindOf = (stat) => (stat.isFile() ? null : stat.isDirectory() ? "a folder" : stat.isFIFO() ? "a pipe" : stat.isSocket() ? "a socket" : "a device");']],
+    ['film.js', ['  const list = path.join(beside, "cues.json");\n  let cues = null;\n  try {\n    const read = confine.outside(dir, list, "film.json") ? null : JSON.parse(readGiven(list, CUES_MOST));\n    if (read && typeof read === "object" && read.musicfit !== undefined) cues = read;\n  } catch {\n    // No cues.json of musicfit\'s there.\n  }']],
+    ['doc.js', ['function readGiven(file, most, name = file) {\n  try {\n    placeOf(file);\n    asGiven(file, true);\n  } catch (err) {\n    throw Object.assign(err, { refused: true });\n  }\n  return readDoc(file, most, name);\n}', 'function readDoc(file, most, name = file) {\n  const at = placeOf(file);\n  lookAt(at, most, name);\n  const fd = fs.openSync(at, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));', 'const kindOf = (stat) => (stat.isFile() ? null : stat.isDirectory() ? "a folder" : stat.isFIFO() ? "a pipe" : stat.isSocket() ? "a socket" : "a device");']],
   ]) {
     for (const line of lines) assert.ok(source(file).includes(line), `launch-film reads it another way now: ${file}: ${line.split('\n')[0]}`);
   }
@@ -3000,7 +3001,7 @@ test('the files the kit files name beside a file and in a folder given are read 
     [frames, 'const t = JSON.parse(readDoc(film.replace(/\\.mp4$/i, "") + ".timeline.json", TIMELINE_MOST));'],
     [film, 'const beside = path.dirname(track);'],
     [film, 'const list = path.join(beside, "cues.json");'],
-    [film, 'const read = confine.outside(dir, list, "film.json") ? null : JSON.parse(readDoc(list, CUES_MOST));'],
+    [film, 'const read = confine.outside(dir, list, "film.json") ? null : JSON.parse(readGiven(list, CUES_MOST));'],
     [film, 'const fit = earlierFit(music.track, folder, dir);'],
   ]) assert.ok(text.includes(line), line);
   const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name === name);
@@ -3376,7 +3377,7 @@ test('a file below a brand folder given inside out_dir is written as a path the 
   }
 });
 
-// launch-film 0.3.5 reads a kit's brand.json up to 16 MB (src/brand.js BRAND_MOST, read by src/doc.js readDoc through brandText),
+// launch-film 0.3.5 reads a kit's brand.json up to 16 MB (src/brand.js BRAND_MOST, read by src/doc.js readGiven through brandText),
 // the one an easybrandkit run of a plan writes among them, so its tools that replace brand/ give that bound as the marker's
 // markerMost, read here from the installed launch-film's code: makersmcp reads a brand/ folder's brand.json up to that size for its
 // version and the files it lists, which a kit's own file of the folder is told by, and a larger one may list any name, so the call
@@ -3389,7 +3390,7 @@ test('a brand/ folder\'s brand.json is read up to the 16 MB launch-film reads of
   const code = readFileSync(path.join(installed.dir, 'src', 'brand.js'), 'utf8');
   const [, ...factors] = /^const BRAND_MOST = (\d+) \* (\d+) \* (\d+);$/m.exec(code) ?? [];
   assert.equal(factors.length, 3, 'launch-film bounds a brand.json another way now');
-  assert.ok(code.includes('const brandText = (file) => readDoc(file, BRAND_MOST, path.basename(file));'), 'launch-film reads a brand.json another way now');
+  assert.ok(code.includes('const brandText = (file) => readGiven(file, BRAND_MOST, path.basename(file));'), 'launch-film reads a brand.json another way now');
   const most = factors.reduce((product, factor) => product * Number(factor), 1);
   const replacing = kit.tools.filter(entry => entry.out?.replaces?.brand);
   assert.deepEqual(replacing.map(entry => [entry.name, entry.out.replaces.brand.markerMost]), ['make_launch_film', 'plan_launch_film', 'make_launch_stills'].map(name => [name, most]));
@@ -3599,7 +3600,7 @@ test('a brand/ folder\'s brand.json is read in one pass as JSON.parse and listed
 });
 
 // launch-film reads a film.json only up to a bound of its own and refuses a larger one before any work (src/film.js FILM_MOST, read
-// by src/doc.js readDoc), so render_launch_film's film and make_launch_stills' source give that bound as readsMost, read here from
+// by src/doc.js readGiven), so render_launch_film's film and make_launch_stills' source give that bound as readsMost, read here from
 // the installed launch-film's code: a film.json of that size is read for the files it names, and one a byte larger is refused
 // before anything starts, in words that say launch-film takes no larger one and would refuse it, as launch-film's own reader
 // refuses that file in the same words.
@@ -3610,7 +3611,7 @@ test('a film.json larger than launch-film reads refuses the call in words that s
   const code = readFileSync(path.join(installed.dir, 'src', 'film.js'), 'utf8');
   const [, times, unit] = /^const FILM_MOST = (\d+) \* (\d+);$/m.exec(code) ?? [];
   assert.ok(times && unit, 'launch-film bounds its film.json another way now');
-  assert.ok(code.includes('read = readDoc(file, FILM_MOST);'), 'launch-film reads its film.json another way now');
+  assert.ok(code.includes('read = readGiven(file, FILM_MOST);'), 'launch-film reads its film.json another way now');
   const most = Number(times) * Number(unit);
   const { readDoc } = createRequire(path.join(installed.dir, 'package.json'))('./src/doc.js');
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
@@ -3656,14 +3657,14 @@ test('fit_voice\'s cues are read up to voiceoverfit\'s 16 MB, each place as one 
   const others = kits.flatMap(entry => entry.tools.flatMap(each => Object.entries(each.params)
     .filter(([name, param]) => param.reads && !(each.name === 'fit_voice' && name === 'cues'))
     .map(([name, param]) => `${each.name}.${name} ${param.readsMost ?? 'as before'} ${param.readsOne ?? 'as before'} ${param.readsBom ?? 'as before'}`)));
-  assert.deepEqual(others, ['render_launch_film.film 1048576 as before as before', 'make_launch_stills.source 1048576 as before as before']);
-  // voiceoverfit takes a byte order mark off a cues file, and launch-film parses a film.json as it is, refusing one with a mark: its
-  // reader of documents takes nothing off the text it reads (src/doc.js readDoc).
+  assert.deepEqual(others, ['render_launch_film.film 1048576 as before true', 'make_launch_stills.source 1048576 as before true']);
+  // voiceoverfit takes a byte order mark off a cues file, and launch-film off each document it reads since 0.4.2, a film.json among
+  // them (src/doc.js readDoc).
   assert.equal(cues.readsBom, true);
   assert.ok(code.includes('text = readRegular(file, { most: 16 * 1048576, given: true }).replace(/^\uFEFF/, "");'));
   const filmDir = path.dirname(createRequire(import.meta.url).resolve('launch-film/package.json'));
-  assert.match(readFileSync(path.join(filmDir, 'src', 'film.js'), 'utf8'), /^ +read = readDoc\(file, FILM_MOST\);\n +film = JSON\.parse\(read\);$/m);
-  assert.ok(readFileSync(path.join(filmDir, 'src', 'doc.js'), 'utf8').includes('return bytes.toString("utf8", 0, got);'));
+  assert.match(readFileSync(path.join(filmDir, 'src', 'film.js'), 'utf8'), /^ +read = readGiven\(file, FILM_MOST\);\n +film = JSON\.parse\(read\);$/m);
+  assert.ok(readFileSync(path.join(filmDir, 'src', 'doc.js'), 'utf8').includes('readWhole(fd, stat.size).toString("utf8").replace(/^\\ufeff/, "");'));
 
   const installed = resolveKit(kit, kitPaths);
   assert.ok(installed.script, `voiceoverfit cannot run here: ${installed.reason}`);
@@ -4034,10 +4035,10 @@ test('under confine the cues.json voiceoverfit reads one folder above a folder n
 });
 
 // A file that starts with a UTF-8 byte order mark names files only for a kit that takes the mark off (readsBom): a steps.json with one
-// names its demo.mp4 to fit_voice, as voiceoverfit reads it after the mark, while a film.json with one names nothing to
-// render_launch_film, as launch-film parses it as it is and refuses it, so a link to /dev/zero it names as a picture is not looked
-// at, where makersmcp took the mark off every such file and refused the call for that link.
-test('a file that starts with a byte order mark names files only where the kit takes the mark off: voiceoverfit\'s cues and not launch-film\'s film.json', { skip: process.platform === 'win32' && 'its link leads to /dev/zero' }, () => {
+// names its demo.mp4 to fit_voice, and a film.json with one its pictures to render_launch_film, as both kits read them after the mark,
+// launch-film since 0.4.2, so a link to /dev/zero it names as a picture refuses the call. A tool whose kit takes no mark off reads
+// such a file as no JSON, and it names nothing there, where makersmcp took the mark off every such file.
+test('a file that starts with a byte order mark names files where the kit takes the mark off, as voiceoverfit does with its cues and launch-film with a film.json, and nowhere else', { skip: process.platform === 'win32' && 'its link leads to /dev/zero' }, () => {
   const tool = name => kits.flatMap(kit => kit.tools).find(entry => entry.name === name);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   const at = (...names) => path.join(baseDir, ...names);
@@ -4046,11 +4047,16 @@ test('a file that starts with a byte order mark names files only where the kit t
     writeFileSync(at('steps.json'), `\uFEFF${JSON.stringify({ kind: 'demo', steps: [{ start: 0 }], video: { file: 'demo.mp4' } })}`);
     assert.deepEqual(buildCommand(tool('fit_voice'), { voice: 'take.wav', cues: 'steps.json' }, { baseDir, installed: USED_KITS }).reads, [at('take.wav'), at('steps.json'), at('demo.mp4'), at('cues.json'), at('clean.json')]);
     symlinkSync('/dev/zero', at('pic.png'));
-    writeFileSync(at('film.json'), `\uFEFF${JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] })}`);
-    assert.deepEqual(buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS }).reads, [at('film.json')]);
-    // Without the mark, the film.json names the link, which refuses the call.
-    writeFileSync(at('film.json'), JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] }));
-    assert.throws(() => buildCommand(tool('render_launch_film'), { film: 'film.json' }, { baseDir, installed: USED_KITS }), { message: /^film: .*pic\.png is a device, a fifo or a socket/ });
+    const film = JSON.stringify({ look: 'launch', clips: [{ kind: 'page', image: 'pic.png' }] });
+    const render = tool('render_launch_film');
+    for (const mark of ['\uFEFF', '']) {
+      writeFileSync(at('film.json'), `${mark}${film}`);
+      assert.throws(() => buildCommand(render, { film: 'film.json' }, { baseDir, installed: USED_KITS }), { message: /^film: .*pic\.png is a device, a fifo or a socket/ });
+    }
+    const without = structuredClone(render);
+    delete without.params.film.readsBom;
+    writeFileSync(at('film.json'), `\uFEFF${film}`);
+    assert.deepEqual(buildCommand(without, { film: 'film.json' }, { baseDir, installed: USED_KITS }).reads, [at('film.json')]);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
@@ -5390,7 +5396,7 @@ const REFUSALS = [
   ['record_demo_video', 'easyscreenshotkit demo: {steps:name}: ', { url: SITE, steps: `@/${'steps-with-a-long-name-'.repeat(6)}.yaml` }, { ...EARLIER.demo, [`${'steps-with-a-long-name-'.repeat(6)}.yaml`]: BAD_STEPS }],
   ['record_demo_video', 'could not read {steps}: ', { url: SITE, steps: `@/${'a-folder-with-a-long-name-'.repeat(5)}/sub` }, { ...EARLIER.demo, [`${'a-folder-with-a-long-name-'.repeat(5)}/sub/notes.txt`]: 'mine' }],
   // A folder to save in that is a link out of the folder the kit runs in, or lies below one.
-  ...[['make_brand_kit', EARLIER.brand], ['make_font_kit', EARLIER.fonts], ['take_screenshots', EARLIER.shots], ['record_demo_video', EARLIER.demo, 'H.264']].flatMap(([tool, earlier, ffmpeg]) => [
+  ...[['make_brand_kit', EARLIER.brand], ['make_font_kit', EARLIER.fonts], ['take_screenshots', EARLIER.shots], ['record_demo_video', EARLIER.demo, 'H.264'], ['make_launch_film', EARLIER.film], ['plan_launch_film', EARLIER.film]].flatMap(([tool, earlier, ffmpeg]) => [
     [tool, 'writes to no folder that is one', { url: SITE }, earlier, ffmpeg, 'a link'],
     [tool, ', on its way, ', { url: SITE }, earlier, ffmpeg, 'below a link'],
   ]),
@@ -6193,13 +6199,13 @@ test('a results folder that is the user\'s own link takes the files of a job who
 });
 
 // A link in the results folder that leads out of it is another thing, as a project or an archive can bring one and a run would write,
-// and replace files, wherever it leads. Every kit but launch-film refuses such an out_dir, one below it, one below a link of the user's
+// and replace files, wherever it leads. Every kit refuses such an out_dir, one below it, one below a link of the user's
 // own to it, and one below a link beside a file it is given that leads out of that file's folder, before it writes anything, in words
 // that name out_dir. The refusal comes before any work, but that reframekit reads the video of a crop first: the video given to musicfit
 // has no sound, the take given to voiceoverfit is silent, the words given to easycaptionkit start after the video ends and the check of
 // limits is given a sound file, which each finds as it reads the files, the brand, font and screenshot kits find no browser, and each
-// says so where the folder is no such link, a check of the take as a check that ends well. Nothing is made where the link leads, and the
-// topic the result sends to says what to give instead. launch-film writes there.
+// says so where the folder is no such link, a check of the take or of the film as one that ends well. Nothing is made where the link
+// leads, and the topic the result sends to says what to give instead.
 const REFUSE_LINKS_OUT = new Map([
   ['fit_music', [{ track: 'no-sound.mp4', length: '6' }, 'ffmpeg finds no sound stream in ']],
   ['analyze_music', [{ track: 'no-sound.mp4' }, 'ffmpeg finds no sound stream in ']],
@@ -6215,9 +6221,12 @@ const REFUSE_LINKS_OUT = new Map([
   ['make_font_kit', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['take_screenshots', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['record_demo_video', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
+  ['make_launch_film', [{ url: SITE }, 'launch-film needs Chrome']],
+  ['plan_launch_film', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
+  ['make_launch_stills', [{ source: SITE }, 'launch-film needs Chrome']],
+  ['check_video', [{ film: 'no-sound.mp4' }, 'CHECK.md', 'done']],
 ]);
-test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit but launch-film before it writes anything, in words that name out_dir, and so is a folder next to a file behind that link', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
-  const c = 'acme';
+test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit before it writes anything, in words that name out_dir, and so is a folder next to a file behind that link', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-links-')));
   const at = (...parts) => path.join(root, ...parts);
   const baseDir = at('project');
@@ -6229,11 +6238,11 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
   for (const dir of [baseDir, elsewhere, at('files')]) mkdirSync(dir);
   for (const [to, link] of [[elsewhere, shared], [shared, mine], [elsewhere, beside]]) symlinkSync(to, link);
   const tools = kits.flatMap(kit => kit.tools.filter(tool => tool.out).map(tool => [tool.name, kit.kit]));
-  assert.deepEqual([...REFUSE_LINKS_OUT.keys()].sort(), tools.filter(([, kit]) => kit !== 'launch-film').map(([name]) => name).sort());
+  // render_launch_film takes no out_dir: it saves next to its film.json, and is called below.
+  assert.deepEqual([...REFUSE_LINKS_OUT.keys(), 'render_launch_film'].sort(), tools.map(([name]) => name).sort());
   let server;
   let client;
   try {
-    const plan = canaryCalls(c, baseDir).find(([name]) => name === 'plan_launch_film');
     for (const args of [
       ['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', at('files', 'no-sound.mp4')],
       ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=8', at('files', 'silent.wav')],
@@ -6277,14 +6286,14 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
       assert.equal(own.structuredContent?.status, ends, `${name}: ${text(own)}`);
       assert.ok(text(own).includes(heard), `${name}: ${text(own)}`);
     }
-    openedIn(await ended(client, { name: plan[0], arguments: { ...plan[1], out_dir: 'shared/launch-film' } }), elsewhere, 'plan_launch_film, an out_dir below the link');
     // With no out_dir, a tool that saves next to the file it is given gets the same answer where that file lies behind the link, and
     // the jobs-and-files topic, which says what folder such a call saves in, says so.
     const files = ['no-sound.mp4', 'silent.wav', 'late.srt'];
     for (const name of files) fs.copyFileSync(at('files', name), path.join(elsewhere, name));
+    writeFileSync(path.join(elsewhere, 'film.json'), '{}');
     const before = readdirSync(elsewhere).sort();
-    const nextTo = kits.filter(kit => kit.kit !== 'launch-film').flatMap(kit => kit.tools.filter(tool => tool.out?.name.startsWith('{dir:')).map(tool => [tool.name, kit.kit]));
-    assert.ok(nextTo.length > 0);
+    const nextTo = kits.flatMap(kit => kit.tools.filter(tool => tool.out?.flag && tool.out.name.startsWith('{dir:')).map(tool => [tool.name, kit.kit]));
+    assert.ok(nextTo.some(([, kit]) => kit === 'launch-film') && nextTo.some(([, kit]) => kit !== 'launch-film'));
     for (const [name, kit] of nextTo) {
       const behind = Object.fromEntries(Object.entries(REFUSE_LINKS_OUT.get(name)[0]).map(([key, value]) => [key, files.includes(value) ? `shared/${value}` : value]));
       const result = await ended(client, { name, arguments: behind });
@@ -6293,8 +6302,15 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
       assert.ok(!text(result).includes('--out'), `${name}, no out_dir: ${text(result)}`);
       assert.deepEqual(readdirSync(elsewhere).sort(), before, `${name}, no out_dir`);
     }
+    // A render and the stills of a film.json save next to that film.json, wherever it lies, and no out_dir moves them.
+    for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
+      const result = await ended(client, { name, arguments: { [param]: 'shared/film.json' } });
+      assert.equal(result.structuredContent?.status, 'failed', `${name}: ${text(result)}`);
+      assert.ok(text(result).includes(`: ${shared}, on its way, is a link that leads out of the folder launch-film runs in: give the film.json by its real path`), `${name}: ${text(result)}`);
+      assert.deepEqual(readdirSync(elsewhere).sort(), before, name);
+    }
     const jobs = text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['jobs-and-files'] } }));
-    assert.ok(jobs.includes(`most kits refuse one next to a file given through a link in ${baseDir} that leads out of it: give another \`out_dir\`, or the folder the link leads to if the user means that one.`), 'the jobs-and-files topic');
+    assert.ok(jobs.includes(`each kit refuses one next to a file given through a link in ${baseDir} that leads out of it: give another \`out_dir\`, or the folder the link leads to if the user means that one.`), 'the jobs-and-files topic');
   } finally {
     await client?.close();
     await server?.close();
@@ -6341,7 +6357,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
         fs.unlinkSync(folder);
       }
     }
-    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` another folder, or the one the link leads to if you mean that one. Every kit but launch-film saves nothing in a folder that is a link either, nor below one that leads out of the folder all of them go in or out of the folder of a file you give, as next to a video in a folder that is a link to another disk: there too, give `out_dir` another folder, or the one the link leads to if you mean that one. The folder all of them go in can be a link, as to one on another disk: makersmcp gives the kits the folder it leads to, and names that one in its answers.';
+    const words = 'A call that gives no `out_dir` starts nothing where the folder its tool would save in is a link, as a project from someone else can hold one that leads into a folder of yours: give `out_dir` another folder, or the one the link leads to if you mean that one. No kit saves in a folder that is a link either, nor below one that leads out of the folder all of them go in or out of the folder of a file you give, as next to a video in a folder that is a link to another disk: there too, give `out_dir` another folder, or the one the link leads to if you mean that one. The folder all of them go in can be a link, as to one on another disk: makersmcp gives the kits the folder it leads to, and names that one in its answers.';
     assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(words));
     // As a client meets it, with a report of the user's own where the link leads.
     writeFileSync(path.join(elsewhere, 'CHECK.md'), 'mine');

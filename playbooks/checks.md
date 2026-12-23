@@ -139,6 +139,7 @@ The job fails with the kit's reason, then `The check could not run: the kit wrot
 <!-- local -->
 - `<param>: there is nothing at <path>`, for `film`, and `<param>: there is nothing at <path>, and "<text>" is not text the kit takes.`, for `cuts`, come before the job starts: the path is read from {base_dir} unless it is absolute.
 - `<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>`, for `cuts`, comes before the job starts too: the kit would read the entry of that name there, so give ./ before the name to use it, or rename it to use the text.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 <!-- end -->
 
 ## Hand over

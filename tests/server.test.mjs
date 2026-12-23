@@ -9815,14 +9815,14 @@ test('a link whose target is not UTF-8 is told as launch-film\'s copy reads the 
   const marker = JSON.stringify({ version: 1 });
   const copyPlain = launchFilmCopy();
   let copies = 0;
-  // What the kit's own copy of a folder holds, the link it refuses it for, or that the system stopped it at a file. It copies each
-  // file by the place it found it at, as text, so it finds none in a folder reached by a name that is no UTF-8.
+  // What the kit's own copy of a folder holds, the link it refuses it for, or that the system stopped it. It goes through a folder by
+  // the place the system gives of it, as text, so it finds nothing of one reached by a name that is no UTF-8.
   const copied = from => {
     const to = at('copies', String(copies += 1));
     try {
       copyPlain(from, to);
     } catch (error) {
-      if (error.code === 'ENOENT' && error.syscall === 'copyfile') return 'stopped';
+      if (error.code === 'ENOENT' && error.syscall === 'scandir') return 'stopped';
       if (error.held === undefined) throw error;
       return `refused for ${error.held}`;
     }
@@ -9916,7 +9916,7 @@ test('a link whose target is not UTF-8 is told as launch-film\'s copy reads the 
       });
     }
     // The film's folder itself given through a link whose target is not UTF-8: a link in brand/ to itself would be left out there too,
-    // and the kit stops at the first file, before it replaces anything.
+    // and the kit stops before it reads or replaces anything.
     const real = bytes(at('rb'), [0xff], `${path.sep}film${path.sep}brand`);
     mkdirSync(real, { recursive: true });
     symlinkSync(bytes(at('rb'), [0xff]), at('rbL'));

@@ -140,7 +140,7 @@ make_launch_film {"url": "https://linear.app", "aspect": "9:16", "wait_seconds":
 <!-- without easybrandkit -->
 - `brand`, on `make_launch_film` and `plan_launch_film`, takes a brand kit; without it, the kit reads the brand from the site.
 <!-- end -->
-- `words` takes a `words.json` from an earlier plan instead of reading the page again. `music` false leaves out the bed and `sfx` false the sound effects; the plan writes both into `film.json`, and a render plays what `film.json` says.
+- `words` takes an earlier plan's `words.json` instead of reading the page again. `music` false leaves out the bed and `sfx` false the sound effects; the plan writes both into `film.json`, and a render plays what `film.json` says.
 <!-- local -->
 - `jobs` is the number of clips `make_launch_film` and `render_launch_film` render at once, {default:render_launch_film.jobs} unless given; 1 suits a slow machine.
 <!-- end -->
@@ -180,9 +180,9 @@ The sound is set to {fact:launch-film.lufs_target} LUFS, its true peak at {fact:
 | play | `play-feature.png`, the Google Play feature graphic only | {fact:launch-film.still_size.play} |
 | chrome | `chrome-small.png`, the logo alone, and `chrome-marquee.png`, the logo and the screen | {fact:launch-film.still_size.chrome_small}, {fact:launch-film.still_size.chrome_marquee} |
 
-The words and the look come from `film.json`, so give `source` the film's `film.json` for pictures that match it; given the site, it plans a film first with the default look, length and aspect. No picture is 9:16, and an app's store screenshots are not among them: say so when a place needs one.
+The words and the look come from `film.json`, so give `source` the film's `film.json` for pictures that match it; given the site, it plans a film first with the default look, length and aspect. None is 9:16 or an app's store screenshot: say so when a place needs one.
 <!-- local -->
-A run writes only the places it is given, and `stills/STILLS.md` lists only those; pictures of other places stay in stills/ from the earlier run, so after a change to `film.json` give every place again.
+A run writes only the places it is given, and `stills/STILLS.md` lists only those; the others stay as they were, so after a change to `film.json` give every place again.
 <!-- end -->
 
 ## When something goes wrong
@@ -232,7 +232,7 @@ A run writes only the places it is given, and `stills/STILLS.md` lists only thos
 <!-- local -->
 - `replaces the <brand> folder in <folder> with a copy of <kit>`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again, which replaces a kit's own files there`: nothing was deleted; give another `out_dir`, or have the user move them.
 - `leads out of <folder> through a link`, for a brand kit: someone else's kit can hold a link to a file of the user's, so ask the user before the file itself goes there.
-- `take it away, and the <pictures> go in a new folder there`, of a link: ask the user before you remove it.
+- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 <!-- end -->
 
 ## Hand over

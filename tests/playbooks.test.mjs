@@ -4886,19 +4886,19 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
   }
 });
 
-// Every kit but launch-film writes to no folder through a link that could lead a run elsewhere, as a project or an archive can bring one,
-// by one rule they share (lib/links.js), where their releases before wrote, replaced and removed files behind it. It refuses a folder
+// Every kit writes to no folder through a link that could lead a run elsewhere, as a project or an archive can bring one,
+// by one rule they share (links.js), where their releases before wrote, replaced and removed files behind it. It refuses a folder
 // that is a link, and one below a link that leads out of the folder the kit runs in or the one a file it was given is in, that another
 // user made, that leads through such a link, or that the kit cannot follow to its end, as one that leads by folders whose whole path is
 // longer than the system gives. Such a run fails as a job, so their topics say what to give on the user's own machine, and nothing
 // hosted, where no call gives a folder: the folder the link leads to only if the user means that one, as the link may be someone
 // else's, and in words two of which are in each of these refusals, so the line holds for all of them.
-test('the topic of every kit but launch-film says what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kit refuses it, on the user\'s own machine alone', async () => {
+test('the topic of every kit says what to give for an out_dir that is a link, or lies below one that leads elsewhere, as the installed kit refuses it, on the user\'s own machine alone', async () => {
   const line = '- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.';
   const quotes = doubleQuoted(line).map(quotedPattern);
   assert.equal(quotes.length, 2);
-  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'] };
-  assert.deepEqual(Object.keys(topicsOf).sort(), loadKitDefinitions().map(entry => entry.kit).filter(kit => kit !== 'launch-film').sort());
+  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'], 'launch-film': ['launch-film', 'checks'] };
+  assert.deepEqual(Object.keys(topicsOf).sort(), loadKitDefinitions().map(entry => entry.kit).sort());
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
   const at = (...parts) => path.join(root, ...parts);
   // Names so long that folders by them, one below another, pass what the system gives of a path past the third link: only a path through
@@ -4924,7 +4924,7 @@ test('the topic of every kit but launch-film says what to give for an out_dir th
     }
     for (const [kit, topics] of Object.entries(topicsOf)) {
       const definition = loadKitDefinitions().find(entry => entry.kit === kit);
-      const { throughLink } = requireHere(path.join(resolveKit(definition).dir, 'skills', kit, 'scripts', 'lib', 'links.js'));
+      const { throughLink } = requireHere(path.join(resolveKit(definition).dir, ...(kit === 'launch-film' ? ['src'] : ['skills', kit, 'scripts', 'lib']), 'links.js'));
       // What the kit says of a folder, run in base/, in a call's own words: --out is out_dir there. The link `theirs` is another user's
       // to it.
       const said = (folder, { files = [], theirs } = {}) => {
@@ -4961,7 +4961,8 @@ test('the topic of every kit but launch-film says what to give for an out_dir th
       }
       for (const topic of topics) {
         for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
-          const wrong = sections(await readTopics(options, [topic])).find(section => section.heading === 'When something goes wrong').text.split('\n');
+          const heading = topic === 'checks' ? 'When the check cannot run' : 'When something goes wrong';
+          const wrong = sections(await readTopics(options, [topic])).find(section => section.heading === heading).text.split('\n');
           assert.deepEqual(wrong.filter(entry => /writes to no folder|on its way/.test(entry)), options.where ? [] : [line], `${topic}, ${JSON.stringify(options)}`);
         }
       }
@@ -5187,10 +5188,11 @@ test('checks, film-json and troubleshooting say what to ask for when a film or a
 
 // launch-film 0.4.1 refuses a plan from a kit with a link that leads out of it, as a kit or a project from someone else can hold one to a
 // file of the user's, and says to put the file itself there: done as told, that file would go into the film's brand/ all the same. So
-// the launch-film topic has the user asked first, on their own machine, where alone a kit can hold a link. So it does before a link in
-// the place of the frames/ or the stills/ of a run is taken away, as that refusal says to do, since the link may be the user's own. The
-// calls name the installed easybrandkit, as makersmcp's do, so launch-film looks for no npx to get one with.
-test('launch-film has the user asked before the file a link in a kit leads to goes into the kit and before the link of a run\'s pictures is removed, as the installed launch-film asks for both, on the user\'s own machine alone', async () => {
+// the launch-film topic has the user asked first, on their own machine, where alone a kit can hold a link. A link in the place of the
+// frames/ or the stills/ of a run is refused with the words to take it away, and it may be the user's own: the line the topic has for
+// each link a run would write through, held to every kit's own words above, says never to. The calls name the installed
+// easybrandkit, as makersmcp's do, so launch-film looks for no npx to get one with.
+test('launch-film has the user asked before the file a link in a kit leads to goes into the kit, and never has the link of a run\'s pictures removed, as the installed launch-film asks for both, on the user\'s own machine alone', async () => {
   const [script, easybrandkit] = ['launch-film', 'easybrandkit'].map(name => resolveKit(loadKitDefinitions().find(kit => kit.kit === name)).script);
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-link-')));
   const said = [];
@@ -5216,15 +5218,15 @@ test('launch-film has the user asked before the file a link in a kit leads to go
   assert.ok(said[0].includes("leads out of the kit's folder through a link: put the file itself there"), said[0]);
   assert.ok(said[1].includes("leads out of the film's folder through a link: put the kit's folder itself there"), said[1]);
   const line = "- `leads out of <folder> through a link`, for a brand kit: someone else's kit can hold a link to a file of the user's, so ask the user before the file itself goes there.";
-  const away = '- `take it away, and the <pictures> go in a new folder there`, of a link: ask the user before you remove it.';
+  const never = '- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.';
   for (const words of said.slice(0, 2)) assert.match(words, quotedPattern('leads out of <folder> through a link'));
   for (const [words, name] of [[said[2], 'frames'], [said[3], 'stills']]) {
-    assert.ok(words.includes(`${path.join('film', name)}, is a link: take it away, and the ${name} go in a new folder there`), words);
-    assert.match(words, quotedPattern('take it away, and the <pictures> go in a new folder there'));
+    assert.ok(words.includes(`${path.join('film', name)}: it is a link, and launch-film writes to no folder that is one: take it away, and the ${name} go in a new folder there`), words);
+    assert.match(words, quotedPattern('writes to no folder that is one'));
   }
   for (const options of [{}, { where: 'hosted', limits: SERVER_LIMITS }]) {
     const lines = (await readTopics(options, ['launch-film'])).split('\n');
-    assert.deepEqual([lines.includes(line), lines.includes(away)], [!options.where, !options.where], JSON.stringify(options));
+    assert.deepEqual([lines.includes(line), lines.includes(never)], [!options.where, !options.where], JSON.stringify(options));
   }
 });
 
@@ -5391,7 +5393,7 @@ test('docs/kits.md says what readsName, readsNameTrimmed, readsBom and a beside 
   const trimmed = lines.find(line => line.startsWith('  - `readsNameTrimmed`:'));
   assert.ok(trimmed.includes('places of `readsName` whose value the kit takes the white space off first, as voiceoverfit does with `video.file` and not with `source.videoFile`.'), trimmed);
   const bom = lines.find(line => line.startsWith('  - `readsBom`:'));
-  assert.ok(bom.includes('true for a kit that takes a UTF-8 byte order mark off the start of the file before it reads it as JSON, as voiceoverfit does with its cues, so makersmcp reads the file after the mark. Without it, a file that starts with one is no JSON and names nothing, as launch-film refuses a film.json that does.'), bom);
+  assert.ok(bom.includes('true for a kit that takes a UTF-8 byte order mark off the start of the file before it reads it as JSON, as voiceoverfit does with its cues and launch-film with a film.json, so makersmcp reads the file after the mark. Without it, a file that starts with one is no JSON and names nothing.'), bom);
   const beside = lines.find(line => line.startsWith('  - `beside`:'));
   assert.ok(beside.includes('a name `end` does not match kept whole, as reframekit reads v.timeline.json next to a video named v. With `endOnly` true, only a file whose own name `end` matches has one, as voiceoverfit reads a film\'s .mp4 only next to its .timeline.json and none next to a cues.json.'), beside);
 });
