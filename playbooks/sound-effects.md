@@ -171,7 +171,7 @@ Its paths are those of the job's own folder and its `out` is no parameter here: 
 <!-- local -->
 - `out_dir`: by default easysfxkit-<video's name> next to the video, and easysfxkit-<video's name>.look for a plan.
 <!-- end -->
-- `wait_seconds`: a run takes seconds to a minute or two.
+- `wait_seconds`: a run takes seconds to a few minutes, and a plan of a long 4K video longer.
 
 ## The questions a run stops with
 
@@ -196,6 +196,9 @@ Each is for the user, never yours to answer:
 - "easysfxkit takes videos of <n> second to <n> minutes": {fact:easysfxkit.seconds_min} to {fact:easysfxkit.seconds_max} seconds; ask for a shorter cut.
 - "and easysfxkit reads video files: give it the recording itself": the file only names others, as a playlist does. Ask for the recording.
 - "This makes a copy that works:": neither an MP4 nor a WebM holds that picture as it is. The ffmpeg command after it makes a copy, the user's to run.
+<!-- hosted -->
+  It names the job's copy of the video: tell the user to put their own file in its place, and ask for a link to the copy it makes.
+<!-- end -->
 - "is as steady as the noise of a room": the effects may come out louder than a quiet music bed or voice; when it is one, give a lower `level`.
 - "The picture is upright and its clicks sound like a mouse": for a phone's screen, give `mouse` tap.
 <!-- local -->
