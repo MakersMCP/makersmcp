@@ -159,6 +159,9 @@ const REFUSED = {
   voiceoverfit: ['clean_voice', { lufs: -4 }],
 };
 
+// What a number needs beside it before its kit takes it at all: reframekit's steady, how calmly the windows follow a focus.
+const GOES_WITH = { steady: { focus: ['2 280,180'] } };
+
 // The kits with a dry run of their own, "dry-run": true, which checks every value before any work, and whether it needs ffmpeg:
 // voiceoverfit looks for it before it reads its numbers. Every other kit's values are checked in this process by the kit's own
 // build(readObject()), which it exports, as it checks them before any work (design D2 of the I2 train): no kit gets a dry run
@@ -271,7 +274,7 @@ for (const kit of kits) {
         for (const [name, param] of Object.entries(tool.params)) {
           if (param.type !== 'integer' && param.type !== 'number') continue;
           for (const bound of [param.min, param.max].filter(value => value !== undefined)) {
-            const outcome = await run(tool, { [name]: bound });
+            const outcome = await run(tool, { ...GOES_WITH[name], [name]: bound });
             tried++;
             assert.ok(outcome.ran, `${tool.name}.${name} ${bound}: the kit refused it:\n${outcome.result.stderr}${outcome.result.stdout}`);
           }
@@ -331,6 +334,8 @@ const AT_BOUND = {
   drop: bytes => `${'0'.repeat(bytes - 2)}10`,
   for: (bytes, kit) => ({ reframekit: listOfBytes(bytes, 'reels', 'square'), easycaptionkit: listOfBytes(bytes, 'x', 'tiktok'), 'launch-film': listOfBytes(bytes, 'x', 'chrome') })[kit],
   cues: bytes => secondsOfBytes(bytes, '1'),
+  // One point of reframekit's focus, its second and its place, with as many spaces between them as make up the bytes.
+  focus: bytes => [`2${' '.repeat(bytes - 8)}280,180`],
   font: units => 'a'.repeat(units),
 };
 
@@ -350,7 +355,7 @@ const BOUNDED = {
   easyscreenshotkit: ['take_screenshots.url', 'take_screenshots.page', 'take_screenshots.sizes', 'take_screenshots.lang', 'take_screenshots.hide', 'record_demo_video.url', 'record_demo_video.page', 'record_demo_video.background', 'record_demo_video.lang', 'record_demo_video.hide', 'check_pwa_screenshots.manifest'],
   'launch-film': ['make_launch_film.url', 'plan_launch_film.url', 'make_launch_stills.source', 'make_launch_stills.for', 'check_video.cuts', 'check_video.allow'],
   musicfit: ['fit_music.length', 'fit_music.hit', 'fit_music.drop'],
-  reframekit: ['reframe_video.for', 'reframe_video.cuts', 'plan_reframe.for', 'plan_reframe.cuts', 'check_place_limits.for'],
+  reframekit: ['reframe_video.for', 'reframe_video.focus', 'reframe_video.cuts', 'plan_reframe.for', 'plan_reframe.focus', 'plan_reframe.cuts', 'check_place_limits.for'],
   easycaptionkit: ['caption_video.for', 'caption_video.font', 'make_subtitles.for', 'make_subtitles.font'],
   voiceoverfit: ['fit_voice.cues'],
 };
@@ -419,8 +424,10 @@ for (const kit of kits) {
           }
         }
         if (param.mostItems !== undefined) {
-          const one = name === 'page' ? '/a' : '.a';
-          cases.push([`${param.mostItems} items`, Array(param.mostItems).fill(one), Array(param.mostItems + 1).fill(one), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
+          // A page's path and a selector may be the same many times over; each point of a focus has a second of its own.
+          const one = i => ({ page: '/a', focus: `${i / 10} 280,180` })[name] ?? '.a';
+          const items = count => Array.from({ length: count }, (_, i) => one(i));
+          cases.push([`${param.mostItems} items`, items(param.mostItems), items(param.mostItems + 1), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
         }
         for (const [label, at, past, said] of cases) {
           const object = checkedCall(tool, { [name]: at }, folder);
@@ -4627,6 +4634,78 @@ test('on the user\'s own machine a track, a voice, a video or an out_dir whose p
 const ffmpegLists = hasFfmpeg ? ['-filters', '-encoders'].map(flag => spawnSync('ffmpeg', ['-hide_banner', flag], { encoding: 'utf8' }).stdout ?? '').join('\n') : '';
 const gplFfmpeg = /\bcropdetect\b/.test(ffmpegLists) && /\blibx264\b/.test(ffmpegLists);
 
+test('focus goes through makersmcp as texts: a plan numbers what moves, a second one stays on the point given with its close and steady, a render from its crop.json and one with the same points hold the same windows, and a point the kit does not take is refused before anything starts', { skip: !gplFfmpeg && 'needs an ffmpeg built with --enable-gpl, with libx264 and cropdetect' }, async () => {
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-focus-'));
+  const server = createMcpServer({ kits: ['reframekit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async (name, args) => {
+    const result = await ended(client, { name, arguments: args });
+    return { result, view: result.structuredContent ?? {}, words: text(result) };
+  };
+  try {
+    // Four seconds of color bars before which a dark box of 40 by 60 pixels goes from the left to the right.
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=30:duration=4', '-f', 'lavfi', '-i', 'color=c=0x202020:size=40x60:rate=30:duration=4',
+      '-filter_complex', "[0:v][1:v]overlay=x='100+80*t':y=150[v]", '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(outDir, 'box.mp4')]);
+    assert.equal(made.status, 0, String(made.stderr));
+    const run = path.join(outDir, 'reframekit-box');
+    const plan = { video: 'box.mp4', for: ['tiktok'] };
+    const windows = () => JSON.parse(readFileSync(path.join(run, 'crop.json'), 'utf8')).shots.map(shot => shot.windows['9:16']);
+
+    // Without focus the bars, wider than the crop, are shown whole; look.png numbers the box and the result gives its place.
+    const looked = await call('plan_reframe', { ...plan, look: '2' });
+    assert.equal(looked.view.status, 'done', looked.words);
+    assert.ok(looked.view.files.some(file => file.path === 'look.png'), looked.words);
+    assert.equal(windows()[0].mode, 'pad');
+    const [, x, y] = looked.words.match(/What moves there: 1 at (\d+), (\d+) \(\d+ by \d+ pixels\)/) ?? assert.fail(looked.words);
+    assert.ok(Math.abs(x - 280) <= 4 && Math.abs(y - 180) <= 4, `${x}, ${y}`);
+
+    // The place of number 1 as the text the parameter takes: the window goes along with the box, and followed.png shows what was followed.
+    const points = { focus: [`2 ${x},${y}`], close: 'near', steady: 1 };
+    const followed = await call('plan_reframe', { ...plan, ...points });
+    assert.equal(followed.view.status, 'done', followed.words);
+    assert.ok(followed.view.files.some(file => file.path === 'followed.png'), followed.words);
+    const { focus } = JSON.parse(readFileSync(path.join(run, 'crop.json'), 'utf8'));
+    assert.deepEqual([focus.points, focus.close, focus.steady], [[{ at: 2, x: Number(x), y: Number(y) }], 'near', 1]);
+    const [held] = windows();
+    assert.equal(held.mode, 'follow');
+    assert.ok(held.path.at(-1)[1] - held.path[0][1] > 200, JSON.stringify(held.path));
+
+    // From that plan's crop.json, and with the same points in its place as a hosted call gives them.
+    const rendered = await call('reframe_video', { ...plan, crop: 'reframekit-box/crop.json' });
+    assert.equal(rendered.view.status, 'done', rendered.words);
+    assert.ok(rendered.view.files.some(file => file.path === 'tiktok.mp4'), rendered.words);
+    assert.deepEqual(windows(), [held]);
+    const again = await call('reframe_video', { ...plan, ...points });
+    assert.equal(again.view.status, 'done', again.words);
+    assert.deepEqual(windows(), [held]);
+
+    // The kit's own words on a point it does not take, and on focus beside crop, before a job starts.
+    const before = filesIn(run);
+    for (const [args, words] of [
+      [{ focus: ['the player'] }, /focus 1 takes a second and a place/],
+      [{ focus: ['2 0.5,0.5'] }, /which looks like shares of the picture/],
+      [{ focus: ['2 280,180 far'] }, /focus 1 takes a second and a place/],
+      [{ close: 'near' }, /go with focus, so give focus too/],
+      [{ focus: ['2 280,180'], crop: 'reframekit-box/crop.json' }, /leave one of them out/],
+    ]) {
+      const refused = await call('reframe_video', { ...plan, ...args });
+      assert.equal(refused.result.isError, true, refused.words);
+      assert.match(refused.words, words);
+      assert.deepEqual(filesIn(run), before, JSON.stringify(args));
+    }
+    const many = await call('plan_reframe', { ...plan, focus: Array.from({ length: 41 }, (_, i) => `${i / 20} 280,180`) });
+    assert.equal(many.result.isError, true, many.words);
+    assert.match(many.words, /focus: reframekit takes at most 40 items here, and was given 41\./);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
 test('the reframe and caption tools run through makersmcp: a plan and a render in the folder next to the video, with the places, seconds and trim false as the kit takes them, a check that passes, one that fails, one that could not run, subtitles from an SRT and the caption styles', { skip: !gplFfmpeg && 'needs an ffmpeg built with --enable-gpl, with libx264 and cropdetect' }, async () => {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-video-'));
   const server = createMcpServer({ kits: ['reframekit', 'easycaptionkit'], outDir, kitPaths });
@@ -4650,9 +4729,9 @@ test('the reframe and caption tools run through makersmcp: a plan and a render i
     const plan = await call('plan_reframe', { video: 'clip.mp4', for: ['square', 'feed'] });
     assert.equal(plan.view.status, 'done', plan.words);
     assert.equal(plan.view.folder, run);
-    assert.deepEqual(plan.view.files.map(file => file.path).sort(), ['FORMATS.md', 'crop.json', 'sheet.png']);
+    assert.deepEqual(plan.view.files.map(file => file.path).sort(), ['FORMATS.md', 'crop.json', 'look-2.png', 'look.png', 'sheet.png']);
     // The Next line names crop.json by its path in that folder, which holds whatever the temp folder's path holds, spaces too.
-    assert.ok(plan.view.next.includes(`then call reframe_video with crop ${path.join(run, 'crop.json')}, the same video and the same other arguments, without mode, cuts or steps, which crop.json holds.`), plan.view.next);
+    assert.ok(plan.view.next.includes(`then call reframe_video with crop ${path.join(run, 'crop.json')}, the same video and the same other arguments, without focus, close, steady, look, mode, cuts or steps, which crop.json holds.`), plan.view.next);
     // The render cuts each file at a shot change within seconds, and trim false reaches the kit as "no-trim": true: the parameters
     // FORMATS.md gives to render again hold the options of this run that crop.json does not, by the kit's own members.
     const render = await call('reframe_video', { video: 'clip.mp4', for: ['square', 'feed'], seconds: '4', trim: false });

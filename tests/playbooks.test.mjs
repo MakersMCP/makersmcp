@@ -3771,11 +3771,13 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
   // crop.json holds the windows, the shots and their modes, and none of the other arguments, which reframekit's own render command carries.
   for (const name of ['reframe_video', 'plan_reframe']) {
     const next = tool(name).next.done.join(' ');
-    assert.match(next, /call reframe_video (?:again )?with crop \{file:crop\.json\}, the same video and the same other arguments, without mode, cuts or steps, which crop\.json holds\./, name);
+    const planned = name === 'plan_reframe' ? 'focus, close, steady, look, mode, cuts or steps' : 'focus, close, steady, mode, cuts or steps';
+    assert.ok(next.includes(`with crop {file:crop.json}, the same video and the same other arguments, without ${planned}, which crop.json holds.`), name);
     assert.doesNotMatch(next, /the same places/, name);
   }
-  // Hosted, a plan's windows come again only with all of its arguments: mode, cuts, steps, pad and brand move them too.
-  assert.match(tool('plan_reframe').hostedNext.done.join(' '), /call reframe_video with the same arguments, which renders them as planned\./);
+  // Hosted, a plan's windows come again only with all of its arguments: focus, mode, cuts, steps, pad and brand move them too. look only draws, and reframe_video has none.
+  assert.match(tool('plan_reframe').hostedNext.done.join(' '), /call reframe_video with the same arguments but look, which renders them as planned\./);
+  assert.equal(tool('reframe_video').params.look, undefined);
   for (const where of ['local', 'hosted']) {
     const session = await connect({ definitions, where, ...(where === 'hosted' ? { limits: LIMITS } : {}) });
     try {
@@ -3785,7 +3787,7 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
       const jobs = text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['jobs-and-files'] } }));
       const captions = text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['captions'] } }));
       if (where === 'hosted') {
-        assert.match(byName.plan_reframe.description, /A crop\.json cannot be changed here, so reframe_video given the same arguments renders the windows as this plan has them\./);
+        assert.match(byName.plan_reframe.description, /A crop\.json cannot be changed here, so reframe_video given the same arguments but look renders the windows as this plan has them\./);
         // A hosted call gives a file, so a reframe run goes to the check as its formats.json, which brings the files beside it.
         assert.match(check.description, /Give it the formats\.json of a reframe_video job, whose files come with it, or one MP4 with the places in for\./);
         assert.match(check.inputSchema.properties.target.description, /job:<job_id>\/formats\.json, whose files come with it/);
@@ -3794,13 +3796,13 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
           assert.doesNotMatch(words, /a folder (?:reframe_video|`reframe_video`|it) made|with a folder/i, what);
         }
         assert.match(reframeTopic, /\ncheck_place_limits \{"target": "job:<job_id>\/formats\.json"\}\n/);
-        assert.match(reframeTopic, /When the windows are right, render with the plan's own arguments, which plans the same windows again;/);
+        assert.match(reframeTopic, /When the windows are right, render with the plan's own arguments but `look`, which plans the same windows again;/);
         assert.match(jobs, /A reframe run goes in as job:<job_id>\/formats\.json, with the files it lists\./);
         // A hosted job's folder is its own, so no run there finds words fixed by hand.
         assert.doesNotMatch(captions, /holds words fixed by hand/);
       } else {
         assert.match(check.inputSchema.properties.target.description, /^What to check: a folder reframe_video made, its formats\.json, or one MP4/);
-        assert.match(reframeTopic, /render with `crop`, the same `video` and the plan's other arguments, without `mode`, `cuts` or `steps`, which crop\.json holds:/);
+        assert.match(reframeTopic, /render with `crop`, the same `video` and the plan's other arguments, without `focus`, `close`, `steady`, `look`, `mode`, `cuts` or `steps`, which crop\.json holds:/);
         assert.match(reframeTopic, /With nothing to fix, render without `crop` and with the plan's own arguments, which plans the same windows again\./);
         assert.match(jobs, /and the brand, font, screenshot and reframe kits at any folder that holds neither nothing nor an earlier run of theirs\./);
         assert.match(captions, /- "holds words fixed by hand"/);

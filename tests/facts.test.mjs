@@ -248,6 +248,8 @@ const READERS = [
   ['reframekit', /^side_min$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/places.js'), /width < (\d+) \|\| height < \d+ \|\| width > \d+/, 'places.js')],
   ['reframekit', /^side_max$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/places.js'), /width < \d+ \|\| height < \d+ \|\| width > (\d+)/, 'places.js')],
   ['reframekit', /^shots_a_sheet$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/sheet.js'), /const SHOTS_PER_PAGE = (\d+);/, 'sheet.js')],
+  ['reframekit', /^focus_max$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/focus.js'), /const POINTS_MOST = (\d+);/, 'focus.js')],
+  ['reframekit', /^looks_max$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/focus.js'), /const LOOKS_MOST = (\d+);/, 'focus.js')],
   ['reframekit', /^limits_read$/, ({ read }) => phrase(read('skills/reframekit/scripts/lib/places.js'), /const READ = "([\d-]+)";/, 'places.js')],
   ['musicfit', /^analyze_fps$/, ({ read }) => stated(read('skills/musicfit/scripts/musicfit.js'), /raw\.fps !== undefined \? parseFps\(raw\.fps\) : (\d+)/, 'musicfit.js')],
   // voiceoverfit holds --length to these, a fit to MAX_SECONDS and a clean to four hours, in voiceoverfit.js.
@@ -338,7 +340,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['musicfit', ['sample_rate', 'channels', 'length_min', 'length_max', 'hit_tail', 'true_peak', 'analyze_fps']],
     ['easybrandkit', ['screen_size', 'card_size', 'logo_min_side', 'facts_timeout', 'slow_timeout', 'run_seconds', 'facts_run_minutes']],
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
-    ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'limits_read']],
+    ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'focus_max', 'looks_max', 'limits_read']],
     ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'sample_rate', 'bits', 'channels', 'cues_mb']],
   ];
   const reached = new Set();
@@ -383,6 +385,8 @@ test('the readers find what they look for in the installed kits', () => {
   assert.equal(value('reframekit', 'size.feed'), '1080x1350');
   assert.equal(value('reframekit', 'seconds.x'), 140);
   assert.equal(value('reframekit', 'places_max'), 12);
+  assert.equal(value('reframekit', 'focus_max'), 40);
+  assert.equal(value('reframekit', 'looks_max'), 8);
   // The phrases the guides say, word for word.
   assert.equal(value('easybrandkit', 'run_seconds'), '20 to 90');
   assert.equal(value('launch-film', 'plan_seconds'), '30 to 90');
