@@ -4654,16 +4654,16 @@ test('focus goes through makersmcp as texts: a plan numbers what moves, a second
     const plan = { video: 'box.mp4', for: ['tiktok'] };
     const windows = () => JSON.parse(readFileSync(path.join(run, 'crop.json'), 'utf8')).shots.map(shot => shot.windows['9:16']);
 
-    // Without focus the bars, wider than the crop, are shown whole; look.png numbers the box and the result gives its place.
+    // Without focus the bars, wider than the crop, are shown whole; look.png numbers the box and the result gives its point.
     const looked = await call('plan_reframe', { ...plan, look: '2' });
     assert.equal(looked.view.status, 'done', looked.words);
     assert.ok(looked.view.files.some(file => file.path === 'look.png'), looked.words);
     assert.equal(windows()[0].mode, 'pad');
-    const [, x, y] = looked.words.match(/What moves there: 1 at (\d+), (\d+) \(\d+ by \d+ pixels\)/) ?? assert.fail(looked.words);
+    const [, point, x, y] = looked.words.match(/What moves there, each with its point: 1 "(2 (\d+),(\d+))" \(\d+ by \d+ pixels\)/) ?? assert.fail(looked.words);
     assert.ok(Math.abs(x - 280) <= 4 && Math.abs(y - 180) <= 4, `${x}, ${y}`);
 
-    // The place of number 1 as the text the parameter takes: the window goes along with the box, and followed.png shows what was followed.
-    const points = { focus: [`2 ${x},${y}`], close: 'near', steady: 1 };
+    // The point of number 1 as it stands there: the window goes along with the box, and followed.png shows what was followed.
+    const points = { focus: [point], close: 'near', steady: 1 };
     const followed = await call('plan_reframe', { ...plan, ...points });
     assert.equal(followed.view.status, 'done', followed.words);
     assert.ok(followed.view.files.some(file => file.path === 'followed.png'), followed.words);

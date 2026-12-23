@@ -3837,6 +3837,46 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
   assert.doesNotThrow(() => validateKitDefinition(structuredClone(reframe)));
 });
 
+// What three trials got wrong with reframekit's focus: a point for one shot of two, a point written as the object the result prints, a
+// zoom that starts on the whole picture in 9:16, near for a thing too small to come nearer, and the same plan again after one with
+// focus. The numbers and forms come from the installed kit's own functions.
+test('the focus topic, the focus parameter and reframekit\'s Next lines ask for a point in each shot, write a point as the tool takes it, and say where a zoom starts, how near it goes and when a plan with focus is due', async () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'reframekit');
+  const tool = name => definition.tools.find(entry => entry.name === name);
+  const { widthFor, howWords, pageWords, LARGER_MOST } = createRequire(path.join(resolveKit(definition).dir, 'package.json'))('./skills/reframekit/scripts/lib/focus.js');
+  const wide = { w: 4050, h: 7200 };
+  const held = close => Math.round((100 * widthFor(close, null, wide, 16).w) / wide.w);
+  const fills = close => Math.round((100 * 400) / ((widthFor(close, { w: 40, h: 400 }, wide, 16).w * 16) / 9));
+  assert.deepEqual([held('medium'), held('near'), fills('medium'), fills('near')], [60, 35, 35, 60]);
+  const things = [{ n: 2, x: 667, y: 318, w: 46, h: 96 }];
+  assert.match(pageWords({ page: 'look.png', shot: 1, at: 3.5, still: true, things }), /What moves there, each with its point: 2 "3\.5 667,318" \(46 by 96 pixels\)/);
+  assert.match(howWords([{ page: 'look.png', at: 3.5, things }], { x: 0, y: 0, w: 1280, h: 720 }), / Number 2 is "focus": \["3\.5 667,318"\]\./);
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const side = JSON.stringify(options);
+    const topic = await readTopics(options, ['focus']);
+    const has = words => assert.ok(topic.includes(words), `${side}: ${words}`);
+    has("3. Plan again with that number's point, one for each shot the thing is in:");
+    for (const call of topic.match(/^\w+ \{.*"focus": .*\}$/gm)) assert.equal(JSON.parse(call.slice(call.indexOf('{'))).focus.length, 2, `${side}: ${call}`);
+    has('The result writes number 2 of a picture as `2 "3.5 667,318"`: the text between the quotes goes into `focus` as it stands.');
+    has('whatever comes near the thing shows in the window too');
+    assert.doesNotMatch(topic, /start on the whole picture and go to the place/, side);
+    has('and starts to move up to 1.3 seconds before. For a zoom that starts at second 3, give the place at 4.3;');
+    has('After a cut the place needs a point again.');
+    has('give the video\'s size in `for`, like ["1280x720"]. In 9:16 the start is the middle third.');
+    has(`For a \`hold\` point without a size, medium is ${held('medium')}% of the largest window and near ${held('near')}%. No window is drawn more than ${LARGER_MOST} times as large as filmed, so for a small thing near can be the same window as medium.`);
+    // crop.json is edited on this machine alone, so only there can a shot be shown whole first and cropped after.
+    assert.equal(topic.includes('split it in two in crop.json'), options.where !== 'hosted', side);
+    if (options.where === 'hosted') has('give the user the links to look.png and any look-2.png and on, and ask which number is on the thing they mean in each.');
+  }
+  for (const name of ['reframe_video', 'plan_reframe']) assert.match(tool(name).params.focus.description, / Each shot the thing is in needs a point\. /, name);
+  // look.png is drawn by a plan with focus too, so the line that asks for a plan with focus says it is for one without.
+  for (const lines of [tool('plan_reframe').next.done, tool('plan_reframe').hostedNext.done]) {
+    const [line] = lines.filter(entry => /\{(?:file|name):look\.png\}/.test(entry));
+    assert.match(line, /^When focus is not given yet and the user named one thing to keep, .*, one for each shot it is in[;.]/);
+  }
+  for (const lines of [tool('reframe_video').next.done, tool('reframe_video').hostedNext.done]) assert.match(lines[0], /: the crop follows what moves, or the points of focus, not faces, so /);
+});
+
 /** A count as the texts write it: "twice", "four". */
 const TIMES_WORDS = ['never', 'once', 'twice', 'three times', 'four times', 'five times'];
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
