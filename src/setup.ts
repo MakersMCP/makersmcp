@@ -433,12 +433,11 @@ function refusalReaders(kits: Array<InstalledKit | MissingKit>): Array<{ kit: st
  * or undefined: the addresses, the first REFUSE_SHOWN of a long list, with what the kits that
  * read it do with them, or the words of the first of them for why it does not parse; that no kit
  * that is on reads it, when `kits`, the kits that are on, hold none of REFUSE_READERS'. The words
- * quote the value as the kit escapes it: easyscreenshotkit 0.1.4 every character but printable
- * ASCII, while easybrandkit 0.4.4, easyfontkit 0.2.2 and launch-film 0.3.3 quote it as JSON does,
- * which escapes the C0 controls and leaves DEL, a C1 control, a bidi control or a tag character as
- * it is. So the words, and the addresses too, which a kit takes as IP addresses or CIDR ranges,
- * are written as shownPath writes a path: a client's settings and a project's MCP config give the
- * value, not a call.
+ * quote the value as the kit escapes it: easyscreenshotkit every character but printable ASCII,
+ * while easybrandkit, easyfontkit and launch-film quote it as JSON does, which escapes the C0
+ * controls and leaves DEL, a C1 control, a bidi control or a tag character as it is. So the words,
+ * and the addresses too, which a kit takes as IP addresses or CIDR ranges, are written as shownPath
+ * writes a path: a client's settings and a project's MCP config give the value, not a call.
  */
 function refusalsLine(value: string | undefined, kits: Array<InstalledKit | MissingKit>): string | undefined {
   const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
