@@ -5,7 +5,7 @@ index: setup, the errors the tools return and their fixes, the kits' flag names
 description: Explains how a MakersMCP result shows a problem, from an argument the schema refused to a job that failed or a check that did not pass, lists the errors makersmcp itself returns with their fixes, says what check_setup reports and how to fix the setup, and maps the command line flags kit messages may name to the parameters they mean. Use it when a tool returns an error, a job fails, a tool is missing, or a message names a flag.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, analyze_music, make_launch_film, plan_launch_film, launch_film_guide]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, analyze_music, make_launch_film, plan_launch_film, launch_film_guide]
 order: 90
 ---
 # When a tool fails
@@ -38,7 +38,7 @@ Read the result first: its first line says what happened, and the text under it 
 - "<param>: the kit cannot read a link. Give the text itself, or a file.", for `cuts` of `check_video`: give the seconds as text, like 3.2,7.5, or a file on this machine.
 - "<param>: the kit takes <value> for a file, not for an address, and cannot download one." and "<param>: the kit takes <value> for an address, not for a file.", for `source` of `make_launch_stills`: it reads a value that ends in .json as a film.json on this machine, and any other value as a site's address.
 - "out_dir: with these arguments <tool> saves in <folder> and cannot save anywhere else. Leave out_dir out."
-- A call that would delete a file of the user's in a film's brand/ folder is refused and names the file: give another `out_dir`, or move the file. The launch-film topic has the cases.
+- A call that would delete a file of the user's in a film's brand/ folder is refused and names the file: give another `out_dir`, or move the file (the launch-film topic).
 - A refusal writes a file a film.json names, and a file or a folder in a brand/ folder, with a line break, a control, bidi or tag character in it as its escape, and makersmcp does not look for one there: ask the user to rename that one.
 <!-- end -->
 <!-- end -->
@@ -105,13 +105,16 @@ Read the result first: its first line says what happened, and the text under it 
 <!-- local -->
 ## The setup
 
-`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. makersmcp gives the programs those lines name to every kit. A setting names a program by its path, or by a command on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
+`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit with its version and state (on, "turned off by --kits", or not available and why), its tools and what it needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again. Every kit gets the programs those lines name. A setting names a program by its path, or by a command on PATH, like ffmpeg. Ask the user to change a setting, and never guess a path.
 
 - Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found".
 <!-- with launch-film -->
   launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another browser, which a line "launch-film's Chrome: <path>" then shows.
 <!-- end -->
-- "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found. Try once more before you ask the user to.
+- "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found. Try once more.
+<!-- with easycarouselkit -->
+  easycarouselkit says "easycarouselkit needs Chrome".
+<!-- end -->
 <!-- with easyscreenshotkit -->
 - easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
 - "could not write the browser's Local State": have the user set TMPDIR in this server's entry to a folder they can write to, or do what the words say.
@@ -156,6 +159,9 @@ Kit messages can name the kit's command line flags, like --timeout. A result wri
 <!-- end -->
 <!-- with easyscreenshotkit -->
 - `take_screenshots` and `check_pwa_screenshots`: the screenshots topic. `record_demo_video`: the demo-video topic.
+<!-- end -->
+<!-- with easycarouselkit -->
+- `make_carousel`: the carousel topic.
 <!-- end -->
 <!-- with make_launch_film, plan_launch_film -->
 - `make_launch_film`, `plan_launch_film`, `render_launch_film`, `make_launch_stills` and `launch_film_guide`: the launch-film topic, and a film.json's problems the film-json topic.

@@ -160,10 +160,12 @@ const REFUSED = {
   easycaptionkit: ['caption_video', { size: 21 }],
   voiceoverfit: ['clean_voice', { lufs: -4 }],
   easysfxkit: ['add_sound_effects', { level: 13 }],
+  easycarouselkit: ['make_carousel', { sign: 'a'.repeat(41) }],
 };
 
-// What a number needs beside it before its kit takes it at all: reframekit's steady, how calmly the windows follow a focus.
-const GOES_WITH = { steady: { focus: ['2 280,180'] } };
+// What a value needs beside it before its kit takes it at all: reframekit's steady, how calmly the windows follow a focus, musicfit's
+// video_sound a video, and easysfxkit's kinds, for none of them, a sound given by hand.
+const GOES_WITH = { steady: { focus: ['2 280,180'] }, video_sound: { video: 'clip.mp4' }, kinds: { add: ['1 pop'] } };
 
 // The kits with a dry run of their own, "dry-run": true, which checks every value before any work, and whether it needs ffmpeg:
 // voiceoverfit looks for it before it reads its numbers. Every other kit's values are checked in this process by the kit's own
@@ -171,14 +173,22 @@ const GOES_WITH = { steady: { focus: ['2 280,180'] } };
 // for the tests.
 const DRY_RUNS = { reframekit: false, easycaptionkit: false, voiceoverfit: true };
 
+/** What a tool needs beside its required parameters before its kit takes a call at all: one of two or more, which no schema says. */
+function neededWith(tool, input = {}) {
+  if (tool.name === 'fit_voice') return { cues: '0' };
+  if (tool.name === 'make_carousel' && input.outline === undefined && input.carousel === undefined) return { outline: '# Find the leak' };
+  return {};
+}
+
 /**
  * A call as makersmcp builds it for a check of its values: each required parameter the input leaves out is given a value of its
  * kind, an address, an enum's first value, a length of 30 for fit_music, or a file of its name that is gone again before the kit
- * reads the line, as the checks read no file; voiceoverfit's fit needs cues to plan by. The line buildCommand gives, as an
+ * reads the line, as the checks read no file; voiceoverfit's fit needs cues to plan by, and easycarouselkit words or an earlier
+ * carousel (neededWith). The line buildCommand gives, as an
  * object, and the placeholders' paths. `installed` are the kits buildCommand is given, the used ones by default.
  */
 function checkedCall(tool, input, folder, installed = USED_KITS) {
-  const call = { ...(tool.name === 'fit_voice' ? { cues: '0' } : {}), ...input };
+  const call = { ...neededWith(tool, input), ...input };
   const placeholders = [];
   for (const [name, param] of Object.entries(tool.params)) {
     if (!param.required || call[name] !== undefined) continue;
@@ -292,6 +302,29 @@ for (const kit of kits) {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+  // A value a tool names and its kit does not know, a place or a shape of a later release, would be offered and then refused. The
+  // kits with a dry run are left out, as that starts a program for each value.
+  if (!dry) test(`${kit.kit}: the kit takes each value its tools name for a parameter, and refuses another`, async () => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+    try {
+      writeFileSync(path.join(folder, 'clip.mp4'), '');
+      const run = (tool, input) => objectBuild(installed, tool, input, folder);
+      for (const tool of kit.tools) {
+        for (const [name, param] of Object.entries(tool.params).filter(([, { values }]) => values)) {
+          for (const value of param.values) {
+            const outcome = await run(tool, { ...GOES_WITH[name], [name]: param.type === 'list' ? [value] : value });
+            assert.ok(outcome.ran, `${tool.name}.${name} ${value}: the kit refused it:\n${outcome.result.stderr}${outcome.result.stdout}`);
+          }
+          const other = structuredClone(tool);
+          other.params[name].values.push('nosuchvalue');
+          const outcome = await run(other, { ...GOES_WITH[name], [name]: param.type === 'list' ? ['nosuchvalue'] : 'nosuchvalue' });
+          assert.equal(outcome.ran, false, `${tool.name}.${name}: the kit took nosuchvalue`);
+        }
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 }
 
 /**
@@ -325,7 +358,9 @@ const AT_BOUND = {
   // A size easyscreenshotkit takes, its scale written with as many zeros as make up the bytes.
   sizes: bytes => [`desktop@1.${'0'.repeat(bytes - 10)}`],
   background: bytes => `rgb(${'1'.repeat(bytes - 5)})`,
-  lang: bytes => {
+  // easycarouselkit reads a language with the white space at its ends taken off.
+  lang: (bytes, kit) => {
+    if (kit === 'easycarouselkit') return `en${' '.repeat(bytes - 2)}`;
     let code = 'en';
     while (code.length + 9 <= bytes) code += '-abcdefgh';
     return bytes - code.length >= 3 ? `${code}-${'a'.repeat(bytes - code.length - 1)}` : `${code.slice(0, code.length - 9 + bytes - code.length)}${'-abcdefgh'.slice(0, 9)}`.slice(0, bytes);
@@ -335,7 +370,7 @@ const AT_BOUND = {
   length: bytes => `${'0'.repeat(bytes - 2)}30`,
   hit: bytes => `${'0'.repeat(bytes - 2)}10`,
   drop: bytes => `${'0'.repeat(bytes - 2)}10`,
-  for: (bytes, kit) => ({ reframekit: listOfBytes(bytes, 'reels', 'square'), easycaptionkit: listOfBytes(bytes, 'x', 'tiktok'), 'launch-film': listOfBytes(bytes, 'x', 'chrome') })[kit],
+  for: (bytes, kit) => ({ reframekit: listOfBytes(bytes, 'reels', 'square'), easycaptionkit: listOfBytes(bytes, 'x', 'tiktok'), 'launch-film': listOfBytes(bytes, 'x', 'chrome'), easycarouselkit: listOfBytes(bytes, 'x', 'tiktok') })[kit],
   cues: bytes => secondsOfBytes(bytes, '1'),
   // One point of reframekit's focus, its second and its place, with as many spaces between them as make up the bytes.
   focus: bytes => [`2${' '.repeat(bytes - 8)}280,180`],
@@ -346,6 +381,13 @@ const AT_BOUND = {
   skip: units => `7${' '.repeat(units - 1)}`,
   look: units => `1${' '.repeat(units - 1)}`,
   kinds: bytes => listOfBytes(bytes, 'cuts', 'popups'),
+  // A card, with empty lines for the rest of an outline's bytes; the other texts of easycarouselkit are read with the white space at
+  // their ends taken off.
+  outline: bytes => `# Find the leak${'\n'.repeat(bytes - 15)}`,
+  color: units => `#1a6b45${' '.repeat(units - 7)}`,
+  ground: units => `#ffffff${' '.repeat(units - 7)}`,
+  ink: units => `#111111${' '.repeat(units - 7)}`,
+  sign: units => `@tidewell${' '.repeat(units - 9)}`,
 };
 
 // For each parameter a kit counts in UTF-16 code units (mostUnits), a value of exactly the units given outside ASCII that the kit
@@ -357,6 +399,11 @@ const AT_BOUND_WIDE = {
   drop: units => `10${'\u00a0'.repeat(units - 2)}`,
   skip: units => `7${'\u00a0'.repeat(units - 1)}`,
   look: units => `1${'\u00a0'.repeat(units - 1)}`,
+  color: units => `#1a6b45${'\u00a0'.repeat(units - 7)}`,
+  ground: units => `#ffffff${'\u00a0'.repeat(units - 7)}`,
+  ink: units => `#111111${'\u00a0'.repeat(units - 7)}`,
+  sign: units => `\u00e9${'\u00a0'.repeat(units - 1)}`,
+  lang: units => `en${'\u00a0'.repeat(units - 2)}`,
 };
 
 // The parameters each kit file bounds, as each kit's reader bounds them before any work: a kit file that leaves one out fails here.
@@ -370,6 +417,7 @@ const BOUNDED = {
   easycaptionkit: ['caption_video.for', 'caption_video.font', 'make_subtitles.for', 'make_subtitles.font'],
   voiceoverfit: ['fit_voice.cues'],
   easysfxkit: ['add_sound_effects.add', 'add_sound_effects.skip', 'add_sound_effects.kinds', 'plan_sound_effects.look', 'plan_sound_effects.add', 'plan_sound_effects.skip', 'plan_sound_effects.kinds'],
+  easycarouselkit: ['make_carousel.outline', 'make_carousel.pictures', 'make_carousel.for', 'make_carousel.color', 'make_carousel.ground', 'make_carousel.ink', 'make_carousel.font', 'make_carousel.sign', 'make_carousel.lang'],
 };
 
 /** Whether a kit file bounds a parameter's value: in bytes (most), in UTF-16 code units (mostUnits) or in items (mostItems). */
@@ -393,6 +441,8 @@ for (const kit of kits) {
   test(`${kit.kit}: the kit takes every text and list at the bounds its tools offer, and refuses one past them as makersmcp does`, { skip: DRY_RUNS[kit.kit] === true && !hasFfmpeg && 'its dry run needs ffmpeg' }, async () => {
     assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
     const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
+    // The folders a list of pictures names, which makersmcp looks for before the kit is asked.
+    if (kit.kit === 'easycarouselkit') for (let i = 0; i <= 40; i++) mkdirSync(path.join(folder, `photos-${i}`));
     const kitRun = object => (dry ? dryRunObject(installed, object, folder) : builtObject(installed, object));
     try {
       for (const [tool, name, param] of bounded) {
@@ -424,8 +474,8 @@ for (const kit of kits) {
           const said = new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostUnits.toLocaleString('en-US')} characters here, as UTF-16 counts them${param.mostUnitsUnquoted ? ', without the white space and a quote mark at each end' : ''}, and was given ${(param.mostUnits + 1).toLocaleString('en-US')}\\.$`);
           for (const [label, make] of [['', AT_BOUND[name]], [' outside ASCII', AT_BOUND_WIDE[name]]]) {
             assert.ok(make, `${tool.name}.${name}: give a value at its bound in AT_BOUND and AT_BOUND_WIDE`);
-            const at = make(param.mostUnits);
-            const past = make(param.mostUnits + 1);
+            const at = make(param.mostUnits, kit.kit);
+            const past = make(param.mostUnits + 1, kit.kit);
             assert.equal(at.length, param.mostUnits, `${tool.name}.${name} at its bound${label}`);
             assert.equal(past.length, param.mostUnits + 1, `${tool.name}.${name} past its bound${label}`);
             cases.push([`${param.mostUnits} UTF-16 code units${label}`, at, past, said]);
@@ -437,7 +487,7 @@ for (const kit of kits) {
         }
         if (param.mostItems !== undefined) {
           // A page's path and a selector may be the same many times over; each point of a focus and each sound has a second of its own.
-          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click` })[name] ?? '.a';
+          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click`, pictures: `photos-${i}` })[name] ?? '.a';
           const items = count => Array.from({ length: count }, (_, i) => one(i));
           cases.push([`${param.mostItems} items`, items(param.mostItems), items(param.mostItems + 1), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
         }
@@ -484,6 +534,19 @@ const BOUND_CASES = {
     ['fit_voice', 'cues', `${'1,'.repeat(524287)}1 `, true],
     ['fit_voice', 'cues', `${'1,'.repeat(524288)}1`, false],
   ],
+  easycarouselkit: [
+    ['make_carousel', 'font', '\u00e9'.repeat(100), true],
+    ['make_carousel', 'font', ` "${'\u00e9'.repeat(100)}"\t`, true],
+    ['make_carousel', 'font', '\u00e9'.repeat(101), false],
+    // The outline is counted in bytes, an 'a' and a space as one each and a no-break space as two.
+    ['make_carousel', 'outline', `# a\n${' '.repeat(65532)}`, true],
+    ['make_carousel', 'outline', `# a\n${'\u00a0'.repeat(32767)}`, false],
+    // The bytes of a list, its commas among them, however often a place is named: 512 of one byte are 1,023, and 513 are 1,025.
+    ['make_carousel', 'for', Array(512).fill('x'), true],
+    ['make_carousel', 'for', Array(513).fill('x'), false],
+    ['make_carousel', 'sign', `${'\u{1F600}'.repeat(40)}${' '.repeat(944)}`, true],
+    ['make_carousel', 'sign', `${'\u{1F600}'.repeat(40)}${' '.repeat(945)}`, false],
+  ],
 };
 
 for (const [name, cases] of Object.entries(BOUND_CASES)) {
@@ -497,7 +560,7 @@ for (const [name, cases] of Object.entries(BOUND_CASES)) {
     try {
       for (const [toolName, param, value, takes] of cases) {
         const tool = kit.tools.find(entry => entry.name === toolName);
-        const label = `${toolName}.${param} ${JSON.stringify(value.slice(0, 12))}, ${Buffer.byteLength(value)} bytes, ${value.length} units`;
+        const label = `${toolName}.${param} ${JSON.stringify(value.slice(0, 12))}, ${Buffer.byteLength(String(value))} bytes, ${String(value).length} units`;
         let object;
         try {
           object = checkedCall(tool, { [param]: value }, folder, withKit);
@@ -844,6 +907,39 @@ const JUDGE_CASES = {
     ['add_sound_effects', 'keys_level', 12, true],
     ['add_sound_effects', 'anyway', true, true],
   ],
+  easycarouselkit: [
+    // A text by its sign or by a line break, and its faults of form, each judged before any job.
+    ['make_carousel', 'outline', '# Find the leak', true],
+    ['make_carousel', 'outline', '# Find the leak\r\n\r\n# 31 litres\r\nis what a tap loses in a day', true],
+    ['make_carousel', 'outline', '> It rang on a Sunday.\nMara Lindqvist', true],
+    ['make_carousel', 'outline', '![A sensor](sensor.jpg)', true],
+    ['make_carousel', 'outline', '# One\n\n- a\n- b\n- c\n- d\n- e\n- f\n- g', true],
+    ['make_carousel', 'outline', '# One\n\n- a\n- b\n- c\n- d\n- e\n- f\n- g\n- h', false],
+    ['make_carousel', 'outline', '# text: One\na\n\nb\n\nc\n\nd', true],
+    ['make_carousel', 'outline', '# text: One\na\n\nb\n\nc\n\nd\n\ne', false],
+    ['make_carousel', 'outline', '# Slide 1: Find the leak\n\n# Slide 2: Look here', false],
+    ['make_carousel', 'outline', '# Find the leak\n\n### Under the sink', false],
+    ['make_carousel', 'outline', '# Find the leak\n\n# Look\n![A sensor](https://example.com/sensor.jpg)', false],
+    ['make_carousel', 'outline', Array(35).fill('# One').join('\n\n'), true],
+    ['make_carousel', 'outline', Array(36).fill('# One').join('\n\n'), false],
+    ['make_carousel', 'sign', 'a'.repeat(40), true],
+    ['make_carousel', 'sign', 'a'.repeat(41), false],
+    ['make_carousel', 'sign', '\u{1F1F9}\u{1F1F7}'.repeat(40), true],
+    ['make_carousel', 'sign', 'none', true],
+    ['make_carousel', 'sign', '@tidewell\ntidewell.example', false],
+    ['make_carousel', 'color', '#1a6b45', true],
+    ['make_carousel', 'color', '#abc', true],
+    ['make_carousel', 'color', 'teal-ish', false],
+    ['make_carousel', 'ground', 'white-ish', false],
+    ['make_carousel', 'ink', '#111111', true, { ground: '#ffffff' }],
+    ['make_carousel', 'ink', '#eeeeee', false, { ground: '#ffffff' }],
+    ['make_carousel', 'lang', 'zh-Hant', true],
+    ['make_carousel', 'lang', 'pt_BR', true],
+    ['make_carousel', 'lang', 'english', false],
+    ['make_carousel', 'font', 'Bricolage Grotesque', true],
+    ['make_carousel', 'font', 'a;b', false],
+    ['make_carousel', 'logo', ' None ', true],
+  ],
 };
 
 // The cases the kit refuses only once it has read a file, judged after the call is taken by design, each kit's with why: what
@@ -869,10 +965,10 @@ test('each case listed apart is a case of the corpus, under its own kit', () => 
 
 /**
  * The values a call through LocalBackend gives a tool's required parameters, beside the one a case gives: an address, an enum's first
- * value, a time, and for a file an empty one that is there, with fit_voice's cues at 0.
+ * value, a time, and for a file an empty one that is there, with fit_voice's cues at 0 and words for make_carousel.
  */
 function requiredArguments(tool, folder) {
-  const required = tool.name === 'fit_voice' ? { cues: '0' } : {};
+  const required = neededWith(tool);
   for (const [each, definition] of Object.entries(tool.params)) {
     if (!definition.required || required[each] !== undefined) continue;
     if (definition.type === 'url' || definition.type === 'url_or_path') required[each] = 'https://example.com';
@@ -1038,6 +1134,7 @@ const QUOTED = {
   easycaptionkit: ['caption_video', 'highlight', 'red'],
   voiceoverfit: ['fit_voice', 'length', 'x'],
   easysfxkit: ['add_sound_effects', 'skip', 'x'],
+  easycarouselkit: ['make_carousel', 'color', 'x'],
 };
 test('a value a kit quotes in its refusal reaches no client with a control, a format character or one that does not show as it is, on the hosted path and on this machine\'s', async () => {
   assert.deepEqual(Object.keys(QUOTED).sort(), kits.map(kit => kit.kit).sort());
@@ -1072,8 +1169,9 @@ test('a value a kit quotes in its refusal reaches no client with a control, a fo
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${label}: on this machine`);
       }
     }
-    // Every kit but one that escapes its own quote, as voiceoverfit writes each such character as ?, threw them as they are.
-    assert.ok(raw.size >= Object.keys(QUOTED).length - 1, `the kits that quoted the value as it is: ${[...raw].join(', ')}`);
+    // Every kit but two that write their own quote safe, voiceoverfit each such character as ? and easycarouselkit as its escape,
+    // threw them as they are.
+    assert.deepEqual(Object.keys(QUOTED).filter(name => !raw.has(name)).sort(), ['easycarouselkit', 'voiceoverfit']);
   } finally {
     await client.close();
     await server.close();
@@ -1704,10 +1802,10 @@ Error.prepareStackTrace = (error, frames) => String(frames.length);`;
     assert.deepEqual(waits.build.acts, ["build: a promise not settled once the build's own work was done"]);
     assert.deepEqual([waits.load.acts, waits.load.changed], [['load: timers.setInterval()'], ['handles opened: Timeout']]);
     assert.equal(waits.stderr, 'pure.js: the kit left a handle open (Timeout), so the fixture ends the process itself\n');
-    const noted = purity(standIn(path.join(folder, 'noted'), "const list = new net.BlockList(); list.addAddress('10.0.0.1'); const began = Date.now(); const words = new Intl.Segmenter('en', { granularity: 'word' });",
+    const noted = purity(standIn(path.join(folder, 'noted'), "const list = new net.BlockList(); list.addAddress('10.0.0.1'); const began = Date.now(); const words = new Intl.Segmenter(undefined, { granularity: 'word' }); const english = new Intl.Segmenter('en', { granularity: 'word' });",
       ['Date.now()', 'new net.BlockList()', 'words.segment("a b")']), [{ argv: ['0'] }, { argv: ['1'] }, { argv: ['2'] }], folder);
     assert.deepEqual([noted.loadError, noted.load.acts, noted.load.changed], [undefined, [], []]);
-    for (const each of ['load: new net.BlockList()', 'load: Date.now()', 'load: new Intl.Segmenter(en)']) assert.ok(noted.load.noted.includes(each), `${each} in ${JSON.stringify(noted.load.noted)}`);
+    for (const each of ['load: new net.BlockList()', 'load: Date.now()', 'load: new Intl.Segmenter()', 'load: new Intl.Segmenter(en)']) assert.ok(noted.load.noted.includes(each), `${each} in ${JSON.stringify(noted.load.noted)}`);
     assert.deepEqual([noted.build.acts, noted.build.noted], [['build: Date.now()', 'build: Intl.Segmenter.prototype.segment(a b)'], ['build: new net.BlockList()']]);
     assert.deepEqual(noted.build.outcomes.map(each => each.refused), ['PURE STUB Date.now()', undefined, 'PURE STUB Intl.Segmenter.prototype.segment(a b)']);
     const ends = purity(standIn(path.join(folder, 'ends'), 'process.exit(0);'), [{ object: {} }], folder);
@@ -3181,7 +3279,7 @@ test('the kit files say what the installed kits read by a cuts text\'s name, as 
   assert.throws(() => validateKitDefinition(unpaired), /fit_voice\.cues: readsFirstPattern and readsFirstTrimmed say which texts the kit reads by their names, so they go with readsFirst/);
   const time = JSON.parse(/^const TIME = (".*");$/m.exec(cues)[1]);
   assert.equal(tool('fit_voice').params.cues.pattern, `\\s*${time}(?:\\s*,\\s*${time})*\\s*|\\s*\\[[^\\[\\]]*\\]\\s*`);
-  assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'fit_voice.cues file any name', 'fit_voice.script none any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
+  assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'fit_voice.cues file any name', 'fit_voice.script none any name', 'make_carousel.logo none any name', 'make_carousel.outline none any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
   assert.equal(tool('plan_reframe').params.cuts.pattern, tool('reframe_video').params.cuts.pattern);
 });
 
@@ -4849,6 +4947,63 @@ test('the sound tools run through makersmcp: a plan that writes no video, three 
   }
 });
 
+// easycarouselkit through makersmcp: an outline gives its slides, the sheet, the PDF and the words, and the sheet is shown; the same call
+// again takes the next free name and leaves the first folder as it was; one slide changed through `carousel` says which; words that do
+// not fit are named and nothing is saved; and a flag on a slide is quoted as it was written, while a failure's own flags are the tool's
+// parameters.
+test('make_carousel runs through makersmcp: an outline, the same again in a folder of its own, one slide changed, words that do not fit, and a flag in the words stays as written', { skip: !findChrome() && 'Chrome is not installed', timeout: 600_000 }, async () => {
+  const outDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-slides-')));
+  const server = createMcpServer({ kits: ['easycarouselkit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async args => {
+    const result = await ended(client, { name: 'make_carousel', arguments: args });
+    const view = resultFacts(result) ?? {};
+    return { result, view, words: text(result), files: (view.files ?? []).map(file => file.path).sort(), pictures: result.content.filter(item => item.type === 'image') };
+  };
+  const first = path.join(outDir, 'easycarouselkit');
+  const outline = '# Find the leak\n\n# Run it so\n`acme --theme dark --out ./app`\n\n# 31 litres\nis what a tap loses in a day';
+  try {
+    const made = await call({ outline, lang: 'en' });
+    assert.equal(made.view.status, 'done', made.words);
+    assert.equal(made.view.folder, first);
+    assert.deepEqual(made.files, ['01.png', '02.png', '03.png', 'CAROUSEL.md', 'carousel.json', 'carousel.pdf', 'sheet.jpg', 'source/outline.md']);
+    assert.equal(made.pictures.length, 1);
+    // The sheet goes as the kit wrote it, but for what a JPEG says beside its picture, as its color profile: its last kilobyte is the same.
+    const [sent, sheet] = [Buffer.from(made.pictures[0].data, 'base64'), readFileSync(path.join(first, 'sheet.jpg'))];
+    assert.ok(sent.length <= sheet.length && sent.length > sheet.length - 2048, `${sent.length} of ${sheet.length} bytes`);
+    assert.ok(sent.subarray(-1024).equals(sheet.subarray(-1024)));
+    assert.equal(made.words.split('acme --theme dark --out ./app').length >= 3, true, made.words);
+    assert.ok(!/acme (?:theme|--theme dark out)/.test(made.words), made.words);
+    // The command that makes a change on a command line is the kit's own, and stands in the file alone.
+    assert.ok(readFileSync(path.join(first, 'CAROUSEL.md'), 'utf8').includes('\n## To change it\n'));
+    assert.ok(!made.words.includes('## To change it'), made.words);
+
+    const before = filesIn(first).map(name => [name, readFileSync(path.join(first, name)).toString('base64')]);
+    const again = await call({ outline, lang: 'en' });
+    assert.equal(again.view.folder, `${first}-2`, again.words);
+    const changed = await call({ carousel: 'easycarouselkit', outline: outline.replace('31 litres', '40 litres') });
+    assert.equal(changed.view.status, 'done', changed.words);
+    assert.equal(changed.view.folder, `${first}-3`);
+    assert.match(changed.words, /Slide 3 is new or changed since "?easycarouselkit"?, the others are as they were/);
+
+    const over = await call({ outline: `# Find the leak\n\n# ${'Water always runs to the lowest point of a floor '.repeat(30)}` });
+    assert.equal(over.view.status, 'failed', over.words);
+    assert.match(over.words, /too many, from /);
+    assert.ok(!existsSync(`${first}-4`));
+    const held = await call({ outline, out_dir: 'easycarouselkit' });
+    assert.equal(held.view.status, 'failed', held.words);
+    assert.match(held.words, / already, and a run replaces nothing: /);
+    assert.deepEqual(filesIn(first).map(name => [name, readFileSync(path.join(first, name)).toString('base64')]), before);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
 // The parts of easysfxkit the texts on a demo go by, through makersmcp: of a steps.json beside a video its click sounds and its typing
 // stays silent until `add` gives its number, the result offers `kinds` as the list the tool takes, and once the video is coded again its
 // steps.json still fits it and the run's moments.json does not.
@@ -6067,7 +6222,7 @@ function canarySpawns() {
  * fail where the kit refuses]. `dir` is the base folder, where the files are laid out; `site` the local site's address.
  */
 // The tools the canary runs only with MAKERSMCP_SLOW, as each starts Chrome on a page: every other tool runs without it.
-const CANARY_CHROME_TOOLS = new Set(['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'make_launch_stills', 'render_launch_film']);
+const CANARY_CHROME_TOOLS = new Set(['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'make_launch_stills', 'render_launch_film', 'make_carousel']);
 
 function canaryCalls(c, dir, site, named) {
   const put = (file, body) => {
@@ -6109,6 +6264,7 @@ function canaryCalls(c, dir, site, named) {
     ['check_pwa_screenshots', { manifest: `manifest-${c}.json` }, 'ffmpeg'],
   ];
   if (site) {
+    put(`slides-${c}.md`, `# Acme ${c}\n\n# 31 widgets\nfor ${c} teams\n`);
     put(`demo-${c}.yaml`, `url: "${site}${c}/"\nsteps:\n  - visit: "${site}${c}/"\n  - wait: 1\n  - scroll: 300\n  - wait: 1\n`);
     // A film of two clips whose words hold the canary, as the facts tests render one.
     put(`render-${c}/film.json`, JSON.stringify({ version: 1, look: 'launch', aspect: '16:9', lang: 'en', clips: [
@@ -6125,6 +6281,8 @@ function canaryCalls(c, dir, site, named) {
       ['plan_launch_film', { url: `${site}${c}/`, out_dir: `site-film-${c}` }, 'chrome'],
       ['make_launch_film', { url: `${site}${c}/`, seconds: 20, out_dir: `whole-film-${c}` }, 'chrome'],
       ['render_launch_film', { film: `render-${c}/film.json` }, 'chrome'],
+      ['make_carousel', { outline: `slides-${c}.md`, brand: `kit-${c}`, sign: `@${c}`, out_dir: `slides-${c}` }, 'chrome'],
+      ['make_carousel', { outline: `# ${c} widgets\n\n# For every team\n${c} and more`, out_dir: `words-${c}` }, 'chrome'],
       // A demo given no out_dir saves in a folder named from the host, here a name under localhost that holds the canary, which
       // reached ffmpeg as part of the whole path of each file it wrote there up to easyscreenshotkit 0.2.0.
       ['record_demo_video', { url: `${named}${c}/`, pages: 1, gif: false }, 'chrome'],
@@ -6307,8 +6465,8 @@ const oneOfEachKit = calls => kits.flatMap(kit => {
   const call = calls.find(([name]) => saves.includes(name));
   return call ? [[call[0], call[1], kit.kit]] : [];
 });
-/** The kits oneOfEachKit gives a call for, sorted: without a site none that saves files only with Chrome, as easyscreenshotkit's check of a manifest saves none. */
-const kitsSaving = site => kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit'].includes(kit)).sort();
+/** The kits oneOfEachKit gives a call for, sorted: without a site none that saves files only with Chrome, as easycarouselkit, and as easyscreenshotkit's check of a manifest saves none. */
+const kitsSaving = site => kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'easycarouselkit'].includes(kit)).sort();
 
 // Where files go can be a link the user made, as ~/makersmcp or MAKERSMCP_OUT to a folder on another disk, or lie below one, and so can
 // an out_dir. The kits refuse a link at the folder's own name, and one a project brings that leads out of the folder they run in, and
@@ -6502,6 +6660,7 @@ const REFUSE_LINKS_OUT = new Map([
   ['make_launch_film', [{ url: SITE }, 'launch-film needs Chrome']],
   ['plan_launch_film', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['make_launch_stills', [{ source: SITE }, 'launch-film needs Chrome']],
+  ['make_carousel', [{ outline: '# Find the leak' }, 'easycarouselkit needs Chrome']],
   ['check_video', [{ film: 'no-sound.mp4' }, 'CHECK.md', 'done']],
 ]);
 test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit before it writes anything, in words that name out_dir, and so is a folder next to a file behind that link', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
@@ -6616,7 +6775,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
     reframe_video: { ...video, for: ['square'] }, plan_reframe: { ...video, for: ['square'] }, check_place_limits: { target: video.video },
     add_sound_effects: video, plan_sound_effects: video,
     fit_voice: { voice: 'films/take.wav', cues: '0,2' }, clean_voice: { voice: 'films/take.wav' }, check_voice: { voice: 'films/take.wav' },
-    caption_video: { ...video, words: 'films/words.srt' }, make_subtitles: { words: 'films/words.srt' },
+    caption_video: { ...video, words: 'films/words.srt' }, make_subtitles: { words: 'films/words.srt' }, make_carousel: { outline: '# Find the leak' },
   };
   const tools = kits.flatMap(kit => kit.tools).filter(tool => tool.out?.flag);
   assert.deepEqual(tools.map(tool => tool.name).sort(), Object.keys(calls).sort());
@@ -6630,7 +6789,9 @@ test('a folder a tool saves in by default that is a link refuses the call before
       const refused = { message: `out_dir: the folder ${tool.name} saves in here, ${folder}, is a link: give out_dir another folder, or the one the link leads to if the user means that one.` };
       for (const to of [elsewhere, path.join(root, 'nowhere')]) {
         symlinkSync(to, folder);
-        assert.throws(() => buildCommand(tool, call, context), refused, `${tool.name}, ${to}`);
+        // A tool that saves only in a new or an empty folder goes on to the next free name, past the link, which stays.
+        if (tool.out.free) assert.equal(buildCommand(tool, call, context).folder, `${folder}-2`, `${tool.name}, ${to}`);
+        else assert.throws(() => buildCommand(tool, call, context), refused, `${tool.name}, ${to}`);
         assert.equal(buildCommand(tool, { ...call, out_dir: folder }, context).folder, folder, tool.name);
         assert.equal(buildCommand(tool, { ...call, out_dir: elsewhere }, context).folder, elsewhere, tool.name);
         fs.unlinkSync(folder);
@@ -7130,7 +7291,7 @@ test('a params kit\'s file says since which version the kit takes its call on it
   assert.doesNotThrow(() => validateKitDefinition(fixture));
   // Every kit of makersmcp takes its call so, each since the release its kit file names.
   assert.deepEqual(Object.fromEntries(kits.map(kit => [kit.kit, kit.paramsSince])), {
-    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0', easysfxkit: '0.1.0',
+    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0', easysfxkit: '0.1.0', easycarouselkit: '0.1.0',
   });
   for (const since of [undefined, '', '2', '2.0', '2.0.0.0', 'v2.0.0', '02.0.0', '2.00.0', '2.0.0-rc.1', ' 2.0.0', '2.0.0\n', '1234567890.0.0', 2, null, ['2.0.0']]) {
     const copy = structuredClone(fixture);
@@ -7234,8 +7395,8 @@ test('createMcpServer holds the definitions a service hands in to what a kit fil
     assert.throws(built(changed(kit => { kit.tools[1].params.brand.flag = '--fakekit'; })), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
     assert.throws(built(changed(kit => { kit.tools[0].args = ['{source}']; })), /^Error: paramskit: params_make: a kit whose input is params takes no args/);
     assert.throws(built(changed(kit => { delete kit.paramsSince; })), /^Error: paramskit: paramsSince is the first version of the kit/);
-    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[9\]: needs kit and package$/);
-    assert.throws(built(null), /^TypeError: definitions\[9\] is a kit definition, an object$/);
+    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[10\]: needs kit and package$/);
+    assert.throws(built(null), /^TypeError: definitions\[10\] is a kit definition, an object$/);
     // makersmcp reads a list of definitions once, and a server built again from it reads none of them over (tests/playbooks.test.mjs),
     // so each definition is checked once for each object, and a changed one comes as a new object, which is checked: here brand's flag
     // set to the used kit's member, where the call's brand path would have gone. The README says so.

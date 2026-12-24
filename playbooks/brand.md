@@ -5,7 +5,7 @@ index: make_brand_kit: logo files, colors, fonts, first screen, store assets and
 description: Makes a product's brand kit from its website with easybrandkit: the logo files cut from the page, the colors with where the site uses each, the fonts, the first screen, a brand card, the icons and screenshots of the apps it links to, and with facts the site's own claims, each with its page. Use it before designing, building or animating anything for a product whose site is known, and when the user asks for a site's logo, colors or brand guidelines.
 kit: easybrandkit
 requires: [easybrandkit]
-optional: [easyfontkit, make_launch_film, plan_launch_film]
+optional: [easyfontkit, easycarouselkit, make_launch_film, plan_launch_film]
 order: 30
 ---
 # Brand kits from a website
@@ -96,14 +96,17 @@ plan_launch_film {"url": "https://linear.app", "brand": "job:<job_id>/brand.json
 ```
 <!-- end -->
 <!-- end -->
-Scripts and other tools read `brand.json`; a Quarto document or a Shiny for Python app reads `_brand.yml`.
+<!-- with easycarouselkit -->
+`make_carousel` takes it as `brand` (the carousel topic).
+<!-- end -->
+Scripts read `brand.json`; Quarto and Shiny read `_brand.yml`.
 
 ## When something goes wrong
 
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 <!-- local -->
 - "No Chrome, Chromium, Edge or Brave found": the troubleshooting topic.
-- "<url> answered with a bot check ("<title>") instead of its page, so no kit was made.": ask the user for the logo file and the main colors.
+- "<url> answered with a bot check ("<title>") instead of its page": ask the user for the logo file and the main colors.
 <!-- end -->
 <!-- hosted -->
 - "<url> answered with a bot check ("<title>") instead of its page, so no kit was made. Get the logo and colors from the site in a normal browser.": tell the user. No tool here takes a logo or colors the user gives in place of the site's own, and a deeper page of that site is read from the same home page, as step 4 says, so ask for the product's own site when this address is not it.

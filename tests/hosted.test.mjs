@@ -309,7 +309,7 @@ test('hosted, the instructions do not promise that any file can be a link', asyn
     assert.doesNotMatch(instructions, /Give files as https links/);
     // A film.json from a link would come alone, and make_launch_stills reads a link as the website.
     assert.match(instructions, /A file an earlier job saved goes in as job:<job_id>\/<path>, so the files it names come with it: give a film\.json or a brand kit so\./);
-    assert.match(instructions, /a parameter that takes an address or a file reads a link only as the address\./);
+    assert.match(instructions, /; one that takes an address or a file reads a link only as the address\./);
     assert.doesNotMatch(instructions, /this machine/);
   });
 });

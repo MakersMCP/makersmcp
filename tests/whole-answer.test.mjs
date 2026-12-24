@@ -4,7 +4,9 @@
 // outputSchema, which asks for that half, and no answer has it. A program finds a job's facts in the result's _meta.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
@@ -453,16 +455,18 @@ test('the topics, the instructions and the Next lines speak of an answer in the 
   assert.ok(guide.length === 1 && guide[0].startsWith('A look goes to plan_launch_film or make_launch_film as look, and a scene type is the type of a scene in film.json;'), guide.join('\n'));
 });
 
-/** The code of an installed kit, for the words of its reports a kit file or a Next line rests on. */
+/** The code of a kit, installed or in the folder MAKERSMCP_KIT_PATHS gives, for the words of its reports a kit file or a Next line rests on. */
 const codeOf = (kit) => {
-  const scripts = new URL(`../node_modules/${kit}/skills/${kit}/scripts/`, import.meta.url);
+  const given = (process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').find(entry => entry.startsWith(`${kit}=`))?.slice(kit.length + 1);
+  const scripts = new URL(`skills/${kit}/scripts/`, given ? pathToFileURL(`${path.resolve(given)}/`) : new URL(`../node_modules/${kit}/`, import.meta.url));
   return readdirSync(scripts, { recursive: true }).filter(file => file.endsWith('.js')).map(file => readFileSync(new URL(file.replaceAll('\\', '/'), scripts), 'utf8')).join('\n');
 };
 
 test('the line a report is shown to, and the allow a Next line sends an assistant to, are what the installed kits write', () => {
   const cut = loadKitDefinitions().flatMap(kit => kit.tools.flatMap(tool => (tool.docs ?? []).filter(entry => entry.until).map(entry => ({ kit: kit.kit, until: entry.until }))));
   assert.ok(cut.length > 0);
-  for (const { kit, until } of cut) assert.ok(codeOf(kit).includes(`lines.push("${until}"`), `${kit}: ${until}`);
+  // A heading pushed first in its call, or an entry of its own in the list the report is made of.
+  for (const { kit, until } of cut) assert.ok(codeOf(kit).includes(`lines.push("${until}"`) || codeOf(kit).includes(`\n    "${until}",\n`), `${kit}: ${until}`);
   // VOICE.md's check is a JSON call with "allow" in it, and no line of it has the flag --allow the Next line used to name.
   const voice = loadKitDefinitions().find(kit => kit.kit === 'voiceoverfit').tools.find(tool => tool.name === 'fit_voice');
   for (const next of [voice.next, voice.hostedNext]) assert.ok(next.done.some(sentence => sentence.includes('where the check VOICE.md suggests has an "allow", give check_video the same allow')));

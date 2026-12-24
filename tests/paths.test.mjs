@@ -356,7 +356,7 @@ test('an address given where a kit reads a file is told as one, for every parame
         return error.message;
       }
     };
-    assert.equal(taking('path').length, 41);
+    assert.equal(taking('path').length, 44);
     for (const confine of [false, true]) {
       for (const [entry, name, param] of taking('path')) {
         for (const value of [signed, 'HTTP://acme.com/film.mp4', ` ${signed}`, `s3://films/${'s'.repeat(300)}.mp4`, `file://${root}/take.mp4`, `https://acme.com/${'s'.repeat(5_000)}`]) {
@@ -364,6 +364,10 @@ test('an address given where a kit reads a file is told as one, for every parame
         }
         // No scheme is one letter long, which a disk of Windows is named by.
         assert.equal(said(entry, name, 'C://film.mp4', confine), `${name}: there is nothing at ${path.join(root, 'C:', 'film.mp4')}`);
+      }
+      assert.equal(taking('paths').length, 1);
+      for (const [entry, name] of taking('paths')) {
+        assert.match(said(entry, name, ['take.mp4', signed], confine), new RegExp(`^${name}, item 2: the kit cannot read a link\\. Give a path on this machine\\.`), entry.name);
       }
       for (const [entry, name, param] of taking('url_or_path')) {
         assert.equal(said(entry, name, `${signed} `, confine), `${name}: there is nothing at ${path.join(root, `${signed} `)}. ${ADDRESS_PADDED} A website's address starts with https://, like https://linear.app.`, entry.name);
@@ -391,7 +395,7 @@ test('a folder to save in with a name its disk does not take starts nothing, for
   const tools = kits.flatMap(kit => kit.tools).filter(entry => entry.out?.flag);
   try {
     fs.writeFileSync(path.join(root, 'take.mp4'), '');
-    assert.equal(tools.length, 20);
+    assert.equal(tools.length, 21);
     for (const entry of tools) {
       for (const confine of [false, true]) {
         const out = out_dir => JSON.parse(buildCommand(entry, { ...callOf(entry), ...(out_dir === undefined ? {} : { out_dir }) }, { baseDir: root, installed, confine }).stdin).out;

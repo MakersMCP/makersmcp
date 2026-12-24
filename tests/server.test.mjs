@@ -261,6 +261,12 @@ test('a siteLines that is not a list of the starts of the summary\'s lines is re
   }
 });
 
+test('a keepsWords that is neither true nor false is refused as the kit file loads', () => {
+  const kitWith = keepsWords => ({ ...definitions[0], tools: [{ ...definitions[0].tools[0], keepsWords }, ...definitions[0].tools.slice(1)] });
+  for (const keepsWords of ['true', 1, null, []]) assert.throws(() => validateKitDefinition(kitWith(keepsWords)), /fake_make\.keepsWords is true or false/, JSON.stringify(keepsWords));
+  for (const keepsWords of [true, false, undefined]) assert.doesNotThrow(() => validateKitDefinition(kitWith(keepsWords)), String(keepsWords));
+});
+
 test('a docs entry that is neither a name nor { file, site } with a name in file names no doc, and the job still gives its result', async () => {
   // A kit file names a doc as "REPORT.md" or { "file": "REPORT.md", "site": true }, and kits/ is checked for that as it
   // loads, and so are the definitions a service hands createMcpServer; a definition a service hands LocalBackend itself is
@@ -3389,7 +3395,7 @@ const member = (built, name) => Object.hasOwn(lineOf(built), name);
 /**
  * A kit tool as a kit file gives a kit that takes its call as a command line, as makersmcp still runs one: its stdin's texts as
  * args, so each value reaches the kit after its flag, and none of the bounds and checks a params kit's own reader holds a value to
- * (most, mostItems, mostUnits, mostInFull and rule). The caps of a value, which makersmcp holds every kit's call to and words for a
+ * (most, mostItems, mostUnits, mostInFull and rule), and no list of files, which a command line has no way to give. The caps of a value, which makersmcp holds every kit's call to and words for a
  * command line, are tested on such a copy, where no bound or check of a kit's meets a value first. Written so its source goes into a script a test runs in
  * a process of its own.
  */
@@ -3397,7 +3403,7 @@ const commandLineForm = definition => ({
   ...definition,
   stdin: undefined,
   args: Object.values(definition.stdin ?? {}).filter(value => value !== true),
-  params: Object.fromEntries(Object.entries(definition.params).map(([name, { most, mostItems, mostUnits, mostUnitsUnquoted, mostInFull, rule, ...param }]) => [name, param])),
+  params: Object.fromEntries(Object.entries(definition.params).filter(([, { type }]) => type !== 'paths').map(([name, { most, mostItems, mostUnits, mostUnitsUnquoted, mostInFull, rule, ...param }]) => [name, param])),
 });
 /** makersmcp's kits with every tool in the command line form (commandLineForm), for the tests of the caps through a server. */
 const commandLineKits = () => loadKitDefinitions().map(kit => ({ ...kit, input: undefined, paramsSince: undefined, judged: undefined, tools: kit.tools.map(commandLineForm) }));
@@ -5607,7 +5613,7 @@ test('a backend called without the handler that gives a parameter of one value a
     for (const entry of loadKitDefinitions().flatMap(kit => kit.tools)) {
       const required = Object.fromEntries(Object.entries(entry.params).filter(([, param]) => param.required).map(([name, param]) => [name, plain(name, param)]));
       for (const [name, param] of Object.entries(entry.params)) {
-        if (param.required || param.type === 'list' || param.type === 'repeat') continue;
+        if (param.required || param.type === 'list' || param.type === 'repeat' || param.type === 'paths') continue;
         const empty = built(entry, { ...required, [name]: '' });
         if (empty.args) started += 1;
         for (const [value, label] of WRITTEN_EMPTY) {
@@ -5683,7 +5689,7 @@ test('a backend called without the handler that gives a parameter of one value a
     for (const entry of loadKitDefinitions().flatMap(kit => kit.tools)) {
       const required = Object.fromEntries(Object.entries(entry.params).filter(([, param]) => param.required).map(([name, param]) => [name, plain(name, param)]));
       for (const [name, param] of Object.entries(entry.params)) {
-        if (param.type === 'boolean' || param.type === 'list' || param.type === 'repeat') continue;
+        if (param.type === 'boolean' || param.type === 'list' || param.type === 'repeat' || param.type === 'paths') continue;
         const value = plain(name, param);
         const given = built(entry, { ...required, [name]: value });
         if (given.folder !== undefined) folders += 1;

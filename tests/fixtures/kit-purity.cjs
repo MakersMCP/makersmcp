@@ -48,11 +48,17 @@
 // at load and in the build, a list of addresses or an address made in
 // memory (net.BlockList, net.SocketAddress), which reaches nothing outside
 // the process, and an Intl.Segmenter of graphemes, which splits a text by
-// Unicode's own rules (UAX #29) whatever the machine's language, with each
-// segment() of it in the build. Everything else of these is an act in the
-// build, whose verdict holds whatever the time or the machine: the clock
-// read, any other object of Intl made, a function of Intl called, and each
-// use of an object of Intl, one made at load too.
+// Unicode's own rules (UAX #29) whatever the machine's language, or one of
+// words or sentences made for a language it was given, as "en", with each
+// segment() of either in the build. The rules for these can hang on the
+// language, as a semicolon ends a sentence in Greek and not in English, so
+// one made for no language, or for one Node.js has not, parts a text by the
+// machine's and is an act; one made for "en" parts it alike everywhere, and
+// a build that has to count words, which Japanese, Chinese and Thai write
+// without a space, has no other way to. Everything else of these is an act
+// in the build, whose verdict holds whatever the time or the machine: the
+// clock read, any other object of Intl made, a function of Intl called, and
+// each use of an object of Intl, one made at load too.
 //
 // State, compared before and after the load and after the build: every
 // own property, its symbols too, of the global object, of each built-in
@@ -73,6 +79,10 @@ const [script, corpusFile, ...goesOn] = process.argv.slice(2);
 const corpus = JSON.parse(fs.readFileSync(corpusFile, "utf8"));
 // The fixture's own ways out and reads, taken before anything is watched.
 const writeSync = fs.writeSync;
+const bytesOf = Buffer.from;
+const waitOn = Atomics.wait;
+const { supportedLocalesOf } = Intl.Segmenter;
+const still = new Int32Array(new SharedArrayBuffer(4));
 const exit = process.exit;
 const cwd = process.cwd;
 const umask = process.umask;
@@ -173,8 +183,11 @@ function watch(label, target, keys = Reflect.ownKeys(target), kind = "act") {
           return Reflect.apply(to, self, args);
         },
         construct(to, args, made) {
-          act(`new ${name}${shown(args)}`, name === "Intl.Segmenter" && ofGraphemes(() => Reflect.construct(to, args)) ? "memory" : kind);
-          return Reflect.construct(to, args, made === proxy ? to : made);
+          const given = name === "Intl.Segmenter" && isLanguage(args[0]);
+          act(`new ${name}${shown(args)}`, given || (name === "Intl.Segmenter" && ofGraphemes(() => Reflect.construct(to, args))) ? "memory" : kind);
+          const object = Reflect.construct(to, args, made === proxy ? to : made);
+          if (given) spoken.add(object);
+          return object;
         },
       });
       proxies.set(fn, proxy);
@@ -296,9 +309,18 @@ for (const key of ["hardwareConcurrency", "language", "languages", "platform", "
     },
   });
 }
+// Whether a Segmenter was given a language, one that Node.js knows.
+function isLanguage(tag) {
+  try {
+    return typeof tag === "string" && Reflect.apply(supportedLocalesOf, Intl.Segmenter, [tag]).length > 0;
+  } catch {
+    return false;
+  }
+}
 // Whether the Segmenter `given` returns splits a text into graphemes, as
-// one does by default.
+// one does by default, and the ones made for a language they were given.
 const { resolvedOptions, segment } = Intl.Segmenter.prototype;
+const spoken = new WeakSet();
 function ofGraphemes(given) {
   try {
     return Reflect.apply(resolvedOptions, given(), []).granularity === "grapheme";
@@ -315,7 +337,7 @@ function used(name, fn, read = false) {
       fn,
       new Proxy(fn, {
         apply(to, self, args) {
-          if (phase === "build") act(read ? `${name} read` : `${name}${shown(args)}`, to === segment && ofGraphemes(() => self) ? "memory" : "machine");
+          if (phase === "build") act(read ? `${name} read` : `${name}${shown(args)}`, to === segment && (spoken.has(self) || ofGraphemes(() => self)) ? "memory" : "machine");
           const given = Reflect.apply(to, self, args);
           return typeof given === "function" ? used(name, given) : given;
         },
@@ -545,7 +567,17 @@ try {
     load: { acts: loadActs, noted: loadNoted, changed: changes(before, loaded) },
     build: { acts: acts.splice(0), noted: noted.splice(0), changed: changes(loaded, built), outcomes },
   };
-  writeSync(1, `${json(report)}\n`);
+  // Once process.stdout was looked at, its pipe takes what fits and no more,
+  // 146,176 bytes on Linux, so the rest follows as the reader empties it.
+  const said = bytesOf(`${json(report)}\n`);
+  for (let at = 0; at < said.length; ) {
+    try {
+      at += writeSync(1, said, at);
+    } catch (err) {
+      if (!err || err.code !== "EAGAIN") throw err;
+      waitOn(still, 0, 0, 5);
+    }
+  }
   // A handle the kit left open would keep the process; the fixture ends it
   // itself, and says so.
   const open = handlesLess(built, before);

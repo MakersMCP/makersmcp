@@ -5,7 +5,7 @@ index: long jobs, calls that end early, cancelling, folders, passing one job's f
 description: Explains how a MakersMCP job runs and ends, how to wait for a long one, what to do after a call that ended with no result, what cancel_job and list_jobs do, where each job's files go and, locally, what a new run replaces, and how one job's files go into the next. Use it before running several jobs, after a call ended early, before reusing a folder, or when a file from one job has to go into another.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
 order: 80
 ---
 # Jobs, waits and files
@@ -90,6 +90,11 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - `take_screenshots` saves in easyscreenshotkit-<host> and `record_demo_video` in easyscreenshotkit-demo-<host>, each with the same rule for an earlier run of that tool.
 <!-- end -->
 <!-- end -->
+<!-- with easycarouselkit -->
+<!-- local -->
+- `make_carousel` saves in easycarouselkit, or in the next free name.
+<!-- end -->
+<!-- end -->
 <!-- with launch-film -->
 <!-- local -->
 - `plan_launch_film`, `make_launch_film` and `make_launch_stills` given an address save in launch-film-<host>. `render_launch_film` saves next to its film.json, `make_launch_stills` given a film.json saves in stills/ next to it, and `check_video` saves in check/ next to the video.
@@ -98,7 +103,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with musicfit -->
 <!-- local -->
-- `fit_music` saves in musicfit-<track's name> and `analyze_music` in musicfit-<track's name>.analysis. A run replaces the files an earlier run of musicfit wrote there.
+- `fit_music` saves in musicfit-<track's name> and `analyze_music` in musicfit-<track's name>.analysis.
 <!-- end -->
 <!-- end -->
 <!-- with reframekit -->
@@ -148,6 +153,9 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with easyfontkit -->
   A font kit goes in as job:<job_id>/fonts.css, with its font files.
+<!-- end -->
+<!-- with easycarouselkit -->
+  A carousel goes in as job:<job_id>/carousel.json, with its source/ files.
 <!-- end -->
 <!-- with reframekit -->
   A reframe run goes in as job:<job_id>/formats.json, with the files it lists.

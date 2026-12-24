@@ -5,7 +5,7 @@ index: take_screenshots and check_pwa_screenshots: pages, store and gallery size
 description: Takes real screenshots of a website's pages with easyscreenshotkit, at desktop, phone, App Store, whole page and custom sizes, light or dark, and the screenshots a web app manifest needs, then checks a manifest's screenshots against Chrome's rules. Use it when the user asks for screenshots of a site, store or gallery screenshots, or screenshots for a web app's install dialog, or when work needs the product's real screens.
 kit: easyscreenshotkit
 requires: [easyscreenshotkit]
-optional: [launch-film, make_launch_film, plan_launch_film]
+optional: [launch-film, easycarouselkit, make_launch_film, plan_launch_film]
 order: 50
 ---
 # Screenshots of a website
@@ -75,7 +75,7 @@ take_screenshots {"url": "https://linear.app", "sizes": ["iphone", "mobile"]}
   A job here stops after {limit:job_minutes} whatever this says.
 <!-- end -->
 <!-- local -->
-- `out_dir`: by default easyscreenshotkit-<host> in {base_dir}. It must be empty or hold an earlier run of this tool, which a run replaces once it has ended well: one that fails or is canceled leaves it as it was. Give each set its own `out_dir`, like launch/screenshots.
+- `out_dir`: by default easyscreenshotkit-<host> in {base_dir}. It must be empty or hold an earlier run of this tool, which a run replaces once it has ended well: one that fails or is canceled leaves it as it was. Give each set its own `out_dir`.
 <!-- end -->
 - `hide` and `reduced_motion` do what their descriptions say.
 
@@ -91,6 +91,9 @@ Use the files as they are. To crop, use the boxes `SCREENSHOTS.md` and `manifest
 <!-- local -->
 A launch film can show them: a screen, phone or scroll clip in film.json names a PNG by its path from film.json's folder (the film-json topic).
 <!-- end -->
+<!-- end -->
+<!-- with easycarouselkit -->
+`make_carousel` puts them on slides (the carousel topic).
 <!-- end -->
 
 ## Manifest screenshots
@@ -170,7 +173,7 @@ From `check_pwa_screenshots`, each followed by a line saying the check could not
 ## Files
 
 <!-- local -->
-A path in `manifest` is absolute or relative to {base_dir}. Pass the PNGs on by their paths, like launch/screenshots/01-home-iphone.png.
+A path in `manifest` is absolute or relative to {base_dir}. Pass the PNGs on by their paths.
 <!-- end -->
 <!-- hosted -->
 Each job saves into a folder of its own. The result lists the files with their links, as many as fit, and says where the others are. A link works for anyone who has it until the time the result gives, so give the links only to the user. Pass the manifest entries on as job:<job_id>/pwa/manifest-screenshots.json. The site has to be public: the server cannot open an address on the user's own computer or network.

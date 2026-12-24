@@ -83,6 +83,10 @@ function sceneMax(dir, read, key) {
 
 const SHOTS = 'skills/easyscreenshotkit/scripts/lib';
 const SOUND = 'skills/easysfxkit/scripts/lib';
+const CAROUSEL = 'skills/easycarouselkit/scripts/lib';
+
+/** A module of easycarouselkit, as it exports its values. */
+const carouselLib = (dir, name) => createRequire(path.join(dir, 'package.json'))(`./${CAROUSEL}/${name}.js`);
 
 /** reframekit's places, as its places.js exports them. */
 const reframekitPlaces = dir => createRequire(path.join(dir, 'package.json'))('./skills/reframekit/scripts/lib/places.js');
@@ -273,6 +277,25 @@ const READERS = [
   ['easysfxkit', /^changes_max$/, ({ read }) => stated(read(`${SOUND}/look.js`), /^const TELLS = (\d+);$/m, 'look.js')],
   ['easysfxkit', /^cut_after_click$/, ({ read }) => stated(read(`${SOUND}/moments.js`), /^const CLOSE = ([\d.]+);$/m, 'moments.js')],
   ['easysfxkit', /^seconds_(?:min|max)$/, ({ read, key }) => stated(read(`${SOUND}/probe.js`), { seconds_min: /^const LEAST = (\d+);$/m, seconds_max: /^const MOST = (\d+);$/m }[key], 'probe.js')],
+  // easycarouselkit's bounds of an outline, from outline.js, call.js and slide.js; of a picture, from pictures.js and picturefile.js;
+  // how many slides a sheet has, from draw.js, how wide each slide is, the same in every shape, and how many a place takes, from places.js.
+  ['easycarouselkit', /^(?:slides_max|pictures_max)$/, ({ read, key }) => stated(read(`${CAROUSEL}/outline.js`), { slides_max: /^const SLIDES = (\d+);$/m, pictures_max: /^const PICTURES = (\d+);$/m }[key], 'outline.js')],
+  ['easycarouselkit', /^outline_kib$/, ({ read }) => stated(read(`${CAROUSEL}/call.js`), /^const OUTLINE_MOST = (\d+) \* 1024;$/m, 'call.js')],
+  ['easycarouselkit', /^sign_letters$/, ({ read }) => stated(read(`${CAROUSEL}/call.js`), /^const SIGN_LETTERS = (\d+);$/m, 'call.js')],
+  ['easycarouselkit', /^(?:items_max|(?:lines|cover|number|quote|who|half)_(?:max|lines))$/, ({ read, key }) => {
+    const of = { items_max: 'items', lines_max: 'text', cover_lines: 'cover', number_lines: 'number', quote_lines: 'quote', who_lines: 'who', half_lines: 'half' }[key];
+    return stated(read(`${CAROUSEL}/slide.js`), new RegExp(`^const MOST = \\{(?:.*,)? ${of}: (\\d+)[, ]`, 'm'), 'slide.js');
+  }],
+  ['easycarouselkit', /^width$/, ({ dir }) => {
+    const widths = new Set([...carouselLib(dir, 'call').SHAPES.values()].map(({ width }) => width));
+    assert.equal(widths.size, 1);
+    return [...widths][0];
+  }],
+  ['easycarouselkit', /^place_slides\.\w+$/, ({ dir, key }) => carouselLib(dir, 'places').PLACES.get(key.split('.')[1]).slides.most],
+  ['easycarouselkit', /^svg_mib$/, ({ read }) => stated(read(`${CAROUSEL}/pictures.js`), /^const SVG_MOST = (\d+) \* 1048576;$/m, 'pictures.js')],
+  ['easycarouselkit', /^sheet_slides(?:_upright)?$/, ({ read, key }) => stated(read(`${CAROUSEL}/draw.js`), { sheet_slides: /const most = shape === "9:16" \? \d+ : (\d+);/, sheet_slides_upright: /const most = shape === "9:16" \? (\d+) : \d+;/ }[key], 'draw.js')],
+  ['easycarouselkit', /^picture_mib$/, ({ read }) => stated(read(`${CAROUSEL}/pictures.js`), /^const BYTES_MOST = (\d+) \* 1048576;$/m, 'pictures.js')],
+  ['easycarouselkit', /^picture_mpx$/, ({ read }) => stated(read(`${CAROUSEL}/picturefile.js`), /^const PIXELS_MOST = (\d+)_000_000;$/m, 'picturefile.js')],
   // voiceoverfit holds --length to these, a fit to MAX_SECONDS and a clean to four hours, in voiceoverfit.js.
   ['voiceoverfit', /^length_min$/, ({ read }) => stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /options\.length >= (\d+) && options\.length <= most/, 'voiceoverfit.js')],
   ['voiceoverfit', /^fit_length_max$/, ({ read }) => 60 * stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /const MAX_SECONDS = (\d+) \* 60;/, 'voiceoverfit.js')],
@@ -363,6 +386,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'focus_max', 'looks_max', 'limits_read']],
     ['easysfxkit', ['add_max', 'keys_max', 'keys_a_second', 'stretches_max', 'pictures_max', 'changes_max', 'look_before', 'look_after', 'cut_after_click', 'sounds_max', 'seconds_min', 'seconds_max']],
+    ['easycarouselkit', ['slides_max', 'pictures_max', 'outline_kib', 'sign_letters', 'items_max', 'lines_max', 'sheet_slides', 'sheet_slides_upright', 'picture_mib', 'picture_mpx', 'svg_mib', 'width', 'cover_lines', 'number_lines', 'quote_lines', 'who_lines', 'half_lines', 'place_slides.instagram', 'place_slides.bluesky']],
     ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'sample_rate', 'bits', 'channels', 'cues_mb']],
   ];
   const reached = new Set();
@@ -417,6 +441,14 @@ test('the readers find what they look for in the installed kits', () => {
   assert.equal(value('easysfxkit', 'look_after'), 0.2);
   assert.equal(value('easysfxkit', 'cut_after_click'), 0.35);
   assert.equal(value('easysfxkit', 'seconds_max'), 600);
+  assert.equal(value('easycarouselkit', 'slides_max'), 35);
+  assert.equal(value('easycarouselkit', 'items_max'), 7);
+  assert.equal(value('easycarouselkit', 'sheet_slides'), 12);
+  assert.equal(value('easycarouselkit', 'sheet_slides_upright'), 8);
+  assert.equal(value('easycarouselkit', 'picture_mpx'), 50);
+  assert.equal(value('easycarouselkit', 'svg_mib'), 8);
+  assert.equal(value('easycarouselkit', 'who_lines'), 2);
+  assert.equal(value('easycarouselkit', 'place_slides.bluesky'), 10);
   // The phrases the guides say, word for word.
   assert.equal(value('easybrandkit', 'run_seconds'), '20 to 90');
   assert.equal(value('launch-film', 'plan_seconds'), '30 to 90');

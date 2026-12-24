@@ -1,0 +1,84 @@
+{
+  "kit": "easycarouselkit",
+  "package": "easycarouselkit",
+  "input": "params",
+  "paramsSince": "0.1.0",
+  "judged": true,
+  "field": "image",
+  "about": "The slides of a carousel post, or one card, from an outline in Markdown, in a brand's colors, fonts and logo.",
+  "repository": "https://github.com/MakersMCP/easycarouselkit",
+  "needs": ["chrome"],
+  "facts": {
+    "width": 1080,
+    "slides_max": 35,
+    "pictures_max": 40,
+    "outline_kib": 64,
+    "sign_letters": 40,
+    "items_max": 7,
+    "lines_max": 4,
+    "cover_lines": 2,
+    "number_lines": 2,
+    "quote_lines": 4,
+    "who_lines": 2,
+    "half_lines": 4,
+    "sheet_slides": 12,
+    "sheet_slides_upright": 8,
+    "picture_mib": 64,
+    "picture_mpx": 50,
+    "svg_mib": 8,
+    "place_slides": { "instagram": 20, "bluesky": 10 }
+  },
+  "tools": [
+    {
+      "name": "make_carousel",
+      "title": "Slides of a carousel post",
+      "makes": ["carousel slides"],
+      "asks": "a carousel or slides for Instagram, LinkedIn or TikTok, a quote or stat card, or a text turned into slides",
+      "playbook": "carousel",
+      "description": "Lays the words you write out as slides, {fact:easycarouselkit.width} pixels wide, in a brand's colors, fonts and logo. The words are an outline in ordinary Markdown: \"# \" begins a slide, and what stands under it makes it a cover, a statement, a list, a big number, a quote, a picture, a comparison or an end. They are drawn as written: the kit writes none and cuts none, and where some do not fit it names each such slide with its line and saves nothing. Writes sheet.jpg, the slides on one picture to look at first, 01.png and on, carousel.pdf for LinkedIn, jpg/ where a place needs it, and CAROUSEL.md with the words as drawn, alt texts and how to post. One slide is a card. To change one, call it again with carousel, the earlier one, and what is new. For pictures of a site's own first page and words, use make_launch_stills instead.",
+      "stdin": {},
+      "out": { "flag": "--out", "most": 3800, "name": "easycarouselkit", "free": true },
+      "keepsWords": true,
+      "params": {
+        "outline": { "type": "text_or_path", "flag": "--outline", "most": 65536, "pattern": "[\\s\\S]*[\\n\\r\\u2028\\u2029][\\s\\S]*|\\ufeff?(?:##? |> |[-*+•] |!\\[|\\d{1,2}[.)] )[\\s\\S]*", "description": "The words: the outline itself, or a file of it, at most {fact:easycarouselkit.outline_kib} KiB and {fact:easycarouselkit.slides_max} slides. Like \"# Find the leak\\n\\n# Look here first\\n- Under the sink\\n- Behind the washer\\n\\n# 31 litres\\nis what a tap loses in a day\". Needed, unless carousel is given for another place, shape or look of the same words.", "hostedDescription": "The words: the outline itself, at most {fact:easycarouselkit.outline_kib} KiB and {fact:easycarouselkit.slides_max} slides, like \"# Find the leak\\n\\n# Look here first\\n- Under the sink\\n- Behind the washer\\n\\n# 31 litres\\nis what a tap loses in a day\", or a file of it: an https link, or job:<job_id>/<path> for one an earlier job saved, until the time its result gave. Needed, unless carousel is given for another place, shape or look of the same words." },
+        "brand": { "type": "path", "flag": "--brand", "inFolder": ["brand.json", "_brand.yml", "brand/brand.json", "brand/_brand.yml"], "description": "A brand kit: its folder, brand.json or _brand.yml. It gives the colors, the names of the fonts and the logo. make_brand_kit makes one. Default: black and white in the system's font.", "hostedDescription": "A brand kit an earlier job saved, as job:<job_id>/brand.json, so its logo files come with it: the colors, the names of the fonts and the logo. That job's files go in until the time its result gave. make_brand_kit makes one. Default: black and white in the server's font." },
+        "fonts": { "type": "path", "flag": "--fonts", "inFolder": ["fonts.css", "fonts.json"], "description": "A font kit: its folder or its fonts.css. It gives the font files, as a brand kit has their names alone. make_font_kit makes one. Default: the brand's font where this computer has it.", "hostedDescription": "A font kit an earlier job saved, as job:<job_id>/fonts.css, so its font files come with it: a brand kit has the names of the fonts alone. That job's files go in until the time its result gave. make_font_kit makes one. Without it the slides have a font of the server." },
+        "pictures": { "type": "paths", "flag": "--pictures", "mostItems": 40, "hostedFolder": true, "description": "Where the pictures the outline names are: a list of folders, or of files, each of which stands for its whole folder too, looked through in this order. Default: the folder of the outline's file.", "hostedDescription": "The pictures the outline names, in the order it names them: for each an https link, or job:<job_id>/<path> for one an earlier job saved, until the time its result gave. One file of an earlier job stands for all of that job's, which are found by the names the outline has for them." },
+        "carousel": { "type": "path", "flag": "--carousel", "inFolder": ["carousel.json", "source/outline.md"], "description": "An earlier carousel to change: its folder or its carousel.json. Its words, brand, fonts, pictures and options stay, and what this call gives goes over them. The new one gets a folder of its own.", "hostedDescription": "An earlier carousel to change, as job:<job_id>/carousel.json. Its words, brand, fonts, pictures and options stay, and what this call gives goes over them. That job's files go in until the time its result gave." },
+        "for": { "type": "list", "flag": "--for", "most": 1024, "values": ["instagram", "linkedin", "tiktok", "x", "threads", "facebook", "bluesky"], "description": "Where the slides will be posted, one place or several: what each takes is checked, and CAROUSEL.md says how to post there." },
+        "shape": { "type": "enum", "flag": "--shape", "values": ["4:5", "1:1", "9:16"], "description": "The shape of every slide (default: 4:5, and 9:16 where for is tiktok alone)." },
+        "theme": { "type": "enum", "flag": "--theme", "values": ["light", "dark"], "description": "A light or a dark page (default: as the brand's own page is). Without a brand color dark alone gives a cover, an end and a number a light field: give a dark color too for one that is dark throughout." },
+        "color": { "type": "string", "mostUnits": 1024, "flag": "--color", "description": "The brand's color, like #1a6b45, where the user wants another than the brand kit's. Covers, ends, numbers and the head of a list stand on it. One that is nearly the ground's is not used." },
+        "ground": { "type": "string", "mostUnits": 1024, "flag": "--ground", "description": "The color of the page, like #ffffff, where the brand kit's is not wanted. Statements and the items of a list stand on it, but covers, ends and numbers on color, or without one on ink." },
+        "ink": { "type": "string", "mostUnits": 1024, "flag": "--ink", "description": "The color of the words, like #111111, and without a color that of the field behind a cover. One that cannot be read on the ground is refused." },
+        "logo": { "type": "text_or_path", "flag": "--logo", "pattern": "\\s*[nN][oO][nN][eE]\\s*", "description": "An SVG or PNG file in place of the brand kit's logo, or none: the brand's name stands there then in letters, or only the sign where there is one.", "hostedDescription": "An SVG or PNG file in place of the brand kit's logo, as an https link or job:<job_id>/<path> until the time its result gave, or none: the brand's name stands there then in letters, or only the sign where there is one." },
+        "font": { "type": "string", "mostUnits": 100, "mostUnitsUnquoted": true, "flag": "--font", "description": "One font family for all words, by its name in fonts or on this computer.", "hostedDescription": "One font family for all words, by its name in fonts." },
+        "sign": { "type": "string", "mostUnits": 1024, "flag": "--sign", "description": "A handle or an address for the foot of every slide, at most {fact:easycarouselkit.sign_letters} letters, or none to take away that of an earlier carousel." },
+        "lang": { "type": "string", "mostUnits": 1024, "flag": "--lang", "description": "The language of the words, like en, de, ja or zh-Hant. Give it whenever you know it: screen readers and line breaks go by it (default: told from the words where they leave no doubt)." },
+        "pdf": { "type": "enum", "flag": "--pdf", "values": ["text", "pictures", "none"], "description": "The PDF: with real words in it, with pictures of the slides, so that it carries no font file, or none (default: text, and none for a card)." }
+      },
+      "docs": [{ "file": "CAROUSEL.md", "until": "## To change it" }],
+      "writes": ["sheet.jpg", "sheet-*.jpg", "CAROUSEL.md", "carousel.pdf", "NN.png", "jpg/NN.jpg", "carousel.json", "source/*"],
+      "pictures": [
+        { "file": "sheet.jpg", "of": "given", "side": 1280 },
+        { "file": "sheet-*.jpg", "of": "given", "side": 1280 }
+      ],
+      "next": {
+        "done": [
+          "Look at {shown:sheet.jpg}, and at any sheet-2.jpg and on: does each slide say one thing, is a word alone on a line, is a picture cut where it matters? Then show it to the user.",
+          "Look at {unshown:sheet.jpg}, and at any sheet-2.jpg and on, or give the user the path: does each slide say one thing, is a word alone on a line, is a picture cut where it matters?",
+          "A square bracket in the words, like [price], is a gap: ask the user what belongs there, and never fill it yourself.",
+          "To change it, call make_carousel again with carousel {file:carousel.json} and only what is new, like outline with all slides as they shall be."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Look at {shown:sheet.jpg}, and at any sheet-2.jpg and on: does each slide say one thing, is a word alone on a line, is a picture cut where it matters? Then give the user its link and those of the slides.",
+          "Give the user the {unshown:sheet.jpg} link from the list below, those of any sheet-2.jpg and on and those of the slides, and ask whether each slide is right: does it say one thing, is a word alone on a line, is a picture cut where it matters?",
+          "A square bracket in the words, like [price], is a gap: ask the user what belongs there, and never fill it yourself.",
+          "To change it, call make_carousel again with carousel {file:carousel.json} and only what is new, like outline with all slides as they shall be."
+        ]
+      }
+    }
+  ]
+}

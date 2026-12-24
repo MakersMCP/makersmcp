@@ -6,7 +6,7 @@ description: Runs the whole set of launch files for a product's site with the Ma
 kit: makersmcp
 requires: [launch-film]
 any: [make_launch_film, plan_launch_film]
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music]
 order: 20
 ---
 # Everything a launch needs
@@ -183,6 +183,12 @@ make_launch_stills {"source": "launch/film-16x9/film.json", "for": ["ph", "og", 
 make_launch_stills {"source": "job:<job_id>/film.json", "for": ["ph", "og", "x"]}
 ```
    film.json is the plan's job's.
+<!-- end -->
+<!-- with easycarouselkit -->
+   When a post is to tell the news in slides, make them with `make_carousel` (the carousel topic).
+<!-- with easybrandkit -->
+   Give `brand` the brand kit of step 1.
+<!-- end -->
 <!-- end -->
 5. Render each plan with `render_launch_film`.
 <!-- with check_video -->

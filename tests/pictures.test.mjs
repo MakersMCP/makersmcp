@@ -603,10 +603,12 @@ test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_s
   const definitions = loadKitDefinitions();
   const reworded = new Set(['plan_sound_effects.local', 'plan_sound_effects.hosted']);
   let compared = 0;
+  const later = [];
   for (const kit of definitions) {
     for (const tool of kit.tools.filter(entry => entry.pictures)) {
+      // A tool that came later has no Next line of 0.2.13 to be held to, only what its copies are said to be.
+      if (!before[tool.name]) later.push(tool.name);
       const old = { ...tool, ...before[tool.name] };
-      assert.ok(before[tool.name], tool.name);
       for (const where of ['local', 'hosted']) {
         for (const exitCode of tool.check ? [0, 1] : [0]) {
           const files = tool.writes.map(name => name.replace('*', '1').replace('NN', '01')).map(name => ({ path: name, bytes: 1, url: `https://x.example/${name}` }));
@@ -618,7 +620,7 @@ test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_s
             continue;
           }
           assert.deepEqual(now, nextSentences(view, { ...context, tool: old }), `${tool.name} ${where}`);
-          compared += 1;
+          if (before[tool.name]) compared += 1;
           // With every copy there, each picture a sentence shows is named with where it is, for an app that dropped it.
           const copies = tool.pictures.map(({ file, of }) => small(file.replace('*', '1'), { of }));
           const all = nextSentences({ ...view, pictures: copies }, context).join(' ');
@@ -629,6 +631,7 @@ test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_s
     }
   }
   assert.ok(compared >= 18, `${compared}`);
+  assert.deepEqual(later, ['make_carousel']);
 });
 
 test('docs/kits.md: its example of a tool with a list of files, a free folder and a picture is one a kit file may hold', () => {

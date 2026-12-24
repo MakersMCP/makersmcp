@@ -710,9 +710,12 @@ function docPlace(view: JobView, doc: JobDoc, hosted: boolean): { path?: string;
  * A kit's summary with its flags written as its tools' parameters, but for the lines that quote the
  * website, those that start, after their indent, with one of the tool's siteLines, which keep the kit's
  * words, as a doc that quotes the site does. Its fence still shows every line as inFence does, a
- * carriage return as a line feed and a control, bidi or tag character as its escape.
+ * carriage return as a line feed and a control, bidi or tag character as its escape. The summary of a
+ * tool with keepsWords stays whole as the kit wrote it.
  */
-function summaryInParameterWords(summary: string, words: Map<string, string>, siteLines: string[]): string {
+function summaryInParameterWords(summary: string, words: Map<string, string>, tool: ToolDefinition | undefined): string {
+  if (tool?.keepsWords) return summary;
+  const siteLines = tool?.siteLines ?? [];
   if (!siteLines.length) return inParameterWords(summary, words);
   return summary.split('\n').map(line => (siteLines.some(start => line.trimStart().startsWith(start)) ? line : inParameterWords(line, words))).join('\n');
 }
@@ -743,8 +746,9 @@ function docsShown(view: JobView, context: ResultContext | undefined, budget: nu
   // developer tool's "npx acme init --out ./app", are the site's own. Its fence still shows it as inFence does, a carriage
   // return as a line feed and a control, bidi or tag character as its escape.
   const quotesSite = (name: string) => (context?.tool ? docEntry(context.tool, name)?.site === true : false);
+  // One of a tool with keepsWords keeps them too, under DOC_NOTE: it names no flag, and quotes what the call gave.
   const parts = docs.map(doc => shownPart(doc, context?.tool));
-  const texts = docs.map((doc, i) => (/\.json$/i.test(doc.name) || quotesSite(doc.name) ? parts[i]! : inParameterWords(parts[i]!, words)));
+  const texts = docs.map((doc, i) => (/\.json$/i.test(doc.name) || quotesSite(doc.name) || context?.tool?.keepsWords ? parts[i]! : inParameterWords(parts[i]!, words)));
   const overhead = texts.reduce((sum, text) => sum + DOC_OVERHEAD + longFence(text), 0);
   // Each doc's room counts it as its fence shows it, its escapes among it (inFence).
   const lengths = texts.map(text => inFence(text).length);
@@ -896,7 +900,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   const room = RESULT_BUDGET - heading.length - nextLine.length - picturesLine.length - id.length - filesPart.length - beside - 100;
   // The summary and the docs count as their fences show them, their escapes among them (inFence).
   const docsLength = (view.docs ?? []).map(doc => shownPart(doc, context?.tool)).reduce((sum, text) => sum + inFence(text).length + DOC_OVERHEAD + longFence(text), 0);
-  const said = summaryInParameterWords(view.summary ?? '', words, context?.tool?.siteLines ?? []).trim();
+  const said = summaryInParameterWords(view.summary ?? '', words, context?.tool).trim();
   const summaryRoom = Math.max(Math.floor(room / 4), room - Math.min(DOCS_BUDGET, docsLength)) - BLOCK_OVERHEAD - longFence(said);
   const cut = inFence(said).length > summaryRoom;
   const summary = !said ? '' : `${fenced(SUMMARY_NOTE, cutAt(said, summaryRoom))}\n${SUMMARY_END}${cut ? '\n\n(the rest of the summary is cut)' : ''}`;

@@ -1,6 +1,6 @@
 // No value a client sends reaches a shell: makersmcp starts a kit, and ends one's processes, by spawn or spawnSync, the arguments
-// as a list, with no shell between, as one would read a file named `$(touch x).mp4` as an order. The eight kits hold the same of
-// their own code in test/no-shell.test.js, the same file in each. This one reads what npm carries: dist, as tsc writes it.
+// as a list, with no shell between, as one would read a file named `$(touch x).mp4` as an order. Every kit holds the same of
+// its own code in test/no-shell.test.js, the same file in each. This one reads what npm carries: dist, as tsc writes it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

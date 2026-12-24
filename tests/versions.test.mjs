@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const read = file => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
@@ -101,4 +101,20 @@ test('server.json, which the MCP Registry gets, names only settings makersmcp re
   }
   // mcp.makersmcp.com signs in with OAuth, so the remote takes no header.
   assert.deepEqual(server.remotes, [{ type: 'streamable-http', url: 'https://mcp.makersmcp.com/v1' }]);
+});
+
+// A kit that comes to makersmcp comes to the texts beside it too: the README's table has its row, with its field, its repository and
+// its tools as its kit file has them, the Claude Code plugin names it, and what the stores show of makersmcp stays in the MCP
+// Registry's 100 characters.
+test('the README\'s table has each kit with its field, its repository and its tools, and the plugin\'s description names each', () => {
+  const kits = readdirSync(new URL('../kits/', import.meta.url)).filter(name => name.endsWith('.json')).map(name => read(`kits/${name}`));
+  const rows = readFileSync(new URL('../README.md', import.meta.url), 'utf8').split('\n').filter(line => /^\| \w+ \| \[/.test(line)).map(line => {
+    const [, field, kit, repository, tools] = /^\| (\w+) \| \[([^\]]+)\]\(([^)]+)\): .+ \| (.+) \|$/.exec(line);
+    return { kit, field: field.toLowerCase(), repository, tools: tools.split(', ') };
+  });
+  const byName = (a, b) => (a.kit < b.kit ? -1 : 1);
+  assert.deepEqual(rows.sort(byName), kits.map(({ kit, field, repository, tools }) => ({ kit, field, repository, tools: tools.map(({ name }) => `\`${name}\``) })).sort(byName));
+  const plugin = read('.claude-plugin/marketplace.json').plugins[0].description;
+  assert.deepEqual(kits.filter(({ kit }) => !new RegExp(`(?<![\\w-])${kit}(?![\\w-])`).test(plugin)).map(({ kit }) => kit), []);
+  assert.ok(read('server.json').description.length <= 100);
 });

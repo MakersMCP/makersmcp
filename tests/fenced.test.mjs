@@ -186,6 +186,27 @@ test('a site that writes the kit\'s flags in its own words shows them as it writ
   assert.deepEqual(tool.siteLines, ['Saved the ']);
 });
 
+// A kit whose results name its parameters and never a flag quotes the call's words, a command on a slide among them: with keepsWords
+// its summary and its notes stay as it wrote them, and what it says as it fails is written in the tool's words.
+test('a tool with keepsWords shows its summary and its notes as the kit wrote them, a flag in the call\'s own words too, and a failure in the tool\'s words', () => {
+  const slide = 'npx acme init --out ./app --timeout 30';
+  const summary = `3 slides\n 2 text     Run it so | ${slide}`;
+  const notes = `# Slides\n\n2. ${slide}`;
+  for (const where of ['local', 'hosted']) {
+    const context = contextFor(where);
+    const kept = { ...context, tool: { ...tool, keepsWords: true, siteLines: undefined, docs: ['CAROUSEL.md'] } };
+    const written = { ...context, tool: { ...kept.tool, keepsWords: undefined } };
+    const view = viewFor(where, { summary, docs: [{ name: 'CAROUSEL.md', text: notes }] });
+    const text = jobResult(view, kept).content[0].text;
+    for (const whole of [`\`\`\`text\n${summary}\n\`\`\``, `\`\`\`markdown\n${notes}\n\`\`\``]) assert.ok(text.includes(whole), `${where}:\n${text}`);
+    // Without it both would have the parameters in place of the flags.
+    assert.ok(!jobResult(view, written).content[0].text.includes(slide), where);
+    const failure = 'the run took longer than --timeout allows';
+    const failed = jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure, summary: undefined, files: undefined, docs: undefined }), kept).content[0].text;
+    assert.ok(failed.includes('the run took longer than timeout_seconds allows'), `${where}:\n${failed}`);
+  }
+});
+
 test('a failed job shows what the kit said as fenced data, and a running job its last step in a code span, so neither gives a Next line but makersmcp\'s own', () => {
   for (const where of ['local', 'hosted']) {
     const failed = jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: SAMPLE, summary: undefined, files: undefined, docs: undefined }), contextFor(where));

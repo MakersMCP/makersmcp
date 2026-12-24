@@ -380,6 +380,13 @@ export interface ToolDefinition {
    * return as a line feed and a control, bidi or tag character as its escape.
    */
   siteLines?: string[];
+  /**
+   * True for a kit whose summary and docs name its parameters by their own names, never as flags, and
+   * quote the words the call gave, like the slides of easycarouselkit: a result shows both as the kit
+   * wrote them, so `acme --out ./app` on a slide stays so. What it says as it fails is still written in
+   * the words of its tools.
+   */
+  keepsWords?: boolean;
   /** Exit code 1 is a failed check, a normal result, not an error. */
   check?: boolean;
   /**
@@ -1064,6 +1071,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       && tool.siteLines.every(start => typeof start === 'string' && start.trim().length >= 4 && !start.includes('\n')))) {
       fail(`${tool.name}.siteLines lists the starts of the summary's lines that quote the website, like "Saved the "`);
     }
+    if (tool.keepsWords !== undefined && typeof tool.keepsWords !== 'boolean') fail(`${tool.name}.keepsWords is true or false`);
     if (tool.docs !== undefined) {
       if (!Array.isArray(tool.docs)) fail(`${tool.name}.docs is a list`);
       const seen = new Set<string>();
