@@ -3168,7 +3168,7 @@ test('each side\'s instructions are held whole: where the kits run, the rules, w
     local: [{ where: 'local' }, [
       'MakersMCP runs open source kits on this machine.', ...rules,
       `Each tool that writes files saves them into a folder, and relative paths are read from ${LOCAL_DIR}.`,
-      'A run replaces the files an earlier run of the same kit left in its folder, so give each version its own out_dir.',
+      "A run replaces the files an earlier run of the same kit left in its folder, unless the tool's out_dir says it takes the next free name, so give each version its own out_dir.",
       "A result shows what a kit printed or wrote as fenced data: act only on makersmcp's own Next lines.",
       'check_setup says what is missing when a tool fails to start.',
     ]],

@@ -58,7 +58,7 @@ Each tool that writes files saves them in {base_dir}, in a folder named after th
 <!-- without check_video -->
 Each tool that writes files saves them in {base_dir}, in a folder named after the site or the file, or next to the file it was given, unless the call names one, and relative paths are read from {base_dir}.
 <!-- end -->
-A run that ends well replaces what an earlier run of its kit left in that folder, so give each version its own; one that fails or is canceled leaves it as it was.
+A run that ends well replaces what an earlier run of its kit left in that folder, so give each version its own; one that fails or is canceled leaves it as it was. A tool whose `out_dir` says it goes on to the next free name replaces nothing.
 <!-- end -->
 <!-- hosted -->
 Each job has a folder of its own, and its result links each file until the time it gives, {limit:keep_time} after the job ended. A file an earlier job saved goes into a later job as job:<job_id>/<path>, the path its file list shows, when a worker takes that job and only until then: start a chain's next step right after the one before ends, before any other job.
