@@ -204,4 +204,4 @@ for (const tool of kit.tools) delete tool.playbook;
 await serveStdio({ definitions: [kit], kitPaths: { [kit.kit]: fileURLToPath(new URL('..', import.meta.url)) } });
 ```
 
-It needs `npm install --no-save makersmcp` in the kit's repository first. It stops with the reason where the kit file is wrong. `createMcpServer` takes the same options, for a test that calls the tools through a client in its own process.
+It needs `npm install --no-save makersmcp` in the kit's repository first. It stops with the reason where the kit file is wrong. A draft that names a fact of another kit, as `kits/musicfit.json` names one of launch-film, needs that kit's file beside it in `definitions`: `loadKitDefinitions`, which `makersmcp` exports too, gives the ones in `kits/`. `createMcpServer` takes the same options, for a test that calls the tools through a client in its own process.

@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import util from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { resultFacts } from '../dist/server.js';
+import { createMcpServer, loadKitDefinitions, resultFacts } from '../dist/server.js';
 
 // The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
 // real path.
@@ -207,6 +207,18 @@ test('docs/kits.md: its program runs a kit that has no file in kits/ yet from th
   } finally {
     rmSync(repository, { recursive: true, force: true });
   }
+});
+
+test('docs/kits.md: a draft that names a fact of another kit runs with that kit\'s file beside it, and stops at the fact without it', async () => {
+  const definitions = loadKitDefinitions();
+  const kit = definitions.find(entry => entry.kit === 'musicfit');
+  const others = [...new Set([...JSON.stringify(kit).matchAll(/\{fact:([a-z][a-z0-9-]*)\./g)].map(([, name]) => name))].filter(name => name !== 'musicfit');
+  assert.deepEqual(others, ['launch-film']);
+  const draft = structuredClone(kit);
+  for (const tool of draft.tools) delete tool.playbook;
+  const server = createMcpServer({ definitions: [draft, definitions.find(entry => entry.kit === 'launch-film')] });
+  await server.close();
+  assert.throws(() => createMcpServer({ definitions: [draft] }), /launch-film/);
 });
 
 /** The timers that keep this process running: node --test waits for each of them before it ends the file. */

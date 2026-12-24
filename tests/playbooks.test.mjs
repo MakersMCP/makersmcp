@@ -6967,6 +6967,8 @@ test('the topic of each tool has the assistant look at the pictures the tool\'s 
       }
     }
     assert.ok(held >= 14, `${held}`);
+    // The launch-kit topic runs make_brand_kit itself, and builds everything after it on what the card shows.
+    assert.match(await readTopics(options, ['launch-kit']), /\n2\. Look at `card\.png`, or its copy where one follows the result, show it to the user and check the brand's name/, side);
   }
 });
 
