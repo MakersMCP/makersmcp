@@ -43,9 +43,12 @@ export interface JobView {
   summary?: string;
   /** Once failed: the tail of what the kit printed. */
   failure?: string;
-  /** Once done: the files it saved, and the kit's notes among them. */
+  /**
+   * Once done: the files it saved, and the kit's notes among them. Once canceled, on this machine: those that were in place
+   * when it was stopped, most often none, and left out where nobody looked.
+   */
   files?: JobFile[];
-  /** Once done: what makersmcp could not read of what the kit saved, in its own words, as a file whose path is too long. */
+  /** With files: what makersmcp could not read of what the kit saved, in its own words, as a file whose path is too long. */
   unread?: string;
   /**
    * The files the call gave the kit, by parameter, as the kit got them, like the steps file

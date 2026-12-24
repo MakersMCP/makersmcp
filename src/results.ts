@@ -1,8 +1,8 @@
 import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { JobDoc, JobFile, JobView } from './backend.js';
-import { docEntry, type KitDefinition, type NextLines, type ToolDefinition } from './kits.js';
-import { codeSpan, fenced, fenceHead, fenceTail, inFence, longerBackticks, shownPath, spanText } from './quoted.js';
+import { docEntry, docNames, type KitDefinition, type NextLines, type ToolDefinition } from './kits.js';
+import { codeSpan, fenced, fenceHead, fenceTail, inFence, inSpan, longerBackticks, shownPath, spanText } from './quoted.js';
 import { fillText, flagWords, inParameterWords, listedTools, TextError, unlistedTools, type Placeholder, type TextContext } from './texts.js';
 
 /** The most files a result's text lists on this machine, the tool's own first: the folder it names has them all. */
@@ -228,7 +228,7 @@ function jobListed(view: JobView) {
  * A state none of makersmcp's own backends gives a job, as a service with a backend of its own may,
  * like queued: its word in a code span, or that there is none. Nothing for a state makersmcp knows.
  */
-function stateOf(view: JobView): string | undefined {
+export function stateOf(view: JobView): string | undefined {
   const status: unknown = view.status;
   if (status === 'running' || status === 'done' || status === 'failed' || status === 'canceled') return undefined;
   return isText(status) && status ? codeSpan(status) : 'no state';
@@ -310,11 +310,18 @@ export function writesPattern(entry: string): RegExp {
   return new RegExp(`^(?:.*/)?${glob}$`);
 }
 
+/** The files a tool's answers send to by their names alone, to be looked for in the list: its docs, and those its Next lines name. */
+function namedFiles(tool: ToolDefinition): string[] {
+  const lines = [tool.next, tool.hostedNext].flatMap(states => Object.values(states ?? {}).flat()).filter(isText);
+  return [...docNames(tool), ...lines.flatMap(line => [...line.matchAll(/\{name:([^{}]+)\}/g)].map(found => found[1]!))];
+}
+
 /**
  * A job's files with the tool's own first, in the order of its writes, then the rest as
  * they were listed. A hosted job lists the files it copied in from an earlier job too, so
  * a render's film.mp4 would otherwise come after a brand kit's logos, past the 40 the
- * text shows.
+ * text shows. One the answer sends to by its name (namedFiles) is always among those 40: in
+ * its place there, or at their end when it comes further down, as a report after many videos.
  */
 export function orderedFiles(files: JobFile[] | undefined, tool: ToolDefinition | undefined): JobFile[] | undefined {
   if (!files?.length || !tool?.writes?.length) return files;
@@ -324,7 +331,12 @@ export function orderedFiles(files: JobFile[] | undefined, tool: ToolDefinition 
     const found = patterns.findIndex(pattern => pattern.test(at));
     return found < 0 ? patterns.length : found;
   };
-  return files.map((file, i) => ({ file, i, rank: rank(file) })).sort((a, b) => a.rank - b.rank || a.i - b.i).map(entry => entry.file);
+  const ordered = files.map((file, i) => ({ file, i, rank: rank(file) })).sort((a, b) => a.rank - b.rank || a.i - b.i).map(entry => entry.file);
+  const named = new Set(namedFiles(tool).flatMap(name => listedFile(ordered, name) ?? []));
+  if (!ordered.slice(MAX_LISTED).some(file => named.has(file))) return ordered;
+  let room = MAX_LISTED - named.size;
+  const first = new Set(ordered.filter(file => named.has(file) || room-- > 0));
+  return [...first, ...ordered.filter(file => !first.has(file))];
 }
 
 /** The first file listed whose path is the name, or ends in /<name>. */
@@ -571,8 +583,8 @@ function docsShown(view: JobView, context: ResultContext | undefined, budget: nu
 }
 
 /**
- * A done job's parts as one text, or as two when that is longer than FIRST_TEXT: `top` and then
- * `rest`, with the last of `top`, the files, in the second when they do not fit in the first. The
+ * A job's parts as one text, or as two when that is longer than FIRST_TEXT: `top` and then `rest`,
+ * with the last of `top`, a done job's files, in the second when they do not fit in the first. The
  * first text ends with the empty line between the parts, as a client may set the two together with
  * nothing between them.
  */
@@ -589,13 +601,13 @@ function twoTexts(top: string[], rest: string[]): string[] {
 
 /**
  * What a list says of the files whose links it has no room for: the page that has them, where the
- * service has one, and their names, as many as fit in NAMES_BUDGET.
+ * service has one, and their names, each in a code span, as many as fit in NAMES_BUDGET.
  */
 function withoutLinks(files: JobFile[], page: string | undefined): string {
   const names: string[] = [];
   let length = 0;
   for (const file of files) {
-    const name = shownPath(file.path);
+    const name = inSpan(shownPath(file.path));
     length += name.length + 2;
     if (length > NAMES_BUDGET) break;
     names.push(name);
@@ -634,34 +646,6 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     }, { ...facts, next: wait });
   }
 
-  if (view.status === 'canceled') {
-    // A kit puts a run's files in place once it has ended well, so a stopped run saved nothing, unless it had ended before the stop reached it.
-    const left = hosted ? 'It keeps no files.' : !folder ? ''
-      : view.exitCode === 0 ? `It had ended before it was stopped, so its files may be in ${folder}.` : `It saved no files: a canceled run leaves ${folder} as it was.`;
-    const last = view.lastLine ? `The kit's last words: ${codeSpan(view.lastLine)}` : '';
-    return withFacts({ content: [{ type: 'text', text: [`## ${view.title}: canceled after ${seconds}`, last, left, `Job ID: ${view.id}`].filter(Boolean).join('\n\n') }] }, facts);
-  }
-
-  // A failed run leaves its folder as it was, so its text sends nobody there; where a tool has more to say about it, its Next line does.
-  if (view.status === 'failed') {
-    const heading = `## ${view.title}: failed after ${seconds}` + (view.exitCode !== null ? ` (exit code ${view.exitCode})` : '');
-    const written = inParameterWords(view.failure ?? '', words);
-    const room = RESULT_BUDGET - heading.length - nextLine.length - view.id.length - 100 - BLOCK_OVERHEAD - longFence(written);
-    // As the fence shows it, its escapes written before the cut (inFence). The start says what
-    // the kit was doing, the end what went wrong, each cut between two of its characters.
-    let failure = inFence(written);
-    if (failure.length > room) failure = `${fenceHead(written, 2000)}\n(cut)\n${fenceTail(written, room - 2100)}`;
-    const said = failure ? `${fenced(FAILURE_NOTE, failure)}\n${FAILURE_END}` : 'The kit said nothing.';
-    return withFacts({
-      content: [{ type: 'text', text: [heading, nextLine, said, `Job ID: ${view.id}`].filter(Boolean).join('\n\n') }],
-      isError: true,
-    }, facts);
-  }
-
-  const heading = view.check
-    ? `## ${view.title}: ${view.exitCode === 0 ? 'passed' : 'failed the check'} (${seconds})`
-    : `## ${view.title}: done in ${seconds}`;
-
   const files = view.files ?? [];
   const linked = files.some(file => file.url);
   const lines = files.map(file => `- ${shownPath(file.path)} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
@@ -682,6 +666,43 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     const unread = !hosted && view.unread ? [view.unread] : [];
     return [where, listed.join('\n') || 'No files.', ...unread, ...note].filter(Boolean).join('\n\n');
   };
+  const asTexts = (texts: string[]): CallToolResult['content'] => texts.map(text => ({ type: 'text', text }));
+
+  if (view.status === 'canceled') {
+    const heading = `## ${view.title}: canceled after ${seconds}`;
+    const last = view.lastLine ? `The kit's last words: ${codeSpan(view.lastLine)}` : '';
+    const id = `Job ID: ${view.id}`;
+    // A kit puts a run's files in place at its end, so a stopped one has most often saved none, but the stop can come after that.
+    if (!hosted && folder && (files.length || view.unread)) {
+      const saved = files.length ? 'It had saved these files when it was stopped.' : '';
+      return withFacts({ content: asTexts(twoTexts([heading, last, id, saved, filesText(MAX_LISTED)], [])) }, facts);
+    }
+    const left = hosted ? 'It keeps no files.' : !folder ? ''
+      : view.files ? `It saved no files in ${folder}.` : `If it saved any files before it was stopped, they are in ${folder}.`;
+    return withFacts({ content: asTexts([[heading, last, left, id].filter(Boolean).join('\n\n')]) }, facts);
+  }
+
+  // A failed run leaves its folder as it was, so its text sends nobody there; where a tool has more to say about it, its Next line does.
+  if (view.status === 'failed') {
+    const heading = `## ${view.title}: failed after ${seconds}` + (view.exitCode !== null ? ` (exit code ${view.exitCode})` : '');
+    const written = inParameterWords(view.failure ?? '', words);
+    const room = RESULT_BUDGET - heading.length - nextLine.length - view.id.length - 100 - BLOCK_OVERHEAD - longFence(written);
+    // As the fence shows it, its escapes written before the cut (inFence). The start says what
+    // the kit was doing, the end what went wrong, each cut between two of its characters.
+    let failure = inFence(written);
+    if (failure.length > room) failure = `${fenceHead(written, 2000)}\n(cut)\n${fenceTail(written, room - 2100)}`;
+    const said = failure ? `${fenced(FAILURE_NOTE, failure)}\n${FAILURE_END}` : 'The kit said nothing.';
+    const id = `Job ID: ${view.id}`;
+    const whole = [heading, nextLine, said, id].filter(Boolean).join('\n\n');
+    // A long one, as of a render that failed late, is two texts, with the id beside the Next line in the first.
+    const texts = Buffer.byteLength(whole, 'utf8') <= FIRST_TEXT ? [whole] : twoTexts([heading, nextLine, id], [said]);
+    return withFacts({ content: asTexts(texts), isError: true }, facts);
+  }
+
+  const heading = view.check
+    ? `## ${view.title}: ${view.exitCode === 0 ? 'passed' : 'failed the check'} (${seconds})`
+    : `## ${view.title}: done in ${seconds}`;
+
   let filesPart = view.files ? filesText(MAX_LISTED) : '';
 
   // The id for a job that has more to ask for: its files, as job:<id>/<path> on a hosted server, or
@@ -712,7 +733,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   }
 
   const texts = twoTexts([heading, nextLine, id, filesPart], [summary, ...docs.map(doc => doc.text)]);
-  return withFacts({ content: texts.map(text => ({ type: 'text', text })) }, {
+  return withFacts({ content: asTexts(texts) }, {
     ...facts,
     ...(docs.length ? { docs: docs.map(({ name, path: at, url }) => ({ name, ...(at ? { path: at } : {}), ...(url ? { url } : {}) })) } : {}),
   });

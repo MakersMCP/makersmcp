@@ -216,6 +216,15 @@ function foldedStart(value: string, most: number): string {
   return line;
 }
 
+/** One line in a code span that it cannot close, or (blank) for an empty one. */
+export function inSpan(line: string): string {
+  // Two backticks with nothing between them are no span: a run later on the line would close them.
+  if (!line) return '(blank)';
+  const ticks = longerBackticks(line, 1);
+  // A backtick at either end of the value would join the span's own.
+  return /^`|`$/.test(line) ? `${ticks} ${line} ${ticks}` : `${ticks}${line}${ticks}`;
+}
+
 /**
  * A short value inside a line of makersmcp's own text, like a name a client gave: spanText of it
  * in a code span that it cannot close, or (blank) for a value of white space alone, of which the
@@ -223,10 +232,5 @@ function foldedStart(value: string, most: number): string {
  * cut is written as makersmcp 0.2.3 wrote it.
  */
 export function codeSpan(value: string, most = 200): string {
-  const line = spanText(value, most);
-  // Two backticks with nothing between them are no span: a run later on the line would close them.
-  if (!line) return '(blank)';
-  const ticks = longerBackticks(line, 1);
-  // A backtick at either end of the value would join the span's own.
-  return /^`|`$/.test(line) ? `${ticks} ${line} ${ticks}` : `${ticks}${line}${ticks}`;
+  return inSpan(spanText(value, most));
 }

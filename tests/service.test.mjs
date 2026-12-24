@@ -262,6 +262,8 @@ test('a launcher job\'s cancel closes its supervisor\'s stdin, which stops the k
       assert.equal(groupOf(pids.browser), job.pid);
       const canceled = await asAnotherUser(() => backend.cancel(started.id));
       assert.equal(canceled.status, 'canceled');
+      // The launcher's clean-up may still be ending the kit, so nobody has looked at what it saved.
+      assert.equal(canceled.files, undefined);
       assert.ok(await until(() => !alive(pids.kit) && !alive(pids.browser)), 'the kit and its browser are gone');
     } finally {
       stop([job?.pid, pids.kit, pids.browser]);

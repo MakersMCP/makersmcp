@@ -11,7 +11,7 @@ import { MOST_ITEMS, type ParamDefinition, type ToolDefinition } from './kits.js
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
-import { checkNextLines, continuedResult, errorResult, jobResult, jobsResult, type ResultContext } from './results.js';
+import { checkNextLines, continuedResult, errorResult, jobResult, jobsResult, stateOf, type ResultContext } from './results.js';
 import { BASE_DIR_IN_WORDS, fillText, flagWords, inWords, templateInWords, TextError, WAIT_SECONDS, withoutUnlisted, type TextContext } from './texts.js';
 
 /** A kit tool this server lists, with the kit it is of. */
@@ -566,7 +566,8 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
             record = undefined;
             continue;
           }
-          outcome = 'answered';
+          // A state makersmcp does not know is no result, so an identical call asks for this job again and starts no second one.
+          outcome = stateOf(view!) ? 'unanswered' : 'answered';
           const result = jobResult(view!, resultContext(context, entry));
           if (!continued) return result;
           const separate = hosted || !outDir ? 'For a separate run, change an argument.' : 'For a separate run, give another out_dir.';
@@ -645,7 +646,7 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
     {
       title: 'Cancel a job',
       description: local
-        ? 'Stops a running job and the browser or ffmpeg it started. It saves no files, and its folder stays as it was.'
+        ? 'Stops a running job and the browser or ffmpeg it started. Its result lists the files it had saved by then, most often none.'
         : 'Stops a running job. It keeps no files.',
       inputSchema: strictInput({ job_id: jobId }, { nothing: 'Nothing was canceled.' }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

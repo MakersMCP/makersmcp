@@ -390,7 +390,7 @@ function busyRefusal(error: FolderBusyError, tool: ToolDefinition, movable: bool
   return new NotStartedError(`${error.message}. ${then}`, job.id);
 }
 
-/** What a job that ended done saved in its folder, and its kit's notes there, as they were when it ended. */
+/** What a job that ended done or was canceled saved in its folder, and a done one's notes there, as they were when it ended. */
 interface Saved {
   files: JobFile[];
   docs: JobDoc[];
@@ -403,17 +403,20 @@ const SAVED = new WeakMap<Job, Saved>();
 /**
  * Keeps, as the job ends done, the files it saved or changed in its folder against what the
  * folder held as it started (`before`), and its docs, so every later view of it gives that
- * job's own result, even after a later job saved in that folder or in one inside it.
+ * job's own result, even after a later job saved in that folder or in one inside it. A canceled
+ * job's files are kept too: a kit puts them in place at its end, and the stop may come after
+ * that. Not a canceled job's of a launcher, whose kit may still be ending (Job.cancel).
  */
 function keepSaved(job: Job, before: FolderStamps | undefined): void {
   const keep = () => {
     const { spec } = job;
-    if (job.status !== 'done' || !spec.folder) return;
+    const done = job.status === 'done';
+    if (!spec.folder || !(done || (job.status === 'canceled' && !spec.launcher))) return;
     try {
       const unread: Unread = { count: 0 };
       const files = listFiles(spec.folder, job.startedAt, spec.within, before, unread);
       const words = unreadWords(unread);
-      SAVED.set(job, { files, docs: readDocs(spec.folder, spec.docs, spec.within), ...(words ? { unread: words } : {}) });
+      SAVED.set(job, { files, docs: done ? readDocs(spec.folder, spec.docs, spec.within) : [], ...(words ? { unread: words } : {}) });
     } catch {
       // A view then lists the folder as it is (viewJob).
     }
@@ -441,6 +444,11 @@ export function viewJob(job: Job): JobView {
   };
   if (job.status === 'failed') {
     view.failure = [failureText(job.stderr, job.exitCode), tail(job.stdout, 10)].filter(Boolean).join('\n\n');
+  }
+  const kept = job.status === 'canceled' ? SAVED.get(job) : undefined;
+  if (kept) {
+    view.files = [...kept.files];
+    if (kept.unread) view.unread = kept.unread;
   }
   if (job.status === 'done') {
     // What the kit said at the end: its summary on stdout, or its last lines when it writes only to stderr.

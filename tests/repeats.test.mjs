@@ -296,6 +296,30 @@ test('an identical call after one whose wait ended in an error continues that jo
   }
 }));
 
+// A service with a backend of its own may answer with a state makersmcp does not know, as queued. The call then ends without the job's
+// result, so an identical one asks for that job again and starts no second one.
+test('an identical call after one told of a state makersmcp does not know continues that job, instead of starting a second', onMockClock(async () => {
+  const service = new Service();
+  const session = await connect({ backend: service.backend(newUser()) });
+  try {
+    const first = call(session.client);
+    await until(() => service.waiters.get('job1')?.size === 1);
+    service.end('job1', 'queued');
+    assert.match(text(await first), /^Fake make: job job1 is in a state makersmcp does not know \(`queued`\)/);
+    const again = await call(session.client);
+    assert.match(text(again), /^This call continued job job1, [^\n]+\n\nFake make: job job1 is in a state makersmcp does not know \(`queued`\)/);
+    assert.equal(service.started.length, 1);
+    service.jobs.get('job1').status = 'running';
+    const last = call(session.client);
+    await until(() => service.waiters.get('job1')?.size === 1);
+    service.end('job1');
+    assert.equal(resultFacts(await last).status, 'done');
+    assert.equal(service.started.length, 1);
+  } finally {
+    await session.close();
+  }
+}));
+
 // A start that ended in an error gave no job, so the call leaves the ledger nothing to continue.
 test('a call whose start ended in an error leaves the ledger no job to continue', async () => {
   const { startLedger, callKey } = await import('../dist/repeats.js');

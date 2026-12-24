@@ -8,7 +8,7 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
-  continuedResult, DOC_END, FAILURE_END, FIRST_TEXT, LINKS_BUDGET, MAX_LISTED, NAMES_BUDGET, RESULT_BUDGET, SITE_END, SUMMARY_END,
+  continuedResult, DOC_END, FAILURE_END, FAILURE_NOTE, FIRST_TEXT, LINKS_BUDGET, MAX_LISTED, NAMES_BUDGET, RESULT_BUDGET, SITE_END, SUMMARY_END,
 } from '../dist/results.js';
 import { createMcpServer, loadKitDefinitions, RESULT_FACTS, resultFacts } from '../dist/server.js';
 
@@ -128,21 +128,29 @@ test('what the facts of a job say, its text says too, so an assistant that gets 
   }
 });
 
-// Every kit puts a run's files in place once it has ended well. cancel_job used to say that files already saved stay where they are,
-// and the kit's own word that nothing was saved was in the facts alone, so an assistant told its user to look for files.
-test('a canceled job says that it saved nothing, with the kit\'s last words, and names its files\' folder only where the run had ended', async () => {
+// Every kit puts a run's files in place once it has ended well, so a run that is stopped has most often saved none, and cancel_job
+// used to send the user to look for files. The stop can also come right after they were put there.
+test('a canceled job says which files it had saved when it was stopped, or that it saved none, with the kit\'s last words', async () => {
   const canceled = async (where, over) => {
     let said;
     await connected(where, [{ ...STATES.canceled, ...over }], async (client) => { said = text(await client.callTool({ name: 'cancel_job', arguments: { job_id: 'job_6' } })); });
     return said;
   };
   const words = "The kit's last words: `fakekit: stopped. Nothing was saved.`";
-  assert.equal(await canceled('local', {}), `## Fake make: canceled after 12 s\n\n${words}\n\nIt saved no files: a canceled run leaves /home/me/fake as it was.\n\nJob ID: job_6`);
-  assert.equal(await canceled('local', { exitCode: 0, lastLine: undefined }), '## Fake make: canceled after 12 s\n\nIt had ended before it was stopped, so its files may be in /home/me/fake.\n\nJob ID: job_6');
+  assert.equal(await canceled('local', { files: [] }), `## Fake make: canceled after 12 s\n\n${words}\n\nIt saved no files in /home/me/fake.\n\nJob ID: job_6`);
+  const saved = [{ path: 'REPORT.md', bytes: 120 }, { path: 'logo.svg', bytes: 2048 }];
+  assert.equal(await canceled('local', { files: saved, lastLine: undefined }), [
+    '## Fake make: canceled after 12 s', 'Job ID: job_6', 'It had saved these files when it was stopped.', 'Folder: /home/me/fake', '- REPORT.md (120 B)\n- logo.svg (2.0 KB)',
+  ].join('\n\n'));
+  // A folder that could not be read whole may hold more than the look found.
+  const unread = 'makersmcp could not read /home/me/fake/parts, so files there are not listed.';
+  assert.equal(await canceled('local', { files: [], unread }), `## Fake make: canceled after 12 s\n\n${words}\n\nJob ID: job_6\n\nFolder: /home/me/fake\n\nNo files.\n\n${unread}`);
+  // Nobody looked, as with a kit that a launcher started and may still be ending.
+  assert.equal(await canceled('local', {}), `## Fake make: canceled after 12 s\n\n${words}\n\nIf it saved any files before it was stopped, they are in /home/me/fake.\n\nJob ID: job_6`);
   assert.equal(await canceled('local', { folder: undefined }), `## Fake make: canceled after 12 s\n\n${words}\n\nJob ID: job_6`);
   assert.equal(await canceled('hosted', {}), `## Fake make: canceled after 12 s\n\n${words}\n\nIt keeps no files.\n\nJob ID: job_6`);
   for (const [where, description] of [
-    ['local', 'Stops a running job and the browser or ffmpeg it started. It saves no files, and its folder stays as it was.'],
+    ['local', 'Stops a running job and the browser or ffmpeg it started. Its result lists the files it had saved by then, most often none.'],
     ['hosted', 'Stops a running job. It keeps no files.'],
   ]) {
     await connected(where, [], async (client) => {
@@ -233,11 +241,11 @@ test('a job on a server lists every link that fits, past the forty files a list 
   const some = await answerOf('hosted', { ...LINKS, files: long });
   assert.ok(some.lines.length > 100 && some.lines.length < 110, `${some.lines.length} files`);
   assert.deepEqual(some.lines, long.slice(0, some.lines.length).map(file => `- ${file.path} (10 B): ${file.url}`));
-  assert.deepEqual(some.more, [String(200 - some.lines.length), `, each with its link on the account page, ${PAGE}: ${long.slice(some.lines.length).map(file => file.path).join(', ')}`]);
+  assert.deepEqual(some.more, [String(200 - some.lines.length), `, each with its link on the account page, ${PAGE}: ${long.slice(some.lines.length).map(file => `\`${file.path}\``).join(', ')}`]);
   assert.ok(some.lines.join('\n').length <= LINKS_BUDGET);
   // A service that gives no such page says no more than it knows, and names past their own room are counted.
   const nowhere = await answerOf('hosted', { ...LINKS, files: linked(many(200, n => `shots/${'a-long-page-name-'.repeat(9)}${n}.png`)) }, null);
-  assert.match(nowhere.more[1], /^, whose links did not fit here: shots\/a-long-page-name-.*\.png and \d+ others$/);
+  assert.match(nowhere.more[1], /^, whose links did not fit here: `shots\/a-long-page-name-.*\.png` and \d+ others$/);
   assert.ok(nowhere.more[1].length < NAMES_BUDGET + 100);
 
   // Notes as long as a real job's keep their end, which stands nowhere else in the answer, and the links past the fortieth give way.
@@ -253,6 +261,26 @@ test('a job on a server lists every link that fits, past the forty files a list 
   const here = await answerOf('local', { files: many(130, short) });
   assert.deepEqual([here.lines.length, here.more], [MAX_LISTED, ['90', '']]);
   assert.ok(here.said.includes('/home/me/fake'), 'the folder, which has them all');
+});
+
+// A report longer than its room ends in "read the FORMATS.md link above", and reframe_video for all twelve places lists 45 files before it.
+test('a file the answer sends to by its name is among the first forty, however many come before it', async () => {
+  const covers = Array.from({ length: 45 }, (_, i) => `cover-${String(i + 1).padStart(2, '0')}.jpg`);
+  const next = { done: ['Look at {name:look-1.png} first.'] };
+  const definition = { ...fakekit, tools: fakekit.tools.map(tool => (tool.name === 'fake_make' ? { ...tool, writes: ['cover-*.jpg', 'look-*.png', 'REPORT.md'], next, hostedNext: next } : tool)) };
+  for (const where of ['local', 'hosted']) {
+    const files = [...covers, 'look-1.png', 'look-2.png', 'REPORT.md'].map(name => ({ path: name, bytes: 10, ...(where === 'hosted' ? { url: linkOf('fake', name) } : {}) }));
+    const view = job('job_9', { ...(where === 'hosted' ? LINKS : {}), files, docs: [{ name: 'REPORT.md', text: 'A line of the report.\n'.repeat(3000) }] });
+    await connected(where, [view], async (client) => {
+      const answer = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job_9' } });
+      const said = text(answer);
+      if (where === 'hosted') assert.ok(said.includes('(cut here: read the REPORT.md link above for the rest)'), said.slice(-200));
+      assert.ok(said.includes('Next: Look at look-1.png first.'), said.slice(0, 200));
+      const listed = said.split('\n').flatMap(line => /^- (.+) \(10 B\)/.exec(line)?.[1] ?? []);
+      assert.deepEqual(listed.slice(0, MAX_LISTED), [...covers.slice(0, 38), 'look-1.png', 'REPORT.md'], where);
+      assert.deepEqual(resultFacts(answer).files.map(file => file.path), [...covers.slice(0, 38), 'look-1.png', 'REPORT.md', ...covers.slice(38), 'look-2.png'], where);
+    }, [definition]);
+  }
 });
 
 // check_voice's report ends with 17,600 letters on how it measures, the same for every track: up to 0.2.12 they were in the text that
@@ -314,6 +342,30 @@ test('a long answer is two texts, and the first has what the assistant needs at 
     assert.equal(continued.content.length, 2);
     assert.ok(Buffer.byteLength(continued.content[0].text) <= 8192);
     assert.ok(continued.content[0].text.startsWith('This call continued job ') && continued.content[0].text.endsWith(answer.content[0].text));
+  }
+});
+
+// A render that fails late gives thousands of letters of its progress with its reason, and VS Code would show its model none of them.
+test('a failed job\'s long answer is two texts too, and a short one is one', async () => {
+  const next = { failed: ['Give another url.'] };
+  const definition = { ...fakekit, tools: fakekit.tools.map(tool => (tool.name === 'fake_make' ? { ...tool, next, hostedNext: next } : tool)) };
+  const answerOf = async (where, failure) => {
+    let answer;
+    await connected(where, [{ ...STATES.failed, exitCode: 3, failure }], async (client) => {
+      answer = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job_5' } });
+    }, [definition]);
+    assert.equal(answer.isError, true);
+    return answer.content.map(item => item.text);
+  };
+  for (const where of ['local', 'hosted']) {
+    const [short, ...none] = await answerOf(where, 'fakekit: no page at that address');
+    assert.deepEqual(none, []);
+    assert.ok(short.startsWith('## Fake make: failed after 12 s (exit code 3)\n\nNext: Give another url.\n\n') && short.endsWith(`\n${FAILURE_END}\n\nJob ID: job_5`), short);
+    const long = `${'Frame 12 of 900 drawn.\n'.repeat(600)}fakekit: the disk has no room left`;
+    const [first, second, ...more] = await answerOf(where, long);
+    assert.deepEqual(more, []);
+    assert.equal(first, '## Fake make: failed after 12 s (exit code 3)\n\nNext: Give another url.\n\nJob ID: job_5\n\n');
+    assert.equal(second, `${FAILURE_NOTE}\n\`\`\`text\n${long}\n\`\`\`\n${FAILURE_END}`);
   }
 });
 

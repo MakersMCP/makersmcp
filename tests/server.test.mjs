@@ -3214,6 +3214,30 @@ test('cancel_job stops a running job', async () => {
   });
 });
 
+// A stop can come right after a kit put its files in place: 11 of 36 real runs stopped the moment their files were there answered that
+// they had saved none.
+test('a canceled job lists the files that were in place when it was stopped, never those of an earlier run there', async () => {
+  await withClient({}, async (client, outDir) => {
+    const cancel = async (url, ready = () => true) => {
+      const { job_id: id } = resultFacts(await client.callTool({ name: 'fake_make', arguments: { url, out_dir: 'film', wait_seconds: 0 } }));
+      assert.ok(await until(ready), url);
+      return client.callTool({ name: 'cancel_job', arguments: { job_id: id } });
+    };
+    const film = path.join(outDir, 'film');
+    assert.equal(resultFacts(await ranToEnd(client, 'fake_make', { url: 'https://first.example.com', out_dir: 'film' })).status, 'done');
+    const none = await cancel('https://slow.example.com');
+    assert.deepEqual([resultFacts(none).status, resultFacts(none).files], ['canceled', []]);
+    assert.ok(text(none).includes(`\n\nIt saved no files in ${film}.\n\nJob ID: `), text(none));
+
+    // This one writes a file and runs on until it is stopped.
+    const some = await cancel('https://tree.example.com', () => existsSync(path.join(film, 'pids.json')));
+    assert.deepEqual([resultFacts(some).status, resultFacts(some).files.map(file => file.path)], ['canceled', ['pids.json']]);
+    assert.match(text(some), /\n\nJob ID: \S+\n\nIt had saved these files when it was stopped\.\n\nFolder: [^\n]+film\n\n- pids\.json \(\d+ B\)$/);
+    const listed = text(await client.callTool({ name: 'list_jobs', arguments: {} })).split('\n').filter(line => /fake_make, canceled/.test(line));
+    assert.deepEqual(listed.map(line => /, (\d+ files?), /.exec(line)?.[1]), ['1 file', undefined]);
+  });
+});
+
 test('a failed check is a normal result with passed false', async () => {
   await withClient({}, async client => {
     const bad = await client.callTool({ name: 'fake_check', arguments: { url: 'https://bad.example.com' } });
