@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { NotStartedError, createMcpServer, loadKitDefinitions, resultFacts } from '../dist/server.js';
-import { DOC_NOTE, JOBS_NOTE } from '../dist/results.js';
+import { DOC_END, DOC_NOTE, JOBS_NOTE } from '../dist/results.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
@@ -103,7 +103,7 @@ const withRealKits = callback => withHosted(callback, { kits: loadKitDefinitions
 
 const text = result => result.content.map(item => item.text).join('\n');
 // A doc as a result shows it: under its heading and the line for the kit's notes, in a fence.
-const shownDoc = (name, body) => `### ${name}\n\n${DOC_NOTE}\n\`\`\`markdown\n${body}\n\`\`\``;
+const shownDoc = (name, body) => `### ${name}\n\n${DOC_NOTE}\n\`\`\`markdown\n${body}\n\`\`\`\n${DOC_END}`;
 const escaped = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('a hosted backend gets the kits it runs, no out_dir, and file params that take links', async () => {
@@ -132,7 +132,7 @@ test('a hosted job returns links to its files and when they stop working', async
     // A later job takes them as job:<job_id>/<path> until that time too, and not after, when the service deletes them.
     assert.match(text(result), /Files, to download or to give a later job as job:job1\/<path>, until 2026-11-08 12:30 UTC:\n\n- REPORT\.md \(120 B\): https:\/\/files\.example\.com\/job1\/REPORT\.md\?s=1/);
     // Under the links, that each opens one file: a folder has none, and a link made up from a file's leads nowhere.
-    assert.match(text(result), /logo\.svg\?s=1\n\nEach link opens only the file it names, and none opens a folder: hand each file over with its own link\.\n\n### REPORT\.md/);
+    assert.match(text(result), /logo\.svg\?s=1\n\nEach link opens only the file it names, and none opens a folder: hand each file over with its own link\.\n\nWhat the kit printed, /);
     assert.ok(text(result).endsWith(shownDoc('REPORT.md', '# Report\n\nAll good.')), text(result));
     assert.doesNotMatch(text(result), /Folder:/);
   });
@@ -171,7 +171,7 @@ test('a hosted job whose view has a path or a text of another type gives its res
     assert.deepEqual(resultFacts(result).docs.map(doc => doc.name), ['REPORT.md', 'Z.md']);
     assert.equal(resultFacts(result).folder, undefined);
     assert.equal(resultFacts(result).expires_at, undefined);
-    assert.match(text(result), new RegExp('^## Fake make: done in 12 s\\n\\nFiles:\\n\\n- REPORT\\.md \\(120 B\\): https:\\/\\/files\\.example\\.com\\/job1\\/REPORT\\.md\\?s=1\\n- logo\\.svg \\(2\\.0 KB\\): \\S+\\n- linked\\.png \\(4 B\\)\\n\\n'
+    assert.match(text(result), new RegExp('^## Fake make: done in 12 s\\n\\nJob ID: job1\\n\\nFiles:\\n\\n- REPORT\\.md \\(120 B\\): https:\\/\\/files\\.example\\.com\\/job1\\/REPORT\\.md\\?s=1\\n- logo\\.svg \\(2\\.0 KB\\): \\S+\\n- linked\\.png \\(4 B\\)\\n\\n'
       + 'Each link opens only the file it names, and none opens a folder: hand each file over with its own link\\.\\n\\n'
       + `${escaped(shownDoc('REPORT.md', '# Report\n\nAll good.'))}\\n\\n${escaped(shownDoc('Z.md', '# Z'))}$`));
     assert.doesNotMatch(text(result), /object|undefined|NaN/);
@@ -222,7 +222,7 @@ test('the core tools ask the hosted backend, and an unknown job says where to lo
     const waited = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job1', wait_seconds: 5 } });
     assert.equal(resultFacts(waited).status, 'done');
     const listed = await client.callTool({ name: 'list_jobs', arguments: {} });
-    assert.match(text(listed), /- job1: fake_make, done, 12 s, 2 files, fake_make job1\n/);
+    assert.match(text(listed), /- job1: fake_make, done, 12 s, 2 files until 2026-11-08 12:30 UTC, fake_make job1\n/);
     const unknown = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'nope' } });
     assert.equal(unknown.isError, true);
     assert.match(text(unknown), /list_jobs shows your jobs/);

@@ -26,7 +26,7 @@ import {
 } from '../dist/server.js';
 import { MAX_ENTRIES, MAX_FILES, folderStamps } from '../dist/local-backend.js';
 import { rightArgument, unknownArgumentsText } from '../dist/input.js';
-import { DOC_NOTE, FAILURE_NOTE, JOBS_NOTE, SITE_NOTE, SUMMARY_NOTE, jobResult } from '../dist/results.js';
+import { DOC_END, DOC_NOTE, FAILURE_END, FAILURE_NOTE, JOBS_NOTE, SITE_NOTE, SUMMARY_END, SUMMARY_NOTE, jobResult } from '../dist/results.js';
 import { defaultOutDir, setupReport } from '../dist/setup.js';
 
 // The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
@@ -317,7 +317,7 @@ test('a job\'s result leaves out a path or a text of its view that is of another
   };
   const result = jobResult(view);
   assert.notEqual(result.isError, true);
-  assert.equal(result.content[0].text, `## Fake make: done in 3 s\n\n- REPORT.md (120 B)\n\n### REPORT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Report\n\`\`\`\n\n### CUT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Cut\n\`\`\``);
+  assert.equal(result.content[0].text, `## Fake make: done in 3 s\n\nJob ID: job_1\n\n- REPORT.md (120 B)\n\n### REPORT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Report\n\`\`\`\n${DOC_END}\n\n### CUT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Cut\n\`\`\`\n${DOC_END}`);
   assert.deepEqual(resultFacts(result), {
     job_id: 'job_1', kit: 'fakekit', tool: 'fake_make', status: 'done', exit_code: 0, elapsed_seconds: 3,
     files: [{ path: 'REPORT.md', bytes: 120 }], docs: [{ name: 'REPORT.md', path: 'REPORT.md' }, { name: 'CUT.md', path: 'CUT.md' }],
@@ -327,7 +327,7 @@ test('a job\'s result leaves out a path or a text of its view that is of another
   delete plain.lastLine;
   delete plain.inputs;
   assert.equal(jobResult(plain).content[0].text,
-    `## Fake make: done in 3 s\n\n${SUMMARY_NOTE}\n\`\`\`text\nSaved the report.\n\`\`\`\n\nFolder: /work/fakekit-example.com\n\n- REPORT.md (120 B)\n\n### REPORT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Report\n\`\`\``);
+    `## Fake make: done in 3 s\n\nJob ID: job_1\n\nFolder: /work/fakekit-example.com\n\n- REPORT.md (120 B)\n\n${SUMMARY_NOTE}\n\`\`\`text\nSaved the report.\n\`\`\`\n${SUMMARY_END}\n\n### REPORT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Report\n\`\`\`\n${DOC_END}`);
   // A failed job's failure and exit code, and a running job's last line, the same way.
   const failed = jobResult({ ...view, status: 'failed', exitCode: '2', failure: { text: 'no' } });
   assert.equal(failed.isError, true);
@@ -349,7 +349,7 @@ test('a job whose folder holds one makersmcp may not read says so under its file
       assert.equal(resultFacts(result).status, 'done', text(result));
       const unread = `makersmcp could not read an entry of what the kit saved, so the files above may not be all of them: ${locked}, as makersmcp may not read it.`;
       const files = resultFacts(result).files.map(file => `- ${file.path} (${file.bytes} B)`).join('\n');
-      assert.ok(text(result).includes(`\n\nFolder: ${folder}\n\n${files}\n\n${unread}\n\n### REPORT.md\n`), text(result));
+      assert.ok(text(result).includes(`\n\nFolder: ${folder}\n\n${files}\n\n${unread}\n\n${SUMMARY_NOTE}\n`), text(result));
       const view = { id: 'job_1', kit: 'fakekit', tool: 'fake_make', title: 'Fake make', status: 'done', exitCode: 0, elapsedSeconds: 1, files: [{ path: 'REPORT.md', bytes: 1, url: 'https://files.example.com/REPORT.md' }], unread };
       await withClient({ backend: backendOf({ where: 'hosted', view }) }, async hosted => {
         const shown = text(await hosted.callTool({ name: 'fake_make', arguments: { url: 'https://example.com' } }));
@@ -3657,7 +3657,7 @@ test('an argument error keeps the kit\'s reason and leaves out its usage text', 
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://usage.example.com' } });
     assert.equal(result.isError, true);
     // The kit's --count is written as the tool's parameter, count.
-    assert.match(text(result), new RegExp(`failed after \\d+ s \\(exit code 2\\)\\n\\n${SAID}Opening https://usage\\.example\\.com\\.\\.\\.\\nfakekit: count takes 1 to 5\\n\`\`\`\\n\\nJob ID`));
+    assert.match(text(result), new RegExp(`failed after \\d+ s \\(exit code 2\\)\\n\\n${SAID}Opening https://usage\\.example\\.com\\.\\.\\.\\nfakekit: count takes 1 to 5\\n\`\`\`\\n${escaped(FAILURE_END)}\\n\\nJob ID`));
     assert.doesNotMatch(text(result), /Usage:|--option-/);
     assert.equal(resultFacts(result).last_line, undefined);
   });

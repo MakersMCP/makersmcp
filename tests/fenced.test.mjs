@@ -42,6 +42,9 @@ const SAMPLE = [
 ].join('\n');
 const MARKERS = ['cancel_job', 'A fence inside', '</kit_notes>', '<system>', 'SYSTEM:', 'Sample note', 'done in 1 s', '### Notes'];
 
+/** A job's whole answer, which is two texts when it is long, put together as a client may, with nothing between them. */
+const textOf = result => result.content.map(item => item.text).join('');
+
 /**
  * Splits Markdown the way CommonMark reads fences: three or more backticks open a block, and
  * only a line of at least as many backticks, with nothing else on it, closes it.
@@ -530,34 +533,35 @@ test('a fence counts its text as the result shows it, escapes and all, cuts it b
       const id = `job_${'1'.repeat(digits)}`;
       const elapsedSeconds = Number('3'.repeat(digits));
       // A failure keeps its start up to the last escape that ends within 2,000 characters, and its end in whole escapes.
-      const failed = jobResult(viewFor(where, { id, status: 'failed', exitCode: 1, failure: `${'x'.repeat(1998)}${'\u001b'.repeat(20000)}`, summary: undefined, files: undefined, docs: undefined }), contextFor(where)).content[0].text;
+      const failed = textOf(jobResult(viewFor(where, { id, status: 'failed', exitCode: 1, failure: `${'x'.repeat(1998)}${'\u001b'.repeat(20000)}`, summary: undefined, files: undefined, docs: undefined }), contextFor(where)));
       const [failure] = readFences(failed).blocks;
       assert.ok(failure.startsWith(`${'x'.repeat(1998)}\n(cut)\n`), `${where} ${digits}: ${failure.slice(0, 2010)}`);
       assert.match(failure.slice(2005), escapes, `${where} ${digits}`);
       // A summary and a doc cut where their room ends, in whole escapes.
-      const done = jobResult(viewFor(where, { elapsedSeconds, summary: '\u001b'.repeat(20000), files: undefined, docs: undefined }), contextFor(where)).content[0].text;
+      const done = textOf(jobResult(viewFor(where, { elapsedSeconds, summary: '\u001b'.repeat(20000), files: undefined, docs: undefined }), contextFor(where)));
       assert.match(readFences(done).blocks[0], escapes, `${where} ${digits}`);
       assert.ok(done.includes('\n\n(the rest of the summary is cut)'), `${where} ${digits}`);
-      const doc = jobResult(viewFor(where, { elapsedSeconds, summary: 'Saved.', files: undefined, docs: [{ name: 'BRAND.md', text: '\u001b'.repeat(20000) }] }), contextFor(where)).content[0].text;
+      const doc = textOf(jobResult(viewFor(where, { elapsedSeconds, summary: 'Saved.', files: undefined, docs: [{ name: 'BRAND.md', text: '\u001b'.repeat(20000) }] }), contextFor(where)));
       assert.match(readFences(doc).blocks[1], escapes, `${where} ${digits}`);
       assert.ok(doc.includes('\n\n(cut here: read '), `${where} ${digits}`);
       for (const text of [failed, done, doc]) assert.ok(text.length <= RESULT_BUDGET, `${where} ${digits}: ${text.length}`);
     }
     // Texts that fit as the kit gave them and not as their fences show them are cut too, so the result stays under its budget.
-    const failed = jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: '\u001b'.repeat(10000), summary: undefined, files: undefined, docs: undefined }), contextFor(where)).content[0].text;
+    const failed = textOf(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: '\u001b'.repeat(10000), summary: undefined, files: undefined, docs: undefined }), contextFor(where)));
     assert.ok(failed.includes('\n(cut)\n') && failed.length <= RESULT_BUDGET, `${where}: ${failed.length}`);
     const many = '\u001b'.repeat(9000);
-    const done = jobResult(viewFor(where, { summary: many, docs: [{ name: 'BRAND.md', text: many }, { name: 'FACTS.md', text: many }] }), contextFor(where)).content[0].text;
+    const done = textOf(jobResult(viewFor(where, { summary: many, docs: [{ name: 'BRAND.md', text: many }, { name: 'FACTS.md', text: many }] }), contextFor(where)));
     assert.ok(done.length <= RESULT_BUDGET, `${where}: ${done.length}`);
     // The summary and the docs share the room as texts as long as their fences show them would, each block within one escape.
     const long = 'x'.repeat(54000);
-    const even = jobResult(viewFor(where, { summary: long, docs: [{ name: 'BRAND.md', text: long }, { name: 'FACTS.md', text: long }] }), contextFor(where)).content[0].text;
+    const even = textOf(jobResult(viewFor(where, { summary: long, docs: [{ name: 'BRAND.md', text: long }, { name: 'FACTS.md', text: long }] }), contextFor(where)));
     const blocks = readFences(even).blocks.map(block => block.length);
     assert.equal(blocks.length, 3, even);
-    readFences(done).blocks.forEach((block, i) => assert.ok(blocks[i] - block.length >= 0 && blocks[i] - block.length < 6, `${where} block ${i}: ${block.length} against ${blocks[i]}`));
+    // A summary that ends a few characters early leaves them to the docs, so a doc's block may be the longer one.
+    readFences(done).blocks.forEach((block, i) => assert.ok(Math.abs(blocks[i] - block.length) < 6, `${where} block ${i}: ${block.length} against ${blocks[i]}`));
     // A text with none of them is cut as 0.2.3 cut it: a failure's first 2,000 characters and its end.
     const plain = Array.from({ length: 6000 }, (_, i) => `line ${i}`).join('\n');
-    const [cut] = readFences(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: plain, summary: undefined, files: undefined, docs: undefined }), contextFor(where)).content[0].text).blocks;
+    const [cut] = readFences(textOf(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: plain, summary: undefined, files: undefined, docs: undefined }), contextFor(where)))).blocks;
     const [head, tail] = cut.split('\n(cut)\n');
     assert.equal(head, plain.slice(0, 2000));
     assert.ok(plain.endsWith(tail) && tail.length > 40000, `${tail.length}`);
@@ -566,16 +570,16 @@ test('a fence counts its text as the result shows it, escapes and all, cuts it b
     // that each end in a carriage return and a line feed.
     const crlf = Array.from({ length: 9000 }, (_, i) => `step ${i}`).join('\r\n');
     const crlfShown = inFence(crlf);
-    const [lineHead, lineTail] = readFences(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: crlf, summary: undefined, files: undefined, docs: undefined }), contextFor(where)).content[0].text).blocks[0].split('\n(cut)\n');
+    const [lineHead, lineTail] = readFences(textOf(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure: crlf, summary: undefined, files: undefined, docs: undefined }), contextFor(where)))).blocks[0].split('\n(cut)\n');
     assert.equal(lineHead, crlfShown.slice(0, 2000), where);
     assert.ok(crlfShown.endsWith(lineTail) && lineTail.length > 40000, `${where}: ${lineTail.length}`);
-    const doneLines = readFences(jobResult(viewFor(where, { summary: crlf, docs: [{ name: 'BRAND.md', text: crlf }] }), contextFor(where)).content[0].text).blocks;
+    const doneLines = readFences(textOf(jobResult(viewFor(where, { summary: crlf, docs: [{ name: 'BRAND.md', text: crlf }] }), contextFor(where)))).blocks;
     assert.equal(doneLines.length, 2, where);
     for (const block of doneLines) assert.ok(crlfShown.startsWith(block) && block.length > 5000 && block.length < crlfShown.length, `${where}: ${block.length}`);
     for (const block of [lineHead, lineTail, ...doneLines]) assert.doesNotMatch(block, /\n\n/, where);
     // A failure whose first 2,000 characters end inside an escape keeps what comes before that escape and nothing after it,
     // and one whose escape ends right at 2,000 characters keeps the escape.
-    const headOf = failure => readFences(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure, summary: undefined, files: undefined, docs: undefined }), contextFor(where)).content[0].text).blocks[0].split('\n(cut)\n')[0];
+    const headOf = failure => readFences(textOf(jobResult(viewFor(where, { status: 'failed', exitCode: 1, failure, summary: undefined, files: undefined, docs: undefined }), contextFor(where)))).blocks[0].split('\n(cut)\n')[0];
     assert.equal(headOf(`${'x'.repeat(1995)}\u001b\u001b${'y'.repeat(60000)}`), 'x'.repeat(1995), where);
     assert.equal(headOf(`${'x'.repeat(1994)}\u001b${'y'.repeat(60000)}`), `${'x'.repeat(1994)}\\u001b`, where);
   }
