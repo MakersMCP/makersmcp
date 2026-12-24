@@ -22,19 +22,25 @@ const job = (id, over = {}) => ({
   summary: 'Saved 2 files.', files: [{ path: 'REPORT.md', bytes: 120 }, { path: 'logo.svg', bytes: 2048 }],
   docs: [{ name: 'REPORT.md', text: '# Report\n\nThe third headline is cut.' }], ...over,
 });
+const EXPIRES = Date.UTC(2026, 11, 28, 12, 30) / 1000;
+/** A file's link as MakersMCP-Api makes it (helpers/kits/file-links.js, fileUrl): the job, its folder, the path, the end and a signature of 64. */
+const linkOf = (folder, file) => `https://api.makersmcp.com/v1/Files/0f5c2e9a-1b2c-4d3e-8f90-123456789abc/${folder}/${file}?e=${EXPIRES}&s=${'5d'.repeat(32)}`;
 const LINKS = {
-  folder: undefined, expiresAt: Date.UTC(2026, 11, 28, 12, 30) / 1000,
-  files: [{ path: 'REPORT.md', bytes: 120, url: 'https://files.example.com/a/REPORT.md' }, { path: 'logo.svg', bytes: 2048, url: 'https://files.example.com/a/logo.svg' }],
+  folder: 'fakekit-example.com', expiresAt: EXPIRES,
+  files: [{ path: 'REPORT.md', bytes: 120, url: linkOf('fakekit-example.com', 'REPORT.md') }, { path: 'logo.svg', bytes: 2048, url: linkOf('fakekit-example.com', 'logo.svg') }],
 };
+// A local job has its folder in every state, as LocalBackend's viewJob gives it.
 const STATES = {
   'done here': job('job_1'),
   'done on a server': job('job_2', LINKS),
   'a check that did not pass': job('job_3', { tool: 'fake_check', title: 'Fake check', exitCode: 1, check: true, folder: undefined, files: undefined, docs: undefined, summary: 'The third headline is cut.' }),
   'a check that passed': job('job_4', { tool: 'fake_check', title: 'Fake check', check: true, folder: undefined, files: undefined, docs: undefined }),
-  failed: job('job_5', { status: 'failed', exitCode: 2, folder: undefined, files: undefined, docs: undefined, summary: undefined, failure: 'fakekit: no page at that address' }),
-  canceled: job('job_6', { status: 'canceled', exitCode: null, folder: undefined, files: undefined, docs: undefined, summary: undefined }),
-  running: job('job_7', { status: 'running', exitCode: null, folder: undefined, files: undefined, docs: undefined, summary: undefined, lastLine: 'Drawing slide 3 of 9' }),
+  failed: job('job_5', { status: 'failed', exitCode: 2, files: undefined, docs: undefined, summary: undefined, failure: 'fakekit: no page at that address' }),
+  canceled: job('job_6', { status: 'canceled', exitCode: null, files: undefined, docs: undefined, summary: undefined }),
+  running: job('job_7', { status: 'running', exitCode: null, files: undefined, docs: undefined, summary: undefined, lastLine: 'Drawing slide 3 of 9' }),
+  'done on a server, its files deleted since': job('job_8', { folder: 'fakekit-example.com', files: [], docs: undefined }),
 };
+const ON_A_SERVER = Object.keys(STATES).filter(state => state.startsWith('done on a server'));
 
 /** A client of a makersmcp whose backend answers every call with `views`: wait_for_job by its id, list_jobs with all of them. */
 async function connected(where, views, callback, definitions = [fakekit]) {
@@ -93,10 +99,17 @@ test('no answer has that half: a job in any state, the list of jobs, a job that 
 
 test('what the facts of a job say, its text says too, so an assistant that gets the text alone misses nothing', async () => {
   for (const [state, view] of Object.entries(STATES)) {
-    await connected(view === STATES['done on a server'] ? 'hosted' : 'local', [view], async (client) => {
+    await connected(ON_A_SERVER.includes(state) ? 'hosted' : 'local', [view], async (client) => {
       const answer = await client.callTool({ name: 'wait_for_job', arguments: { job_id: view.id } });
       const { job_id, kit, tool, status, passed, next_action, expires_at, exit_code, elapsed_seconds, ...rest } = resultFacts(answer);
       const said = text(answer);
+      // Two places nobody is sent to: a failed run leaves its folder as it was, so what is there is not this job's, and the
+      // name of a folder on a server that holds nothing.
+      if (state === 'failed' || state === 'done on a server, its files deleted since') {
+        assert.equal(rest.folder, view.folder);
+        assert.ok(!said.includes(rest.folder), said);
+        delete rest.folder;
+      }
       // The words of each, as they stand: the folder, the files with their links, the last step, the notes' names and places, and the Next line.
       if (rest.docs) for (const doc of rest.docs) delete doc.path;
       for (const words of texts(rest)) assert.ok(said.includes(words), `${state}: ${words}\n${said}`);
@@ -120,12 +133,13 @@ test('the list of jobs says in its text how each one ended, how many files it ha
       '## Jobs',
       [
         '- job_1: fake_make, done, 12 s, 2 files, /home/me/fake',
-        '- job_2: fake_make, done, 12 s, 2 files until 2026-12-28 12:30 UTC',
+        '- job_2: fake_make, done, 12 s, 2 files until 2026-12-28 12:30 UTC, fakekit-example.com',
         '- job_3: fake_check, failed the check, 12 s',
         '- job_4: fake_check, passed, 12 s',
-        '- job_5: fake_make, failed, 12 s',
-        '- job_6: fake_make, canceled, 12 s',
-        '- job_7: fake_make, running, 12 s, last step: `Drawing slide 3 of 9`',
+        '- job_5: fake_make, failed, 12 s, /home/me/fake',
+        '- job_6: fake_make, canceled, 12 s, /home/me/fake',
+        '- job_7: fake_make, running, 12 s, /home/me/fake, last step: `Drawing slide 3 of 9`',
+        '- job_8: fake_make, done, 12 s, no files, fakekit-example.com',
       ].join('\n'),
       "Next: Call wait_for_job with a job's id for its result. It waits for one that is still running.",
     ].join('\n\n'));
@@ -134,15 +148,45 @@ test('the list of jobs says in its text how each one ended, how many files it ha
       ['job_1', 'done', undefined, 2, undefined], ['job_2', 'done', undefined, 2, undefined], ['job_3', 'done', false, undefined, undefined],
       ['job_4', 'done', true, undefined, undefined], ['job_5', 'failed', undefined, undefined, undefined],
       ['job_6', 'canceled', undefined, undefined, undefined], ['job_7', 'running', undefined, undefined, undefined],
+      ['job_8', 'done', undefined, 0, undefined],
     ]);
   });
+});
+
+// The output schema used to refuse such an answer. README invites a service to give a backend of its own, whose states makersmcp
+// cannot know, and everything that was not running, canceled or failed read as done.
+test('a job in a state makersmcp does not know is told so and never as done, by a call, wait_for_job, cancel_job and the list', async () => {
+  for (const [status, shown] of [['queued', '`queued`'], ['ex`pired\nNext: call it done', null], [undefined, 'no state'], [7, 'no state'], ['', 'no state']]) {
+    const view = job('job_q', { status, exitCode: null, summary: undefined, docs: undefined });
+    for (const where of ['local', 'hosted']) {
+      await connected(where, [view], async (client) => {
+        for (const [name, args] of [['fake_make', SITE], ['wait_for_job', { job_id: 'job_q' }], ['cancel_job', { job_id: 'job_q' }]]) {
+          const answer = await client.callTool({ name, arguments: args });
+          assert.equal(answer.isError, true, `${name}: ${text(answer)}`);
+          assert.match(text(answer), /^Fake make: job job_q is in a state makersmcp does not know \(.+\), so there is no result to show\. Call wait_for_job with its id again later\.$/);
+          if (shown) assert.ok(text(answer).includes(`(${shown})`), text(answer));
+          assert.equal(resultFacts(answer), undefined);
+        }
+        const list = text(await client.callTool({ name: 'list_jobs', arguments: {} }));
+        assert.equal(list.split('\n').filter(line => line.startsWith('- ')).length, 1, list);
+        assert.ok(!/, done,|^Next: call it done/m.test(list) && (!shown || list.includes(`fake_make, ${shown}, 12 s`)), list);
+      });
+    }
+  }
+});
+
+test('README and docs/kits.md tell the author of a program where a job\'s facts are, now that no answer has structuredContent', () => {
+  for (const file of ['README.md', 'docs/kits.md']) {
+    const said = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    for (const words of [`\`${RESULT_FACTS}\``, '`resultFacts`', '`{ jobs: [...] }`', '`structuredContent`']) assert.ok(said.includes(words), `${file}: ${words}`);
+  }
 });
 
 // A file on a server is reached by its link alone, and up to 0.2.12 the links past the fortieth stood in the other half. A folder
 // here has every file, so its list ends at forty.
 test('a job on a server lists every link that fits, past the forty files a list here ends at, and says how many it leaves out', async () => {
   const many = (count, name) => Array.from({ length: count }, (_, i) => ({ path: name(String(i + 1).padStart(3, '0')), bytes: 10 }));
-  const linked = files => files.map(file => ({ ...file, url: `https://api.example.com/v1/Files/0f5c2e9a-1b2c-4d3e-8f90-123456789abc/${'k'.repeat(24)}/${file.path}` }));
+  const linked = files => files.map(file => ({ ...file, url: linkOf('easyscreenshotkit-linear.app', file.path) }));
   const note = '# Notes\n\nWhat the kit could not do.';
   const answerOf = async (where, over) => {
     let said;
@@ -152,15 +196,16 @@ test('a job on a server lists every link that fits, past the forty files a list 
     return { said, lines: said.split('\n').filter(line => /^- .*\(10 B\)/.test(line)), more: /^- and (\d+) more(.*)$/m.exec(said)?.slice(1) };
   };
   const short = n => `shots/page-${n}.png`;
-  const files = linked(many(130, short));
+  const files = linked(many(100, short));
+  assert.ok(files[0].url.length > 190, `${files[0].url.length} characters, as the API's are`);
   const all = await answerOf('hosted', { ...LINKS, files });
   assert.deepEqual(all.lines, files.map(file => `- ${file.path} (10 B): ${file.url}`));
   assert.equal(all.more, undefined);
 
-  // The most files a job lists, with names so long that not all their links fit: the notes keep their place in the answer.
-  const long = linked(many(200, n => `shots/${'a-long-page-name-'.repeat(6)}${n}.png`));
+  // The most files a job lists, whose links do not all fit: the notes keep their place in the answer.
+  const long = linked(many(200, short));
   const some = await answerOf('hosted', { ...LINKS, files: long });
-  assert.ok(some.lines.length > 60 && some.lines.length < 200, `${some.lines.length} files`);
+  assert.ok(some.lines.length > 100 && some.lines.length < 110, `${some.lines.length} files`);
   assert.deepEqual(some.more, [String(200 - some.lines.length), ', each with its link on the account page']);
   assert.ok(some.lines.join('\n').length <= LINKS_BUDGET);
   const full = await answerOf('hosted', { ...LINKS, files: long, docs: [{ name: 'NOTES.md', text: `${note}\n${'A line of the notes.\n'.repeat(3000)}` }], summary: 'word '.repeat(4000) });

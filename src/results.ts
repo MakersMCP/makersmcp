@@ -9,8 +9,9 @@ import { fillText, flagWords, inParameterWords, listedTools, TextError, unlisted
 export const MAX_LISTED = 40;
 /**
  * A file with a link is reached by that link alone, so the list of a hosted job goes on past
- * MAX_LISTED with every link that fits in this many characters, which most of the 200 files a job
- * lists do, and says how many it leaves out. The docs share what the list leaves of the result.
+ * MAX_LISTED with every link that fits in this many characters, and says how many it leaves out and
+ * where their links are. A link of makersmcp.com is 200 to 250 characters long, so about 75 to 105 of
+ * the 200 files a job lists have theirs here. The docs share what the list leaves of the result.
  */
 export const LINKS_BUDGET = 24_000;
 /**
@@ -221,6 +222,16 @@ function jobListed(view: JobView) {
   return { ...rest, ...(files ? { file_count: files.length } : {}) };
 }
 
+/**
+ * A state none of makersmcp's own backends gives a job, as a service with a backend of its own may,
+ * like queued: its word in a code span, or that there is none. Nothing for a state makersmcp knows.
+ */
+function stateOf(view: JobView): string | undefined {
+  const status: unknown = view.status;
+  if (status === 'running' || status === 'done' || status === 'failed' || status === 'canceled') return undefined;
+  return isText(status) && status ? codeSpan(status) : 'no state';
+}
+
 /** What list_jobs says under its jobs, so an assistant that lost a call's answer knows how to get it. */
 export const JOBS_NOTE = 'Next: Call wait_for_job with a job\'s id for its result. It waits for one that is still running.';
 
@@ -230,11 +241,12 @@ export function jobsResult(views: JobView[]): CallToolResult {
   const jobs = views.map(shownView);
   const lines = jobs.map((view) => {
     const { passed, file_count: count, folder } = jobListed(view);
-    // Until when a hosted job's files are there, as its result says.
+    // Until when a hosted job's files are there, as its result says, or that it has none, as one whose files were deleted.
     const kept = count && view.expiresAt ? ` until ${until(view.expiresAt)}` : '';
-    const ended = passed === undefined ? view.status : passed ? 'passed' : 'failed the check';
+    const files = count ? `, ${count} file${count === 1 ? '' : 's'}${kept}` : count === 0 && view.status === 'done' ? ', no files' : '';
+    const ended = passed === undefined ? stateOf(view) ?? view.status : passed ? 'passed' : 'failed the check';
     const last = view.status === 'running' && view.lastLine ? `, last step: ${codeSpan(view.lastLine)}` : '';
-    return `- ${view.id}: ${view.tool}, ${ended}, ${view.elapsedSeconds} s${count ? `, ${count} file${count === 1 ? '' : 's'}${kept}` : ''}${folder ? `, ${folder}` : ''}${last}`;
+    return `- ${view.id}: ${view.tool}, ${ended}, ${view.elapsedSeconds} s${files}${folder ? `, ${folder}` : ''}${last}`;
   });
   const text = lines.length ? `## Jobs\n\n${lines.join('\n')}\n\n${JOBS_NOTE}` : 'No jobs yet.';
   return withFacts({ content: [{ type: 'text', text }] }, { jobs: jobs.map(jobListed) });
@@ -571,6 +583,13 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   const nextLine = next ? `Next: ${next}` : '';
   const words = resultFlagWords(context);
   const facts: JobFacts = { ...jobFacts(view), ...(next ? { next } : {}) };
+  // Where a running job saves and a canceled one may have saved, on this machine. A failed one leaves its folder as it was, so its
+  // text does not send anybody there; where a tool's kit file has more to say about it, its Next line does.
+  const folder = view.folder && context?.text.where !== 'hosted' ? `Folder: ${shownPath(view.folder)}` : '';
+
+  // Never told as done: a job in a state of a service's own may not have started.
+  const unknown = stateOf(view);
+  if (unknown) return errorResult(`${view.title}: job ${view.id} is in a state makersmcp does not know (${unknown}), so there is no result to show. Call wait_for_job with its id again later.`);
 
   if (view.status === 'running') {
     const wait = `Call wait_for_job with this job_id to keep waiting. Do not call ${view.tool} again for the same thing: that starts a second job.`;
@@ -580,13 +599,13 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
         text: `## ${view.title}: still running after ${seconds}\n\n`
           // What the kit printed last, on this line only, in a code span it cannot close.
           + (view.lastLine ? `Last step: ${codeSpan(view.lastLine)}\n\n` : '')
-          + `Job ID: ${view.id}\n\nNext: ${wait}`,
+          + `Job ID: ${view.id}\n\n${folder ? `${folder}\n\n` : ''}Next: ${wait}`,
       }],
     }, { ...facts, next: wait });
   }
 
   if (view.status === 'canceled') {
-    return withFacts({ content: [{ type: 'text', text: `## ${view.title}: canceled after ${seconds}\n\nJob ID: ${view.id}` }] }, facts);
+    return withFacts({ content: [{ type: 'text', text: `## ${view.title}: canceled after ${seconds}\n\nJob ID: ${view.id}${folder ? `\n\n${folder}` : ''}` }] }, facts);
   }
 
   if (view.status === 'failed') {
@@ -631,7 +650,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     const use = hosted ? ` or to give a later job as job:${view.id}/<path>,` : '';
     const where = links
       ? `Files${view.expiresAt && view.files.length ? `, to download${use} until ${until(view.expiresAt)}` : ''}:`
-      : view.folder ? `Folder: ${shownPath(view.folder)}` : '';
+      : folder;
     // A job's folder has no link, and one an assistant makes up from a file's leads nowhere.
     const note = view.files.some(file => file.url) ? [LINKS_NOTE] : [];
     // What makersmcp could not read of the files is its own words, on this machine alone, where its own reader wrote them.

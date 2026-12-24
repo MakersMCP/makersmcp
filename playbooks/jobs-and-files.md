@@ -43,7 +43,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 
 ## Listing, cancelling and running several jobs
 
-- `list_jobs` gives one line a job, newest first: its id, tool, status, seconds and folder.
+- `list_jobs` gives one line a job, newest first: its id, tool, how it ended, seconds, how many files it saved, its folder and, while it runs, its last step.
 - `cancel_job` on a job that has ended returns it as it is.
 <!-- local -->
 - `list_jobs` shows the jobs this makersmcp started: those still running, and the last 50 that ended. Jobs end when makersmcp ends, as when the client closes or restarts it. Their ids go with them, and `wait_for_job` then answers "No job <job_id>", but their files stay in their folders.
