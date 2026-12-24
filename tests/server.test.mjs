@@ -276,7 +276,7 @@ test('a docs entry that is neither a name nor { file, site } with a name in file
   assert.deepEqual(docNames({ ...make, docs: { file: 'REPORT.md' } }), []);
   for (const entry of odd) {
     const kit = { ...definitions[0], tools: [{ ...make, docs: [entry] }] };
-    const refused = /fake_make\.docs: each entry is a file in the tool's folder, or \{ "file", "site" \}/;
+    const refused = /fake_make\.docs: each entry is a file in the tool's folder, or \{ "file", "site", "until" \}/;
     assert.throws(() => validateKitDefinition(kit), refused, JSON.stringify(entry));
     assert.throws(() => createMcpServer({ definitions: [kit, definitions[1]], kitPaths: { fakekit: fakekitDir, otherkit: fakekitDir }, outDir: os.tmpdir() }), refused, JSON.stringify(entry));
   }

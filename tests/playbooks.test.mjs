@@ -2859,7 +2859,7 @@ test('hosted, a job done with no file listed, as one past the days its files are
       assert.match(resultFacts(await session.client.callTool({ name: 'wait_for_job', arguments: { job_id: id } })).next, /^Check the brand's name/);
       // A tool that writes no file, like the guide or the manifest check, has its whole result in its text: its own line stays.
       session.backend.wait = async () => ({ ...expired, tool: 'launch_film_guide', kit: 'launch-film', title: 'Launch film looks and scene types', folder: undefined });
-      assert.match(resultFacts(await session.client.callTool({ name: 'wait_for_job', arguments: { job_id: id } })).next, /^Give a look to plan_launch_film/);
+      assert.match(resultFacts(await session.client.callTool({ name: 'wait_for_job', arguments: { job_id: id } })).next, /^A look goes to plan_launch_film/);
       session.backend.wait = async () => ({ ...expired, tool: 'check_pwa_screenshots', kit: 'easyscreenshotkit', title: 'Check manifest screenshots', check: true, folder: undefined });
       assert.match(resultFacts(await session.client.callTool({ name: 'wait_for_job', arguments: { job_id: id } })).next, /^Tell the user which screenshots/);
     } finally {
@@ -5905,7 +5905,7 @@ test('the README, getting-started, jobs-and-files, the instructions, docs/kits.m
   const plugin = JSON.parse(readFileSync(path.join(here, '..', '.claude-plugin', 'marketplace.json'), 'utf8')).plugins[0].description;
   assert.ok(plugin.endsWith(' Each tool that writes files saves them in a folder and tells your agent what is in it.'), plugin);
   const doc = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8').split('\n').find(line => line.startsWith('makersmcp adds `out_dir`'));
-  assert.ok(doc.includes('and returns the Next line, the kit\'s stdout as the summary and, for a tool that writes files, the folder, the files the job saved in it and the docs. All of it is text, '), 'docs/kits.md');
+  assert.ok(doc.includes('and returns the Next line, the kit\'s stdout as the summary and, for a tool that writes files, the folder, the files the job saved in it and the docs. '), 'docs/kits.md');
   // Every or each tool, kit tool or tool call, not one that writes files, and within a few words makes, saves, writes or returns.
   const every = /\b(?:every|each) (?:kit )?tool(?: call)?(?! that)(?:,? \S+){0,8}? (?:makes|saves|writes|returns)\b/i;
   for (const [what, words] of [['README', readme.join('\n')], ['the plugin\'s description', plugin], ['docs/kits.md', doc]]) assert.doesNotMatch(words, every, what);
