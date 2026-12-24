@@ -1,3 +1,4 @@
+import type { GivenFile, SkippedFolder } from './args.js';
 import type { KitDefinition, ToolDefinition } from './kits.js';
 
 // Where kit jobs run. createMcpServer registers the same tools either way: with the
@@ -55,6 +56,16 @@ export interface JobView {
    * of record_demo_video, for a reason that names one (ToolDefinition.refuses).
    */
   inputs?: Record<string, string>;
+  /**
+   * Every file the call gave the kit, those of its lists of files too, each with the parameter that gave it and its place in that
+   * parameter's list, from 1, or null where the parameter takes one file (BuiltCommand.given).
+   */
+  given?: GivenFile[];
+  /**
+   * On this machine, for a job in the next free name of its tool's folder (out.free): the folder of the tool's own name, which was
+   * there already, or with `busy` was another run's as this one was called, so this run has a folder of its own.
+   */
+  skipped?: SkippedFolder;
   docs?: JobDoc[];
   /** A hosted job: when its files and links go away, in unix seconds. */
   expiresAt?: number;

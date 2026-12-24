@@ -4,7 +4,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flagMember, MOST_ITEMS, placed, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
+import { flagMember, MOST_ITEMS, placed, takesItems, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
 import { markerValues, stringsAt } from './places.js';
@@ -43,6 +43,23 @@ export class MissingFileError extends ArgumentError {
   }
 }
 
+/**
+ * A file a call gives the kit: the parameter that gives it, its place in that parameter's list of files, counted from 1, or null
+ * where the parameter takes one file, and its path as the kit gets it.
+ */
+export type GivenFile = [name: string, place: number | null, path: string];
+
+/** The folder of a tool's own name that a call did not get (out.free), and whether it is another run's that is making it, so not said to stay as it is. */
+export interface SkippedFolder {
+  folder: string;
+  busy?: true;
+}
+
+/** A parameter and the place in its list as makersmcp's words name them, like photos, item 7, or the parameter alone for one value. */
+export function placeWords(name: string, place: number | null): string {
+  return place === null ? name : `${name}, item ${place.toLocaleString('en-US')}`;
+}
+
 export interface BuiltCommand {
   /** The kit's command line after its script: for a kit whose input is params, --params - alone. */
   args: string[];
@@ -58,8 +75,17 @@ export interface BuiltCommand {
    * the kit does not pick its folder from a file the call gave (out.otherwise).
    */
   movable: boolean;
-  /** The files the call names, by parameter, as the kit gets them. */
+  /** The files the call names, by parameter, as the kit gets them, but for those of a list of files, which `given` has. */
   inputs: Record<string, string>;
+  /** Every file the call names, those of its lists too, in the order of the parameters and of each list. */
+  given: GivenFile[];
+  /**
+   * For a call whose folder makersmcp chose among the free names (out.free): the call as the kit gets it but for that folder, by
+   * which an identical call that a running job started is told, as each such call is given another folder (LocalBackend).
+   */
+  asked?: string;
+  /** With `asked`, the folder of the tool's own name where that one was taken, so this call got the next free name. */
+  skipped?: SkippedFolder;
   /**
    * The files and folders the kit reads: those the call names, those a JSON file it names
    * points to by a parameter's `reads`, like the pictures of a film.json's clips, read from that
@@ -90,6 +116,11 @@ export interface CommandContext {
    * needs, or undefined for one that is no kit here: for the words that refuse a tool that runs it (usedKitWords).
    */
   held?: (kit: string) => string | undefined;
+  /**
+   * Whether a folder a run would make is taken though nothing may be there yet, as a running job or another call that is about to
+   * start saves in it or in a folder inside it, for a tool that takes the next free name (out.free).
+   */
+  taken?: (folder: string) => boolean;
 }
 
 /** Whether a value is a url as its schema takes it (ADDRESS). */
@@ -528,7 +559,7 @@ function writtenEmpty(value: unknown): boolean {
  */
 function leftOutValue(param: ParamDefinition, value: unknown): boolean {
   return value === undefined || value === null || value === ''
-    || (param.type !== 'list' && param.type !== 'repeat' && writtenEmpty(value));
+    || (!takesItems(param) && writtenEmpty(value));
 }
 
 /**
@@ -543,7 +574,7 @@ function leftOutValue(param: ParamDefinition, value: unknown): boolean {
  * no code of the caller's, so each check and the command read one text, or meet one error, for a value.
  */
 function readValue(param: ParamDefinition, value: unknown): unknown {
-  if (typeof value === 'string' || param.type === 'boolean' || param.type === 'list' || param.type === 'repeat') return value;
+  if (typeof value === 'string' || param.type === 'boolean' || takesItems(param)) return value;
   try {
     return String(value);
   } catch {
@@ -586,8 +617,9 @@ function readCall(tool: ToolDefinition, input: Record<string, unknown>): Record<
     if (value === undefined) continue;
     reading.name = name;
     if (Array.isArray(value)) {
-      read[name] = param.type === 'repeat' ? copiedRepeat(value, param.flag, reading) : copiedJoined(value, new WeakMap(), reading).copy;
-    } else if (param.type === 'list' || param.type === 'repeat') {
+      // The files of a list go to the kit one by one, as a repeat's items do, so they are copied and capped so.
+      read[name] = param.type === 'repeat' || param.type === 'paths' ? copiedRepeat(value, param.flag, reading) : copiedJoined(value, new WeakMap(), reading).copy;
+    } else if (takesItems(param)) {
       read[name] = value;
     } else if (param.type === 'boolean' && value !== null && (typeof value === 'object' || typeof value === 'function')) {
       const text = writtenOnce(value);
@@ -938,12 +970,18 @@ export function tooLongValue(tool: ToolDefinition, input: Record<string, unknown
   const met: ListsMet = { lists: 0 };
   for (const [name, param] of Object.entries(tool.params)) {
     const value = Object.hasOwn(input, name) ? input[name] : undefined;
-    const long = param.type === 'repeat' && Array.isArray(value) ? repeatLongerThanMost(value, param.flag, met) : argumentLongerThanMost(value, met);
+    const long = (param.type === 'repeat' || param.type === 'paths') && Array.isArray(value) ? repeatLongerThanMost(value, param.flag, met) : argumentLongerThanMost(value, met);
     if (long === 'lists') return tooManyListsWords(name);
-    if (long === 'long') return tooLongWords(name, param.type === 'text_or_path');
+    if (long === 'long') return tooLongWords(param.type === 'paths' ? longPlace(name, value) : name, param.type === 'text_or_path');
   }
   const outDir = Object.hasOwn(input, 'out_dir') ? input.out_dir : undefined;
   return typeof outDir === 'string' && longerThanMost(outDir) && takesOutDir(tool, input) ? tooLongWords('out_dir', false) : undefined;
+}
+
+/** The first item of a list of files longer than MOST_VALUE_BYTES, as words name it (placeWords), or the parameter where only the whole list passes a cap. */
+export function longPlace(name: string, value: unknown): string {
+  const at = Array.isArray(value) ? value.findIndex(item => typeof item === 'string' && longerThanMost(item)) : -1;
+  return placeWords(name, at < 0 ? null : at + 1);
 }
 
 /**
@@ -1430,9 +1468,10 @@ export function buildCommand(
   };
 
   const values: Record<string, unknown> = {};
-  // The files and folders the call names, as the kit gets them.
+  // The files and folders the call names, as the kit gets them, and each with its parameter and its place in a list of files.
   const files: string[] = [];
   const inputs: Record<string, string> = {};
+  const given: GivenFile[] = [];
   // What stat gave for each of them and for each file a file the kit reads names (refuseNotOnDisk), so each is looked at
   // once; under confine only one held inside baseDir is looked at.
   const stated = new Map<string, Stats | undefined>();
@@ -1449,7 +1488,7 @@ export function buildCommand(
   for (const [name, param] of Object.entries(tool.params)) {
     const value = call[name];
     const empty = leftOutValue(param, value)
-      || ((param.type === 'list' || param.type === 'repeat') && Array.isArray(value) && value.length === 0);
+      || (takesItems(param) && Array.isArray(value) && value.length === 0);
     if (empty && (param.required || placed(tool, name))) throw new ArgumentError(requiredWords(name));
   }
   // out_dir names a folder only as text, as the handler takes it. Any other out_dir a backend called without the handler gives a
@@ -1471,7 +1510,7 @@ export function buildCommand(
   // list would stop buildCommand with a TypeError where it joins the items, with no kit started. The refusal says to leave the
   // value out only where the parameter is not required, read as the check above reads it.
   for (const [name, param] of Object.entries(tool.params)) {
-    if (param.type !== 'list' && param.type !== 'repeat') continue;
+    if (!takesItems(param)) continue;
     const value = call[name];
     if (value !== undefined && value !== null && value !== '' && !Array.isArray(value)) {
       throw new ArgumentError(notListWords(name, param.required || placed(tool, name)));
@@ -1506,6 +1545,85 @@ export function buildCommand(
     const reason = typeof value === 'string' && isUrl(value) ? unreadHost(value) : undefined;
     if (reason !== undefined) throw new ArgumentError(unreadHostWords(name, reason));
   }
+  // A value read as a file or a folder, as the kit gets it: the value of a parameter that takes one, or one item of a list of
+  // files, at its place in that list, each looked at alike. The words of a refusal name the item by its parameter and its place.
+  const fileValue = (key: string, place: number | null, param: ParamDefinition, text: string): string => {
+    const name = placeWords(key, place);
+    const kept = !readsAsPath(name, param, text);
+    // A kit that tells a file by the value itself, like one that ends in .json, takes what it
+    // matches for a file, a link too, and anything else for an address. A link is no path, so
+    // unprintablePath does not look at it: the refusal writes it in a code span, as MakersMCP-Api
+    // writes its own, so a control or format character in it reaches the client as its escape.
+    // A value on which that pattern runs V8's stack out is refused in makersmcp's words (matcher).
+    const asFile = param.type === 'url_or_path' && param.filePattern !== undefined ? matcher(name, param.filePattern) : undefined;
+    if (kept && asFile?.(text)) {
+      throw new ArgumentError(fileNotAddressWords(name, text, param));
+    }
+    // A kit that reads what has the text's name in baseDir, where kits run, in place of the text (readsFirst): under confine
+    // that name is held to baseDir as a file the kit reads is, before it is looked at. The name is the text as the kit looks it
+    // up, its white space taken off its ends where the kit takes it off (readsFirstTrimmed), and only a text the kit looks up at
+    // all, where it looks up some alone (readsFirstPattern), like voiceoverfit a list and never seconds, is looked for.
+    const looked = param.readsFirstTrimmed ? text.trim() : text;
+    if (kept && param.readsFirst !== undefined && (param.readsFirstPattern === undefined || matcher(name, param.readsFirstPattern)(looked))) {
+      const named = path.resolve(baseDir, looked);
+      held(name, named);
+      refuseNamedText(name, param, kitOf(tool, context.installed), looked, named, baseDir);
+    }
+    if (kept) return text;
+    if (param.type === 'text_or_path' && isUrl(text)) {
+      throw new ArgumentError(`${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`);
+    }
+    const value = resolve(name, text);
+    const address = ADDRESS_LIKE.test(text);
+    if (address && param.type === 'path' && !existsSync(value)) {
+      throw new ArgumentError(`${name}: the kit cannot read a link. Give a path on this machine. ${param.description}`);
+    }
+    // A path too long for any file or for the system, or with a name its disk takes for none, is told so, where the system
+    // says no more than that it has none there.
+    const noFile = ({ why }: TooLong) => new ArgumentError(`${name}: the path ${why}, so no file can be there. ${param.description}`);
+    const tooLong = pathTooLong(value) ?? (address ? undefined : nameTooLong(value, baseDir));
+    if (tooLong) throw noFile(tooLong);
+    if (!existsSync(value)) {
+      const past = address ? undefined : pastDisk(value, baseDir);
+      if (past) throw noFile(past);
+      throw new MissingFileError(nothingAt(name, param, shownGivenPath(value, baseDir), text, paddedValue(name, param, text, context, asFile)), value);
+    }
+    // A kit that takes a file here only by a name with one ending, as reframekit takes cuts by .json, would refuse any other.
+    if (param.fileEnding !== undefined && !endsIn(value, param.fileEnding)) {
+      throw new ArgumentError(`${name}: ${kitOf(tool, context.installed)} takes a file here only by a name that ends in ${param.fileEnding}, and would refuse ${shownGivenPath(value, baseDir)}. ${param.description}`);
+    }
+    if (asFile && !asFile(value)) {
+      throw new ArgumentError(`${name}: the kit takes ${shownGivenPath(value, baseDir)} for an address, not for a file. ${param.description}`);
+    }
+    const stats = refuseNotOnDisk(name, value, baseDir);
+    stated.set(value, stats);
+    // The files the kit reads in a folder given, each as a file: those the parameter's inFolder names, like a brand kit's
+    // brand.json and _brand.yml, and the marker of a folder given for the kit to copy in, like brand.json in the brand folder given.
+    const inside = [...(param.inFolder ?? []), ...Object.values(tool.out?.replaces ?? {}).filter(kind => kind.from === key).map(kind => kind.marker)];
+    if (inside.length && stats?.isDirectory()) {
+      for (const file of inside) {
+        const each = path.join(value, file);
+        held(name, each);
+        refuseNotOnDisk(name, each, baseDir);
+        nextTo.push(each);
+      }
+    }
+    // The files the kit reads next to a file given, each as a file: like a demo's steps.json beside its video, or a film's
+    // .timeline.json beside the film. A name on which an end runs V8's stack out is refused in makersmcp's words.
+    // One the kit reads only as a regular file, passing over anything else, as launch-film reads the timeline beside a film
+    // (BesideFile.regularOnly), is not refused for what it is, as the kit would pass over it.
+    const besides = besideFiles(value, stats, param.beside);
+    if (besides === undefined) throw new ArgumentError(unreadHowWords(name));
+    for (const { file, onDisk } of besides) {
+      held(name, file);
+      if (onDisk) refuseNotOnDisk(name, file, baseDir);
+      nextTo.push(file);
+    }
+    files.push(value);
+    given.push([key, place, value]);
+    if (place === null) inputs[key] = value;
+    return value;
+  };
   for (const [name, param] of Object.entries(tool.params)) {
     let value = call[name];
     if (leftOutValue(param, value)) continue;
@@ -1513,80 +1631,15 @@ export function buildCommand(
     // read, so the folder and the checks below read what the kit reads, a path resolved as the kit gets it.
     value = readValue(param, value);
     if (param.type === 'path' || param.type === 'url_or_path' || param.type === 'text_or_path') {
-      const text = String(value);
-      const kept = !readsAsPath(name, param, text);
-      // A kit that tells a file by the value itself, like one that ends in .json, takes what it
-      // matches for a file, a link too, and anything else for an address. A link is no path, so
-      // unprintablePath does not look at it: the refusal writes it in a code span, as MakersMCP-Api
-      // writes its own, so a control or format character in it reaches the client as its escape.
-      // A value on which that pattern runs V8's stack out is refused in makersmcp's words (matcher).
-      const asFile = param.type === 'url_or_path' && param.filePattern !== undefined ? matcher(name, param.filePattern) : undefined;
-      if (kept && asFile?.(text)) {
-        throw new ArgumentError(fileNotAddressWords(name, text, param));
-      }
-      // A kit that reads what has the text's name in baseDir, where kits run, in place of the text (readsFirst): under confine
-      // that name is held to baseDir as a file the kit reads is, before it is looked at. The name is the text as the kit looks it
-      // up, its white space taken off its ends where the kit takes it off (readsFirstTrimmed), and only a text the kit looks up at
-      // all, where it looks up some alone (readsFirstPattern), like voiceoverfit a list and never seconds, is looked for.
-      const looked = param.readsFirstTrimmed ? text.trim() : text;
-      if (kept && param.readsFirst !== undefined && (param.readsFirstPattern === undefined || matcher(name, param.readsFirstPattern)(looked))) {
-        const named = path.resolve(baseDir, looked);
-        held(name, named);
-        refuseNamedText(name, param, kitOf(tool, context.installed), looked, named, baseDir);
-      }
-      if (!kept) {
-        if (param.type === 'text_or_path' && isUrl(text)) {
-          throw new ArgumentError(`${name}: the kit cannot read a link. Give the text itself, or a file. ${param.description}`);
-        }
-        value = resolve(name, text);
-        const address = ADDRESS_LIKE.test(text);
-        if (address && param.type === 'path' && !existsSync(value as string)) {
-          throw new ArgumentError(`${name}: the kit cannot read a link. Give a path on this machine. ${param.description}`);
-        }
-        // A path too long for any file or for the system, or with a name its disk takes for none, is told so, where the system
-        // says no more than that it has none there.
-        const noFile = ({ why }: TooLong) => new ArgumentError(`${name}: the path ${why}, so no file can be there. ${param.description}`);
-        const tooLong = pathTooLong(value as string) ?? (address ? undefined : nameTooLong(value as string, baseDir));
-        if (tooLong) throw noFile(tooLong);
-        if (!existsSync(value as string)) {
-          const past = address ? undefined : pastDisk(value as string, baseDir);
-          if (past) throw noFile(past);
-          throw new MissingFileError(nothingAt(name, param, shownGivenPath(value as string, baseDir), text, paddedValue(name, param, text, context, asFile)), value as string);
-        }
-        // A kit that takes a file here only by a name with one ending, as reframekit takes cuts by .json, would refuse any other.
-        if (param.fileEnding !== undefined && !endsIn(value as string, param.fileEnding)) {
-          throw new ArgumentError(`${name}: ${kitOf(tool, context.installed)} takes a file here only by a name that ends in ${param.fileEnding}, and would refuse ${shownGivenPath(value as string, baseDir)}. ${param.description}`);
-        }
-        if (asFile && !asFile(value as string)) {
-          throw new ArgumentError(`${name}: the kit takes ${shownGivenPath(value as string, baseDir)} for an address, not for a file. ${param.description}`);
-        }
-        const stats = refuseNotOnDisk(name, value as string, baseDir);
-        stated.set(value as string, stats);
-        // The files the kit reads in a folder given, each as a file: those the parameter's inFolder names, like a brand kit's
-        // brand.json and _brand.yml, and the marker of a folder given for the kit to copy in, like brand.json in the brand folder given.
-        const inside = [...(param.inFolder ?? []), ...Object.values(tool.out?.replaces ?? {}).filter(kind => kind.from === name).map(kind => kind.marker)];
-        if (inside.length && stats?.isDirectory()) {
-          for (const file of inside) {
-            const each = path.join(value as string, file);
-            held(name, each);
-            refuseNotOnDisk(name, each, baseDir);
-            nextTo.push(each);
-          }
-        }
-        // The files the kit reads next to a file given, each as a file: like a demo's steps.json beside its video, or a film's
-        // .timeline.json beside the film. A name on which an end runs V8's stack out is refused in makersmcp's words.
-        // One the kit reads only as a regular file, passing over anything else, as launch-film reads the timeline beside a film
-        // (BesideFile.regularOnly), is not refused for what it is, as the kit would pass over it.
-        const besides = besideFiles(value as string, stats, param.beside);
-        if (besides === undefined) throw new ArgumentError(unreadHowWords(name));
-        for (const { file, onDisk } of besides) {
-          held(name, file);
-          if (onDisk) refuseNotOnDisk(name, file, baseDir);
-          nextTo.push(file);
-        }
-        files.push(value as string);
-        inputs[name] = value as string;
-      }
+      value = fileValue(name, null, param, String(value));
+    } else if (param.type === 'paths') {
+      // Each file of a list is one a path takes. An empty item, which the schema refuses and a backend called without the handler
+      // may give, would name the folder relative paths are read from.
+      const one: ParamDefinition = { ...param, type: 'path' };
+      value = (value as unknown[]).map((item, at) => {
+        if (leftOutValue(one, item)) throw new ArgumentError(`${placeWords(name, at + 1)}: it is empty. Give the path of a file, or leave the item out.`);
+        return fileValue(name, at + 1, one, String(item));
+      });
     }
     values[name] = value;
   }
@@ -1629,7 +1682,8 @@ export function buildCommand(
       if (!items.length) continue;
       if (object) object[member] = items.join(',');
       else args.push(param.flag, items.join(','));
-    } else if (param.type === 'repeat') {
+    } else if (param.type === 'repeat' || param.type === 'paths') {
+      // The files of a list are a list for one file too, in the order the call gives them, which may be the order of slides.
       const items = (value as string[]).map(item => String(item));
       if (object) {
         if (items.length) object[member] = items;
@@ -1645,8 +1699,13 @@ export function buildCommand(
 
   let folder: string | undefined;
   let movable = false;
+  // Where makersmcp chose the folder among the free names (out.free): its own name where that was taken, and where the folder
+  // stands on a command line, so the call can be written without it (BuiltCommand.asked).
+  let chosen = false;
+  let chosenAt = 0;
+  let skipped: SkippedFolder | undefined;
   if (tool.out) {
-    const given = typeof outDir === 'string' && outDir ? outDir : undefined;
+    const wantedDir = typeof outDir === 'string' && outDir ? outDir : undefined;
     const named = fill(tool.out.name, tool, values);
     const other = named === undefined && tool.out.otherwise !== undefined
       ? fill(tool.out.otherwise, tool, values)
@@ -1655,7 +1714,7 @@ export function buildCommand(
     // the folder (runFiles) are held to baseDir as a file the kit reads is (held): through a link outside, the kit would write
     // there. Such a refusal names out_dir where the call gives it or could, and else the parameter the folder is taken from,
     // like film for render_launch_film, which takes no out_dir.
-    const asked = given !== undefined || (other === undefined && tool.out.flag)
+    const asked = wantedDir !== undefined || (other === undefined && tool.out.flag)
       ? 'out_dir'
       : folderParam(other !== undefined ? tool.out.otherwise! : tool.out.name, tool, values);
     // The folder the kit picks itself and takes no flag for: one a file the call gives decides (out.otherwise), and that of a
@@ -1668,43 +1727,58 @@ export function buildCommand(
       folder = path.resolve(baseDir, own);
       // Any other out_dir is told to leave it out before it is held to baseDir, so under confine one outside is not told first
       // that it is outside, and then to leave it out.
-      if (away && (given === undefined || resolvedPath(baseDir, given, linked) !== folder)) {
+      if (away && (wantedDir === undefined || resolvedPath(baseDir, wantedDir, linked) !== folder)) {
         throw new ArgumentError(`out_dir: with these arguments ${tool.name} saves in ${shownGivenPath(folder, baseDir)} and cannot save anywhere else. Leave out_dir out.`);
       }
-      if (given === undefined) held(asked, folder);
-      else resolve('out_dir', given);
+      if (wantedDir === undefined) held(asked, folder);
+      else resolve('out_dir', wantedDir);
     } else if (!tool.out.flag) {
       // A tool with no flag for a folder whose arguments do not say where the kit saves.
       if (away) throw new ArgumentError(`out_dir: ${tool.name} takes no out_dir. Leave out_dir out.`);
-    } else if (given !== undefined || named !== undefined) {
+    } else if (wantedDir !== undefined || named !== undefined) {
       // The kit holds the folder's path it is handed to its bound (out.most) before any work, as it leaves room for what a run
       // makes there, so one past it, given or the default in baseDir, is refused here, from the path as the kit gets it, before
       // anything looks at it, and so is one with a name longer than a disk takes (nameTooLong): under confine too, where resolve
       // walks a path the call gives to its real path, so one through a link outside baseDir is told its bound, not that it is
       // outside.
-      const wanted = given !== undefined ? resolvedPath(baseDir, given, linked) : path.resolve(baseDir, named!);
+      // For a tool that takes the next free name (out.free) the longest it may take is judged, so whether a call may start never
+      // rests on how many folders are there.
+      const next = tool.out.free === true && wantedDir === undefined;
+      const first = wantedDir !== undefined ? resolvedPath(baseDir, wantedDir, linked) : path.resolve(baseDir, named!);
+      const wanted = next ? `${first}-${MOST_FREE}` : first;
       const size = Buffer.byteLength(wanted, 'utf8');
-      const instead = (shorter: TooLong['shorter']) => (given !== undefined ? undefined : shorterFolder(tool, values, shorter, context.confine === true));
+      const instead = (shorter: TooLong['shorter']) => (wantedDir !== undefined ? undefined : shorterFolder(tool, values, shorter, context.confine === true));
       if (tool.out.most !== undefined && size > tool.out.most) {
-        throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, instead('path')));
+        throw new ArgumentError(outPastWords(kitOf(tool, context.installed), tool, tool.out.most, size, instead('path'), next));
       }
       const tooLong = nameTooLong(wanted, baseDir);
       if (tooLong) throw new ArgumentError(outTooLongWords(tool, tooLong, instead(tooLong.shorter)));
-      folder = given !== undefined ? resolve('out_dir', given) : wanted;
-      if (given === undefined) held(asked, folder);
-      if (given === undefined && !context.confine && isLink(folder)) throw new ArgumentError(outLinkWords(tool, folder, baseDir));
+      folder = wantedDir !== undefined ? resolve('out_dir', wantedDir) : first;
+      if (next) {
+        const own = folder;
+        folder = freeFolder(own, context.taken);
+        if (folder === undefined) {
+          const last = shownPath(`${path.basename(own)}-${MOST_FREE}`);
+          throw new ArgumentError(`out_dir: ${shownPath(path.basename(own))} to ${last} are all taken in ${shownPath(path.dirname(own))}: give out_dir a new or an empty folder.`);
+        }
+        if (folder !== own) skipped = { folder: own, ...(context.taken?.(own) ? { busy: true as const } : {}) };
+        chosen = true;
+      }
+      if (wantedDir === undefined) held(asked, folder);
+      if (wantedDir === undefined && !context.confine && isLink(folder)) throw new ArgumentError(outLinkWords(tool, folder, baseDir));
       // A path longer than the system takes, and a name of a folder still to be made that its disk does not take, which the kit
       // would meet once its job had started, are asked of them here, once the folder is held to baseDir.
       const past = pastDisk(folder, baseDir);
       if (past) throw new ArgumentError(outTooLongWords(tool, past, instead(past.shorter)));
       refuseReplacing(tool, folder, values, files, baseDir, context.confine ? held : undefined, base, comesBack);
+      chosenAt = args.length;
       if (object) object[flagMember(tool.out.flag)] = folder;
       else args.push(tool.out.flag, folder);
       movable = true;
     }
     if (folder !== undefined) {
       for (const name of tool.out.runFiles ?? []) held(asked, path.join(folder, name));
-      refuseRunFiles(tool, folder, inputs, baseDir);
+      refuseRunFiles(tool, folder, given, baseDir);
     }
   }
 
@@ -1712,7 +1786,7 @@ export function buildCommand(
   // is params by the member its flag names without its dashes, like "easybrandkit", which the validator holds apart from every
   // other member, so the path never stands on a command line either. One makersmcp has not, which the kit would look for itself,
   // stops the call (usedKitWords), unless the call gives a file by usesUnless, which needs none: then it is left out.
-  const unusable = usedKitWords(kitOf(tool, context.installed), tool, context.installed, inputs, context.held);
+  const unusable = usedKitWords(kitOf(tool, context.installed), tool, context.installed, given, context.held);
   if (unusable !== undefined) throw new ArgumentError(unusable);
   for (const [flag, kit] of Object.entries(tool.uses ?? {})) {
     const other = context.installed.get(kit);
@@ -1727,9 +1801,10 @@ export function buildCommand(
   const listed = new Set(reads);
   const looked = new Set<string>();
   const onDiskLooked = new Set<string>();
-  for (const [name, file] of Object.entries(inputs)) {
-    const param = tool.params[name];
+  for (const [key, at, file] of given) {
+    const param = tool.params[key];
     if (!param?.reads) continue;
+    const name = placeWords(key, at);
     let named: Array<[string, string]>;
     try {
       named = namedIn(file, param, context.confine);
@@ -1782,14 +1857,18 @@ export function buildCommand(
     listed.add(file);
     reads.push(file);
   }
-  if (!object) return { args, folder, movable, inputs, reads };
+  const rest = { folder, movable, inputs, given, ...(skipped !== undefined ? { skipped } : {}), reads };
+  // The call without the folder makersmcp chose, by which an identical call is told while the first one's job runs.
+  if (!object) return { args, ...rest, ...(chosen ? { asked: JSON.stringify(args.filter((_, at) => at !== chosenAt && at !== chosenAt + 1)) } : {}) };
   // JSON.stringify writes a line feed in a value as \n, so the object is one line. One past what the supervisor reads of it is
   // refused before anything starts, where every value alone passed the caps above: a value of control characters, each written
   // as an escape of six, can make a few of them that long.
   const line = JSON.stringify(object);
   const bytes = Buffer.byteLength(line);
   if (bytes > MOST_PARAMS_LINE_BYTES) throw new ArgumentError(paramsTooLongWords(bytes));
-  return { args: ['--params', '-'], stdin: line, folder, movable, inputs, reads };
+  if (!chosen) return { args: ['--params', '-'], stdin: line, ...rest };
+  const { [flagMember(tool.out!.flag!)]: _folder, ...asked } = object;
+  return { args: ['--params', '-'], stdin: line, ...rest, asked: JSON.stringify(asked) };
 }
 
 /**
@@ -1817,12 +1896,12 @@ export function pastBoundWords(tool: ToolDefinition, call: Record<string, unknow
   for (const [name, param] of Object.entries(tool.params)) {
     const value = Object.hasOwn(call, name) ? call[name] : undefined;
     if (value === undefined || value === null) continue;
-    if (param.type === 'list' || param.type === 'repeat') {
+    if (takesItems(param)) {
       if (!Array.isArray(value)) continue;
       const most = param.mostItems ?? (tool.stdin !== undefined ? MOST_ITEMS : undefined);
       if (most !== undefined && value.length > most) return `${name}: ${kit} takes at most ${many(most)} items here, and was given ${many(value.length)}.`;
       if (param.most === undefined) continue;
-      if (param.type === 'repeat') {
+      if (param.type !== 'list') {
         for (const [at, item] of value.entries()) {
           const size = bytes(item);
           if (size > param.most) return `${name}: ${kit} takes at most ${many(param.most)} bytes of each item here, and item ${many(at + 1)} has ${many(size)}.`;
@@ -1891,6 +1970,11 @@ export function pastInFull(value: unknown, most: number): number | undefined {
   return size > most ? size : undefined;
 }
 
+/** Whether a call gives a file by one of these parameters, a list of files with one in it too. */
+export function givesOneOf(params: readonly string[] | undefined, given: readonly GivenFile[]): boolean {
+  return (params ?? []).some(param => given.some(([name]) => name === param));
+}
+
 /**
  * Why a tool that runs other kits (`uses`) cannot start, or undefined. makersmcp hands the kit each of them by the script it has
  * (`installed`), so one missing there, not installed, held back by its kit file's paramsSince (resolveKit) or named by no kit file
@@ -1900,13 +1984,13 @@ export function pastInFull(value: unknown, most: number): number | undefined {
  * that kit, so it starts: a parameter that also takes an address names its file form, as make_launch_stills given a film.json as
  * source makes the pictures from it, while given an address it runs easybrandkit. `inputs` are the files the call gives.
  */
-export function usedKitWords(kit: string, tool: ToolDefinition, installed: Map<string, InstalledKit>, inputs: Record<string, string>, held?: (kit: string) => string | undefined): string | undefined {
-  if ((tool.usesUnless ?? []).some(param => Object.hasOwn(inputs, param))) return undefined;
+export function usedKitWords(kit: string, tool: ToolDefinition, installed: Map<string, InstalledKit>, given: readonly GivenFile[], held?: (kit: string) => string | undefined): string | undefined {
+  if (givesOneOf(tool.usesUnless, given)) return undefined;
   for (const used of new Set(Object.values(tool.uses ?? {}))) {
     if (installed.has(used)) continue;
     const reason = held?.(used);
     const why = reason !== undefined ? `, which cannot run here: ${reason}` : ', which is not one of the kits here';
-    const files = (tool.usesUnless ?? []).map(param => (tool.params[param]?.type === 'path' ? param : `a file as ${param}`));
+    const files = (tool.usesUnless ?? []).map(param => (tool.params[param]?.type === 'path' || tool.params[param]?.type === 'paths' ? param : `a file as ${param}`));
     const unless = files.length ? ` Given ${inWords(files, 'or')}, ${kit} runs no ${used}.` : '';
     return `${tool.name} runs ${used}${why}.${unless}`;
   }
@@ -1936,12 +2020,12 @@ function shorterFolder(tool: ToolDefinition, values: Record<string, unknown>, sh
  * The refusal of a call whose folder to save in, as makersmcp hands it to the kit, a whole path, passes the bytes the kit takes in
  * it (OutDefinition.most): out_dir given, or the default folder in baseDir, with what makes it a shorter one (shorterFolder).
  */
-function outPastWords(kit: string, tool: ToolDefinition, most: number, size: number, instead?: Instead): string {
+function outPastWords(kit: string, tool: ToolDefinition, most: number, size: number, instead?: Instead, upTo = false): string {
   const many = (count: number) => count.toLocaleString('en-US');
   const takes = `${kit} takes at most ${many(most)} bytes in the path of the folder it saves in`;
   return instead === undefined
     ? `out_dir: ${takes}, and was given one of ${many(size)} as a whole path.`
-    : `${instead.param}: ${takes}, and the folder ${tool.name} saves in here has ${many(size)} as a whole path: ${instead.give}.`;
+    : `${instead.param}: ${takes}, and the folder ${tool.name} saves in here has ${upTo ? 'up to ' : ''}${many(size)} as a whole path: ${instead.give}.`;
 }
 
 /**
@@ -1953,6 +2037,40 @@ function outTooLongWords(tool: ToolDefinition, { why, shorter }: TooLong, instea
   return instead === undefined
     ? `out_dir: the folder given ${why}. Give a folder with a shorter ${shorter}.`
     : `${instead.param}: the folder ${tool.name} saves in here ${why}: ${instead.give}.`;
+}
+
+/** The last number the next free name of a folder ends in (out.free): name, then name-2 to name-99. */
+export const MOST_FREE = 99;
+
+/**
+ * The first of a folder's name and name-2 to name-99 (MOST_FREE) that a run may make its own (out.free): one where nothing is, or
+ * a folder that is empty but for what a system leaves in one it shows (SYSTEM_FILES), that no run is about to fill (`taken`).
+ * A file, a link, wherever it leads, and a folder with anything else in it stay as they are. A name the system says something else
+ * of, as one too long for its disk, is taken as free, and the checks after this say what the system says. Undefined where none is.
+ */
+function freeFolder(own: string, taken?: (folder: string) => boolean): string | undefined {
+  for (let number = 1; number <= MOST_FREE; number += 1) {
+    const folder = number === 1 ? own : `${own}-${number}`;
+    if (!holdsNothing(folder) || taken?.(folder)) continue;
+    return folder;
+  }
+  return undefined;
+}
+
+/** Whether nothing is at a path, or an empty folder that is no link (freeFolder). */
+function holdsNothing(folder: string): boolean {
+  let stats: Stats;
+  try {
+    stats = lstatSync(folder);
+  } catch {
+    return true;
+  }
+  if (!stats.isDirectory()) return false;
+  try {
+    return readdirSync(folder, { withFileTypes: true }).every(entry => SYSTEM_FILES.has(entry.name) && entry.isFile());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -2290,13 +2408,13 @@ function endTakenOff(end: string, name: string, only = false): string | null | u
  * link, counts. Under confine buildCommand holds each of those files first (held), so one
  * through a link outside baseDir is refused before it is looked at here.
  */
-function refuseRunFiles(tool: ToolDefinition, folder: string, inputs: Record<string, string>, baseDir: string): void {
+function refuseRunFiles(tool: ToolDefinition, folder: string, given: readonly GivenFile[], baseDir: string): void {
   for (const name of tool.out?.runFiles ?? []) {
     const own = identity(path.join(folder, name));
     if (own === undefined) continue;
-    for (const [param, file] of Object.entries(inputs)) {
+    for (const [param, place, file] of given) {
       if (identity(file) !== own) continue;
-      throw new ArgumentError(`${param}: ${shownGivenPath(file, baseDir)} is the ${name} of ${shownGivenPath(folder, baseDir)}, where ${tool.name} saves, and a run there writes over that file. Give it another name or folder, or give another out_dir.`);
+      throw new ArgumentError(`${placeWords(param, place)}: ${shownGivenPath(file, baseDir)} is the ${name} of ${shownGivenPath(folder, baseDir)}, where ${tool.name} saves, and a run there writes over that file. Give it another name or folder, or give another out_dir.`);
     }
   }
 }
@@ -4140,7 +4258,7 @@ function pathHolds(char: string): string {
 /**
  * The sentence that refuses a call on the user's own machine whose path, a file's or out_dir,
  * holds a character of PATH_ESCAPED, which makersmcp's own lines, like the Folder and Next lines
- * and its refusals, would write as its escape; undefined for a call that gives no such path. A
+ * and its refusals, would write as its escape; undefined for a call that gives no such path, in a list of files too. A
  * link, or the text a parameter takes as it is, is no path, so it is not looked at here.
  * Such a value need not name a file, as cuts given on two lines or a link with a line break in it
  * do not, and a name need not hold the character, as one at the value's end shows: so the
@@ -4149,19 +4267,22 @@ function pathHolds(char: string): string {
  * It offers another out_dir only to a call that can take one (takesOutDir).
  */
 export function unprintablePath(tool: ToolDefinition, input: Record<string, unknown>): string | undefined {
-  const paths: Array<[string, string]> = [];
+  const paths: Array<[string, number | null, string]> = [];
   for (const [name, param] of Object.entries(tool.params)) {
     const value = input[name];
-    if (typeof value === 'string' && readsAsPath(name, param, value)) paths.push([name, value]);
+    if (typeof value === 'string' && readsAsPath(name, param, value)) paths.push([name, null, value]);
+    if (param.type !== 'paths' || !Array.isArray(value)) continue;
+    for (const [at, item] of value.entries()) if (typeof item === 'string') paths.push([name, at + 1, item]);
   }
-  if (tool.out?.flag && typeof input.out_dir === 'string') paths.push(['out_dir', input.out_dir]);
-  for (const [name, value] of paths) {
+  if (tool.out?.flag && typeof input.out_dir === 'string') paths.push(['out_dir', null, input.out_dir]);
+  for (const [key, place, value] of paths) {
     const [char] = PATH_ESCAPED.exec(value) ?? [];
     if (char === undefined) continue;
     const code = `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+    const name = placeWords(key, place);
     const said = `${name}: ${pathHolds(char)} (${code}), which makersmcp's own lines write as its escape, so a path they give would not lead there: `;
-    if (name === 'out_dir') return `${said}${takesOutDir(tool, input) ? 'give another out_dir, or leave it out' : 'leave out_dir out'}.`;
-    const param = tool.params[name]!;
+    if (key === 'out_dir') return `${said}${takesOutDir(tool, input) ? 'give another out_dir, or leave it out' : 'leave out_dir out'}.`;
+    const param = tool.params[key]!;
     const about = param.type === 'text_or_path' ? ` ${param.description}` : '';
     return `${said}give ${name} without it, and if the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it.${about}`;
   }
@@ -4400,7 +4521,7 @@ function writtenTooLong(tool: ToolDefinition, input: Record<string, unknown>): s
   if (!tool.out?.flag || tool.out.otherwise === undefined) return undefined;
   const lists: Record<string, unknown> = {};
   for (const [name, param] of Object.entries(tool.params)) {
-    if (param.type !== 'list' && param.type !== 'repeat' && param.type !== 'boolean' && Array.isArray(input[name])) lists[name] = input[name];
+    if (!takesItems(param) && param.type !== 'boolean' && Array.isArray(input[name])) lists[name] = input[name];
   }
   return tooLongValue(tool, lists);
 }

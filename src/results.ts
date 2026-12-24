@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { GivenFile } from './args.js';
 import type { JobDoc, JobFile, JobView } from './backend.js';
 import { docEntry, docNames, type KitDefinition, type NextLines, type ToolDefinition } from './kits.js';
 import { codeSpan, fenced, fenceHead, fenceTail, inFence, inSpan, longerBackticks, shownPath, spanText } from './quoted.js';
@@ -154,7 +155,8 @@ const isText = (value: unknown): value is string => typeof value === 'string';
  * the server reads as it comes, so a value of another type than JobView gives, like an
  * object, a number or a list where a path or a text goes, is left out and the rest is
  * shown: a file needs a path and a size, and keeps its link only when that is text; a doc
- * needs a name and a text; an input is kept only as a path; the folder, the summary, the
+ * needs a name and a text; an input is kept only as a path, and a file the call gave only with
+ * its parameter and its place; the folder, the summary, the
  * failure and the last line only as text; and the time the links end only as a number.
  * Each of them reaches path.join, a string's own methods or a date, where a value of
  * another type throws and loses the result of a job that ran. A view of the right types
@@ -191,6 +193,15 @@ export function shownView(view: JobView): JobView {
     if (kept.length) shown.inputs = Object.fromEntries(kept);
     else delete shown.inputs;
   }
+  const given: unknown = shown.given;
+  if (given !== undefined) {
+    const kept = Array.isArray(given) ? given.filter((entry): entry is GivenFile => Array.isArray(entry) && isText(entry[0]) && entry[0] !== ''
+      && (entry[1] === null || Number.isInteger(entry[1])) && isText(entry[2]) && entry[2] !== '') : [];
+    if (kept.length) shown.given = kept;
+    else delete shown.given;
+  }
+  const skipped: unknown = shown.skipped;
+  if (skipped !== undefined && !(isRecord(skipped) && isText(skipped.folder) && skipped.folder !== '')) delete shown.skipped;
   return shown;
 }
 
@@ -254,24 +265,38 @@ export function jobsResult(views: JobView[]): CallToolResult {
   return withFacts({ content: [{ type: 'text', text }] }, { jobs: jobs.map(jobListed) });
 }
 
+/** What stands under the folder of a job in the next free name of its tool's own (out.free), or nothing for any other job. */
+function skippedWords({ skipped }: JobView): string {
+  if (!skipped) return '';
+  const name = shownPath(path.basename(skipped.folder));
+  return skipped.busy === true
+    ? `${name} was another run's when this one started, so this run has a folder of its own.`
+    : `${name} was there already and stays as it is, so this run has a folder of its own.`;
+}
+
 /** A kit's exit code for an argument it refused, before it did anything. */
 const REFUSED_EXIT = 2;
 
 /** A refuses entry's {<param>} and {<param>:name}: the file the call gave for that parameter, or its name. */
 export const REFUSED_INPUT = /\{([a-z][a-z0-9_]*)(?::(name))?\}/g;
 
-/** A refuses entry with the files the call gave filled in, or nothing when it gave none for one of them. */
-function refusalWords(words: string, view: JobView): string | undefined {
-  let missing = false;
-  const filled = words.replace(REFUSED_INPUT, (_whole: string, param: string, part: string | undefined) => {
-    const file = view.inputs?.[param];
-    if (file === undefined) {
-      missing = true;
-      return '';
-    }
-    return part === 'name' ? path.basename(file) : file;
-  });
-  return missing ? undefined : filled;
+/**
+ * A refuses entry with the files the call gave filled in: once for each file of a list it names, the same file at each place that
+ * list stands, and none when the call gave no file for one of its parameters. A view with no `given`, as a service's from before
+ * lists of files, has its files by parameter alone.
+ */
+function refusalWords(words: string, view: JobView): string[] {
+  let choices: Array<Map<string, string>> = [new Map()];
+  for (const param of new Set([...words.matchAll(REFUSED_INPUT)].map(match => match[1]!))) {
+    const listed = (view.given ?? []).filter(([name]) => name === param).map(([, , file]) => file);
+    const one = view.inputs !== undefined && Object.hasOwn(view.inputs, param) ? [view.inputs[param]!] : [];
+    const files = listed.length ? [...new Set(listed)] : one;
+    choices = files.flatMap(file => choices.map(choice => new Map(choice).set(param, file)));
+  }
+  // Filled in one go, so a file's own name with braces in it is never read as a parameter.
+  return choices.map(choice => words.replace(REFUSED_INPUT, (_whole: string, param: string, part: string | undefined) => (
+    part === 'name' ? path.basename(choice.get(param)!) : choice.get(param)!
+  )));
 }
 
 /**
@@ -284,10 +309,7 @@ export function refused(view: JobView, tool?: ToolDefinition): boolean {
   if (view.exitCode === REFUSED_EXIT) return true;
   const failure = view.failure;
   if (!failure) return false;
-  return Boolean(tool?.refuses?.some(words => {
-    const filled = refusalWords(words, view);
-    return filled !== undefined && failure.includes(filled);
-  }));
+  return Boolean(tool?.refuses?.some(words => refusalWords(words, view).some(filled => failure.includes(filled))));
 }
 
 /**
@@ -659,7 +681,7 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     // Links on a hosted server, even when there are none left; a folder here, when the job has one.
     const where = hosted || linked
       ? `Files${view.expiresAt && files.length ? `, to download${use} until ${until(view.expiresAt)}` : ''}:`
-      : folder ? `Folder: ${folder}` : '';
+      : folder ? [`Folder: ${folder}`, skippedWords(view)].filter(Boolean).join('\n\n') : '';
     // A job's folder has no link, and one an assistant makes up from a file's leads nowhere.
     const note = linked ? [LINKS_NOTE] : [];
     // What makersmcp could not read of the files is its own words, on this machine alone, where its own reader wrote them.

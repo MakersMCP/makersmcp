@@ -136,12 +136,14 @@ test('every number has its bounds, and every address an example with https://', 
   }
 });
 
-test('every tool that writes says it is destructive, as each deletes or replaces what an earlier run left in its folder', () => {
+test('every tool that writes says it is destructive, as each deletes or replaces what an earlier run left in its folder, but one that saves only in a new or an empty folder', () => {
   // In MCP a tool that is not destructive only adds. An ownOnly tool replaces the earlier run once it has ended well, a tool with
-  // replaces deletes those folders, and every other tool that writes saves its files over an earlier run's.
-  for (const kit of kits) {
+  // replaces deletes those folders, and every other tool that writes saves its files over an earlier run's, but one with out.free,
+  // which saves only in a folder that is new or empty (tests/lists.test.mjs has a kit of such a tool).
+  const listkit = JSON.parse(readFileSync(new URL('./fixtures/listkit.json', import.meta.url), 'utf8'));
+  for (const kit of [...kits, listkit]) {
     for (const tool of kit.tools) {
-      assert.equal(tool.destructive === true, tool.readOnly !== true, `${tool.name} is ${tool.readOnly ? 'read only' : 'not read only'}`);
+      assert.equal(tool.destructive === true, tool.readOnly !== true && tool.out?.free !== true, `${tool.name} is ${tool.readOnly ? 'read only' : 'not read only'}`);
       if (tool.out?.replaces) assert.equal(tool.destructive, true, tool.name);
     }
   }
@@ -1868,7 +1870,7 @@ test('a kit file\'s most, mostItems, mostUnits, mostInFull and out.most are held
   for (const mostItems of [0, 10_001, 2.5, '10']) {
     assert.throws(loads(fakekit, 'page', { mostItems }), /fake_make\.page: mostItems is the most items the kit takes, a whole number from 1 to 10000/, String(mostItems));
   }
-  assert.throws(loads(fakekit, 'url', { mostItems: 10 }), /fake_make\.url: only a list or a repeat takes mostItems/);
+  assert.throws(loads(fakekit, 'url', { mostItems: 10 }), /fake_make\.url: only a list, a repeat or a paths takes mostItems/);
   // mostUnits bounds a string alone, in place of most, a whole number of UTF-16 code units from 1 to 64 Mi, with mostUnitsUnquoted
   // true or false beside it.
   const named = structuredClone(fakekit);

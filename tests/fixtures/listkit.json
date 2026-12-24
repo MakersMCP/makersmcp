@@ -1,0 +1,40 @@
+{
+  "kit": "listkit",
+  "package": "listkit",
+  "input": "params",
+  "paramsSince": "1.0.0",
+  "field": "test",
+  "about": "A kit for the tests that takes lists of files and saves only in a new or an empty folder.",
+  "repository": "https://example.com/listkit",
+  "needs": [],
+  "tools": [
+    {
+      "name": "list_make",
+      "title": "List make",
+      "description": "Makes a folder from photos in the order given.",
+      "stdin": { "command": "list" },
+      "out": { "flag": "--out", "name": "listkit", "free": true },
+      "uses": { "--fakekit": "fakekit" },
+      "usesUnless": ["brands"],
+      "refuses": ["could not read {photos}: it is no picture"],
+      "params": {
+        "photos": { "type": "paths", "flag": "--photos", "mostItems": 15, "required": true, "description": "The photos, in the order of the slides." },
+        "pictures": { "type": "paths", "flag": "--pictures", "mostItems": 40, "hostedFolder": true, "reads": ["images"], "beside": [{ "name": "notes.json" }], "description": "Lists of pictures, each a JSON file that names them." },
+        "brands": { "type": "paths", "flag": "--brands", "mostItems": 3, "inFolder": ["brand.json"], "description": "Brand kits, each its folder or its brand.json." },
+        "title": { "type": "string", "flag": "--title", "most": 200, "description": "A title." }
+      },
+      "docs": ["LIST.json"]
+    },
+    {
+      "name": "list_again",
+      "title": "List again",
+      "description": "Makes a folder from photos and replaces what an earlier run left there.",
+      "stdin": { "command": "again" },
+      "out": { "flag": "--out", "name": "listkit-again", "runFiles": ["LIST.json"] },
+      "destructive": true,
+      "params": {
+        "photos": { "type": "paths", "flag": "--photos", "mostItems": 15, "required": true, "description": "The photos, in the order of the slides." }
+      }
+    }
+  ]
+}

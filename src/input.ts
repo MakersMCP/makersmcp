@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ADDRESS_PADDED, isUrl, longerThanMost, tooLongWords, unreadHowWords, unreadWords } from './args.js';
+import { ADDRESS_PADDED, isUrl, longerThanMost, longPlace, placeWords, tooLongWords, unreadHowWords, unreadWords } from './args.js';
 import { codeSpan } from './quoted.js';
 
 // A tool's input refuses an argument it does not take, as the additionalProperties false of
@@ -89,6 +89,11 @@ export interface StrictInputOptions {
    * `addresses` is.
    */
   addressItems?: string[];
+  /**
+   * The arguments that take a list of files, whose refusal names a wrong item by its place, counted from 1, like "photos, item 7",
+   * as buildCommand names it (placeWords), with ADDRESS_PADDED after it for a link but for white space at its start or end.
+   */
+  fileItems?: string[];
   /**
    * For a kit tool, whose kit would get each value as one argument, the arguments that take a text as it is or a file: a value
    * longer than MOST_VALUE_BYTES is told in the words of tooLongWords, which for these say to give a file, and one on which the
@@ -296,7 +301,7 @@ export function strictInput<T extends z.ZodRawShape>(shape: T, options: StrictIn
       if (!holdsLong(name, value)) return [issue];
       if (told.has(name)) return [];
       told.add(name);
-      return [{ code: 'custom' as const, path: [], input: value, message: tooLongWords(name, texts.has(name)) }];
+      return [{ code: 'custom' as const, path: [], input: value, message: tooLongWords(files.has(name) ? longPlace(name, value) : name, texts.has(name)) }];
     });
     return result;
   };
@@ -320,12 +325,34 @@ export function strictInput<T extends z.ZodRawShape>(shape: T, options: StrictIn
     result.issues = [...result.issues.filter(issue => at(issue) !== name), { code: 'custom', path: [], input: data[name], message: words! }];
     return result;
   };
+  // zod's issues of the items of a list of files, whose place it counts from 0, each made one of the whole call that names the item
+  // by its place as buildCommand does. zod words an issue only once the parse ends, so the list is read again here for its words.
+  const files = new Set((options.fileItems ?? []).filter(name => Object.hasOwn(shape, name)));
+  const placed = (result: Payload, data: unknown): Payload => {
+    if (!files.size || !isRecord(data)) return result;
+    const ofItem = (issue: Issue) => issue.path?.length === 2 && files.has(String(issue.path[0])) && typeof issue.path[1] === 'number';
+    const names = new Set(result.issues.filter(ofItem).map(issue => String(issue.path![0])));
+    if (!names.size) return result;
+    result.issues = result.issues.filter(issue => !ofItem(issue));
+    for (const name of names) {
+      const list = data[name] as unknown[];
+      for (const issue of z.safeParse(shape[name]!, list).error?.issues ?? []) {
+        if (issue.path.length !== 1 || typeof issue.path[0] !== 'number') continue;
+        const item = list[issue.path[0]];
+        const trimmed = typeof item === 'string' ? item.trim() : item;
+        const padded = typeof trimmed === 'string' && trimmed !== item && isUrl(trimmed) && z.safeParse(shape[name]!, [trimmed]).success;
+        result.issues.push({
+          code: 'custom', path: [], input: item, message: `${issue.message} at ${placeWords(name, issue.path[0] + 1)}${padded ? `. ${ADDRESS_PADDED}` : ''}`,
+        });
+      }
+    }
+    return result;
+  };
   schema._zod.run = (payload, context) => {
     const data: unknown = payload.value;
     const result = checked(payload, context);
-    return result instanceof Promise
-      ? result.then(done => pastBound(tooLong(typeFirst(done), data), data))
-      : pastBound(tooLong(typeFirst(result), data), data);
+    const told = (done: Payload) => placed(pastBound(tooLong(typeFirst(done), data), data), data);
+    return result instanceof Promise ? result.then(told) : told(result);
   };
   return schema;
 }

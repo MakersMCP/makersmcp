@@ -7,7 +7,7 @@ import { ADDRESS_WANTED, ArgumentError, blankOutDir, longerThanMost, MOST_VALUE_
 import { NotStartedError, type AvailableKit, type JobView, type KitBackend } from './backend.js';
 import { BOUND_ISSUE, strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
-import { MOST_ITEMS, type ParamDefinition, type ToolDefinition } from './kits.js';
+import { MOST_ITEMS, takesItems, type ParamDefinition, type ToolDefinition } from './kits.js';
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
@@ -56,6 +56,7 @@ const LINKED = new Set(['path', 'url_or_path', 'text_or_path']);
 /** A value that is a file on a hosted server as a whole (HOSTED_FILE_SOURCE), its scheme in any letter case. */
 const HOSTED_FILE = new RegExp(`^${HOSTED_FILE_SOURCE}$`);
 const HOSTED_FILE_HELP = ' Give an https link to the file, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave.';
+const HOSTED_FILES_HELP = ' Give each file as an https link to it, or as job:<job_id>/<path> for one an earlier job saved, until the time its result gave.';
 const HOSTED_TEXT_OR_FILE_HELP = ' For a file, give an https link to it, or job:<job_id>/<path> for a file an earlier job saved, until the time its result gave.';
 const HOSTED_ADDRESS_OR_FILE_HELP = ' A link is read as the address, so give a file as job:<job_id>/<path>, for one an earlier job saved, until the time its result gave.';
 
@@ -126,7 +127,7 @@ function heldText(text: z.ZodString, param: ParamDefinition): z.ZodString {
   return schema;
 }
 
-/** The most items a list or a repeat takes: its kit file's mostItems, or MOST_ITEMS for a kit whose input is params. */
+/** The most items a list, a repeat or a paths takes: its kit file's mostItems, or MOST_ITEMS for a kit whose input is params. */
 function mostItemsOf(tool: ToolDefinition, param: ParamDefinition): number | undefined {
   return param.mostItems ?? (tool.stdin !== undefined ? MOST_ITEMS : undefined);
 }
@@ -206,6 +207,15 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
       schema = items === undefined ? list : list.max(items);
       break;
     }
+    case 'paths': {
+      // Each file as a path takes one, in the order given, and a file twice where the kit is to have it twice.
+      const items = mostItemsOf(tool, param);
+      const item = hosted ? z.string().regex(HOSTED_FILE, 'an https link, or job:<job_id>/<path>') : z.string().min(1);
+      if (hosted) linkHelp(HOSTED_FILES_HELP);
+      const list = z.array(item).min(1);
+      schema = items === undefined ? list : list.max(items);
+      break;
+    }
     default:
       schema = number ? z.union([heldText(z.string().min(1), param), z.number()], { error: 'text, or a number' }) : heldText(z.string().min(1), param);
   }
@@ -259,9 +269,13 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
   }
   for (const [, name] of out.name.matchAll(/\{stem:(\w+)\}/g)) parts.push(`<${name}-name> is the name of ${name} without its extension`);
   for (const [, name] of out.name.matchAll(/\{dir:(\w+)\}/g)) parts.push(`<${name}-folder> is the folder ${name} is in`);
-  let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
+  // A kit that takes only a new or an empty folder replaces nothing, and makersmcp gives it the next free name (out.free).
+  const next = out.free ? `, or ${templateInWords(out.name)}-2 and on where that is there` : '';
+  let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${next}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
   // The screenshot kit tells its screenshots and its demos apart, so the earlier run is this tool's.
-  if (out.ownOnly) {
+  if (out.free) {
+    help += ' A folder given must be new or empty.';
+  } else if (out.ownOnly) {
     // These kits put a run's files in place of the earlier run's once it has ended well, and take no other folder.
     help += ' A run replaces what an earlier run of this tool left there once it has ended well, and one that fails or is canceled leaves it as it was: give each version its own out_dir.'
       + ' The folder must be empty or hold an earlier run of this tool: any other folder stops it.';
@@ -400,6 +414,8 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
     .filter(([name, param]) => Object.hasOwn(shape, name) && (param.type === 'url' || (hosted && LINKED.has(param.type))))
     .map(([name]) => name);
   const addressItems = Object.entries(tool.params).filter(([name, param]) => Object.hasOwn(shape, name) && param.type === 'repeat').map(([name]) => name);
+  // The lists of files, an item of which is told by its place, as buildCommand tells it.
+  const fileItems = Object.entries(tool.params).filter(([name, param]) => Object.hasOwn(shape, name) && param.type === 'paths').map(([name]) => name);
   const texts = Object.entries(tool.params).filter(([name, param]) => Object.hasOwn(shape, name) && param.type === 'text_or_path').map(([name]) => name);
   // Hosted, a url_or_path whose kit tells a file by the value itself reads it with the kit's filePattern in its schema.
   const addressOrFile = Object.entries(tool.params)
@@ -435,12 +451,12 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   }
   // The arguments a kit's bound holds (paramSchema), whose issues the call is told in buildCommand's words.
   const bounded = Object.entries(tool.params)
-    .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostUnits !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && (param.type === 'list' || param.type === 'repeat'))))
+    .filter(([name, param]) => Object.hasOwn(shape, name) && (param.most !== undefined || param.mostUnits !== undefined || param.mostItems !== undefined || (tool.stdin !== undefined && takesItems(param))))
     .map(([name]) => name);
   const bound = (data: Record<string, unknown>) => pastBoundWords(tool, data, kit.definition.kit);
   const parts: ListedParts = {
     description: kitToolDescription(context, kit, tool),
-    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, texts, addressOrFile, kitNames, kitHinted, bounded, bound }),
+    inputSchema: strictInput(shape, { nothing: 'Nothing was started.', hints, addresses, addressItems, fileItems, texts, addressOrFile, kitNames, kitHinted, bounded, bound }),
     outDir: Object.hasOwn(shape, 'out_dir'),
   };
   if (listedParts.size >= MAX_LISTED_PARTS) listedParts.clear();

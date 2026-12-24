@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as util from 'node:util';
-import { confinedLinks, placeHolds, placeOf, Places, relativePath, shownGivenPath, type Place } from './args.js';
+import { confinedLinks, placeHolds, placeOf, Places, relativePath, shownGivenPath, type GivenFile, type Place, type SkippedFolder } from './args.js';
 import { launcherProgram, treeKillCommand } from './started.js';
 
 export type JobStatus = 'running' | 'done' | 'failed' | 'canceled';
@@ -49,6 +49,12 @@ export interface JobSpec {
   within?: string;
   /** The files the call gave the kit, by parameter, for the job's view (JobView.inputs). */
   inputs?: Record<string, string>;
+  /** Every file the call gave the kit, those of its lists too (BuiltCommand.given), for the job's view (JobView.given). */
+  given?: GivenFile[];
+  /** For a job whose folder makersmcp chose among the free names: the call without it (BuiltCommand.asked), to tell an identical call by. */
+  asked?: string;
+  /** With `asked`: the folder of the tool's own name, where that one was taken (JobView.skipped). */
+  skipped?: SkippedFolder;
   /**
    * The files and folders the kit reads (BuiltCommand.reads), those the call gives, those a file
    * it gives names, those the kit reads in a folder given or beside such a file, there or not, and
@@ -206,7 +212,7 @@ export class PlaceIndex {
  * a place (placeOf), so a link to a folder, a folder reached through a linked one above it and a
  * link to the folder around it count as that folder by its own path does.
  */
-function within(outer: string, inner: string): boolean {
+export function within(outer: string, inner: string): boolean {
   return writtenWithin(outer, inner) || placeHolds(placeOf(outer), placeOf(inner));
 }
 

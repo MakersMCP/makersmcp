@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
-import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, relativePath, type BuiltCommand } from './args.js';
+import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, givesOneOf, relativePath, type BuiltCommand, type GivenFile } from './args.js';
 import { kitRefusal, type JudgementOptions } from './judge.js';
 import {
   NotStartedError,
@@ -15,7 +15,7 @@ import {
   type UnavailableKit,
   type WaitOptions,
 } from './backend.js';
-import { FolderBusyError, JobManager, launcherProblem, type Job } from './jobs.js';
+import { FolderBusyError, JobManager, launcherProblem, within, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
 import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
 import { nearestThere, PATH_MOST } from './names.js';
@@ -344,12 +344,12 @@ export function failureText(stderr: string, exitCode: number | null): string {
  * The settings a tool's run reads its programs from: those of the programs it runs (its needs,
  * else its kit's), and those of each kit it runs, like easybrandkit for a plan of launch-film,
  * unless the call gives a file by one of the tool's usesUnless, like a plan given brand, which
- * copies that brand kit and runs no easybrandkit. `inputs` are the files the call gives, by
- * parameter (buildCommand).
+ * copies that brand kit and runs no easybrandkit. `given` are the files the call gives
+ * (buildCommand).
  */
-function toolSettings(kit: KitDefinition, tool: ToolDefinition, installed: Map<string, InstalledKit>, inputs: Record<string, string>): string[][] {
+function toolSettings(kit: KitDefinition, tool: ToolDefinition, installed: Map<string, InstalledKit>, given: readonly GivenFile[]): string[][] {
   const lists = settingsRead(kit.kit, tool.needs ?? kit.needs);
-  if ((tool.usesUnless ?? []).some(param => Object.hasOwn(inputs, param))) return lists;
+  if (givesOneOf(tool.usesUnless, given)) return lists;
   for (const used of Object.values(tool.uses ?? {})) {
     const other = installed.get(used)?.definition;
     if (other) lists.push(...settingsRead(other.kit, other.needs));
@@ -368,6 +368,14 @@ function sameCall(job: Job, tool: ToolDefinition, command: Pick<BuiltCommand, 'a
   return spec.args.length === args.length && spec.args.every((arg, i) => arg === args[i]);
 }
 
+/** The refusal of a call that an identical call's running job answers. */
+function sameCallRefusal({ job, message }: FolderBusyError, tool: ToolDefinition): NotStartedError {
+  return new NotStartedError(
+    `${message}. That is the job an identical call started ${job.elapsedSeconds} s ago: wait for it with wait_for_job (job_id ${job.id}), and do not call ${tool.name} again for it.`,
+    job.id,
+  );
+}
+
 /**
  * A call refused while a running job writes in a folder it would save in or read from. A job
  * an identical call started (`command`, its arguments and stdin as the kit would get them) is
@@ -378,12 +386,7 @@ function sameCall(job: Job, tool: ToolDefinition, command: Pick<BuiltCommand, 'a
  */
 function busyRefusal(error: FolderBusyError, tool: ToolDefinition, movable: boolean, command?: Pick<BuiltCommand, 'args' | 'stdin'>): NotStartedError {
   const { job } = error;
-  if (sameCall(job, tool, command)) {
-    return new NotStartedError(
-      `${error.message}. That is the job an identical call started ${job.elapsedSeconds} s ago: wait for it with wait_for_job (job_id ${job.id}), and do not call ${tool.name} again for it.`,
-      job.id,
-    );
-  }
+  if (sameCall(job, tool, command)) return sameCallRefusal(error, tool);
   const then = movable && !error.reads
     ? `Wait for it with wait_for_job (job_id ${job.id}), or give another out_dir.`
     : `Wait for it with wait_for_job (job_id ${job.id}), then call ${tool.name} again.`;
@@ -439,6 +442,8 @@ export function viewJob(job: Job): JobView {
     elapsedSeconds: job.elapsedSeconds,
     ...(spec.folder ? { folder: spec.folder } : {}),
     ...(spec.inputs && Object.keys(spec.inputs).length ? { inputs: spec.inputs } : {}),
+    ...(spec.given?.length ? { given: spec.given } : {}),
+    ...(spec.skipped !== undefined ? { skipped: spec.skipped } : {}),
     // A failed kit's last line is often the end of its usage text: the failure says what went wrong.
     ...(job.lastLine && job.status !== 'failed' ? { lastLine: job.lastLine } : {}),
   };
@@ -535,6 +540,11 @@ export class LocalBackend implements KitBackend {
   private closes = 0;
   private kits: Array<InstalledKit | MissingKit> = [];
   private readonly installed = new Map<string, InstalledKit>();
+  /**
+   * The folders of the calls that have theirs and whose jobs do not run yet, while the kit judges them, so no other call takes the
+   * same free name (out.free). A call's is here from the step that chose it to the call's end, by its job or its refusal.
+   */
+  private readonly starting = new Set<{ folder: string }>();
 
   constructor(options: LocalBackendOptions) {
     this.given = path.resolve(expandHome(options.baseDir));
@@ -567,7 +577,34 @@ export class LocalBackend implements KitBackend {
     return this.kits;
   }
 
-  async start({ kit, tool, input }: StartRequest): Promise<JobView> {
+  async start(request: StartRequest): Promise<JobView> {
+    const held = { folder: '' };
+    try {
+      return await this.startHeld(request, held);
+    } finally {
+      this.starting.delete(held);
+    }
+  }
+
+  /**
+   * Whether a folder a call would take as a free one is another call's or a running job's, or has one of theirs in it, though it may
+   * be empty or not there yet. A folder inside a running job's is left to that job's own refusal, as every free name there is too.
+   */
+  private takenFolder(folder: string, confined?: string): boolean {
+    for (const other of this.starting) if (within(folder, other.folder)) return true;
+    const job = this.jobs.writing(folder, confined);
+    return job !== undefined && within(folder, job.spec.folder!);
+  }
+
+  /** Refuses a call whose folder makersmcp chose (BuiltCommand.asked) while the job of an identical one runs, whose folder has another name. */
+  private refuseAsked(tool: ToolDefinition, { asked }: BuiltCommand): void {
+    if (asked === undefined) return;
+    const job = this.jobs.list().find(({ status, spec }) => status === 'running' && spec.tool === tool.name && spec.asked === asked);
+    if (job) throw sameCallRefusal(new FolderBusyError(job), tool);
+  }
+
+  /** start, with the call's folder kept in `mine` among those of the calls whose jobs do not run yet (starting). */
+  private async startHeld({ kit, tool, input }: StartRequest, mine: { folder: string }): Promise<JobView> {
     const installed = this.installed.get(kit.definition.kit);
     if (!installed) {
       // A kit that is there but cannot run, as one older than its kit file's paramsSince, says why in check_setup's words.
@@ -591,6 +628,7 @@ export class LocalBackend implements KitBackend {
       };
       command = buildCommand(tool, input, {
         baseDir, ...(baseDir !== this.given ? { linked: this.given } : {}), installed: this.installed, confine: this.confine, held,
+        taken: folder => this.takenFolder(folder, this.confine ? baseDir : undefined),
       });
     } catch (error) {
       // A file that is not there yet, or no longer, in a running job's folder: that job may still
@@ -600,6 +638,14 @@ export class LocalBackend implements KitBackend {
       if (busy) throw busyRefusal(new FolderBusyError(busy, (error as MissingFileError).file, true), tool, false);
       if (error instanceof ArgumentError) throw new NotStartedError(error.message);
       throw error;
+    }
+
+    // An identical call is told of the job that runs before this one's folder is held, and again right before its job would start, as
+    // the first of two calls at once may start its job while the kit judges the second.
+    this.refuseAsked(tool, command);
+    if (command.folder !== undefined) {
+      mine.folder = command.folder;
+      this.starting.add(mine);
     }
 
     // The installed kit judges the call before any job starts, by its own build(readObject()) in a worker thread (kitRefusal),
@@ -622,7 +668,7 @@ export class LocalBackend implements KitBackend {
     // only after they cleared their folder: the tool does not start, with check_setup's line for it.
     // The kits start in baseDir, from whose drive Windows reads a program setting from a drive's root (src/program.ts).
     const env = kitEnvironment(this.env ?? process.env, PROGRAM_PLACES, baseDir);
-    const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.inputs), baseDir);
+    const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.given), baseDir);
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
     // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. Why it cannot be made is said in
@@ -638,6 +684,7 @@ export class LocalBackend implements KitBackend {
     const within = this.confine ? baseDir : undefined;
     // What the folder holds before the kit starts, so the job lists only the files it saves or changes.
     const before = command.folder ? folderStamps(command.folder, within) : undefined;
+    this.refuseAsked(tool, command);
     let job: Job;
     try {
       job = this.jobs.start({
@@ -656,6 +703,9 @@ export class LocalBackend implements KitBackend {
         ...(this.launcher ? { launcher: this.launcher } : {}),
         ...(within !== undefined ? { within } : {}),
         inputs: command.inputs,
+        given: command.given,
+        ...(command.asked !== undefined ? { asked: command.asked } : {}),
+        ...(command.skipped !== undefined ? { skipped: command.skipped } : {}),
         reads: command.reads,
       });
     } catch (error) {

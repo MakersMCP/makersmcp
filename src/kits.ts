@@ -25,7 +25,8 @@ export type ParamType =
   | 'boolean'
   | 'enum'
   | 'list'
-  | 'repeat';
+  | 'repeat'
+  | 'paths';
 
 /** A file a kit reads next to a file it is given or that file names (ParamDefinition.beside). */
 export interface BesideFile {
@@ -68,7 +69,7 @@ export interface ParamDefinition {
    */
   hostedDescription?: string;
   required?: boolean;
-  /** The kit's flag. A parameter without one is used in `args`; a list or a repeat has one. */
+  /** The kit's flag. A parameter without one is used in `args`; a list, a repeat or a paths has one. */
   flag?: string;
   /** For booleans: the flag is passed when the value equals this (default true). */
   when?: boolean;
@@ -175,8 +176,14 @@ export interface ParamDefinition {
   /**
    * For a list or a repeat, the most items the kit's own reader takes, like 1000 for easyscreenshotkit's --page, at most
    * MOST_ITEMS. A kit whose input is params takes MOST_ITEMS at most where this gives no fewer (buildCommand, paramSchema).
+   * A paths always gives it, as each of its items is a file looked at before the kit starts and, on a hosted service, brought in.
    */
   mostItems?: number;
+  /**
+   * For a paths, true where a file of an earlier job comes into a hosted job with that job's whole folder, as the kit reads files
+   * the one given names, like an outline's pictures. Without it, such a file comes alone, as a picture names no other.
+   */
+  hostedFolder?: boolean;
   /**
    * For a string whose kit counts its length as JavaScript counts a text's, in UTF-16 code units, the most it takes, in place of
    * most, like 100 for musicfit's times (its word()) and easycaptionkit's font: a bound in bytes would refuse values the kit
@@ -231,6 +238,14 @@ export interface OutDefinition {
    * files it replaces, and stops in any other, as easybrandkit does. out_dir's description says so.
    */
   ownOnly?: boolean;
+  /**
+   * Where a call gives no out_dir and something is at `name` already, the run takes the next free name, name-2 to name-99
+   * (buildCommand), for a kit that saves only in a folder that is new or empty and so replaces nothing. A folder given by
+   * out_dir stays as given, and the kit's own refusal holds there. A folder that holds only what a system leaves in one it shows
+   * (.DS_Store, Thumbs.db, desktop.ini) is taken as empty, so such a kit takes it so too. Not beside ownOnly, runsOf, runFiles,
+   * replaces or otherwise, and such a tool is not destructive.
+   */
+  free?: boolean;
   /**
    * The parameter whose file the folder's runs are of, like video for reframekit: the kit starts
    * only in a folder that is empty or holds an earlier run of any of its tools for that same file,
@@ -495,10 +510,12 @@ export interface MissingKit {
 }
 
 const PARAM_TYPES = new Set<ParamType>([
-  'url', 'url_or_path', 'path', 'text_or_path', 'string', 'integer', 'number', 'boolean', 'enum', 'list', 'repeat',
+  'url', 'url_or_path', 'path', 'text_or_path', 'string', 'integer', 'number', 'boolean', 'enum', 'list', 'repeat', 'paths',
 ]);
-/** The parameters that can give the kit a file, which a refuses entry and a Next line's {input:...} may name. */
-const FILE_TYPES = new Set<ParamType>(['path', 'url_or_path', 'text_or_path']);
+/** The parameters that can give the kit a file, which a refuses entry may name. */
+const FILE_TYPES = new Set<ParamType>(['path', 'url_or_path', 'text_or_path', 'paths']);
+/** Those that give it one file at most, which a Next line's {input:...} may name: BuiltCommand.inputs has one path a parameter. */
+const ONE_FILE_TYPES = new Set<ParamType>(['path', 'url_or_path', 'text_or_path']);
 /** The types whose value is a text or texts, which a kit file's most bounds (ParamDefinition.most). */
 const TEXT_TYPES = new Set<ParamType>(['url', 'url_or_path', 'string', 'text_or_path', 'list', 'repeat']);
 const NAME = /^[a-z][a-z0-9_]*$/;
@@ -552,6 +569,14 @@ export function placed(tool: ToolDefinition, name: string): boolean {
 /** The member of a params kit's object that a flag stands for: the flag without its dashes, like max-speed for --max-speed. */
 export function flagMember(flag: string): string {
   return flag.replace(/^-+/, '');
+}
+
+/**
+ * Whether a parameter's value is a list whose items the kit gets one by one or joined with commas: a list, a repeat, or a paths,
+ * the files of which the kit gets as a list in the order given.
+ */
+export function takesItems(param: ParamDefinition): boolean {
+  return param.type === 'list' || param.type === 'repeat' || param.type === 'paths';
 }
 
 const RESERVED_PARAMS = new Set(['out_dir', 'wait_seconds']);
@@ -886,7 +911,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
           texts(sentence, `${tool.name}.${field}.${state}`, 'next', field === 'hostedNext' ? 'hosted' : undefined);
           if (field === 'next' && /\{limit:/.test(sentence)) fail(`${tool.name}.next.${state}: a limit is for hostedNext`);
           for (const [, param] of sentence.matchAll(/\{input:([^{}]*)\}/g)) {
-            if (!FILE_TYPES.has(tool.params[param!]?.type as ParamType)) fail(`${tool.name}.${field}.${state}: {input:${param}} names no parameter of ${tool.name} that takes a file`);
+            const type = tool.params[param!]?.type as ParamType;
+            if (type === 'paths') fail(`${tool.name}.${field}.${state}: {input:${param}} is one file's path, and ${param} takes a list of files`);
+            if (!ONE_FILE_TYPES.has(type)) fail(`${tool.name}.${field}.${state}: {input:${param}} names no parameter of ${tool.name} that takes a file`);
           }
         }
       }
@@ -896,6 +923,12 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     if (tool.refuses !== undefined && !(Array.isArray(tool.refuses) && tool.refuses.length
       && tool.refuses.every(words => typeof words === 'string' && literal(words).trim().length >= 8))) {
       fail(`${tool.name}.refuses lists words of the kit's refusals, at least 8 characters each, like "holds no earlier brand kit"`);
+    }
+    // An entry that names a list's files is tried with each of them (refusalWords), and one that named two lists with each pair.
+    for (const words of tool.refuses ?? []) {
+      const lists = new Set([...words.matchAll(/\{([a-z][a-z0-9_]*)(?::name)?\}/g)].map(match => match[1]!)
+        .filter(param => Object.hasOwn(tool.params, param) && tool.params[param]!.type === 'paths'));
+      if (lists.size > 1) fail(`${tool.name}.refuses: ${JSON.stringify(words)} names the files of two lists; write one list's alone`);
     }
     for (const words of tool.refuses ?? []) {
       for (const [whole, name] of words.matchAll(/\{([^{}:]*)(?::[^{}]*)?\}/g)) {
@@ -918,6 +951,19 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     }
     if (tool.out?.ownOnly !== undefined && (typeof tool.out.ownOnly !== 'boolean' || !tool.out.flag)) {
       fail(`${tool.name}: out.ownOnly is true or false, for a tool whose folder the agent gives with out.flag`);
+    }
+    if (tool.out?.free !== undefined) {
+      if (typeof tool.out.free !== 'boolean') fail(`${tool.name}: out.free is true or false`);
+      if (tool.out.free && (!tool.out.flag || tool.out.ownOnly || tool.out.runsOf !== undefined || tool.out.runFiles !== undefined || tool.out.replaces !== undefined
+        || tool.out.otherwise !== undefined || tool.destructive || tool.check)) {
+        fail(`${tool.name}: out.free is for a tool whose folder the agent gives with out.flag and whose kit saves only in a new or an empty folder, so it goes with no ownOnly, runsOf, runFiles, replaces, otherwise or destructive, and is no check`);
+      }
+    }
+    // A folder's name comes from one file, never from a list of them.
+    for (const key of ['name', 'otherwise'] as const) {
+      for (const [whole, , name] of (typeof tool.out?.[key] === 'string' ? tool.out[key] : '').matchAll(/\{(?:(dir|stem):)?(\w+)\}/g)) {
+        if (Object.hasOwn(tool.params, name!) && tool.params[name!]!.type === 'paths') fail(`${tool.name}: out.${key} uses ${whole}, and ${name} takes a list of files, which names no one folder`);
+      }
     }
     // {host} may be empty, as for https://www., or one or two dots, as for https://./ and https://../: a folder name of {host} and
     // dots alone could then name the folder it is in, the one above it, or a folder at the root when it comes first.
@@ -1042,7 +1088,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         }
       }
       if (param.inFolder !== undefined) {
-        if (param.type !== 'path' && param.type !== 'url_or_path') fail(`${tool.name}.${name}: only a parameter that takes a folder reads files in one`);
+        if (param.type !== 'path' && param.type !== 'paths' && param.type !== 'url_or_path') fail(`${tool.name}.${name}: only a parameter that takes a folder reads files in one`);
         if (!(Array.isArray(param.inFolder) && param.inFolder.length && param.inFolder.every(file => typeof file === 'string' && staysInside(file)))) {
           fail(`${tool.name}.${name}: inFolder lists the files the kit reads in a folder given, each a path inside it, like brand.json`);
         }
@@ -1080,12 +1126,20 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
         fail(`${tool.name}.${name}: mostInFull is true or false, with most, for a url or a url_or_path`);
       }
       if (param.mostItems !== undefined) {
-        if (param.type !== 'list' && param.type !== 'repeat') fail(`${tool.name}.${name}: only a list or a repeat takes mostItems`);
+        if (!takesItems(param)) fail(`${tool.name}.${name}: only a list, a repeat or a paths takes mostItems`);
         if (!(Number.isInteger(param.mostItems) && param.mostItems >= 1 && param.mostItems <= MOST_ITEMS)) {
           fail(`${tool.name}.${name}: mostItems is the most items the kit takes, a whole number from 1 to ${MOST_ITEMS}`);
         }
       }
       const used = placed(tool, name);
+      if (param.type === 'paths') {
+        if (!params) fail(`${tool.name}.${name}: a paths is for a kit whose input is params, which gets the files as a list, as a comma in a file's name would break a joined one`);
+        if (!param.flag || used) fail(`${tool.name}.${name}: a paths needs a flag and has no place in stdin, as the kit gets it as a list of files under the member its flag names`);
+        if (param.mostItems === undefined) fail(`${tool.name}.${name}: a paths needs mostItems, the most files the kit takes there`);
+      }
+      if (param.hostedFolder !== undefined && (typeof param.hostedFolder !== 'boolean' || param.type !== 'paths')) {
+        fail(`${tool.name}.${name}: hostedFolder is true or false, for a paths whose files name others the kit reads`);
+      }
       if ((param.type === 'list' || param.type === 'repeat') && !param.flag) {
         fail(`${tool.name}.${name}: a ${param.type} needs a flag, as the kit gets ${param.type === 'list' ? 'its items joined by commas after it' : 'it once for each item'}`);
       }
