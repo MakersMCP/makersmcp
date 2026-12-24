@@ -2340,6 +2340,11 @@ test('a kit file\'s new fields are checked when it is read', () => {
   assert.throws(broken((kit, tool) => { tool.writes = ['../x.png']; }), /writes lists the files it writes in its folder/);
   assert.throws(broken((kit, tool) => { tool.docs = ['PAINT.md', { file: 'PAINT.md' }]; }), /docs names PAINT\.md twice/);
   assert.throws(broken((kit, tool) => { tool.docs = [{ file: 'PAINT.md', site: 'yes' }]; }), /site is true or false/);
+  // The line a result stops before is looked for as it stands, so a break or white space around it would cut nothing, silently.
+  for (const until of ['', ' ', '## How it was made ', ' ## How it was made', '## How\nit was made', 7, true, null, ['## How it was made']]) {
+    assert.throws(broken((kit, tool) => { tool.docs = [{ file: 'PAINT.md', until }]; }), /paint_picture\.docs: until is one line of the file, with no white space around it/, JSON.stringify(until));
+  }
+  assert.doesNotThrow(broken((kit, tool) => { tool.docs = [{ file: 'PAINT.md', until: '## How it was made' }]; }));
   assert.throws(broken((kit, tool) => { tool.params.keep.where = 'hosted'; }), /where is "local"/);
   assert.throws(broken((kit, tool) => { tool.params.keep.required = true; }), /a local parameter cannot be required/);
   assert.throws(broken((kit, tool, check) => { check.out.ownOnly = true; delete check.out.flag; }), /out\.ownOnly is true or false, for a tool whose folder the agent gives with out\.flag/);
