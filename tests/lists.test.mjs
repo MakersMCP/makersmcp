@@ -283,6 +283,12 @@ test('a kit file with a list of files or a free folder is held to what they need
     change(copy.tools[0], copy);
     return () => validateKitDefinition(copy);
   };
+  // Whether a file of an earlier job brings its folder is the author's to say wherever the kit reads others beside it.
+  for (const [field, value] of [['reads', ['images']], ['beside', [{ name: 'notes.json' }]], ['inFolder', ['brand.json']]]) {
+    const change = hostedFolder => broken((tool) => { Object.assign(tool.params.photos, { [field]: value }, hostedFolder === undefined ? {} : { hostedFolder }); });
+    assert.throws(change(undefined), /list_make\.photos: a paths with reads, beside or inFolder says hostedFolder/, field);
+    for (const said of [true, false]) assert.doesNotThrow(change(said), field);
+  }
   const cases = [
     [tool => { delete tool.params.photos.mostItems; }, /list_make\.photos: a paths needs mostItems/],
     [tool => { delete tool.params.photos.flag; tool.stdin.photos = '{photos}'; }, /list_make\.photos: a paths needs a flag and has no place in stdin/],

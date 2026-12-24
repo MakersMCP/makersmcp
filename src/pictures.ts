@@ -21,6 +21,8 @@ export const TOGETHER_MOST = 300 * 1024;
 /** The most bytes of one picture that is read for a copy, and of all of a job's. */
 export const READ_MOST = 16 * 1024 * 1024;
 export const READ_TOGETHER = 32 * 1024 * 1024;
+/** The most bytes of pictures all jobs together hold until their copies are made, as each waits for its turn at the one thread. */
+export const HELD_MOST = 128 * 1024 * 1024;
 /** How long the thread has for all pictures of one job, in milliseconds, from its own start. */
 export const COPIES_MS = 5000;
 /** The most names of pictures without a copy a view carries (JobView.left). */
@@ -41,9 +43,8 @@ export function takesPictures(app?: string): boolean {
   return !(typeof app === 'string' && /\b(?:cline|chatgpt|openai-mcp)\b/i.test(app));
 }
 
-/** The tool's pictures this call asks for: without an entry whose `unless` names a parameter the call gives, or whose `with` names none it gives. */
-export function pictureEntries(tool: ToolDefinition, input: Record<string, unknown>): PictureEntry[] {
-  const given = (name: string) => input[name] !== undefined;
+/** The tool's pictures this call asks for: without an entry whose `unless` names a parameter the call gives, or whose `with` names none it gives. `given` tells whether it gives one (kitGets). */
+export function pictureEntries(tool: ToolDefinition, given: (name: string) => boolean): PictureEntry[] {
   return (tool.pictures ?? []).filter(entry => !entry.unless?.some(given) && (!entry.with || entry.with.some(given)));
 }
 
@@ -89,6 +90,14 @@ export function noneShown(asked: readonly AskedPicture[]): Shown {
   return { pictures: [], left: asked.map(({ file }) => slashed(file)).slice(0, LEFT_MOST) };
 }
 
+/** The bytes of the pictures that wait for their copies, and of those whose copies are being made. */
+let held = 0;
+
+/** How many bytes a job may read of its pictures now: a picture over it gets no copy and is named, as one past READ_MOST is. */
+export function picturesRoom(): number {
+  return Math.max(0, Math.min(READ_TOGETHER, HELD_MOST - held));
+}
+
 /** One job's copies at a time, as each may take a few hundred megabytes for a moment: the ones after it wait here. */
 let turn: Promise<unknown> = Promise.resolve();
 
@@ -109,7 +118,11 @@ export interface CopyOptions {
 export function makeCopies(asked: ReadonlyArray<AskedPicture & { bytes?: Uint8Array<ArrayBuffer> }>, options: CopyOptions = {}): Promise<Shown> {
   const wanted = asked.filter((entry): entry is AskedPicture & { bytes: Uint8Array<ArrayBuffer> } => entry.copied && entry.bytes !== undefined);
   if (!wanted.length) return Promise.resolve(noneShown(asked));
-  const made = turn.then(() => inThread(wanted, options));
+  const bytes = wanted.reduce((sum, entry) => sum + entry.bytes.length, 0);
+  held += bytes;
+  const made = turn.then(() => inThread(wanted, options)).finally(() => {
+    held -= bytes;
+  });
   turn = made;
   return made.then(copies => ({
     pictures: wanted.flatMap(({ file, of }, at) => {

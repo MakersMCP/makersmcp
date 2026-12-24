@@ -183,7 +183,8 @@ export interface ParamDefinition {
   mostItems?: number;
   /**
    * For a paths, true where a file of an earlier job comes into a hosted job with that job's whole folder, as the kit reads files
-   * the one given names, like an outline's pictures. Without it, such a file comes alone, as a picture names no other.
+   * the one given names, like an outline's pictures. Without it, such a file comes alone, as a picture names no other. A paths
+   * with reads, beside or inFolder has to say which.
    */
   hostedFolder?: boolean;
   /**
@@ -792,8 +793,8 @@ function validatePictures(tool: ToolDefinition, fail: (message: string) => never
     const written = Array.isArray(tool.writes) && tool.writes.some(name => name === file || isPicture({ file: name }, file as string));
     if (!written) fail(`${at} is none of the files writes gives`);
     if (of !== 'video' && of !== 'site' && of !== 'given') fail(`${at}: of is "video", "site" or "given", whose words and faces the picture shows`);
-    if (most !== undefined && !((file as string).includes('*') && Number.isInteger(most) && (most as number) >= 1 && (most as number) <= PICTURES_MOST)) {
-      fail(`${at}: most is a whole number from 1 to ${PICTURES_MOST}, for a pattern`);
+    if (most !== undefined && !(/\*|NN/.test(file as string) && Number.isInteger(most) && (most as number) >= 1 && (most as number) <= PICTURES_MOST)) {
+      fail(`${at}: most is a whole number from 1 to ${PICTURES_MOST}, for a pattern, a name with * or NN`);
     }
     if (side !== undefined && !(SIDES as readonly unknown[]).includes(side)) fail(`${at}: side is ${SIDES.join(', ')}`);
     for (const [field, names] of [['unless', unless], ['with', needs]] as const) {
@@ -1215,6 +1216,10 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       }
       if (param.hostedFolder !== undefined && (typeof param.hostedFolder !== 'boolean' || param.type !== 'paths')) {
         fail(`${tool.name}.${name}: hostedFolder is true or false, for a paths whose files name others the kit reads`);
+      }
+      // Left out, a file of an earlier job came alone and the kit ran without the others, with no word on it.
+      if (param.type === 'paths' && param.hostedFolder === undefined && (param.reads !== undefined || param.beside !== undefined || param.inFolder !== undefined)) {
+        fail(`${tool.name}.${name}: a paths with reads, beside or inFolder says hostedFolder: true where a file of an earlier job is to bring that job's whole folder, as the kit reads others beside it, or false where it is enough alone`);
       }
       if ((param.type === 'list' || param.type === 'repeat') && !param.flag) {
         fail(`${tool.name}.${name}: a ${param.type} needs a flag, as the kit gets ${param.type === 'list' ? 'its items joined by commas after it' : 'it once for each item'}`);

@@ -13,7 +13,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
   cleanJpeg, copiesOf, COPY_MOST, JPEG_MOST, partsOf, readPng, shrink, writeJpeg,
 } from '../dist/picture-worker.js';
-import { askedPictures, COPIES_MS, makeCopies, PICTURES_MOST, takesPictures, TOGETHER_MOST } from '../dist/pictures.js';
+import { askedPictures, COPIES_MS, HELD_MOST, makeCopies, picturesRoom, PICTURES_MOST, READ_TOGETHER, takesPictures, TOGETHER_MOST } from '../dist/pictures.js';
 import { FIRST_TEXT, jobResult, nextSentences, PICTURE_NOTES, RESULT_BUDGET } from '../dist/results.js';
 import { createMcpServer, isAvailable, loadKitDefinitions, LocalBackend, resultFacts, validateKitDefinition } from '../dist/server.js';
 import { chunk, png } from './png.mjs';
@@ -213,6 +213,27 @@ test('a thread that hangs is stopped at its time and what it made stays, and the
   assert.equal(COPIES_MS, 5000);
 });
 
+test('the pictures that wait for the one thread are held to 128 MB of all jobs, and a job past it names its own without waiting', async () => {
+  await withFolder({ 'sheet.png': flat(60, 40) }, async ({ from, baseDir }) => {
+    const worker = new URL('./fixtures/hanging-thread.mjs', import.meta.url);
+    const { backend, run } = backendIn(baseDir);
+    assert.equal(HELD_MOST, 128 * 1024 * 1024);
+    assert.equal(picturesRoom(), READ_TOGETHER, 'as much as one job reads, while nobody waits');
+    // Four jobs of as much as one may read, behind a thread that never answers.
+    const waiting = Array.from({ length: 4 }, () => makeCopies(['a.png', 'b.png'].map(name => given(name, new Uint8Array(READ_TOGETHER / 2))), { worker, ms: 1500 }));
+    assert.equal(picturesRoom(), 0);
+    const at = Date.now();
+    const past = await run({ from });
+    assert.deepEqual([past.status, past.pictures, past.left], ['done', undefined, ['sheet.png']]);
+    assert.ok(Date.now() - at < 4000, 'it does not wait for the four');
+    assert.equal(picturesRoom() < READ_TOGETHER * 3, true);
+    await Promise.all(waiting);
+    assert.equal(picturesRoom(), READ_TOGETHER, 'all of it is free again');
+    assert.deepEqual(names(await run({ from })), ['sheet.png']);
+    backend.close();
+  });
+});
+
 test('the pictures of a pattern go by their numbers, those past its most are named, and a parameter of the call takes one in or out', () => {
   const [plan] = definition.tools;
   const files = ['look-10.png', 'look-2.png', 'look-3.png', 'look.png', 'sheet.png', 'NOTES.md', 'old/sheet.png'].map(name => ({ path: name, bytes: 1 }));
@@ -259,6 +280,12 @@ test('a job\'s copies are made of what it saved, for a call that asks for them, 
     const focused = await run({ from, focus: '1,2' });
     assert.deepEqual([names(focused), focused.left], [['sheet.png', 'frames/sheet.jpg'], undefined]);
     assert.deepEqual(names(await run({ from, focus: '1,2', look: '3' })), ['sheet.png', 'frames/sheet.jpg', 'look.png']);
+    // A value the kit never hears of, as a program that calls the backend itself may give, is none the call gives: one left out,
+    // a list without an item and a switch at the value it has without its flag.
+    for (const more of [{ focus: null }, { focus: '' }, { focus: [] }, { points: [] }, { points: null }, { calm: false }]) {
+      assert.deepEqual(names(await run({ from, ...more })), names(first), JSON.stringify(more));
+    }
+    for (const more of [{ points: ['1,2'] }, { calm: true }]) assert.deepEqual(names(await run({ from, ...more })), ['sheet.png', 'frames/sheet.jpg'], JSON.stringify(more));
     put({ 'sheet.png': flat(70, 44) });
     const second = await run({ from });
     assert.deepEqual([names(second), second.pictures[0].width], [['sheet.png'], 70]);
@@ -536,10 +563,14 @@ test('a kit file\'s pictures are files the tool writes, and a sentence with a co
     return () => validateKitDefinition(kit);
   };
   change(() => {})();
+  // NN is a pattern as * is, and takes a most.
+  change((tool) => { tool.writes.push('slide-NN.png'); tool.pictures.push({ file: 'slide-NN.png', of: 'given', most: 2 }); })();
+  assert.deepEqual(askedPictures([{ file: 'slide-NN.png', of: 'given', most: 2 }], ['slide-03.png', 'slide-01.png', 'slide-02.png'].map(file => ({ path: file }))).map(({ file, copied }) => [file, copied]),
+    [['slide-01.png', true], ['slide-02.png', true], ['slide-03.png', false]]);
   const refused = [
     [tool => { tool.pictures = []; }, /lists the pictures/], [tool => { tool.pictures = [null]; }, /lists objects/], [tool => { tool.pictures[0].size = 2; }, /size is no field/],
     [tool => { tool.pictures[0].file = 'NOTES.md'; }, /a \.png, \.jpg or \.jpeg/], [tool => { tool.pictures[0].file = 'other.png'; }, /none of the files writes gives/],
-    [tool => { tool.pictures[0].of = 'mine'; }, /of is/], [tool => { tool.pictures[0].most = 2; }, /for a pattern/], [tool => { tool.pictures[4].most = 5; }, /from 1 to 4/],
+    [tool => { tool.pictures[0].of = 'mine'; }, /of is/], [tool => { tool.pictures[0].most = 2; }, /from 1 to 4, for a pattern, a name with \* or NN/], [tool => { tool.pictures[4].most = 5; }, /from 1 to 4/],
     [tool => { tool.pictures[0].side = 1000; }, /side is 768, 1024, 1280, 1568/], [tool => { tool.pictures[3].unless = ['nothing']; }, /unless lists parameters/], [tool => { tool.pictures[3].with = []; }, /with lists parameters/],
     [tool => { tool.next.done.splice(1, 1); }, /needs another sentence/], [tool => { delete tool.pictures; }, /names no one of the tool's pictures/],
     [tool => { tool.next.done[0] = 'Look at {shown:other.png} or {file:other.png}.'; }, /names no one/], [tool => { tool.next.failed = ['Look at {unshown:sheet.png}.']; }, /for a job that is done/],
@@ -581,4 +612,20 @@ test('without a copy each kit\'s Next line is the one 0.2.13 had, but for the on
     }
   }
   assert.ok(compared >= 18, `${compared}`);
+});
+
+test('docs/kits.md: its example of a tool with a list of files, a free folder and a picture is one a kit file may hold', () => {
+  const page = readFileSync(new URL('../docs/kits.md', import.meta.url), 'utf8');
+  const [, example] = [...page.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  assert.deepEqual([example.params.photos.type, example.out.free, example.pictures.length, example.destructive, example.readOnly], ['paths', true, 1, undefined, undefined]);
+  const kit = { ...definition, kit: 'tilekit', package: 'tilekit', tools: [example] };
+  validateKitDefinition(kit);
+  for (const [where, none] of [['local', /^Look at \/w\/picturekit\/sheet\.png, or give the user its path/], ['hosted', /^Give the user the sheet\.png link/]]) {
+    const context = { text: { where, place: 'x', definitions: [kit], enabled: new Set(['tilekit']), versions: new Map() }, topics: new Set(), kit, tool: example };
+    const [shown, ...more] = nextSentences(viewOf([small('sheet.png')]), context);
+    assert.deepEqual([more, shown.startsWith('Look at the copy of sheet.png below')], [[], true]);
+    const without = nextSentences(viewOf(undefined), context);
+    assert.equal(without.length, 1);
+    assert.match(without[0], none);
+  }
 });

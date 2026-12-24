@@ -20,7 +20,7 @@
       "params": {
         "photos": { "type": "paths", "flag": "--photos", "mostItems": 15, "required": true, "description": "The photos, in the order of the slides." },
         "pictures": { "type": "paths", "flag": "--pictures", "mostItems": 40, "hostedFolder": true, "reads": ["images"], "beside": [{ "name": "notes.json" }], "description": "Lists of pictures, each a JSON file that names them." },
-        "brands": { "type": "paths", "flag": "--brands", "mostItems": 3, "inFolder": ["brand.json"], "description": "Brand kits, each its folder or its brand.json." },
+        "brands": { "type": "paths", "flag": "--brands", "mostItems": 3, "hostedFolder": true, "inFolder": ["brand.json"], "description": "Brand kits, each its folder or its brand.json." },
         "title": { "type": "string", "flag": "--title", "most": 200, "description": "A title." }
       },
       "docs": ["LIST.json"]

@@ -164,6 +164,51 @@ test('a kit path that starts with ~ is in the home folder, from --kit-path and f
   }
 });
 
+test('a kit path for a kit makersmcp has no file of stops it, as --kits does, instead of being passed over', () => {
+  const { MAKERSMCP_OUT, MAKERSMCP_KITS, MAKERSMCP_KIT_PATHS, ...rest } = process.env;
+  const run = (args, env = {}) => spawnSync(process.execPath, [bin, '--check', ...args], { env: { ...rest, ...env }, encoding: 'utf8' });
+  for (const [args, env, name] of [
+    [['--kit-path', `tilekit=${fakekit}`], {}, 'tilekit'],
+    [['--kit-path', `easybrandkit=${fakekit}`, '--kit-path', `__proto__=${fakekit}`], {}, '__proto__'],
+    [[], { MAKERSMCP_KIT_PATHS: `musicft=${fakekit}` }, 'musicft'],
+  ]) {
+    const { status, stdout, stderr } = run(args, env);
+    assert.deepEqual([status, stdout], [1, '']);
+    assert.ok(stderr.startsWith(`A kit path names a kit makersmcp has no file of: ${name}. The kits are easybrandkit, `), stderr);
+  }
+});
+
+test('docs/kits.md: its program runs a kit that has no file in kits/ yet from the draft in the kit\'s own repository', async () => {
+  const page = readFileSync(path.join(here, '..', 'docs', 'kits.md'), 'utf8');
+  const [, program] = /```js\n([\s\S]*?)\n```/.exec(page);
+  // With a space in its path, as a person's folder may have.
+  const repository = mkdtempSync(path.join(os.tmpdir(), 'makersmcp a kit-'));
+  try {
+    mkdirSync(path.join(repository, '.t'));
+    mkdirSync(path.join(repository, 'node_modules'));
+    symlinkSync(path.join(here, '..'), path.join(repository, 'node_modules', 'makersmcp'), 'junction');
+    for (const file of readdirSync(path.join(here, 'fixtures', 'listkit'))) writeFileSync(path.join(repository, file), readFileSync(path.join(here, 'fixtures', 'listkit', file)));
+    const draft = JSON.parse(readFileSync(path.join(here, 'fixtures', 'listkit.json'), 'utf8'));
+    // One that runs no other kit, with a topic nobody has yet.
+    for (const tool of draft.tools) Object.assign(tool, { playbook: 'slides', uses: undefined, usesUnless: undefined });
+    writeFileSync(path.join(repository, '.t', 'makersmcp-kit.json'), JSON.stringify(draft));
+    writeFileSync(path.join(repository, '.t', 'try.mjs'), program);
+    writeFileSync(path.join(repository, 'one.jpg'), 'a photo');
+    const client = new Client({ name: 'stdio-test', version: '1.0.0' });
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(repository, '.t', 'try.mjs')], cwd: repository, stderr: 'inherit' }));
+    try {
+      assert.ok((await client.listTools()).tools.some(({ name }) => name === 'list_make'));
+      const result = await client.callTool({ name: 'list_make', arguments: { photos: ['one.jpg'] } });
+      assert.equal(resultFacts(result).status, 'done', text(result));
+      assert.ok(existsSync(path.join(repository, 'listkit', 'LIST.json')));
+    } finally {
+      await client.close();
+    }
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+  }
+});
+
 /** The timers that keep this process running: node --test waits for each of them before it ends the file. */
 const timers = () => process.getActiveResourcesInfo().filter(type => type === 'Timeout').length;
 

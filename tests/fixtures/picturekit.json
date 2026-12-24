@@ -18,7 +18,9 @@
       "params": {
         "from": { "type": "string", "required": true, "description": "A folder." },
         "focus": { "type": "string", "flag": "--focus", "description": "A point." },
-        "look": { "type": "string", "flag": "--look", "description": "Seconds." }
+        "look": { "type": "string", "flag": "--look", "description": "Seconds." },
+        "points": { "type": "repeat", "flag": "--points", "description": "Points." },
+        "calm": { "type": "boolean", "flag": "--calm", "description": "Calm." }
       },
       "writes": ["sheet.png", "sheet-*.png", "look.png", "look-*.png", "followed.png", "frames/sheet.jpg", "NOTES.md"],
       "docs": ["NOTES.md"],
@@ -26,8 +28,8 @@
         { "file": "followed.png", "of": "video" },
         { "file": "sheet.png", "of": "video" },
         { "file": "frames/sheet.jpg", "of": "site" },
-        { "file": "look.png", "of": "video", "unless": ["focus"] },
-        { "file": "look-*.png", "of": "video", "most": 2, "unless": ["focus"] },
+        { "file": "look.png", "of": "video", "unless": ["focus", "points", "calm"] },
+        { "file": "look-*.png", "of": "video", "most": 2, "unless": ["focus", "points", "calm"] },
         { "file": "look.png", "of": "video", "with": ["look"] },
         { "file": "sheet-*.png", "of": "video", "most": 2 }
       ],

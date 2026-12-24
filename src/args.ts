@@ -563,6 +563,17 @@ function leftOutValue(param: ParamDefinition, value: unknown): boolean {
 }
 
 /**
+ * Whether the kit gets something for a parameter: a value buildCommand does not leave out (leftOutValue), no list without an
+ * item, and of a switch the value that gives its flag. Whoever asks what a call gives asks this, so that a value the kit
+ * never hears of, as null from a program that calls a backend itself, changes nothing of the answer either.
+ */
+export function kitGets(param: ParamDefinition, value: unknown): boolean {
+  if (leftOutValue(param, value)) return false;
+  if (param.type === 'boolean') return value === (param.when ?? true);
+  return !(takesItems(param) && Array.isArray(value) && value.length === 0);
+}
+
+/**
  * The value buildCommand reads for a parameter it does not leave out (leftOutValue), from its copy of
  * the call (readCall): for a parameter of one value but a boolean, the text String writes for it,
  * which the kit gets as it is, a kit whose input is params a finite number of a number parameter as

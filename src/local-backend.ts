@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
 import path from 'node:path';
-import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, givesOneOf, relativePath, type BuiltCommand, type GivenFile } from './args.js';
+import { ArgumentError, MissingFileError, buildCommand, expandHome, folderPath, givesOneOf, kitGets, relativePath, type BuiltCommand, type GivenFile } from './args.js';
 import { kitRefusal, type JudgementOptions } from './judge.js';
 import {
   NotStartedError,
@@ -19,7 +19,7 @@ import { FolderBusyError, JobManager, launcherProblem, within, type Job } from '
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type PictureEntry, type ToolDefinition } from './kits.js';
 import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
 import { nearestThere, PATH_MOST } from './names.js';
-import { askedPictures, COPIES_MS, makeCopies, noneShown, pictureEntries, READ_MOST, READ_TOGETHER, type AskedPicture, type Shown } from './pictures.js';
+import { askedPictures, COPIES_MS, makeCopies, noneShown, pictureEntries, picturesRoom, READ_MOST, type AskedPicture, type Shown } from './pictures.js';
 import { shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
@@ -448,7 +448,7 @@ const COPIES = new WeakMap<Job, Copies>();
 /** Reads the pictures a job's answer shows, before a later run can write over them, and has their copies made (makeCopies). */
 function keepPictures(job: Job, folder: string, asked: AskedPicture[]): void {
   if (!asked.length) return;
-  let room = READ_TOGETHER;
+  let room = picturesRoom();
   const read = asked.map(entry => {
     const bytes = entry.copied ? readSaved(path.join(folder, entry.file), job.spec.within, Math.min(READ_MOST, room), true) : undefined;
     room -= bytes?.length ?? 0;
@@ -765,7 +765,7 @@ export class LocalBackend implements KitBackend {
       if (error instanceof FolderBusyError) throw busyRefusal(error, tool, command.movable, command);
       throw error;
     }
-    keepSaved(job, before, pictures ? pictureEntries(tool, input) : []);
+    keepSaved(job, before, pictures ? pictureEntries(tool, name => tool.params[name] !== undefined && kitGets(tool.params[name], input[name])) : []);
     return viewJob(job);
   }
 

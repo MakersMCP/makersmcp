@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { parseArgs } from 'node:util';
-import { describeSetup, serveStdio, version, type MakersMcpOptions } from './server.js';
+import { describeSetup, loadKitDefinitions, serveStdio, version, type MakersMcpOptions } from './server.js';
 import { startFolderProblem } from './setup.js';
 
 const HELP = `Usage: makersmcp [options]
@@ -64,6 +64,7 @@ if (parsed.version) {
 }
 
 const kitPaths: Record<string, string> = {};
+const pathsOf: string[] = [];
 for (const entry of [...list(process.env['MAKERSMCP_KIT_PATHS']), ...(parsed['kit-path'] ?? [])]) {
   const at = entry.indexOf('=');
   if (at < 1) {
@@ -71,6 +72,7 @@ for (const entry of [...list(process.env['MAKERSMCP_KIT_PATHS']), ...(parsed['ki
     process.exit(2);
   }
   kitPaths[entry.slice(0, at)] = entry.slice(at + 1);
+  pathsOf.push(entry.slice(0, at));
 }
 
 // A word that is neither would leave the pictures on for somebody who wrote no, so it stops makersmcp.
@@ -89,6 +91,13 @@ const options: MakersMcpOptions = {
 };
 
 try {
+  // As --kits does with a name it does not know: left alone, the checkout would never run and nothing would say so.
+  const known = loadKitDefinitions().map(({ kit }) => kit);
+  const unknown = pathsOf.filter(kit => !known.includes(kit));
+  if (unknown.length) {
+    throw new Error(`A kit path names a kit makersmcp has no file of: ${unknown.join(', ')}. The kits are ${known.join(', ')}. `
+      + 'docs/kits.md in the repository shows how one of your own is tried.');
+  }
   if (parsed.check) {
     console.log(await describeSetup(options));
     process.exit(0);
