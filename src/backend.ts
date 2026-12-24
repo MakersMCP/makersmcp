@@ -138,6 +138,11 @@ export interface KitBackend {
   readonly where: 'local' | 'hosted';
   /** Where jobs run, for tool descriptions, like "on makersmcp.com". */
   readonly place?: string;
+  /**
+   * The address of the page where a hosted service's user finds every file of their jobs with its
+   * link: a result whose links do not all fit names it, with the files it leaves out.
+   */
+  readonly filesPage?: string;
   /** A hosted service's limits, for the playbooks and the descriptions that name them. */
   readonly limits?: HostedLimits;
   /** A local backend's folder, which relative paths are read from: {base_dir} in the playbooks. */

@@ -240,6 +240,7 @@ function toolContext(prepared: Prepared, playbooks: Playbooks, repeatTiming: Par
   const text: TextContext = {
     where: backend.where,
     place: backend.place ?? (hosted ? 'on a server' : 'on this machine'),
+    ...(hosted && backend.filesPage ? { filesPage: backend.filesPage } : {}),
     ...(baseDir !== undefined && !hosted ? { baseDir } : {}),
     definitions,
     enabled,

@@ -36,7 +36,7 @@ Every kit tool call starts one job, which runs the kit and ends done, failed or 
 
 ## A call that ended with no result
 
-A client may end a call before the job ends, after a timeout or a lost connection, and then no `job_id` comes back. The job may still have started. Call `list_jobs`: a job of that tool started a moment ago is the one, and `wait_for_job` waits for it. Start the tool again only when `list_jobs` shows no such job.
+A client may end a call before the job ends, after a timeout or a lost connection, and then no `job_id` comes back. The job may still have started. Call `list_jobs`, which has the newest job first and gives no start times. A running job of that tool whose seconds fit your call is the one, and `wait_for_job` waits for it. For one that has ended, `wait_for_job` gives its result again, and it is yours only when it is for the same address or file. Start the tool again when none is.
 <!-- hosted -->
 A start makersmcp.com could not confirm says so: "makersmcp.com could not be reached, so it is not known whether <title> started. Check list_jobs before you start it again."
 <!-- end -->
@@ -55,7 +55,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- end -->
 <!-- hosted -->
-- `list_jobs` lists the user's 50 newest jobs. Jobs belong to the user and keep running when the connection closes. One waiting for a free worker, or for the user's own earlier job, shows running, with "Waiting for a free worker" as its last line.
+- `list_jobs` lists the user's 50 newest jobs. Jobs belong to the user and keep running when the connection closes. One waiting for a free worker, or for the user's own earlier job, shows running, with "Waiting for a free worker" as its last step.
 - A user's jobs run one at a time, in the order they were started, so jobs started together run one after another.
 - `cancel_job` stops a running job, and its files are deleted.
 - At most {limit:jobs_at_once} can run or wait at once, and at most {limit:jobs_a_day} can start in any 24 hours, and the finished jobs' files kept count toward a size of their own. Past one of them a start is refused with words that name each limit that is full, as "You have <n> jobs running or waiting.", "You have started the <n> jobs allowed in any 24 hours." or "You are keeping <size> of finished jobs' files", and the time to try again: the troubleshooting topic says what to do for each.
@@ -134,7 +134,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 ## Files on makersmcp.com
 
 - Each job saves into a folder of its own, so no job replaces another's files.
-- The result lists each file with its link (the account page has those that do not fit), and until when, in UTC, the links work, {limit:keep_time} after the job ended: anyone who holds them can download the files until then, so give them only to the user, with that time. After that the job shows done with no files and "Its files were deleted <time> after it ended.", or "Its files were deleted before their keep time ended." when they were deleted sooner.
+- The result lists the files with their links, and until when, in UTC, the links work, {limit:keep_time} after the job ended: anyone who holds them can download the files until then, so give them only to the user, with that time. Where not all links fit, it names the other files and the page that has theirs. After that the job shows done with no files and "Its files were deleted <time> after it ended.", or "Its files were deleted before their keep time ended." when they were deleted sooner.
 - An earlier job's files go into a later job when a worker takes the later job, and only until that time, so start each step of a chain, like a plan and then its render, right after the one before it ends, before any other job. `check_setup` says how long files are kept.
 - A file an earlier job saved goes in as job:<job_id>/<path>, the path as that job's file list writes it. The job's whole folder comes along, so the files that file names are there too. Only the user's own jobs that ended done count, and a makersmcp.com link to such a file counts as its job:<job_id>/<path>.
 <!-- with easybrandkit -->

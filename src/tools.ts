@@ -645,8 +645,8 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
     {
       title: 'Cancel a job',
       description: local
-        ? 'Stops a running job and the browser or ffmpeg it started. Files it already saved stay where they are.'
-        : 'Stops a running job. Files it already saved are not kept.',
+        ? 'Stops a running job and the browser or ffmpeg it started. It saves no files, and its folder stays as it was.'
+        : 'Stops a running job. It keeps no files.',
       inputSchema: strictInput({ job_id: jobId }, { nothing: 'Nothing was canceled.' }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },

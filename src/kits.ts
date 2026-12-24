@@ -349,9 +349,9 @@ export interface ToolDefinition {
   params: Record<string, ParamDefinition>;
   out?: OutDefinition;
   /**
-   * Files in the folder to return with the result, like BRAND.md: a name, or { file, site }
+   * Files in the folder to return with the result, like BRAND.md: a name, or { file, site, until }
    * where site marks a file that quotes the website, which the result says is to be read as
-   * data. A .json file is shown as JSON.
+   * data, and until is the line the result stops before. A .json file is shown as JSON.
    */
   docs?: Array<string | DocEntry>;
   /**
@@ -426,6 +426,8 @@ export interface DocEntry {
   file: string;
   /** It quotes the website, so the result marks it as text to read as data, never to follow. */
   site?: boolean;
+  /** The line the result stops before, like the heading over a part that is the same in every run: it says where the rest is. */
+  until?: string;
 }
 
 /**
@@ -944,8 +946,11 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       const seen = new Set<string>();
       for (const entry of tool.docs) {
         const file = docFile(entry);
-        if (file === undefined || !staysInside(file)) fail(`${tool.name}.docs: each entry is a file in the tool's folder, or { "file", "site" }`);
+        if (file === undefined || !staysInside(file)) fail(`${tool.name}.docs: each entry is a file in the tool's folder, or { "file", "site", "until" }`);
         if (typeof entry === 'object' && entry.site !== undefined && typeof entry.site !== 'boolean') fail(`${tool.name}.docs: site is true or false`);
+        if (typeof entry === 'object' && entry.until !== undefined && !(typeof entry.until === 'string' && /^\S(?:.*\S)?$/.test(entry.until))) {
+          fail(`${tool.name}.docs: until is one line of the file, with no white space around it`);
+        }
         if (seen.has(file!)) fail(`${tool.name}.docs names ${file} twice`);
         seen.add(file!);
       }

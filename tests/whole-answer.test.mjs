@@ -3,18 +3,20 @@
 // half reached the model in Claude Code 2.1.354. What a kit noted, printed or found was in the text alone. So no tool here declares an
 // outputSchema, which asks for that half, and no answer has it. A program finds a job's facts in the result's _meta.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
-  continuedResult, DOC_END, FAILURE_END, FIRST_TEXT, LINKS_BUDGET, MAX_LISTED, RESULT_BUDGET, SITE_END, SUMMARY_END,
+  continuedResult, DOC_END, FAILURE_END, FIRST_TEXT, LINKS_BUDGET, MAX_LISTED, NAMES_BUDGET, RESULT_BUDGET, SITE_END, SUMMARY_END,
 } from '../dist/results.js';
 import { createMcpServer, loadKitDefinitions, RESULT_FACTS, resultFacts } from '../dist/server.js';
 
 const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
 const text = result => result.content.map(item => item.text).join('\n');
 const SITE = { url: 'https://example.com/' };
+/** Where a hosted service's user finds every file of a job, as MakersMCP-Server gives it. */
+const PAGE = 'https://app.makersmcp.com/account/';
 
 /** A job as a backend shows it, done with two files and a note unless `over` says otherwise. */
 const job = (id, over = {}) => ({
@@ -36,17 +38,17 @@ const STATES = {
   'a check that did not pass': job('job_3', { tool: 'fake_check', title: 'Fake check', exitCode: 1, check: true, folder: undefined, files: undefined, docs: undefined, summary: 'The third headline is cut.' }),
   'a check that passed': job('job_4', { tool: 'fake_check', title: 'Fake check', check: true, folder: undefined, files: undefined, docs: undefined }),
   failed: job('job_5', { status: 'failed', exitCode: 2, files: undefined, docs: undefined, summary: undefined, failure: 'fakekit: no page at that address' }),
-  canceled: job('job_6', { status: 'canceled', exitCode: null, files: undefined, docs: undefined, summary: undefined }),
+  canceled: job('job_6', { status: 'canceled', exitCode: 1, files: undefined, docs: undefined, summary: undefined, lastLine: 'fakekit: stopped. Nothing was saved.' }),
   running: job('job_7', { status: 'running', exitCode: null, files: undefined, docs: undefined, summary: undefined, lastLine: 'Drawing slide 3 of 9' }),
   'done on a server, its files deleted since': job('job_8', { folder: 'fakekit-example.com', files: [], docs: undefined }),
 };
 const ON_A_SERVER = Object.keys(STATES).filter(state => state.startsWith('done on a server'));
 
 /** A client of a makersmcp whose backend answers every call with `views`: wait_for_job by its id, list_jobs with all of them. */
-async function connected(where, views, callback, definitions = [fakekit]) {
+async function connected(where, views, callback, definitions = [fakekit], over = {}) {
   const byId = new Map(views.map(view => [view.id, view]));
   const backend = {
-    where, place: where === 'hosted' ? 'on example.com' : 'on this machine', ...(where === 'local' ? { baseDir: '/home/me' } : {}),
+    ...(where === 'hosted' ? { filesPage: PAGE } : {}), ...over, where, place: where === 'hosted' ? 'on example.com' : 'on this machine', ...(where === 'local' ? { baseDir: '/home/me' } : {}),
     available: kits => kits.map(definition => ({ definition, version: '9.9.9' })),
     start: async () => views[0], wait: async id => byId.get(id), cancel: async id => byId.get(id), list: async () => views,
     setupReport: () => 'ready', close() {},
@@ -118,10 +120,33 @@ test('what the facts of a job say, its text says too, so an assistant that gets 
       if (status === 'failed') assert.ok(said.includes(`(exit code ${exit_code})`) && said.includes(view.failure), said);
       if (passed !== undefined) assert.ok(said.startsWith(`## Fake check: ${passed ? 'passed' : 'failed the check'} `), said);
       if (expires_at) assert.ok(said.includes(`until ${expires_at.slice(0, 16).replace('T', ' ')} UTC`), said);
-      if (next_action) assert.ok(said.includes('\n\nNext: Call wait_for_job with this job_id to keep waiting.'), said);
+      if (next_action) assert.ok(said.includes('\n\nNext: Call wait_for_job with this job_id to keep waiting.') && said.includes(`\n\nIts files will be in ${view.folder}.\n\n`), said);
       assert.ok(said.includes(`\n\nJob ID: ${job_id}`), said);
       if (view.summary) assert.ok(said.includes(view.summary), said);
       for (const doc of view.docs ?? []) assert.ok(said.includes(doc.text), said);
+    });
+  }
+});
+
+// Every kit puts a run's files in place once it has ended well. cancel_job used to say that files already saved stay where they are,
+// and the kit's own word that nothing was saved was in the facts alone, so an assistant told its user to look for files.
+test('a canceled job says that it saved nothing, with the kit\'s last words, and names its files\' folder only where the run had ended', async () => {
+  const canceled = async (where, over) => {
+    let said;
+    await connected(where, [{ ...STATES.canceled, ...over }], async (client) => { said = text(await client.callTool({ name: 'cancel_job', arguments: { job_id: 'job_6' } })); });
+    return said;
+  };
+  const words = "The kit's last words: `fakekit: stopped. Nothing was saved.`";
+  assert.equal(await canceled('local', {}), `## Fake make: canceled after 12 s\n\n${words}\n\nIt saved no files: a canceled run leaves /home/me/fake as it was.\n\nJob ID: job_6`);
+  assert.equal(await canceled('local', { exitCode: 0, lastLine: undefined }), '## Fake make: canceled after 12 s\n\nIt had ended before it was stopped, so its files may be in /home/me/fake.\n\nJob ID: job_6');
+  assert.equal(await canceled('local', { folder: undefined }), `## Fake make: canceled after 12 s\n\n${words}\n\nJob ID: job_6`);
+  assert.equal(await canceled('hosted', {}), `## Fake make: canceled after 12 s\n\n${words}\n\nIt keeps no files.\n\nJob ID: job_6`);
+  for (const [where, description] of [
+    ['local', 'Stops a running job and the browser or ffmpeg it started. It saves no files, and its folder stays as it was.'],
+    ['hosted', 'Stops a running job. It keeps no files.'],
+  ]) {
+    await connected(where, [], async (client) => {
+      assert.equal((await client.listTools()).tools.find(tool => tool.name === 'cancel_job').description, description);
     });
   }
 });
@@ -178,7 +203,7 @@ test('a job in a state makersmcp does not know is told so and never as done, by 
 test('README and docs/kits.md tell the author of a program where a job\'s facts are, now that no answer has structuredContent', () => {
   for (const file of ['README.md', 'docs/kits.md']) {
     const said = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    for (const words of [`\`${RESULT_FACTS}\``, '`resultFacts`', '`{ jobs: [...] }`', '`structuredContent`']) assert.ok(said.includes(words), `${file}: ${words}`);
+    for (const words of [`\`${RESULT_FACTS}\``, '`resultFacts`', '`{ jobs: [...] }`', '`structuredContent`', '`filesPage`']) assert.ok(said.includes(words), `${file}: ${words}`);
   }
 });
 
@@ -188,11 +213,11 @@ test('a job on a server lists every link that fits, past the forty files a list 
   const many = (count, name) => Array.from({ length: count }, (_, i) => ({ path: name(String(i + 1).padStart(3, '0')), bytes: 10 }));
   const linked = files => files.map(file => ({ ...file, url: linkOf('easyscreenshotkit-linear.app', file.path) }));
   const note = '# Notes\n\nWhat the kit could not do.';
-  const answerOf = async (where, over) => {
+  const answerOf = async (where, over, page = PAGE) => {
     let said;
     await connected(where, [job('job_9', { docs: [{ name: 'NOTES.md', text: note }], ...over })], async (client) => {
       said = text(await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job_9' } }));
-    });
+    }, [fakekit], { filesPage: where === 'hosted' ? page : undefined });
     return { said, lines: said.split('\n').filter(line => /^- .*\(10 B\)/.test(line)), more: /^- and (\d+) more(.*)$/m.exec(said)?.slice(1) };
   };
   const short = n => `shots/page-${n}.png`;
@@ -202,18 +227,56 @@ test('a job on a server lists every link that fits, past the forty files a list 
   assert.deepEqual(all.lines, files.map(file => `- ${file.path} (10 B): ${file.url}`));
   assert.equal(all.more, undefined);
 
-  // The most files a job lists, whose links do not all fit: the notes keep their place in the answer.
+  // The most files a job lists, whose links do not all fit: every other one is named, as a later job takes it by its path, with the
+  // page that has its link.
   const long = linked(many(200, short));
   const some = await answerOf('hosted', { ...LINKS, files: long });
   assert.ok(some.lines.length > 100 && some.lines.length < 110, `${some.lines.length} files`);
-  assert.deepEqual(some.more, [String(200 - some.lines.length), ', each with its link on the account page']);
+  assert.deepEqual(some.lines, long.slice(0, some.lines.length).map(file => `- ${file.path} (10 B): ${file.url}`));
+  assert.deepEqual(some.more, [String(200 - some.lines.length), `, each with its link on the account page, ${PAGE}: ${long.slice(some.lines.length).map(file => file.path).join(', ')}`]);
   assert.ok(some.lines.join('\n').length <= LINKS_BUDGET);
-  const full = await answerOf('hosted', { ...LINKS, files: long, docs: [{ name: 'NOTES.md', text: `${note}\n${'A line of the notes.\n'.repeat(3000)}` }], summary: 'word '.repeat(4000) });
-  for (const { said } of [some, full]) assert.ok(said.includes(note) && said.length <= RESULT_BUDGET, `${said.length} characters`);
+  // A service that gives no such page says no more than it knows, and names past their own room are counted.
+  const nowhere = await answerOf('hosted', { ...LINKS, files: linked(many(200, n => `shots/${'a-long-page-name-'.repeat(9)}${n}.png`)) }, null);
+  assert.match(nowhere.more[1], /^, whose links did not fit here: shots\/a-long-page-name-.*\.png and \d+ others$/);
+  assert.ok(nowhere.more[1].length < NAMES_BUDGET + 100);
+
+  // Notes as long as a real job's keep their end, which stands nowhere else in the answer, and the links past the fortieth give way.
+  const end = '## Left out\n\nThe pricing page, as it asks for a sign-in.';
+  const notes = lines => [{ name: 'NOTES.md', text: `${note}\n${'A line of the notes.\n'.repeat(lines)}\n${end}` }];
+  const roomy = await answerOf('hosted', { ...LINKS, files: linked(many(123, short)), docs: notes(1200) });
+  assert.ok(roomy.said.includes(end) && !roomy.said.includes('(cut here'), roomy.said.slice(-300));
+  assert.ok(roomy.lines.length > MAX_LISTED && roomy.lines.length < 123, `${roomy.lines.length} files`);
+  const full = await answerOf('hosted', { ...LINKS, files: long, docs: notes(3000), summary: 'word '.repeat(4000) });
+  assert.ok(full.lines.length >= MAX_LISTED && full.lines.length < MAX_LISTED + 5, `${full.lines.length} files`);
+  for (const { said } of [some, roomy, full, nowhere]) assert.ok(said.includes(note) && said.length <= RESULT_BUDGET, `${said.length} characters`);
 
   const here = await answerOf('local', { files: many(130, short) });
   assert.deepEqual([here.lines.length, here.more], [MAX_LISTED, ['90', '']]);
   assert.ok(here.said.includes('/home/me/fake'), 'the folder, which has them all');
+});
+
+// check_voice's report ends with 17,600 letters on how it measures, the same for every track: up to 0.2.12 they were in the text that
+// Claude Code dropped, and since the text is the whole answer they pushed the numbers out of what VS Code and Codex show.
+test('a doc is shown to the line its docs entry names in until, and the result says where the rest is', async () => {
+  const report = `# PASS voice.wav\n\n| check | found |\n| --- | --- |\n| peak | -1.2 dBTP |\n\n## How it was measured\n\n${'The same words for every track.\n'.repeat(500)}`;
+  const definition = { ...fakekit, tools: fakekit.tools.map(tool => (tool.name === 'fake_make' ? { ...tool, docs: [{ file: 'CHECK.md', until: '## How it was measured' }] } : tool)) };
+  const answerOf = async (where, over) => {
+    let answer;
+    await connected(where, [job('job_9', { ...(where === 'hosted' ? LINKS : {}), files: [{ path: 'CHECK.md', bytes: 9, ...(where === 'hosted' ? { url: linkOf('fake', 'CHECK.md') } : {}) }], ...over })], async (client) => {
+      answer = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job_9' } });
+    }, [definition]);
+    return answer;
+  };
+  for (const [where, rest] of [['local', '(cut here: read /home/me/fake/CHECK.md for the rest)'], ['hosted', '(cut here: read the CHECK.md link above for the rest)']]) {
+    const answer = await answerOf(where, { docs: [{ name: 'CHECK.md', text: report }] });
+    assert.equal(answer.content.length, 1, 'one text, which every client shows whole');
+    assert.ok(text(answer).endsWith(`| peak | -1.2 dBTP |\n\`\`\`\n${DOC_END}\n\n${rest}`), text(answer).slice(-400));
+    // A report without that line, as a kit's later release may write it, is shown whole.
+    const whole = await answerOf(where, { docs: [{ name: 'CHECK.md', text: '# PASS voice.wav\n\nIts ## How it was measured is gone.' }] });
+    assert.ok(text(whole).endsWith(`Its ## How it was measured is gone.\n\`\`\`\n${DOC_END}`), text(whole).slice(-300));
+  }
+  const checkVoice = loadKitDefinitions().flatMap(kit => kit.tools).find(tool => tool.name === 'check_voice');
+  assert.deepEqual(checkVoice.docs, [{ file: 'CHECK.md', until: '## How it was measured' }]);
 });
 
 // VS Code puts a text of more than 8,192 bytes into a file and shows its model one line about it, with none of the text's own first
@@ -300,6 +363,58 @@ test('an answer that a client cut in its middle still says whose words stand at 
       }
     }, [definition]);
   }
+});
+
+// The words that send an assistant from one text to another. Since 0.2.13 it has the text alone, so a topic that spoke of a fact by
+// the name it has for a program, or of words an answer does not show, sent it to nothing.
+test('the topics, the instructions and the Next lines speak of an answer in the words it has', async () => {
+  const definitions = loadKitDefinitions();
+  const topics = ['jobs-and-files', 'checks', 'reframe', 'brand', 'screenshots', 'getting-started', 'troubleshooting'];
+  const failedCheck = 'failed the check';
+  await connected('local', Object.values(STATES), async (client) => {
+    const said = text(await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job_3' } }));
+    assert.ok(said.startsWith(`## Fake check: ${failedCheck} (`), said);
+    assert.ok(text(await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job_5' } })).startsWith('## Fake make: failed after '));
+  });
+  for (const where of ['local', 'hosted']) {
+    await connected(where, [], async (client) => {
+      const texts = new Map();
+      for (const name of topics) texts.set(name, text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [name] } })));
+      // What tells a check that did not pass from one that could not run.
+      assert.ok(texts.get('checks').includes(`its first line says "${failedCheck}". One whose first line says "failed after" could not run`), where);
+      assert.ok(texts.get('reframe').includes(`its first line says "${failedCheck}"`), where);
+      // A line of list_jobs has no time a job started: the topic asked for one started a moment ago.
+      const jobs = texts.get('jobs-and-files');
+      assert.ok(jobs.includes('Call `list_jobs`, which has the newest job first and gives no start times.') && !jobs.includes('started a moment ago'), where);
+      if (where === 'hosted') assert.ok(jobs.includes('shows running, with "Waiting for a free worker" as its last step.'));
+      const all = [...texts.values(), client.getInstructions()].join('\n');
+      // Not every link of a large job fits, and an answer has no last line that is a job's.
+      assert.doesNotMatch(all, /lists each file with its link|Every result lists links|with "[^"\n]+" as its last line/, where);
+      if (where === 'hosted') for (const name of ['brand', 'screenshots']) assert.ok(texts.get(name).includes('The result lists the files with their links, as many as fit, and says where the others are.'), name);
+    }, definitions);
+  }
+  const lines = definitions.flatMap(kit => kit.tools.flatMap(tool => [tool.next, tool.hostedNext].flatMap(next => Object.values(next ?? {}).flat().map(sentence => ({ tool: tool.name, sentence })))));
+  assert.ok(lines.length > 100);
+  // An assistant gives parameters: a kit's flag is a word it finds nowhere.
+  assert.deepEqual(lines.filter(({ sentence }) => /(?:^|\s)--[a-z]/.test(sentence)), []);
+  const guide = lines.filter(({ tool }) => tool === 'launch_film_guide').map(({ sentence }) => sentence);
+  assert.ok(guide.length === 1 && guide[0].startsWith('A look goes to plan_launch_film or make_launch_film as look, and a scene type is the type of a scene in film.json;'), guide.join('\n'));
+});
+
+/** The code of an installed kit, for the words of its reports a kit file or a Next line rests on. */
+const codeOf = (kit) => {
+  const scripts = new URL(`../node_modules/${kit}/skills/${kit}/scripts/`, import.meta.url);
+  return readdirSync(scripts, { recursive: true }).filter(file => file.endsWith('.js')).map(file => readFileSync(new URL(file.replaceAll('\\', '/'), scripts), 'utf8')).join('\n');
+};
+
+test('the line a report is shown to, and the allow a Next line sends an assistant to, are what the installed kits write', () => {
+  const cut = loadKitDefinitions().flatMap(kit => kit.tools.flatMap(tool => (tool.docs ?? []).filter(entry => entry.until).map(entry => ({ kit: kit.kit, until: entry.until }))));
+  assert.ok(cut.length > 0);
+  for (const { kit, until } of cut) assert.ok(codeOf(kit).includes(`lines.push("${until}"`), `${kit}: ${until}`);
+  // VOICE.md's check is a JSON call with "allow" in it, and no line of it has the flag --allow the Next line used to name.
+  const voice = loadKitDefinitions().find(kit => kit.kit === 'voiceoverfit').tools.find(tool => tool.name === 'fit_voice');
+  for (const next of [voice.next, voice.hostedNext]) assert.ok(next.done.some(sentence => sentence.includes('where the check VOICE.md suggests has an "allow", give check_video the same allow')));
+  assert.match(codeOf('voiceoverfit'), /launchCheck\(film, \{ allow: gaps \}\)/);
 });
 
 test('a job of one file is said to have one, and an empty list has no facts to miss', async () => {

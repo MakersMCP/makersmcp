@@ -181,7 +181,7 @@ Notes in a finished result:
 - A run makes the new kit apart and puts it in place of an earlier one only once it has ended well: a run that fails, is refused or is canceled leaves the folder as it was. Give each site, app or version its own `out_dir`, like launch/brand, since a run that ends well replaces the kit there.
 <!-- end -->
 <!-- hosted -->
-- Each job saves into a folder of its own, so no job replaces another. The result lists each file with its link, which works for anyone who has it until the time the result gives, so give the links only to the user.
+- Each job saves into a folder of its own, so no job replaces another. The result lists the files with their links, as many as fit, and says where the others are. A link works for anyone who has it until the time the result gives, so give the links only to the user.
 - Another tool takes the kit as job:<job_id>/brand.json, which brings the logos and the rest of the kit along.
 - The site has to be public: the server cannot open an address on the user's own computer or network.
 <!-- end -->

@@ -9,11 +9,13 @@ import { fillText, flagWords, inParameterWords, listedTools, TextError, unlisted
 export const MAX_LISTED = 40;
 /**
  * A file with a link is reached by that link alone, so the list of a hosted job goes on past
- * MAX_LISTED with every link that fits in this many characters, and says how many it leaves out and
- * where their links are. A link of makersmcp.com is 200 to 250 characters long, so about 75 to 105 of
- * the 200 files a job lists have theirs here. The docs share what the list leaves of the result.
+ * MAX_LISTED with every link the summary and the docs leave room for, in at most this many characters.
+ * A link of makersmcp.com is 200 to 250 characters long, so about 75 to 105 of the 200 files a job
+ * lists have theirs here. The others are named, in at most NAMES_BUDGET characters, as a later job takes
+ * a file by its path, with the page that has their links: the end of a kit's notes is nowhere else.
  */
 export const LINKS_BUDGET = 24_000;
+export const NAMES_BUDGET = 4_000;
 /**
  * All the docs of one result share this many characters, and the whole result stays under
  * RESULT_BUDGET: Claude Code saves a result past 50,000 characters to a file. Codex, Gemini CLI
@@ -524,6 +526,17 @@ function summaryInParameterWords(summary: string, words: Map<string, string>, si
 }
 
 /**
+ * A doc's text as far as the result shows it: to the line its docs entry names in `until`, as the
+ * heading over a part that is the same in every run, or whole where it has no such line.
+ */
+function shownPart(doc: JobDoc, tool: ToolDefinition | undefined): string {
+  const until = tool ? docEntry(tool, doc.name)?.until : undefined;
+  if (typeof until !== 'string') return doc.text.trim();
+  const at = `\n${doc.text}`.indexOf(`\n${until}\n`);
+  return (at < 0 ? doc.text : doc.text.slice(0, at)).trim();
+}
+
+/**
  * The docs as the result shows them: each under its heading, in a fence under the site note
  * for a doc that quotes the website or DOC_NOTE for the others, JSON fenced as json and
  * Markdown as markdown, the kit's flags in the others written as its tools' parameters, and
@@ -538,7 +551,8 @@ function docsShown(view: JobView, context: ResultContext | undefined, budget: nu
   // developer tool's "npx acme init --out ./app", are the site's own. Its fence still shows it as inFence does, a carriage
   // return as a line feed and a control, bidi or tag character as its escape.
   const quotesSite = (name: string) => (context?.tool ? docEntry(context.tool, name)?.site === true : false);
-  const texts = docs.map(doc => (/\.json$/i.test(doc.name) || quotesSite(doc.name) ? doc.text.trim() : inParameterWords(doc.text.trim(), words)));
+  const parts = docs.map(doc => shownPart(doc, context?.tool));
+  const texts = docs.map((doc, i) => (/\.json$/i.test(doc.name) || quotesSite(doc.name) ? parts[i]! : inParameterWords(parts[i]!, words)));
   const overhead = texts.reduce((sum, text) => sum + DOC_OVERHEAD + longFence(text), 0);
   // Each doc's room counts it as its fence shows it, its escapes among it (inFence).
   const lengths = texts.map(text => inFence(text).length);
@@ -548,11 +562,11 @@ function docsShown(view: JobView, context: ResultContext | undefined, budget: nu
     const site = quotesSite(doc.name);
     const shown = cutAt(texts[i]!, allowed[i]!);
     // Cut here, or already when it was read.
-    const rest = shown.length < lengths[i]! ? place.rest : doc.more;
+    const rest = shown.length < lengths[i]! || parts[i]! !== doc.text.trim() ? place.rest : doc.more;
     const info = /\.json$/i.test(doc.name) ? 'json' : /\.md$/i.test(doc.name) ? 'markdown' : 'text';
     const body = `${fenced(site ? SITE_NOTE : DOC_NOTE, shown, info)}\n${site ? SITE_END : DOC_END}`;
-    const parts = [`### ${doc.name}`, body, ...(rest ? [`(cut here: read ${shownPath(rest)} for the rest)`] : [])];
-    return { name: doc.name, text: parts.join('\n\n'), ...(place.path ? { path: shownPath(place.path) } : {}), ...(place.url ? { url: place.url } : {}) };
+    const whole = [`### ${doc.name}`, body, ...(rest ? [`(cut here: read ${shownPath(rest)} for the rest)`] : [])];
+    return { name: doc.name, text: whole.join('\n\n'), ...(place.path ? { path: shownPath(place.path) } : {}), ...(place.url ? { url: place.url } : {}) };
   });
 }
 
@@ -573,6 +587,23 @@ function twoTexts(top: string[], rest: string[]): string[] {
   return second ? [`${first}\n\n`, second] : [first];
 }
 
+/**
+ * What a list says of the files whose links it has no room for: the page that has them, where the
+ * service has one, and their names, as many as fit in NAMES_BUDGET.
+ */
+function withoutLinks(files: JobFile[], page: string | undefined): string {
+  const names: string[] = [];
+  let length = 0;
+  for (const file of files) {
+    const name = shownPath(file.path);
+    length += name.length + 2;
+    if (length > NAMES_BUDGET) break;
+    names.push(name);
+  }
+  const others = files.length - names.length;
+  return `, ${page ? `each with its link on the account page, ${page}` : 'whose links did not fit here'}: ${names.join(', ')}${others ? `${names.length ? ' and ' : ''}${others} other${others === 1 ? '' : 's'}` : ''}`;
+}
+
 /** The tool result for a job in any state, with its Next line under the heading when the context gives one. */
 export function jobResult(view: JobView, context?: ResultContext): CallToolResult {
   view = shownView(view);
@@ -583,9 +614,8 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   const nextLine = next ? `Next: ${next}` : '';
   const words = resultFlagWords(context);
   const facts: JobFacts = { ...jobFacts(view), ...(next ? { next } : {}) };
-  // Where a running job saves and a canceled one may have saved, on this machine. A failed one leaves its folder as it was, so its
-  // text does not send anybody there; where a tool's kit file has more to say about it, its Next line does.
-  const folder = view.folder && context?.text.where !== 'hosted' ? `Folder: ${shownPath(view.folder)}` : '';
+  const hosted = context?.text.where === 'hosted';
+  const folder = view.folder && !hosted ? shownPath(view.folder) : '';
 
   // Never told as done: a job in a state of a service's own may not have started.
   const unknown = stateOf(view);
@@ -599,15 +629,20 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
         text: `## ${view.title}: still running after ${seconds}\n\n`
           // What the kit printed last, on this line only, in a code span it cannot close.
           + (view.lastLine ? `Last step: ${codeSpan(view.lastLine)}\n\n` : '')
-          + `Job ID: ${view.id}\n\n${folder ? `${folder}\n\n` : ''}Next: ${wait}`,
+          + `Job ID: ${view.id}\n\n${folder ? `Its files will be in ${folder}.\n\n` : ''}Next: ${wait}`,
       }],
     }, { ...facts, next: wait });
   }
 
   if (view.status === 'canceled') {
-    return withFacts({ content: [{ type: 'text', text: `## ${view.title}: canceled after ${seconds}\n\nJob ID: ${view.id}${folder ? `\n\n${folder}` : ''}` }] }, facts);
+    // A kit puts a run's files in place once it has ended well, so a stopped run saved nothing, unless it had ended before the stop reached it.
+    const left = hosted ? 'It keeps no files.' : !folder ? ''
+      : view.exitCode === 0 ? `It had ended before it was stopped, so its files may be in ${folder}.` : `It saved no files: a canceled run leaves ${folder} as it was.`;
+    const last = view.lastLine ? `The kit's last words: ${codeSpan(view.lastLine)}` : '';
+    return withFacts({ content: [{ type: 'text', text: [`## ${view.title}: canceled after ${seconds}`, last, left, `Job ID: ${view.id}`].filter(Boolean).join('\n\n') }] }, facts);
   }
 
+  // A failed run leaves its folder as it was, so its text sends nobody there; where a tool has more to say about it, its Next line does.
   if (view.status === 'failed') {
     const heading = `## ${view.title}: failed after ${seconds}` + (view.exitCode !== null ? ` (exit code ${view.exitCode})` : '');
     const written = inParameterWords(view.failure ?? '', words);
@@ -627,36 +662,27 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     ? `## ${view.title}: ${view.exitCode === 0 ? 'passed' : 'failed the check'} (${seconds})`
     : `## ${view.title}: done in ${seconds}`;
 
-  let filesPart = '';
-  if (view.files) {
-    const lines = view.files.map(file => `- ${shownPath(file.path)} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
-    const listed = lines.slice(0, MAX_LISTED);
-    if (view.files.some(file => file.url)) {
-      let length = listed.join('\n').length;
-      for (const line of lines.slice(MAX_LISTED)) {
-        length += line.length + 1;
-        if (length > LINKS_BUDGET) break;
-        listed.push(line);
-      }
-    }
-    const left = lines.length - listed.length;
-    const hosted = context?.text.where === 'hosted';
-    // The folder has the rest here; a link that is not listed is on the user's account page.
-    if (left) listed.push(`- and ${left} more${hosted ? ', each with its link on the account page' : ''}`);
-    // Links on a hosted server, even when there are none left; a folder here, when the job has one.
-    const links = hosted || view.files.some(file => file.url);
+  const files = view.files ?? [];
+  const linked = files.some(file => file.url);
+  const lines = files.map(file => `- ${shownPath(file.path)} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
+  // The folder and the files, the first `count` of them, on a line each.
+  const filesText = (count: number): string => {
+    const listed = lines.slice(0, count);
+    if (files.length > count) listed.push(`- and ${files.length - count} more${linked ? withoutLinks(files.slice(count), context?.text.filesPage) : ''}`);
     // Hosted, a later job takes the files as job:<job_id>/<path> only until their links stop too,
     // as the service deletes them then: said where every client sees it, beside that time.
     const use = hosted ? ` or to give a later job as job:${view.id}/<path>,` : '';
-    const where = links
-      ? `Files${view.expiresAt && view.files.length ? `, to download${use} until ${until(view.expiresAt)}` : ''}:`
-      : folder;
+    // Links on a hosted server, even when there are none left; a folder here, when the job has one.
+    const where = hosted || linked
+      ? `Files${view.expiresAt && files.length ? `, to download${use} until ${until(view.expiresAt)}` : ''}:`
+      : folder ? `Folder: ${folder}` : '';
     // A job's folder has no link, and one an assistant makes up from a file's leads nowhere.
-    const note = view.files.some(file => file.url) ? [LINKS_NOTE] : [];
+    const note = linked ? [LINKS_NOTE] : [];
     // What makersmcp could not read of the files is its own words, on this machine alone, where its own reader wrote them.
     const unread = !hosted && view.unread ? [view.unread] : [];
-    filesPart = [where, listed.join('\n') || 'No files.', ...unread, ...note].filter(Boolean).join('\n\n');
-  }
+    return [where, listed.join('\n') || 'No files.', ...unread, ...note].filter(Boolean).join('\n\n');
+  };
+  let filesPart = view.files ? filesText(MAX_LISTED) : '';
 
   // The id for a job that has more to ask for: its files, as job:<id>/<path> on a hosted server, or
   // a check's result once more. A guide's is all in its text.
@@ -665,12 +691,25 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   // summary and the docs; a summary too long for both is cut first.
   const room = RESULT_BUDGET - heading.length - nextLine.length - id.length - filesPart.length - 100;
   // The summary and the docs count as their fences show them, their escapes among them (inFence).
-  const docsLength = (view.docs ?? []).reduce((sum, doc) => sum + inFence(doc.text).length + DOC_OVERHEAD + longFence(doc.text), 0);
+  const docsLength = (view.docs ?? []).map(doc => shownPart(doc, context?.tool)).reduce((sum, text) => sum + inFence(text).length + DOC_OVERHEAD + longFence(text), 0);
   const said = summaryInParameterWords(view.summary ?? '', words, context?.tool?.siteLines ?? []).trim();
   const summaryRoom = Math.max(Math.floor(room / 4), room - Math.min(DOCS_BUDGET, docsLength)) - BLOCK_OVERHEAD - longFence(said);
   const cut = inFence(said).length > summaryRoom;
   const summary = !said ? '' : `${fenced(SUMMARY_NOTE, cutAt(said, summaryRoom))}\n${SUMMARY_END}${cut ? '\n\n(the rest of the summary is cut)' : ''}`;
   const docs = docsShown(view, context, Math.min(DOCS_BUDGET, room - summary.length));
+
+  // The links past MAX_LISTED get what the summary and the docs leave.
+  if (linked) {
+    const most = filesPart.length + room - summary.length - docs.reduce((sum, doc) => sum + doc.text.length + 2, 0);
+    let links = lines.slice(0, MAX_LISTED).join('\n').length;
+    let count = MAX_LISTED;
+    while (count < files.length) {
+      links += lines[count]!.length + 1;
+      if (links > LINKS_BUDGET || filesText(count + 1).length > most) break;
+      count += 1;
+    }
+    if (count > MAX_LISTED) filesPart = filesText(count);
+  }
 
   const texts = twoTexts([heading, nextLine, id, filesPart], [summary, ...docs.map(doc => doc.text)]);
   return withFacts({ content: texts.map(text => ({ type: 'text', text })) }, {

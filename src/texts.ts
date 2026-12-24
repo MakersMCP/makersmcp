@@ -152,6 +152,8 @@ export interface TextContext {
   where: 'local' | 'hosted';
   /** Where jobs run, like "on this machine" or "on makersmcp.com". */
   place: string;
+  /** Where a hosted service's user finds every file of a job with its link (KitBackend.filesPage). */
+  filesPage?: string;
   /** The local backend's folder. */
   baseDir?: string;
   /**

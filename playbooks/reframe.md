@@ -167,7 +167,7 @@ check_place_limits {"target": "job:<job_id>/captioned.mp4", "for": ["tiktok"], "
 ```
 <!-- end -->
 <!-- end -->
-It writes CHECK.md, which the result shows, and check.json. A failed check is a normal result, as its first line says: CHECK.md names each file, its place and what it missed.
+It writes CHECK.md, which the result shows, and check.json. A check that did not pass is a normal result, and its first line says "failed the check": CHECK.md names each file, its place and what it missed.
 
 ## When something goes wrong
 

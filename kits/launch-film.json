@@ -350,7 +350,7 @@
       "writes": [],
       "next": {
         "done": [
-          "Give a look to plan_launch_film or make_launch_film as look; makersmcp_playbook film-json has the clip kinds and the fields this list leaves out."
+          "A look goes to plan_launch_film or make_launch_film as look, and a scene type is the type of a scene in film.json; makersmcp_playbook film-json has the clip kinds and the fields this list leaves out."
         ]
       }
     }
