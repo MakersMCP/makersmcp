@@ -27,10 +27,10 @@ plan_reframe {"video": "job:<job_id>/match.mp4", "for": ["tiktok"]}
 <!-- end -->
    look.png, and look-2.png and on for more shots, draws one frame of each shot with a ruler in the video's pixels along its edges and a number on each thing that moves there. The result gives the point of each number, ready for `focus`, and its size.
 <!-- local -->
-2. Look at look.png and take the number that fits what the user said. When several fit, as two players in white, show the user the picture and ask for the number; never guess. When you cannot open a picture, give the user its path and ask.
+2. Look at look.png, or its copy where one follows the result, and take the number that fits what the user said. When several fit, as two players in white, show the user the picture and ask for the number; never guess. When you see neither the copy nor the file, give the user its path and ask.
 <!-- end -->
 <!-- hosted -->
-2. Nothing here shows you a picture: give the user the links to look.png and any look-2.png and on, and ask which number is on the thing they mean in each.
+2. Look at the copy of look.png where one follows the result, and at any of look-2.png and on, and take the number that fits what the user said. When several fit, as two players in white, or a picture has no copy, give the user its link and ask which number is on the thing they mean; never guess.
 <!-- end -->
    A number the user said before seeing it, like the one on a player's shirt, is none of these. Where the camera moves nothing is numbered, and what stands still has no number either: read the thing's middle and its size from the ruler, or ask the user to.
 3. Plan again with that number's point, one for each shot the thing is in:

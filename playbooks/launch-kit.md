@@ -249,14 +249,14 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
 8. Check the rest before the hand over.
 <!-- with check_video -->
 <!-- local -->
-   - Look at every check's sheet.png and at every picture, for words cut off, text on text and a wrong logo. When you cannot open a picture, give the user its path with what to look for.
+   - Look at every check's sheet.png and at every picture, for words cut off, text on text and a wrong logo. Copies of some may follow the results; where you see neither a copy nor the file, give the user its path with what to look for.
 <!-- end -->
 <!-- hosted -->
-   - Give the user the links to the pictures, the checks' sheet.png among them, as each job ends, with what to look for: words cut off, text on text and a wrong logo. Nothing here shows you a picture.
+   - Give the user the links to the pictures, the checks' sheet.png among them, as each job ends, with what to look for: words cut off, text on text and a wrong logo. Look for them yourself on each copy that follows a result, and say which pictures you saw.
 <!-- end -->
 <!-- end -->
 <!-- without check_video -->
-   - Give the user each picture and each film with what to look for: words cut off, text on text and a wrong logo. Nothing here checks a film or shows you a picture, so say the films were not checked.
+   - Give the user each picture and each film with what to look for: words cut off, text on text and a wrong logo. Look for them yourself on each copy of a picture that follows a result. Nothing here checks a film, so say the films were not checked.
 <!-- end -->
 <!-- with check_video -->
    - A film planned with `music` false fails the silence check of `check_video` until a track is under it; with `sfx` false too it is silent throughout, which passes with the warning "the sound is silent throughout" unless `lufs` is given. Its size, frame rate and cuts are still measured right.

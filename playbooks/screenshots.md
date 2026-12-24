@@ -144,7 +144,7 @@ Notes in a finished result:
 - "still showed a loading screen after 20 s": look at that page's picture, or give the user its path when you cannot open it; when it shows a spinner and the page's notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.
 <!-- end -->
 <!-- hosted -->
-- "still showed a loading screen after 20 s": give the user the link to that page's picture to see whether it shows a spinner, since nothing here shows you a picture; when it does and the page's notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.
+- "still showed a loading screen after 20 s": look at that page on the copy of sheet.png where one follows the result, or give the user the link to its picture; when it shows a spinner and the page's notes do not say "nothing was sent there", run again with a larger `timeout_seconds`.
 <!-- end -->
 - "opened <url> and landed on <url>": the page sent the browser on; check that it is the page meant. Notes name such an address by its first 200 characters.
 - "<url> was asked for but not taken: <reason>.": a `page` that answered with an error or a bot check, or one the kit does not open, as one on another port than 80 and 443 away from `url`'s own: tell the user why, and do not give it again.

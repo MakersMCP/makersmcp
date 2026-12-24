@@ -151,10 +151,10 @@ End on a `wait` to hold the last screen.
 ## Check before you hand it over
 
 <!-- local -->
-Look at `poster.png` or the GIF, the right pages, no cookie banner, no login page, or give the user their paths with what to look for when you cannot open a picture.
+Look at `poster.png`, or its copy after the result, or at the GIF: the right pages, no cookie banner, no login page. Or give the user their paths with what to look for.
 <!-- end -->
 <!-- hosted -->
-Give the user the links to `poster.png` and the GIF with what to look for, the right pages, no cookie banner, no login page, since nothing here shows you a picture.
+Look at the copy of `poster.png` where one follows the result, for the right page, no cookie banner and no login page, and give the user the links to it and the GIF with the same to look for on every page.
 <!-- end -->
 Then read the notes in the summary. "Left out <url>: <reason>." names a page the tour did not take, "The link for <url> led to <url>." a click that went elsewhere, and a note on slow motion means animations a script drives may run fast. "A page asked for <address>, which is <reason>: nothing was sent there." and "the run does not open: nothing was sent there." mean the video shows that page without what was asked for: tell the user. "which gave no answer in <time>: the demo stopped it" means the video stayed on the page shown; a tour then visits a page of its own that was stopped so.
 

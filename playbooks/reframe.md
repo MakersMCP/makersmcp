@@ -63,7 +63,7 @@ plan_reframe {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", "
 ```
 <!-- end -->
 <!-- local -->
-2. Look at sheet.png, and sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot. Check that each holds the person, the product and the words; words cut at a window's edge are the usual miss. When you cannot open a picture, give the user its path with what to look for.
+2. Look at sheet.png, and sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot. Check that each holds the person, the product and the words; words cut at a window's edge are the usual miss. When you see no picture, give the user its path with what to look for.
 3. Fix a window that misses in crop.json, as the next section says, then render with `crop`, the same `video` and the plan's other arguments, without `focus`, `close`, `steady`, `look`, `mode`, `cuts` or `steps`, which crop.json holds:
 ```call
 reframe_video {"video": "launch/film-16x9/film.mp4", "for": ["feed", "square", "x", "linkedin"], "crop": "launch/film-16x9/reframekit-film/crop.json"}
@@ -71,7 +71,7 @@ reframe_video {"video": "launch/film-16x9/film.mp4", "for": ["feed", "square", "
    With nothing to fix, render without `crop` and with the plan's own arguments, which plans the same windows again.
 <!-- end -->
 <!-- hosted -->
-2. Give the user the link to sheet.png, and to sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots, with what to look for: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot, holding the person, the product and the words. Nothing here shows you a picture.
+2. Look at the copy of sheet.png where one follows the result, and at any of sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot, holding the person, the product and the words. Give the user the link of each, with what to look for on one you saw no copy of.
 3. A crop.json cannot be changed here. When the windows are right, render with the plan's own arguments but `look`, which plans the same windows again; when one misses, point `focus` at what it should hold (the focus topic), or offer `mode` pad, which shows every shot whole:
 ```call
 reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", "linkedin"]}

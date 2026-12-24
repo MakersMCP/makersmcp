@@ -46,10 +46,10 @@ plan_sound_effects {"video": "https://example.com/screen.mp4"}
 <!-- end -->
    With no moments it draws look-1.png to look-4.png: at most {fact:easysfxkit.pictures_max} pictures of the video, each with its time as `add` takes it. The result lists up to {fact:easysfxkit.changes_max} times at which much more of the picture changes than just before, each with its share. That is all it tells: a change may be a click, a cut, an animation or a pointer that starts to move. A click may change less than 1% of the picture, and a press can lie up to {fact:easysfxkit.look_before} s before the change: lay the sound at the picture that shows the press, or at the change when none does.
 <!-- local -->
-2. Look at the pictures. When you cannot open one, give the user the paths and ask what happens at which time, and whether a click is missing, as one that changes nothing on the screen is in no list; never guess a click from the list of changes.
+2. Look at the pictures, or their copies where they follow the result. When you see neither a copy nor the file of one, give the user the paths and ask what happens at which time, and whether a click is missing, as one that changes nothing on the screen is in no list; never guess a click from the list of changes.
 <!-- end -->
 <!-- hosted -->
-2. Nothing here shows you a picture. Go by the times the result gives: give the user the links to the pages, look-1.png and on, and ask what happens at the times under them, and whether a click is missing, as one that changes nothing on the screen is in no list. Never guess a click from the list of changes.
+2. Look at the copies of the pages, look-1.png and on, that follow the result: the time under a picture is what `add` takes. For a page without a copy give the user its link and ask what happens at the times under its pictures. Ask too whether a click is missing, as one that changes nothing on the screen is in no list. Never guess a click from the list of changes.
 <!-- end -->
    To see every picture around a time, plan again with `look`, stretches with commas between them, at most {fact:easysfxkit.stretches_max}. One time alone, like "41.5", is from {fact:easysfxkit.look_before} s before it to {fact:easysfxkit.look_after} s after it:
 <!-- local -->
