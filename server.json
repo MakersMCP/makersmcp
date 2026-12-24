@@ -52,6 +52,13 @@
           "format": "string"
         },
         {
+          "name": "MAKERSMCP_PICTURES",
+          "description": "off for answers in words alone, without the small copies of the pictures a kit made, or on to send them to every app. Leave it out for every app but Cline and ChatGPT.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
           "name": "CHROME_PATH",
           "description": "The Chrome, Chromium, Edge or Brave the kits use, by its path or a command name on PATH, when makersmcp does not find one.",
           "isRequired": false,
