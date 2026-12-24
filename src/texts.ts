@@ -24,10 +24,10 @@ const BY_KIND: Record<TextKind, Set<string>> = {
   topic: new Set([...EVERYWHERE, 'base_dir', 'requests', 'flags', 'makes']),
   instructions: new Set([...EVERYWHERE, 'base_dir', 'makes']),
   kit: EVERYWHERE,
-  next: new Set([...EVERYWHERE, 'job_id', 'folder', 'topic', 'file', 'name', 'input']),
+  next: new Set([...EVERYWHERE, 'job_id', 'folder', 'topic', 'file', 'name', 'input', 'shown', 'unshown']),
 };
 /** Placeholders with an argument after a colon. */
-const WITH_ARGUMENT = new Set(['fact', 'bounds', 'default', 'version', 'limit', 'file', 'name', 'input']);
+const WITH_ARGUMENT = new Set(['fact', 'bounds', 'default', 'version', 'limit', 'file', 'name', 'input', 'shown', 'unshown']);
 /** Placeholders a hosted text never takes, and those only a hosted one does. */
 export const LOCAL_ONLY = new Set(['base_dir', 'folder', 'input']);
 export const HOSTED_ONLY = new Set(['limit']);

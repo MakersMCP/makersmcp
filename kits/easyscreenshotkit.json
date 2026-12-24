@@ -48,9 +48,13 @@
       "docs": [{ "file": "SCREENSHOTS.md", "site": true }],
       "refuses": ["Unknown size: ", "a scale goes from", "width and height go from", "is given twice in --sizes", "needs at least one size", "is not a page of", "holds no earlier easyscreenshotkit run", "Not a web address", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges", "writes to no folder that is one", ", on its way, "],
       "writes": ["SCREENSHOTS.md", "manifest.json", "sheet.png", "NN-*.png", "pwa/manifest-screenshots.json", "pwa/screenshots/wide-*.png", "pwa/screenshots/narrow-*.png"],
+      "pictures": [
+        { "file": "sheet.png", "of": "site", "side": 1280 }
+      ],
       "next": {
         "done": [
-          "Show {file:sheet.png} to the user and check that every page needed is there.",
+          "Look at {shown:sheet.png} and show it to the user: every page needed has to be there, with no cookie banner, loading screen or login page in its place.",
+          "Show {unshown:sheet.png} to the user and check that every page needed is there.",
           "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take; one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.",
           "check_pwa_screenshots with manifest {file:pwa/manifest-screenshots.json} checks the screenshots for a web app manifest."
         ],
@@ -66,7 +70,8 @@
       },
       "hostedNext": {
         "done": [
-          "Show the user the {name:sheet.png} link from the list below and check that every page needed is there.",
+          "Look at {shown:sheet.png} and give the user its link: every page needed has to be there, with no cookie banner, loading screen or login page in its place.",
+          "Show the user the {unshown:sheet.png} link from the list below and check that every page needed is there.",
           "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take; one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.",
           "check_pwa_screenshots with manifest {file:pwa/manifest-screenshots.json} checks the screenshots for a web app manifest."
         ],
@@ -107,9 +112,13 @@
       "docs": [{ "file": "steps.json", "site": true }],
       "refuses": ["The demo needs ffmpeg", "has no H.264 encoder", "holds no earlier easyscreenshotkit demo", "easyscreenshotkit demo: {steps:name}: ", "could not read {steps}: ", "--background takes a colour", "--hide takes a CSS selector", "takes IP addresses and CIDR ranges", "writes to no folder that is one", ", on its way, "],
       "writes": ["demo.mp4", "demo.gif", "poster.png", "steps.json", "demo.yaml"],
+      "pictures": [
+        { "file": "poster.png", "of": "site" }
+      ],
       "next": {
         "done": [
-          "Show {file:poster.png} to the user before building on the video; it has no sound.",
+          "Look at {shown:poster.png} and show it to the user before building on the video: the right page, with no cookie banner or login page. The video has no sound.",
+          "Show {unshown:poster.png} to the user before building on the video; it has no sound.",
           "{file:demo.gif} is the same video as a GIF, for a README or a post.",
           "Music, a voice and captions take their times from {file:steps.json}: video.duration is the length and each click's pressedAt its moment.",
           "For its clicks to be heard, call add_sound_effects with video {file:demo.mp4}; music or a voice goes under it first.",
@@ -129,7 +138,8 @@
       },
       "hostedNext": {
         "done": [
-          "Show the user the {name:poster.png} link from the list below before building on the video; it has no sound.",
+          "Look at {shown:poster.png} and give the user its link before building on the video: the right page, with no cookie banner or login page. The video has no sound.",
+          "Show the user the {unshown:poster.png} link from the list below before building on the video; it has no sound.",
           "{name:demo.gif} is the same video as a GIF, for a README or a post.",
           "Music, a voice and captions take their times from {name:steps.json} below: video.duration is the length and each click's pressedAt its moment.",
           "For its clicks to be heard, call add_sound_effects with video {file:demo.mp4}; music or a voice goes under it first.",

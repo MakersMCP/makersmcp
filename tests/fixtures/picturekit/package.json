@@ -1,0 +1,5 @@
+{
+  "name": "picturekit",
+  "version": "1.0.0",
+  "bin": { "picturekit": "pictures.js" }
+}

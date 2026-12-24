@@ -36,6 +36,8 @@ export interface ToolContext {
   /** The starts of kit tool calls an identical call may continue, and for how long. */
   ledger: StartLedger;
   repeatTiming: RepeatTiming;
+  /** Whether an answer shows pictures now (MakersMcpOptions.pictures): the app's name is known once it has connected. */
+  pictures: () => boolean;
 }
 
 type Extra = RequestHandlerExtra<ServerRequest, ServerNotification>;
@@ -245,7 +247,7 @@ function waitFor(context: ToolContext, id: string, seconds: number, extra: Extra
       // Progress is best effort and never stops the job.
     });
   };
-  return context.backend.wait(id, seconds, { signal: extra.signal, onLine });
+  return context.backend.wait(id, seconds, { signal: extra.signal, onLine, ...(context.pictures() ? { pictures: true } : {}) });
 }
 
 /** A folder name template in words, like "the folder of source" for {dir:source}. */
@@ -340,9 +342,9 @@ function withFilledDescriptions(tool: ToolDefinition, context: ToolContext): Too
   return { ...tool, params: Object.fromEntries(Object.entries(tool.params).map(([name, param]) => [name, { ...param, description: filled(param.description) }])) };
 }
 
-/** What a result needs to say what comes next, for a job of this tool. */
+/** What a result needs to say what comes next, for a job of this tool, and whether it shows pictures. */
 function resultContext(context: ToolContext, entry: RegisteredKitTool | undefined): ResultContext {
-  return { text: context.text, topics: context.topics, listed: context.tools, ...(entry ? { kit: entry.kit.definition, tool: entry.tool } : {}) };
+  return { text: context.text, topics: context.topics, listed: context.tools, pictures: context.pictures(), ...(entry ? { kit: entry.kit.definition, tool: entry.tool } : {}) };
 }
 
 /** What a kit tool is listed with that its texts and parameters make: its description, its input schema, and whether it takes out_dir. */
@@ -553,7 +555,7 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
         for (;;) {
           const continued = match;
           match = undefined;
-          record = continued ?? ledger.start(key, () => backend.start({ kit, tool: started(), input: args }));
+          record = continued ?? ledger.start(key, () => backend.start({ kit, tool: started(), input: args, ...(tool.pictures && context.pictures() ? { pictures: true } : {}) }));
           ledger.attach(record);
           // The start is not tied to this call's signal: once asked, the backend may start the
           // job whether or not this call still waits, and an identical call after it needs it.

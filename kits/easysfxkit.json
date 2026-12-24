@@ -47,9 +47,13 @@
       },
       "docs": ["SOUNDS.md"],
       "writes": ["video.mp4", "video.webm", "effects.wav", "sheet-*.png", "moments.json", "SOUNDS.md"],
+      "pictures": [
+        { "file": "sheet-*.png", "of": "video", "most": 1 }
+      ],
       "next": {
         "done": [
-          "Show {file:sheet-1.png} to the user, and any sheet-2.png and on beside it, and ask whether a moment is wrong or missing.",
+          "Look at {shown:sheet-1.png} and show it to the user, with any sheet-2.png and on beside it, and ask whether a moment is wrong or missing.",
+          "Show {unshown:sheet-1.png} to the user, and any sheet-2.png and on beside it, and ask whether a moment is wrong or missing.",
           "Nobody has listened to {file:video.mp4}: ask the user to play it on a laptop and on a phone before it goes out.",
           "Nobody has listened to {file:video.webm}: ask the user to play it on a laptop and on a phone before it goes out.",
           "To change it, call add_sound_effects again with the same video, moments {file:moments.json}, the numbers to silence in skip, new sounds in add and a new folder as out_dir, which the call below names as out: a run does not write over the list it goes on from."
@@ -57,7 +61,8 @@
       },
       "hostedNext": {
         "done": [
-          "Give the user the {name:sheet-1.png} link from the list below, and those of any sheet-2.png and on, and ask whether a moment is wrong or missing.",
+          "Look at {shown:sheet-1.png}, give the user its link and those of any sheet-2.png and on, and ask whether a moment is wrong or missing.",
+          "Give the user the {unshown:sheet-1.png} link from the list below, and those of any sheet-2.png and on, and ask whether a moment is wrong or missing.",
           "Nobody has listened to {name:video.mp4}: give the user its link, to play on a laptop and on a phone before it goes out.",
           "Nobody has listened to {name:video.webm}: give the user its link, to play on a laptop and on a phone before it goes out.",
           "To change it, call add_sound_effects again with the same video, moments {file:moments.json}, the numbers to silence in skip and new sounds in add."
@@ -85,20 +90,28 @@
       },
       "docs": ["SOUNDS.md"],
       "writes": ["look-*.png", "sheet-*.png", "moments.json", "SOUNDS.md"],
+      "pictures": [
+        { "file": "look-*.png", "of": "video" },
+        { "file": "sheet-*.png", "of": "video", "most": 1 }
+      ],
       "next": {
         "done": [
-          "Look at {file:look-1.png}, and at any look-2.png to look-4.png beside it: a time under a picture is what add takes, and a change named below is a sound only where a picture shows what happened.",
+          "Look at {shown:look-1.png} and at the pages after it: a time under a picture is what add takes, and a change named below is a sound only where a picture shows what happened.",
+          "Look at {unshown:look-1.png}, and at any look-2.png to look-4.png beside it: a time under a picture is what add takes, and a change named below is a sound only where a picture shows what happened.",
           "Where {name:look-1.png} and the others leave out pictures around a change, call plan_sound_effects again with look, the stretches the call below names.",
           "Then call add_sound_effects with the same video, in add the times {name:look-1.png} and the others show, and moments {file:moments.json} where the list has moments, and without out_dir, as the video gets a folder of its own.",
-          "Show {file:sheet-1.png} to the user, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}, without out_dir, as the video gets a folder of its own."
+          "Look at {shown:sheet-1.png} and show it to the user, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}, without out_dir, as the video gets a folder of its own.",
+          "Show {unshown:sheet-1.png} to the user, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}, without out_dir, as the video gets a folder of its own."
         ]
       },
       "hostedNext": {
         "done": [
-          "Nothing here shows you a picture: give the user the {name:look-1.png} link from the list below, and those of any look-2.png to look-4.png, and ask what happens at the times under them.",
+          "Look at {shown:look-1.png} and at the pages after it: a time under a picture is what add takes, and a change named below is a sound only where a picture shows what happened.",
+          "No copy of look-1.png is here: give the user the {unshown:look-1.png} link from the list below, and those of any look-2.png to look-4.png without one, and ask what happens at the times under them.",
           "Where {name:look-1.png} and the others leave out pictures around a change, call plan_sound_effects again with look, the stretches the call below names.",
           "Then call add_sound_effects with the same video, in add the times {name:look-1.png} and the others show, and moments {file:moments.json} where the list has moments.",
-          "Give the user the {name:sheet-1.png} link, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}."
+          "Look at {shown:sheet-1.png}, give the user its link and ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}.",
+          "Give the user the {unshown:sheet-1.png} link, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}."
         ]
       }
     }

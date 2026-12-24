@@ -54,18 +54,27 @@
         "tiktok.mp4", "reels.mp4", "shorts.mp4", "youtube.mp4", "x.mp4", "linkedin.mp4", "feed.mp4", "square.mp4", "*x*.mp4", "*-cover.jpg",
         "sheet.png", "sheet-*.png", "followed.png", "look.png", "look-*.png", "crop.json", "formats.json", "FORMATS.md"
       ],
+      "pictures": [
+        { "file": "followed.png", "of": "video" },
+        { "file": "sheet.png", "of": "video" },
+        { "file": "sheet-*.png", "of": "video", "most": 2 }
+      ],
       "next": {
         "done": [
-          "Show {file:sheet.png} to the user before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
-          "Look at {file:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus, at a second where the right thing stands clear of others.",
+          "Look at {shown:sheet.png} and show it to the user before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
+          "Show {unshown:sheet.png} to the user before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
+          "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus, at a second where the right thing stands clear of others.",
+          "Look at {unshown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus, at a second where the right thing stands clear of others.",
           "FORMATS.md below says which files passed their place's limits and what was cut to length; hand each file over for its place with its cover beside it.",
           "To move a window, edit {file:crop.json} and call reframe_video again with crop {file:crop.json}, the same video and the same other arguments, without focus, close, steady, mode, cuts or steps, which crop.json holds."
         ]
       },
       "hostedNext": {
         "done": [
-          "Give the user the {name:sheet.png} link from the list below before the files go out: the crop follows what moves, or the points of focus, not faces, so they should check that each window holds the person, the product and the words.",
-          "Give them the {name:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus.",
+          "Look at {shown:sheet.png} and give the user its link before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
+          "Give the user the {unshown:sheet.png} link from the list below before the files go out: the crop follows what moves, or the points of focus, not faces, so they should check that each window holds the person, the product and the words.",
+          "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus.",
+          "Give them the {unshown:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus.",
           "FORMATS.md below says which files passed their place's limits and what was cut to length; give the user each file's own link from the list below, with its cover."
         ]
       }
@@ -101,19 +110,34 @@
       },
       "docs": ["FORMATS.md"],
       "writes": ["sheet.png", "sheet-*.png", "look.png", "look-*.png", "followed.png", "crop.json", "FORMATS.md"],
+      "pictures": [
+        { "file": "followed.png", "of": "video" },
+        { "file": "sheet.png", "of": "video" },
+        { "file": "look.png", "of": "video", "unless": ["focus"] },
+        { "file": "look-*.png", "of": "video", "most": 2, "unless": ["focus"] },
+        { "file": "look.png", "of": "video", "with": ["look"] },
+        { "file": "look-*.png", "of": "video", "most": 2, "with": ["look"] },
+        { "file": "sheet-*.png", "of": "video", "most": 2 }
+      ],
       "next": {
         "done": [
-          "Look at {file:sheet.png}, or give the user its path, and check that each window holds the person, the product and the words.",
-          "Look at {file:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus, at a second where the right thing stands clear of others.",
-          "When focus is not given yet and the user named one thing to keep, find its number in {file:look.png} and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in; where several things fit, show the user the picture and ask for the number.",
+          "Look at {shown:sheet.png}, and check that each window holds the person, the product and the words.",
+          "Look at {unshown:sheet.png}, or give the user its path, and check that each window holds the person, the product and the words.",
+          "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus, at a second where the right thing stands clear of others.",
+          "Look at {unshown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus, at a second where the right thing stands clear of others.",
+          "When focus is not given yet and the user named one thing to keep, find its number in {shown:look.png}, or on a page after it, and plan again with that number's point as focus, like \"3 670,511\", one for each shot it is in: the point the summary below gives, never one read off the picture. Where several things fit, show the user the picture and ask for the number.",
+          "When focus is not given yet and the user named one thing to keep, find its number in {unshown:look.png} and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in; where several things fit, show the user the picture and ask for the number.",
           "Move a window that misses in {file:crop.json}, then call reframe_video with crop {file:crop.json}, the same video and the same other arguments, without focus, close, steady, look, mode, cuts or steps, which crop.json holds."
         ]
       },
       "hostedNext": {
         "done": [
-          "Give the user the {name:sheet.png} link from the list below, to check that each window holds the person, the product and the words.",
-          "Give them the {name:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus.",
-          "When focus is not given yet and the user named one thing to keep, give them the {name:look.png} link and those of any look-2.png and on, ask for the number on it in each, and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in.",
+          "Look at {shown:sheet.png}, and check that each window holds the person, the product and the words.",
+          "Give the user the {unshown:sheet.png} link from the list below, to check that each window holds the person, the product and the words.",
+          "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus.",
+          "Give them the {unshown:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus.",
+          "When focus is not given yet and the user named one thing to keep, find its number in {shown:look.png}, or on a page after it, and plan again with that number's point as focus, like \"3 670,511\", one for each shot it is in: the point the summary below gives, never one read off the picture. Where several things fit, give the user the {name:look.png} link and ask for the number.",
+          "When focus is not given yet and the user named one thing to keep, give them the {unshown:look.png} link and those of any look-2.png and on, ask for the number on it in each, and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in.",
           "A crop.json cannot be changed here: when the windows are right, call reframe_video with the same arguments but look, which renders them as planned."
         ]
       }

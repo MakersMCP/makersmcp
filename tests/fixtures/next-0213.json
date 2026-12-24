@@ -1,0 +1,215 @@
+{
+  "make_brand_kit": {
+    "next": {
+      "done": [
+        "Check the brand's name, logo and colors below before building on the kit, and ask the user when one is wrong.",
+        "Show {file:card.png} to the user: the whole kit on one picture.",
+        "Use facts from {file:FACTS.md} only as quoted there, with the page each one is on; a kind it lists under Not found is one the kit found none of on the pages read, which does not mean those pages or the site have none, so ask the user.",
+        "For a launch film, give brand {folder} to plan_launch_film or make_launch_film."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Check the brand's name, logo and colors below before building on the kit, and ask the user when one is wrong.",
+        "Show the user the {name:card.png} link from the list below: the whole kit on one picture.",
+        "Use facts from {name:FACTS.md} below only as quoted there, with the page each one is on; a kind it lists under Not found is one the kit found none of on the pages read, which does not mean those pages or the site have none, so ask the user.",
+        "For a launch film, give brand {file:brand.json} to plan_launch_film or make_launch_film."
+      ]
+    }
+  },
+  "caption_video": {
+    "next": {
+      "done": [
+        "Look at {file:sheet.png}, or give the user its path: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
+        "Show {file:safe-zones.png} to the user: a frame of the video under each app's buttons.",
+        "Tell the user what CAPTIONS.md below says of the font's license and of letters drawn as boxes before the video goes out, and that the captions say what the words file says.",
+        "To fix a misheard word, edit its text in {file:words.json} and call caption_video again with words {file:words.json} and the same video and options."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Give the user the {name:sheet.png} link from the list below: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
+        "Give the user the {name:safe-zones.png} link: a frame of the video under each app's buttons.",
+        "Tell the user what CAPTIONS.md below says of the font's license and of letters drawn as boxes before the video goes out, and that the captions say what the words file says."
+      ]
+    }
+  },
+  "take_screenshots": {
+    "next": {
+      "done": [
+        "Show {file:sheet.png} to the user and check that every page needed is there.",
+        "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take; one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.",
+        "check_pwa_screenshots with manifest {file:pwa/manifest-screenshots.json} checks the screenshots for a web app manifest."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Show the user the {name:sheet.png} link from the list below and check that every page needed is there.",
+        "For a page that is missing, run again with it in page, and pages above 1: SCREENSHOTS.md lists the pages left out, with why, and others the kit could take; one left out as an address the kit does not open is not taken in page either; where url moved on to another site, give that site as url.",
+        "check_pwa_screenshots with manifest {file:pwa/manifest-screenshots.json} checks the screenshots for a web app manifest."
+      ]
+    }
+  },
+  "record_demo_video": {
+    "next": {
+      "done": [
+        "Show {file:poster.png} to the user before building on the video; it has no sound.",
+        "{file:demo.gif} is the same video as a GIF, for a README or a post.",
+        "Music, a voice and captions take their times from {file:steps.json}: video.duration is the length and each click's pressedAt its moment.",
+        "For its clicks to be heard, call add_sound_effects with video {file:demo.mp4}; music or a voice goes under it first.",
+        "To change the tour, edit {file:demo.yaml} and record again with it as steps."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Show the user the {name:poster.png} link from the list below before building on the video; it has no sound.",
+        "{name:demo.gif} is the same video as a GIF, for a README or a post.",
+        "Music, a voice and captions take their times from {name:steps.json} below: video.duration is the length and each click's pressedAt its moment.",
+        "For its clicks to be heard, call add_sound_effects with video {file:demo.mp4}; music or a voice goes under it first.",
+        "To record this tour again, give steps {file:demo.yaml}; it cannot be changed here."
+      ]
+    }
+  },
+  "add_sound_effects": {
+    "next": {
+      "done": [
+        "Show {file:sheet-1.png} to the user, and any sheet-2.png and on beside it, and ask whether a moment is wrong or missing.",
+        "Nobody has listened to {file:video.mp4}: ask the user to play it on a laptop and on a phone before it goes out.",
+        "Nobody has listened to {file:video.webm}: ask the user to play it on a laptop and on a phone before it goes out.",
+        "To change it, call add_sound_effects again with the same video, moments {file:moments.json}, the numbers to silence in skip, new sounds in add and a new folder as out_dir, which the call below names as out: a run does not write over the list it goes on from."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Give the user the {name:sheet-1.png} link from the list below, and those of any sheet-2.png and on, and ask whether a moment is wrong or missing.",
+        "Nobody has listened to {name:video.mp4}: give the user its link, to play on a laptop and on a phone before it goes out.",
+        "Nobody has listened to {name:video.webm}: give the user its link, to play on a laptop and on a phone before it goes out.",
+        "To change it, call add_sound_effects again with the same video, moments {file:moments.json}, the numbers to silence in skip and new sounds in add."
+      ]
+    }
+  },
+  "plan_sound_effects": {
+    "next": {
+      "done": [
+        "Look at {file:look-1.png}, and at any look-2.png to look-4.png beside it: a time under a picture is what add takes, and a change named below is a sound only where a picture shows what happened.",
+        "Where {name:look-1.png} and the others leave out pictures around a change, call plan_sound_effects again with look, the stretches the call below names.",
+        "Then call add_sound_effects with the same video, in add the times {name:look-1.png} and the others show, and moments {file:moments.json} where the list has moments, and without out_dir, as the video gets a folder of its own.",
+        "Show {file:sheet-1.png} to the user, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}, without out_dir, as the video gets a folder of its own."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Nothing here shows you a picture: give the user the {name:look-1.png} link from the list below, and those of any look-2.png to look-4.png, and ask what happens at the times under them.",
+        "Where {name:look-1.png} and the others leave out pictures around a change, call plan_sound_effects again with look, the stretches the call below names.",
+        "Then call add_sound_effects with the same video, in add the times {name:look-1.png} and the others show, and moments {file:moments.json} where the list has moments.",
+        "Give the user the {name:sheet-1.png} link, ask whether a moment is wrong or missing, then call add_sound_effects with the same video and moments {file:moments.json}."
+      ]
+    }
+  },
+  "make_launch_film": {
+    "next": {
+      "done": [
+        "Check the brand's name and every word on screen in film.json below against words.json and the site, and look at {file:frames/sheet.jpg}, or give the user its path, before handing the film over.",
+        "Then call check_video with film {file:film.mp4} and expect {fact:launch-film.size_16_9}@{fact:launch-film.fps}, or {fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16.",
+        "To change a word, change it in {file:film.json} and call render_launch_film with film {file:film.json}."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Check the brand's name and every word on screen in film.json below against words.json and the site: a film.json cannot be changed here, so when one is wrong, tell the user instead of rendering it again.",
+        "Then call check_video with film {file:film.mp4} and expect {fact:launch-film.size_16_9}@{fact:launch-film.fps}, or {fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16.",
+        "Give the user the {name:frames/sheet.jpg} link from the list below: two stills a clip.",
+        "Give the user the {name:film.mp4} link from the list below to watch before it goes out: nobody here has watched or heard it, so say what was checked and what was not."
+      ]
+    }
+  },
+  "plan_launch_film": {
+    "next": {
+      "done": [
+        "Check the brand's name and every word on screen in film.json below against words.json and the site before the render.",
+        "Look at {file:brand/card.png}, or give the user its path, when the logo or the colors may be wrong.",
+        "Fix what is wrong in {file:film.json}, then call render_launch_film with film {file:film.json}."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Check the brand's name and every word on screen in film.json below against words.json and the site: a film.json cannot be changed here, so when one is wrong, tell the user before rendering it.",
+        "Give the user the {name:brand/card.png} link from the list below when the logo or the colors may be wrong.",
+        "render_launch_film with film {file:film.json} renders it as planned, and make_launch_stills with source {file:film.json} makes pictures that match it, each only until the time the file list below gives."
+      ]
+    }
+  },
+  "make_launch_stills": {
+    "next": {
+      "done": [
+        "Read STILLS.md below and look at every picture, or give the user the paths to look at, then tell the user which place each file is for and its size.",
+        "To change their words, change them in {file:film.json} and make the pictures again with source {file:film.json} and every place in for, since a run leaves the pictures of the other places as they were.",
+        "To change their words, change them in {input:source} and make the pictures again with source {input:source} and every place in for, since a run leaves the pictures of the other places as they were."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look for words cut off, text over text and a wrong logo: nobody here has looked at the pictures."
+      ]
+    }
+  },
+  "check_video": {
+    "next": {
+      "passed": [
+        "A measurement cannot read words: look at {file:sheet.png}, or give the user its path, for words cut off, text on text and a wrong logo before handing the video over."
+      ],
+      "check_failed": [
+        "Read which checks failed in CHECK.md below.",
+        "For a launch film, a loudness or true peak failure is how it was rendered: tell the user the measurement instead of rendering again, and a frame rate of {fact:launch-film.fps} is the film's own.",
+        "A launch film planned with music false fails the silence check until a track is under it.",
+        "Then look at {file:sheet.png}, or give the user its path, since a measurement cannot read words."
+      ]
+    },
+    "hostedNext": {
+      "passed": [
+        "A measurement cannot read words: give the user the {name:sheet.png} link from the list below, to look for words cut off, text on text and a wrong logo."
+      ],
+      "check_failed": [
+        "Read which checks failed in CHECK.md below.",
+        "For a launch film, a loudness or true peak failure is how it was rendered: tell the user the measurement instead of rendering again, and a frame rate of {fact:launch-film.fps} is the film's own.",
+        "A launch film planned with music false fails the silence check until a track is under it.",
+        "Give the user the {name:sheet.png} link from the list below, since a measurement cannot read words."
+      ]
+    }
+  },
+  "reframe_video": {
+    "next": {
+      "done": [
+        "Show {file:sheet.png} to the user before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
+        "Look at {file:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus, at a second where the right thing stands clear of others.",
+        "FORMATS.md below says which files passed their place's limits and what was cut to length; hand each file over for its place with its cover beside it.",
+        "To move a window, edit {file:crop.json} and call reframe_video again with crop {file:crop.json}, the same video and the same other arguments, without focus, close, steady, mode, cuts or steps, which crop.json holds."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Give the user the {name:sheet.png} link from the list below before the files go out: the crop follows what moves, or the points of focus, not faces, so they should check that each window holds the person, the product and the words.",
+        "Give them the {name:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus.",
+        "FORMATS.md below says which files passed their place's limits and what was cut to length; give the user each file's own link from the list below, with its cover."
+      ]
+    }
+  },
+  "plan_reframe": {
+    "next": {
+      "done": [
+        "Look at {file:sheet.png}, or give the user its path, and check that each window holds the person, the product and the words.",
+        "Look at {file:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus, at a second where the right thing stands clear of others.",
+        "When focus is not given yet and the user named one thing to keep, find its number in {file:look.png} and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in; where several things fit, show the user the picture and ask for the number.",
+        "Move a window that misses in {file:crop.json}, then call reframe_video with crop {file:crop.json}, the same video and the same other arguments, without focus, close, steady, look, mode, cuts or steps, which crop.json holds."
+      ]
+    },
+    "hostedNext": {
+      "done": [
+        "Give the user the {name:sheet.png} link from the list below, to check that each window holds the person, the product and the words.",
+        "Give them the {name:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus.",
+        "When focus is not given yet and the user named one thing to keep, give them the {name:look.png} link and those of any look-2.png and on, ask for the number on it in each, and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in.",
+        "A crop.json cannot be changed here: when the windows are right, call reframe_video with the same arguments but look, which renders them as planned."
+      ]
+    }
+  }
+}

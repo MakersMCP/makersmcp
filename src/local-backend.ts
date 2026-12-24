@@ -16,9 +16,10 @@ import {
   type WaitOptions,
 } from './backend.js';
 import { FolderBusyError, JobManager, launcherProblem, within, type Job } from './jobs.js';
-import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type ToolDefinition } from './kits.js';
+import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type PictureEntry, type ToolDefinition } from './kits.js';
 import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
 import { nearestThere, PATH_MOST } from './names.js';
+import { askedPictures, COPIES_MS, makeCopies, noneShown, pictureEntries, READ_MOST, READ_TOGETHER, type AskedPicture, type Shown } from './pictures.js';
 import { shownPath } from './quoted.js';
 
 /** The most files a job lists in `files`. */
@@ -255,14 +256,13 @@ function reachedFrom(within: string, file: string, fd: number, opened: BigIntSta
 }
 
 /**
- * A doc's text, or nothing when it is not a file to read. A kit wrote the folder, and it
- * may run as another user than this process: a doc is opened without following a link,
- * which could lead to a file only this process's user may read, and without waiting on a
- * fifo, which would hold this process. It is read only when it is a regular file with one
- * name, since a second name, a hard link, makes it a file of elsewhere too, and with
- * `within` only when it is reached from there through folders and no link.
+ * What a file a kit saved holds, its first `most` bytes or, with `whole`, nothing where it has more, or nothing when it is not a
+ * file to read. A kit wrote the folder, and it may run as another user than this process: the file is opened without following a
+ * link, which could lead to a file only this process's user may read, and without waiting on a fifo, which would hold this
+ * process. It is read only when it is a regular file with one name, since a second name, a hard link, makes it a file of
+ * elsewhere too, and with `within` only when it is reached from there through folders and no link.
  */
-function readDoc(file: string, within?: string): string | undefined {
+function readSaved(file: string, within: string | undefined, most: number, whole = false): Uint8Array<ArrayBuffer> | undefined {
   let fd: number;
   try {
     if (!NOFOLLOW && lstatSync(file).isSymbolicLink()) return undefined;
@@ -274,19 +274,26 @@ function readDoc(file: string, within?: string): string | undefined {
     const stat = fstatSync(fd, { bigint: true });
     if (!stat.isFile() || stat.nlink !== 1n) return undefined;
     if (within !== undefined && !reachedFrom(within, file, fd, stat)) return undefined;
-    const buffer = Buffer.alloc(Number(stat.size < MAX_DOC_BYTES ? stat.size : MAX_DOC_BYTES));
+    if (whole && stat.size > most) return undefined;
+    const bytes = new Uint8Array(Number(stat.size < most ? stat.size : most));
     let length = 0;
-    while (length < buffer.length) {
-      const read = readSync(fd, buffer, length, buffer.length - length, length);
+    while (length < bytes.length) {
+      const read = readSync(fd, bytes, length, bytes.length - length, length);
       if (read === 0) break;
       length += read;
     }
-    return buffer.subarray(0, length).toString('utf8');
+    return bytes.subarray(0, length);
   } catch {
     return undefined;
   } finally {
     closeSync(fd);
   }
+}
+
+/** A doc's text, as far as a doc is read, or nothing when it is not a file to read (readSaved). */
+function readDoc(file: string, within?: string): string | undefined {
+  const bytes = readSaved(file, within, MAX_DOC_BYTES);
+  return bytes && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8');
 }
 
 /**
@@ -408,9 +415,10 @@ const SAVED = new WeakMap<Job, Saved>();
  * folder held as it started (`before`), and its docs, so every later view of it gives that
  * job's own result, even after a later job saved in that folder or in one inside it. A canceled
  * job's files are kept too: a kit puts them in place at its end, and the stop may come after
- * that. Not a canceled job's of a launcher, whose kit may still be ending (Job.cancel).
+ * that. Not a canceled job's of a launcher, whose kit may still be ending (Job.cancel). With `pictures`,
+ * those the call's answer shows are read then too, and their copies are begun.
  */
-function keepSaved(job: Job, before: FolderStamps | undefined): void {
+function keepSaved(job: Job, before: FolderStamps | undefined, pictures: readonly PictureEntry[]): void {
   const keep = () => {
     const { spec } = job;
     const done = job.status === 'done';
@@ -420,12 +428,57 @@ function keepSaved(job: Job, before: FolderStamps | undefined): void {
       const files = listFiles(spec.folder, job.startedAt, spec.within, before, unread);
       const words = unreadWords(unread);
       SAVED.set(job, { files, docs: done ? readDocs(spec.folder, spec.docs, spec.within) : [], ...(words ? { unread: words } : {}) });
+      if (done && pictures.length) keepPictures(job, spec.folder, askedPictures(pictures, files));
     } catch {
       // A view then lists the folder as it is (viewJob).
     }
   };
   if (job.status === 'running') job.once('end', keep);
   else keep();
+}
+
+/** The copies of a done job's pictures, as far as they are made, and when no more are made. */
+interface Copies {
+  shown: Shown;
+  made: Promise<void>;
+}
+
+const COPIES = new WeakMap<Job, Copies>();
+
+/** Reads the pictures a job's answer shows, before a later run can write over them, and has their copies made (makeCopies). */
+function keepPictures(job: Job, folder: string, asked: AskedPicture[]): void {
+  if (!asked.length) return;
+  let room = READ_TOGETHER;
+  const read = asked.map(entry => {
+    const bytes = entry.copied ? readSaved(path.join(folder, entry.file), job.spec.within, Math.min(READ_MOST, room), true) : undefined;
+    room -= bytes?.length ?? 0;
+    return { ...entry, ...(bytes ? { bytes } : {}) };
+  });
+  // A worker thread starts in no folder that is gone, as the judge of a call does not.
+  leaveGoneFolder(job.spec.cwd);
+  const copies: Copies = { shown: noneShown(asked), made: Promise.resolve() };
+  copies.made = makeCopies(read).then(shown => {
+    copies.shown = shown;
+  });
+  COPIES.set(job, copies);
+}
+
+/** The view of a job with the copies of its pictures, waited for until `until`, a time as Date.now() gives it, or the call's end. */
+async function withPictures(job: Job, view: JobView, until: number, signal?: AbortSignal): Promise<JobView> {
+  const copies = view.status === 'done' ? COPIES.get(job) : undefined;
+  if (!copies) return view;
+  let over: () => void;
+  const late = new Promise<void>(resolve => {
+    over = resolve;
+  });
+  const timer = setTimeout(over!, Math.max(0, until - Date.now()));
+  signal?.addEventListener('abort', over!, { once: true });
+  if (signal?.aborted) over!();
+  await Promise.race([copies.made, late]);
+  clearTimeout(timer);
+  signal?.removeEventListener('abort', over!);
+  const { pictures, left } = copies.shown;
+  return { ...view, ...(pictures.length ? { pictures: [...pictures] } : {}), ...(left.length ? { left: [...left] } : {}) };
 }
 
 /** A job of this machine as the tools show it. */
@@ -604,7 +657,7 @@ export class LocalBackend implements KitBackend {
   }
 
   /** start, with the call's folder kept in `mine` among those of the calls whose jobs do not run yet (starting). */
-  private async startHeld({ kit, tool, input }: StartRequest, mine: { folder: string }): Promise<JobView> {
+  private async startHeld({ kit, tool, input, pictures }: StartRequest, mine: { folder: string }): Promise<JobView> {
     const installed = this.installed.get(kit.definition.kit);
     if (!installed) {
       // A kit that is there but cannot run, as one older than its kit file's paramsSince, says why in check_setup's words.
@@ -712,7 +765,7 @@ export class LocalBackend implements KitBackend {
       if (error instanceof FolderBusyError) throw busyRefusal(error, tool, command.movable, command);
       throw error;
     }
-    keepSaved(job, before);
+    keepSaved(job, before, pictures ? pictureEntries(tool, input) : []);
     return viewJob(job);
   }
 
@@ -720,13 +773,15 @@ export class LocalBackend implements KitBackend {
     const job = this.jobs.get(id);
     if (!job) return undefined;
     const { onLine, signal } = options;
+    const until = Date.now() + seconds * 1000 + COPIES_MS;
     if (onLine) job.on('line', onLine);
     try {
       await job.wait(seconds * 1000, signal);
     } finally {
       if (onLine) job.off('line', onLine);
     }
-    return viewJob(job);
+    const view = viewJob(job);
+    return options.pictures ? withPictures(job, view, until, signal) : view;
   }
 
   async cancel(id: string): Promise<JobView | undefined> {

@@ -98,9 +98,13 @@
         "brand/brand.json", "brand/BRAND.md", "brand/_brand.yml", "brand/card.png", "brand/logo-*.png", "brand/logo-*.svg", "brand/screen-*.png",
         "brand/appstore-*", "brand/googleplay-*", "brand/FACTS.md", "brand/facts.json", "brand/pages/*.md"
       ],
+      "pictures": [
+        { "file": "frames/sheet.jpg", "of": "site" }
+      ],
       "next": {
         "done": [
-          "Check the brand's name and every word on screen in film.json below against words.json and the site, and look at {file:frames/sheet.jpg}, or give the user its path, before handing the film over.",
+          "Check the brand's name and every word on screen in film.json below against words.json and the site, and look at {shown:frames/sheet.jpg} for words cut off, text on text and a wrong logo, before handing the film over.",
+          "Check the brand's name and every word on screen in film.json below against words.json and the site, and look at {unshown:frames/sheet.jpg}, or give the user its path, before handing the film over.",
           "Then call check_video with film {file:film.mp4} and expect {fact:launch-film.size_16_9}@{fact:launch-film.fps}, or {fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16.",
           "To change a word, change it in {file:film.json} and call render_launch_film with film {file:film.json}."
         ],
@@ -113,7 +117,8 @@
         "done": [
           "Check the brand's name and every word on screen in film.json below against words.json and the site: a film.json cannot be changed here, so when one is wrong, tell the user instead of rendering it again.",
           "Then call check_video with film {file:film.mp4} and expect {fact:launch-film.size_16_9}@{fact:launch-film.fps}, or {fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16.",
-          "Give the user the {name:frames/sheet.jpg} link from the list below: two stills a clip.",
+          "Look at {shown:frames/sheet.jpg}, two stills a clip, for words cut off, text on text and a wrong logo, and give the user its link.",
+          "Give the user the {unshown:frames/sheet.jpg} link from the list below: two stills a clip.",
           "Give the user the {name:film.mp4} link from the list below to watch before it goes out: nobody here has watched or heard it, so say what was checked and what was not."
         ],
         "failed": [
@@ -171,10 +176,14 @@
         "brand/brand.json", "brand/BRAND.md", "brand/_brand.yml", "brand/card.png", "brand/logo-*.png", "brand/logo-*.svg", "brand/screen-*.png",
         "brand/appstore-*", "brand/googleplay-*", "brand/FACTS.md", "brand/facts.json", "brand/pages/*.md"
       ],
+      "pictures": [
+        { "file": "brand/card.png", "of": "site" }
+      ],
       "next": {
         "done": [
           "Check the brand's name and every word on screen in film.json below against words.json and the site before the render.",
-          "Look at {file:brand/card.png}, or give the user its path, when the logo or the colors may be wrong.",
+          "Look at {shown:brand/card.png}: the logo has to be the brand's own and whole, and the first screen the real page, with no cookie banner and no login.",
+          "Look at {unshown:brand/card.png}, or give the user its path, when the logo or the colors may be wrong.",
           "Fix what is wrong in {file:film.json}, then call render_launch_film with film {file:film.json}."
         ],
         "failed": [
@@ -185,7 +194,8 @@
       "hostedNext": {
         "done": [
           "Check the brand's name and every word on screen in film.json below against words.json and the site: a film.json cannot be changed here, so when one is wrong, tell the user before rendering it.",
-          "Give the user the {name:brand/card.png} link from the list below when the logo or the colors may be wrong.",
+          "Look at {shown:brand/card.png}: the logo has to be the brand's own and whole, and the first screen the real page, with no cookie banner and no login.",
+          "Give the user the {unshown:brand/card.png} link from the list below when the logo or the colors may be wrong.",
           "render_launch_film with film {file:film.json} renders it as planned, and make_launch_stills with source {file:film.json} makes pictures that match it, each only until the time the file list below gives."
         ],
         "failed": [
@@ -270,16 +280,26 @@
         "brand/brand.json", "brand/BRAND.md", "brand/_brand.yml", "brand/card.png", "brand/logo-*.png", "brand/logo-*.svg", "brand/screen-*.png",
         "brand/appstore-*", "brand/googleplay-*"
       ],
+      "pictures": [
+        { "file": "stills/ph-*.png", "of": "site", "side": 768 },
+        { "file": "stills/og.png", "of": "site", "side": 768 },
+        { "file": "stills/x.png", "of": "site", "side": 768 },
+        { "file": "stills/play-feature.png", "of": "site", "side": 768 },
+        { "file": "stills/chrome-small.png", "of": "site", "side": 768 },
+        { "file": "stills/chrome-marquee.png", "of": "site", "side": 768 }
+      ],
       "next": {
         "done": [
-          "Read STILLS.md below and look at every picture, or give the user the paths to look at, then tell the user which place each file is for and its size.",
+          "Read STILLS.md below, look at {shown:all} for words cut off, text over text and a wrong logo, and at every picture without one by its path, then tell the user which place each file is for and its size.",
+          "Read STILLS.md below and look at every picture{unshown:all}, or give the user the paths to look at, then tell the user which place each file is for and its size.",
           "To change their words, change them in {file:film.json} and make the pictures again with source {file:film.json} and every place in for, since a run leaves the pictures of the other places as they were.",
           "To change their words, change them in {input:source} and make the pictures again with source {input:source} and every place in for, since a run leaves the pictures of the other places as they were."
         ]
       },
       "hostedNext": {
         "done": [
-          "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look for words cut off, text over text and a wrong logo: nobody here has looked at the pictures."
+          "Look at {shown:all} for words cut off, text over text and a wrong logo, then tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look at the pictures you saw no copy of.",
+          "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look for words cut off, text over text and a wrong logo: nobody here has looked at the pictures{unshown:all}."
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
@@ -311,26 +331,33 @@
       },
       "docs": ["CHECK.md"],
       "writes": ["CHECK.md", "check.json", "sheet.png", "wave.png"],
+      "pictures": [
+        { "file": "sheet.png", "of": "video", "side": 1568 }
+      ],
       "next": {
         "passed": [
-          "A measurement cannot read words: look at {file:sheet.png}, or give the user its path, for words cut off, text on text and a wrong logo before handing the video over."
+          "A measurement cannot read words: look at {shown:sheet.png} for words cut off, text on text and a wrong logo before handing the video over.",
+          "A measurement cannot read words: look at {unshown:sheet.png}, or give the user its path, for words cut off, text on text and a wrong logo before handing the video over."
         ],
         "check_failed": [
           "Read which checks failed in CHECK.md below.",
           "For a launch film, a loudness or true peak failure is how it was rendered: tell the user the measurement instead of rendering again, and a frame rate of {fact:launch-film.fps} is the film's own.",
           "A launch film planned with music false fails the silence check until a track is under it.",
-          "Then look at {file:sheet.png}, or give the user its path, since a measurement cannot read words."
+          "Then look at {shown:sheet.png}, since a measurement cannot read words.",
+          "Then look at {unshown:sheet.png}, or give the user its path, since a measurement cannot read words."
         ]
       },
       "hostedNext": {
         "passed": [
-          "A measurement cannot read words: give the user the {name:sheet.png} link from the list below, to look for words cut off, text on text and a wrong logo."
+          "A measurement cannot read words: look at {shown:sheet.png} for words cut off, text on text and a wrong logo before handing the video over.",
+          "A measurement cannot read words: give the user the {unshown:sheet.png} link from the list below, to look for words cut off, text on text and a wrong logo."
         ],
         "check_failed": [
           "Read which checks failed in CHECK.md below.",
           "For a launch film, a loudness or true peak failure is how it was rendered: tell the user the measurement instead of rendering again, and a frame rate of {fact:launch-film.fps} is the film's own.",
           "A launch film planned with music false fails the silence check until a track is under it.",
-          "Give the user the {name:sheet.png} link from the list below, since a measurement cannot read words."
+          "Then look at {shown:sheet.png}, since a measurement cannot read words.",
+          "Give the user the {unshown:sheet.png} link from the list below, since a measurement cannot read words."
         ]
       }
     },

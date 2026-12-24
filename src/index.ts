@@ -19,6 +19,9 @@ Options:
   --kit-path <k=dir>   use a kit's checkout instead of its package, like
                        musicfit=../musicfit (repeat it, or MAKERSMCP_KIT_PATHS
                        with commas)
+  --no-pictures        answer in words alone, with no small copies of the
+                       pictures a kit made (or MAKERSMCP_PICTURES=off; default:
+                       on, but for an app known not to show them to its model)
   --check              print the kits, the Chrome and the ffmpeg found for them
                        (and ffprobe while a kit that reads videos with it is on),
                        the folder and MAKERSMCP_REFUSE_ADDRESSES while it is set,
@@ -40,6 +43,7 @@ try {
       kits: { type: 'string' },
       out: { type: 'string' },
       'kit-path': { type: 'string', multiple: true },
+      'no-pictures': { type: 'boolean' },
       check: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
@@ -69,11 +73,19 @@ for (const entry of [...list(process.env['MAKERSMCP_KIT_PATHS']), ...(parsed['ki
   kitPaths[entry.slice(0, at)] = entry.slice(at + 1);
 }
 
+// A word that is neither would leave the pictures on for somebody who wrote no, so it stops makersmcp.
+const pictures = (process.env['MAKERSMCP_PICTURES'] ?? '').trim().toLowerCase();
+if (!['', 'on', 'off'].includes(pictures)) {
+  console.error('MAKERSMCP_PICTURES is on or off, or left out');
+  process.exit(2);
+}
+
 const options: MakersMcpOptions = {
   kits: list(parsed.kits ?? process.env['MAKERSMCP_KITS']),
   // A leading ~ is the home folder: a client's JSON settings have no shell to expand it.
   outDir: parsed.out ?? (process.env['MAKERSMCP_OUT'] || undefined),
   kitPaths,
+  ...(parsed['no-pictures'] || pictures === 'off' ? { pictures: false } : pictures === 'on' ? { pictures: true } : {}),
 };
 
 try {

@@ -38,9 +38,13 @@
       },
       "docs": ["CAPTIONS.md"],
       "writes": ["captioned.mp4", "captioned.timeline.json", "captions.srt", "captions.vtt", "captions.ass", "words.json", "captions.json", "sheet.png", "safe-zones.png", "CAPTIONS.md"],
+      "pictures": [
+        { "file": "sheet.png", "of": "video", "side": 1280 }
+      ],
       "next": {
         "done": [
-          "Look at {file:sheet.png}, or give the user its path: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
+          "Look at {shown:sheet.png}: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
+          "Look at {unshown:sheet.png}, or give the user its path: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
           "Show {file:safe-zones.png} to the user: a frame of the video under each app's buttons.",
           "Tell the user what CAPTIONS.md below says of the font's license and of letters drawn as boxes before the video goes out, and that the captions say what the words file says.",
           "To fix a misheard word, edit its text in {file:words.json} and call caption_video again with words {file:words.json} and the same video and options."
@@ -48,7 +52,8 @@
       },
       "hostedNext": {
         "done": [
-          "Give the user the {name:sheet.png} link from the list below: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
+          "Look at {shown:sheet.png}: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
+          "Give the user the {unshown:sheet.png} link from the list below: no caption may cover text or a face in the picture, and one that does moves with position middle or top.",
           "Give the user the {name:safe-zones.png} link: a frame of the video under each app's buttons.",
           "Tell the user what CAPTIONS.md below says of the font's license and of letters drawn as boxes before the video goes out, and that the captions say what the words file says."
         ]

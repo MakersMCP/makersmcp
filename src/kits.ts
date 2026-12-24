@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expandHome } from './args.js';
 import { patternForms, type PatternPlace } from './patterns.js';
+import { SIDES } from './picture-worker.js';
+import { isPicture, PICTURES_MOST } from './pictures.js';
 import { shownPath } from './quoted.js';
 import { textProblems, type TextKind } from './texts.js';
 
@@ -429,10 +431,31 @@ export interface ToolDefinition {
   /** The files the tool writes, by name or pattern, like card.png, logo-*.png, NN-*.png (two digits) or pages/*.md, for the tests of the texts that name them. */
   writes?: string[];
   /**
+   * The pictures its answer shows the assistant as small copies, the first the most needed: at most four go with an answer, and
+   * what does not fit is left out from the end. A Next line names one by {shown:<file>} and {unshown:<file>}.
+   */
+  pictures?: PictureEntry[];
+  /**
    * What the tool makes, as short phrases like "a check of any video", for the server's
    * instructions while the server lists the tool: a service may hold one tool of a kit back.
    */
   makes?: string[];
+}
+
+/** A picture a tool saves that its answer shows the assistant as a small copy (pictures.ts). */
+export interface PictureEntry {
+  /** Its path in the tool's folder, or a pattern, as `writes` gives one, like sheet.png or look-*.png: a .png, .jpg or .jpeg. */
+  file: string;
+  /** Whose words, logos and faces are in it, which the line beside the copy says: a video's frames, a site's page, or what the call gave. */
+  of: 'video' | 'site' | 'given';
+  /** For a pattern, how many get a copy, 1 to 4 (default 4). The others are named as pictures without one. */
+  most?: number;
+  /** The longer side of the copy in pixels: 768, 1024 (default), 1280 or 1568. An upright picture gets more where its letters need it. */
+  side?: number;
+  /** Parameters that leave the picture out when the call gives one, like focus for the numbers to choose a focus by. */
+  unless?: string[];
+  /** Parameters the call has to give one of for the picture to be shown, like look for the pages it asks for. */
+  with?: string[];
 }
 
 /** A file a tool returns with its result. */
@@ -753,6 +776,57 @@ function numberedEscape(source: string): boolean {
   return false;
 }
 
+const PICTURE_FIELDS = new Set(['file', 'of', 'most', 'side', 'unless', 'with']);
+
+/** Holds a tool's pictures to what PictureEntry says: files it writes, of a kind a copy is made of, and parameters it has. */
+function validatePictures(tool: ToolDefinition, fail: (message: string) => never): void {
+  const entries = tool.pictures as unknown;
+  if (!Array.isArray(entries) || !entries.length) fail(`${tool.name}.pictures lists the pictures its answer shows, each like { "file": "sheet.png", "of": "video" }`);
+  for (const entry of entries as unknown[]) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) fail(`${tool.name}.pictures lists objects, each like { "file": "sheet.png", "of": "video" }`);
+    const { file, of, most, side, unless, with: needs } = entry as Record<string, unknown>;
+    const other = Object.keys(entry as object).find(key => !PICTURE_FIELDS.has(key));
+    if (other !== undefined) fail(`${tool.name}.pictures: ${other} is no field of a picture: they are ${[...PICTURE_FIELDS].join(', ')}`);
+    if (typeof file !== 'string' || !/\.(?:png|jpe?g)$/.test(file)) fail(`${tool.name}.pictures: file is a picture the tool writes, a .png, .jpg or .jpeg`);
+    const at = `${tool.name}.pictures: ${file as string}`;
+    const written = Array.isArray(tool.writes) && tool.writes.some(name => name === file || isPicture({ file: name }, file as string));
+    if (!written) fail(`${at} is none of the files writes gives`);
+    if (of !== 'video' && of !== 'site' && of !== 'given') fail(`${at}: of is "video", "site" or "given", whose words and faces the picture shows`);
+    if (most !== undefined && !((file as string).includes('*') && Number.isInteger(most) && (most as number) >= 1 && (most as number) <= PICTURES_MOST)) {
+      fail(`${at}: most is a whole number from 1 to ${PICTURES_MOST}, for a pattern`);
+    }
+    if (side !== undefined && !(SIDES as readonly unknown[]).includes(side)) fail(`${at}: side is ${SIDES.join(', ')}`);
+    for (const [field, names] of [['unless', unless], ['with', needs]] as const) {
+      if (names !== undefined && !(Array.isArray(names) && names.length && names.every(name => typeof name === 'string' && Object.hasOwn(tool.params, name)))) {
+        fail(`${at}: ${field} lists parameters of ${tool.name}`);
+      }
+    }
+  }
+}
+
+/**
+ * Holds the {shown:...} and {unshown:...} of a tool's Next lines to its pictures. A sentence with {shown:...} stands only in an
+ * answer with that copy, so the same state has another for an answer without it, that names the same file by {unshown:...},
+ * {file:...} or {name:...}: an app that takes no pictures would otherwise never hear of the file. {shown:all} and {unshown:all} speak of all of a tool's pictures.
+ */
+function checkShown(tool: ToolDefinition, fail: (message: string) => never): void {
+  for (const field of ['next', 'hostedNext'] as const) {
+    for (const [state, sentences] of Object.entries(tool[field] ?? {}) as Array<[string, string[]]>) {
+      for (const sentence of sentences) {
+        for (const [whole, kind, file] of sentence.matchAll(/\{(shown|unshown):([^{}]*)\}/g)) {
+          const at = `${tool.name}.${field}.${state}: ${whole}`;
+          if (file === 'all' ? !tool.pictures : file!.includes('*') || !tool.pictures?.some(entry => isPicture(entry, file!))) fail(`${at} names no one of the tool's pictures`);
+          if (state === 'failed' || state === 'refused') fail(`${at} is for a job that is done, as no other has a copy`);
+          const others = [`{unshown:${file}}`, `{file:${file}}`, `{name:${file}}`];
+          if (kind === 'shown' && !sentences.some(other => other !== sentence && !other.includes(whole) && others.some(name => other.includes(name)))) {
+            fail(`${at} needs another sentence there for an answer without the copy, with {unshown:${file}}, {file:${file}} or {name:${file}}`);
+          }
+        }
+      }
+    }
+  }
+}
+
 export const KITS_DIR = fileURLToPath(new URL('../kits/', import.meta.url));
 
 /** Reads every kit definition in a folder, kits/ by default. */
@@ -983,6 +1057,8 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     if (tool.writes !== undefined && !(Array.isArray(tool.writes) && tool.writes.every(file => typeof file === 'string' && staysInside(file)))) {
       fail(`${tool.name}.writes lists the files it writes in its folder, like card.png or logo-*.png`);
     }
+    if (tool.pictures !== undefined) validatePictures(tool, fail);
+    checkShown(tool, fail);
     if (tool.siteLines !== undefined && !(Array.isArray(tool.siteLines) && tool.siteLines.length
       && tool.siteLines.every(start => typeof start === 'string' && start.trim().length >= 4 && !start.includes('\n')))) {
       fail(`${tool.name}.siteLines lists the starts of the summary's lines that quote the website, like "Saved the "`);

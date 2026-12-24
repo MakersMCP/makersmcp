@@ -1,0 +1,65 @@
+{
+  "kit": "picturekit",
+  "package": "picturekit",
+  "input": "params",
+  "paramsSince": "1.0.0",
+  "field": "test",
+  "about": "A kit for the tests whose answers show pictures.",
+  "repository": "https://example.com/picturekit",
+  "needs": [],
+  "tools": [
+    {
+      "name": "picture_plan",
+      "title": "Picture plan",
+      "description": "Saves the pictures of a folder.",
+      "stdin": { "command": "plan", "from": "{from}" },
+      "out": { "flag": "--out", "name": "picturekit" },
+      "destructive": true,
+      "params": {
+        "from": { "type": "string", "required": true, "description": "A folder." },
+        "focus": { "type": "string", "flag": "--focus", "description": "A point." },
+        "look": { "type": "string", "flag": "--look", "description": "Seconds." }
+      },
+      "writes": ["sheet.png", "sheet-*.png", "look.png", "look-*.png", "followed.png", "frames/sheet.jpg", "NOTES.md"],
+      "docs": ["NOTES.md"],
+      "pictures": [
+        { "file": "followed.png", "of": "video" },
+        { "file": "sheet.png", "of": "video" },
+        { "file": "frames/sheet.jpg", "of": "site" },
+        { "file": "look.png", "of": "video", "unless": ["focus"] },
+        { "file": "look-*.png", "of": "video", "most": 2, "unless": ["focus"] },
+        { "file": "look.png", "of": "video", "with": ["look"] },
+        { "file": "sheet-*.png", "of": "video", "most": 2 }
+      ],
+      "next": {
+        "done": [
+          "Look at {shown:sheet.png}: each window holds the words.",
+          "Look at {unshown:sheet.png}, or give the user its path: each window holds the words.",
+          "Find the number in {shown:look.png}.",
+          "Find the number in {unshown:look.png}."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Look at {shown:sheet.png}: each window holds the words.",
+          "Give the user the {unshown:sheet.png} link from the list below: each window holds the words."
+        ]
+      }
+    },
+    {
+      "name": "picture_check",
+      "title": "Picture check",
+      "description": "Checks the pictures of a folder.",
+      "stdin": { "command": "check", "from": "{from}" },
+      "out": { "flag": "--out", "name": "picturekit-check" },
+      "destructive": true,
+      "check": true,
+      "report": "stdout",
+      "params": {
+        "from": { "type": "string", "required": true, "description": "A folder." }
+      },
+      "writes": ["sheet.png"],
+      "pictures": [{ "file": "sheet.png", "of": "given", "side": 1568 }]
+    }
+  ]
+}

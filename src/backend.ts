@@ -1,5 +1,5 @@
 import type { GivenFile, SkippedFolder } from './args.js';
-import type { KitDefinition, ToolDefinition } from './kits.js';
+import type { KitDefinition, PictureEntry, ToolDefinition } from './kits.js';
 
 // Where kit jobs run. createMcpServer registers the same tools either way: with the
 // LocalBackend (the default) the kits run on this machine and save into its folders;
@@ -23,6 +23,22 @@ export interface JobDoc {
   text: string;
   /** Set when the text was cut: where the rest is. */
   more?: string;
+}
+
+/**
+ * A small copy of a picture a job saved, for the assistant to look at (pictures.ts). `data` is a whole JPEG file as base64,
+ * `width` and `height` its size in pixels. A tall one comes in two parts that overlap, both or none, one after the other.
+ */
+export interface JobPicture {
+  /** The picture's own path in the job's folder, as `files` lists it, with slashes. */
+  file: string;
+  /** Whose words and faces it shows (PictureEntry.of). */
+  of: PictureEntry['of'];
+  mimeType: 'image/jpeg';
+  data: string;
+  width: number;
+  height: number;
+  part?: 1 | 2;
 }
 
 /** A job as the tools show it, wherever it runs. */
@@ -69,6 +85,10 @@ export interface JobView {
   docs?: JobDoc[];
   /** A hosted job: when its files and links go away, in unix seconds. */
   expiresAt?: number;
+  /** Once done, and only where wait was asked for them (WaitOptions.pictures): the copies of its pictures, in the order they are shown. */
+  pictures?: JobPicture[];
+  /** With wait asked for pictures: the paths of those the kit file asks for that have no copy, as one past the most an answer holds. */
+  left?: string[];
 }
 
 /** A kit the backend can run, at the version it runs. */
@@ -94,12 +114,22 @@ export interface StartRequest {
   tool: ToolDefinition;
   /** The tool's arguments as the client sent them, without wait_seconds. */
   input: Record<string, unknown>;
+  /**
+   * True where an answer may show the job's pictures: LocalBackend then reads them as the job ends, before a later run can change
+   * them, and has their copies made. A service whose workers make them for every job may leave it aside.
+   */
+  pictures?: true;
 }
 
 export interface WaitOptions {
   signal?: AbortSignal;
   /** Called with each new progress line while waiting. */
   onLine?: (line: string) => void;
+  /**
+   * True where the answer shows pictures: the view of a job that is done has its `pictures` and `left` then. A few seconds past
+   * the time to wait may go by while the copies are made.
+   */
+  pictures?: true;
 }
 
 /** Thrown by start when a job cannot start, with a message for the agent. */

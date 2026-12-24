@@ -15,6 +15,7 @@ import {
   registerPlaybookTool,
   type Playbooks,
 } from './playbooks.js';
+import { takesPictures } from './pictures.js';
 import { REPEAT_TIMING, startLedger, type RepeatTiming } from './repeats.js';
 import { withDraft2020 } from './schema-dialect.js';
 import { defaultOutDir } from './setup.js';
@@ -34,6 +35,7 @@ export type {
   OutDefinition,
   ParamDefinition,
   ParamType,
+  PictureEntry,
   ReplacedFolder,
   ReplacedFor,
   ToolDefinition,
@@ -63,6 +65,8 @@ export type { BuiltCommand, CommandContext, GivenFile, SkippedFolder } from './a
 export { LocalBackend, failureText, listFiles, readDocs, viewJob } from './local-backend.js';
 export type { LocalBackendOptions } from './local-backend.js';
 export { NotStartedError, isAvailable } from './backend.js';
+// A hosted service knows an app by its OAuth app's name.
+export { takesPictures } from './pictures.js';
 export { MAX_REPEAT_RECORDS, REPEAT_TIMING } from './repeats.js';
 export type { RepeatTiming } from './repeats.js';
 export type {
@@ -70,6 +74,7 @@ export type {
   HostedLimits,
   JobDoc,
   JobFile,
+  JobPicture,
   JobStatus,
   JobView,
   KitBackend,
@@ -120,6 +125,12 @@ export interface MakersMcpOptions {
    * minutes and 10 seconds.
    */
   repeatTiming?: Partial<RepeatTiming>;
+  /**
+   * Whether an answer shows the assistant small copies of a job's pictures, as a contact sheet or a brand card, beside its text.
+   * Default: yes, but for an app known not to hand its model any (takesPictures), by the name it gives as it connects. True shows
+   * them to every app, false to none, and the answers are then the text alone.
+   */
+  pictures?: boolean;
 }
 
 /** maxToolInputElements when the options give none. No kit tool takes a list near it. */
@@ -233,7 +244,7 @@ export async function describeSetup(options: MakersMcpOptions = {}): Promise<str
 }
 
 /** The tools' and the playbooks' context: the side, the kits on, their versions and texts, and the topics offered. */
-function toolContext(prepared: Prepared, playbooks: Playbooks, repeatTiming: Partial<RepeatTiming> = {}): ToolContext {
+function toolContext(prepared: Prepared, playbooks: Playbooks, pictures: () => boolean, repeatTiming: Partial<RepeatTiming> = {}): ToolContext {
   const { backend, definitions, available, enabled, listed } = prepared;
   const hosted = backend.where === 'hosted';
   const baseDir = backend.baseDir;
@@ -267,6 +278,7 @@ function toolContext(prepared: Prepared, playbooks: Playbooks, repeatTiming: Par
     tools: new Map(),
     ledger: startLedger,
     repeatTiming: { ...REPEAT_TIMING, ...repeatTiming },
+    pictures,
   };
 }
 
@@ -281,8 +293,9 @@ function toolContext(prepared: Prepared, playbooks: Playbooks, repeatTiming: Par
 export function createMcpServer(options: MakersMcpOptions = {}): McpServer {
   const prepared = prepare(options);
   const playbooks = typeof options.playbooks === 'object' ? options.playbooks : loadPlaybooks(options.playbooks);
-  const context = toolContext(prepared, playbooks, options.repeatTiming);
-  const server = new McpServer(
+  // The app gives its name as it connects, after its tools are registered.
+  const context = toolContext(prepared, playbooks, () => options.pictures ?? takesPictures(server.server.getClientVersion()?.name), options.repeatTiming);
+  const server: McpServer = new McpServer(
     { name: 'makersmcp', title: 'MakersMCP', version, websiteUrl: 'https://makersmcp.com' },
     {
       // Rendered from playbooks/_instructions.md for this side and the kits that are on. The
