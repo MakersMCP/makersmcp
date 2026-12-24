@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createMcpServer } from '../dist/server.js';
+import { createMcpServer, resultFacts } from '../dist/server.js';
 
 // An identical kit tool call continues the job of an earlier one whose answer did not reach
 // its client, of one that ended in an error after its job started, or of one still waiting
@@ -178,9 +178,9 @@ test('an identical call after one its client cancelled continues that job on any
     service.end('job1');
     const result = await again;
     assert.equal(service.started.length, 1);
-    assert.equal(result.structuredContent.job_id, 'job1');
-    assert.equal(result.structuredContent.status, 'done');
-    assert.equal(result.structuredContent.continued, true);
+    assert.equal(resultFacts(result).job_id, 'job1');
+    assert.equal(resultFacts(result).status, 'done');
+    assert.equal(resultFacts(result).continued, true);
     assert.deepEqual(CONTINUED.exec(text(result))?.slice(1), ['job1', 'change an argument'], text(result));
   } finally {
     await first.close();
@@ -203,8 +203,8 @@ test('an identical call continues a job an earlier call still waits for once ret
     service.end('job1');
     service.end('job2');
     const results = await Promise.all([first, beside, repeat]);
-    assert.deepEqual(results.map(result => result.structuredContent.job_id), ['job1', 'job2', 'job2']);
-    assert.deepEqual(results.map(result => result.structuredContent.continued), [undefined, undefined, true]);
+    assert.deepEqual(results.map(result => resultFacts(result).job_id), ['job1', 'job2', 'job2']);
+    assert.deepEqual(results.map(result => resultFacts(result).continued), [undefined, undefined, true]);
   } finally {
     await session.close();
   }
@@ -219,21 +219,21 @@ test('an identical call after an answered one starts its own job, and so do one 
   try {
     // Answered with the job still running: the client has its job_id.
     const answered = await call(session.client, { ...ARGS, wait_seconds: 0 });
-    assert.equal(answered.structuredContent.status, 'running');
+    assert.equal(resultFacts(answered).status, 'running');
     const after = await call(session.client, { ...ARGS, wait_seconds: 0 });
-    assert.equal(after.structuredContent.job_id, 'job2');
+    assert.equal(resultFacts(after).job_id, 'job2');
 
     await callAndCancel(session.client, () => until(() => service.started.length === 3));
     for (const [client, args] of [[session.client, { ...ARGS, url: 'https://example.com/other' }], [other.client, ARGS]]) {
       const result = await call(client, { ...args, wait_seconds: 0 });
-      assert.equal(result.structuredContent.continued, undefined);
+      assert.equal(resultFacts(result).continued, undefined);
     }
     assert.equal(service.started.length, 5);
 
     await callAndCancel(nobody.client, () => until(() => service.started.length === 6));
     const unkeyed = await call(nobody.client, { ...ARGS, wait_seconds: 0 });
-    assert.equal(unkeyed.structuredContent.job_id, 'job7');
-    assert.equal(unkeyed.structuredContent.continued, undefined);
+    assert.equal(resultFacts(unkeyed).job_id, 'job7');
+    assert.equal(resultFacts(unkeyed).continued, undefined);
   } finally {
     await session.close();
     await other.close();
@@ -252,10 +252,10 @@ test('a continued job that failed or was canceled is replaced by one new job', o
       await until(() => service.started.length === 2);
       service.end('job2');
       const result = await again;
-      assert.equal(result.structuredContent.job_id, 'job2', status);
-      assert.equal(result.structuredContent.status, 'done', status);
+      assert.equal(resultFacts(result).job_id, 'job2', status);
+      assert.equal(resultFacts(result).status, 'done', status);
       // A new job, as if no earlier call had been made.
-      assert.equal(result.structuredContent.continued, undefined, status);
+      assert.equal(resultFacts(result).continued, undefined, status);
       assert.doesNotMatch(text(result), /continued/);
     } finally {
       await session.close();
@@ -286,15 +286,11 @@ test('an identical call after one whose wait ended in an error continues that jo
     service.end('job1');
     const result = await again;
     assert.equal(service.started.length, 1);
-    assert.equal(result.structuredContent.job_id, 'job1');
-    assert.equal(result.structuredContent.status, 'done');
-    assert.equal(result.structuredContent.continued, true);
+    assert.equal(resultFacts(result).job_id, 'job1');
+    assert.equal(resultFacts(result).status, 'done');
+    assert.equal(resultFacts(result).continued, true);
     assert.deepEqual(CONTINUED.exec(text(result))?.slice(1), ['job1', 'change an argument'], text(result));
-    // Neither the note nor continued's description says the earlier call's answer did not reach the client, as this one's error
-    // named the job.
-    const { tools } = await session.client.listTools();
-    const listed = tools.find(tool => tool.name === 'fake_make');
-    assert.equal(listed.outputSchema.properties.continued.description, 'True when this call continued the job an identical call started, instead of starting another.');
+    // The note does not say that the earlier call's answer did not reach the client, as this one's error named the job.
   } finally {
     await session.close();
   }
@@ -325,7 +321,7 @@ test('locally, the same call after one its client cancelled waits for that job, 
   const fakekit = path.join(fixtures, 'fakekit');
   const session = await connect({ kitPaths: { fakekit, otherkit: fakekit }, outDir });
   const slow = { url: 'https://slow.example.com', wait_seconds: 20 };
-  const jobs = async () => (await session.client.callTool({ name: 'list_jobs', arguments: {} })).structuredContent.jobs;
+  const jobs = async () => resultFacts(await session.client.callTool({ name: 'list_jobs', arguments: {} })).jobs;
   // A job is listed once makersmcp has started its kit's process, which took about 0.3 s here (2026-12-11): the poll fails the
   // test after 30 s, which holds on a machine many times slower.
   const listed = async count => {
@@ -339,8 +335,8 @@ test('locally, the same call after one its client cancelled waits for that job, 
     await callAndCancel(session.client, () => listed(1), slow);
     writeFileSync(go, '');
     const again = await call(session.client, slow);
-    assert.equal(again.structuredContent.status, 'done', text(again));
-    assert.equal(again.structuredContent.continued, true);
+    assert.equal(resultFacts(again).status, 'done', text(again));
+    assert.equal(resultFacts(again).continued, true);
     assert.equal(CONTINUED.exec(text(again))?.[2], 'give another out_dir', text(again));
     assert.equal((await jobs()).length, 1);
     rmSync(go);
@@ -359,8 +355,8 @@ test('locally, the same call after one its client cancelled waits for that job, 
     await until(() => record.active === 2);
     writeFileSync(go, '');
     const [first, after] = await Promise.all([waiting, later]);
-    assert.equal(after.structuredContent.continued, true, text(after));
-    assert.equal(after.structuredContent.job_id, first.structuredContent.job_id);
+    assert.equal(resultFacts(after).continued, true, text(after));
+    assert.equal(resultFacts(after).job_id, resultFacts(first).job_id);
     assert.equal((await jobs()).length, 2);
   } finally {
     await session.close();

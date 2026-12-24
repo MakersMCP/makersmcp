@@ -11,7 +11,7 @@ import { MOST_ITEMS, type ParamDefinition, type ToolDefinition } from './kits.js
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
-import { checkNextLines, continuedResult, errorResult, jobListed, jobOutputSchema, jobResult, shownView, type ResultContext } from './results.js';
+import { checkNextLines, continuedResult, errorResult, jobResult, jobsResult, type ResultContext } from './results.js';
 import { BASE_DIR_IN_WORDS, fillText, flagWords, inWords, templateInWords, TextError, WAIT_SECONDS, withoutUnlisted, type TextContext } from './texts.js';
 
 /** A kit tool this server lists, with the kit it is of. */
@@ -466,7 +466,6 @@ export function registerKitTool(server: McpServer, context: ToolContext, kit: Av
       title: tool.title,
       description,
       inputSchema,
-      outputSchema: jobOutputSchema,
       annotations: {
         title: tool.title,
         readOnlyHint: tool.readOnly === true,
@@ -632,7 +631,6 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
         + 'If it is still running, call this again with the same job_id. Never start the original tool again to check on a job: that starts a second one. '
         + 'A call that ended with no result may still have started a job: list_jobs shows it.',
       inputSchema: strictInput({ job_id: jobId, wait_seconds: waitSeconds(context) }),
-      outputSchema: jobOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ job_id, wait_seconds }, extra) => {
@@ -650,7 +648,6 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
         ? 'Stops a running job and the browser or ffmpeg it started. Files it already saved stay where they are.'
         : 'Stops a running job. Files it already saved are not kept.',
       inputSchema: strictInput({ job_id: jobId }, { nothing: 'Nothing was canceled.' }),
-      outputSchema: jobOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ job_id }) => {
@@ -671,17 +668,7 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async () => {
-      // As a result shows them: a value of another type in a hosted view is left out (shownView).
-      const jobs = (await backend.list()).map(shownView);
-      const lines = jobs.map(view => `- ${view.id}: ${view.tool}, ${view.status}, ${view.elapsedSeconds} s`
-        + (view.folder ? `, ${shownPath(view.folder)}` : ''));
-      return {
-        content: [{ type: 'text', text: lines.length ? `## Jobs\n\n${lines.join('\n')}` : 'No jobs yet.' }],
-        // A count, not each job's files: wait_for_job gives a job's whole result.
-        structuredContent: { jobs: jobs.map(jobListed) },
-      };
-    },
+    async () => jobsResult(await backend.list()),
   );
 
   server.registerTool(

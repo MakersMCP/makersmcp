@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createMcpServer } from '../../dist/server.js';
+import { createMcpServer, resultFacts } from '../../dist/server.js';
 
 const base = path.resolve(process.argv[2]);
 const bind = process.argv.includes('--bind');
@@ -63,7 +63,7 @@ const plan = async (name, args, watch) => {
   const before = snapshot(watch);
   const result = await client.callTool({ name: 'plan_launch_film', arguments: { url: 'https://acme.com', words: 'words.json', wait_seconds: 60, ...args } });
   const said = result.content.map(item => item.text).join('\n').split(base).join('<base>');
-  process.stdout.write(`${JSON.stringify({ name, status: result.structuredContent?.status ?? 'not started', said, kept: snapshot(watch) === before && before !== '{}' })}\n`);
+  process.stdout.write(`${JSON.stringify({ name, status: resultFacts(result)?.status ?? 'not started', said, kept: snapshot(watch) === before && before !== '{}' })}\n`);
 };
 
 await plan('kit given in other letters', { brand: 'marketing/brand', out_dir: 'Marketing' }, 'marketing/brand');

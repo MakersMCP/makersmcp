@@ -13,7 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { JobManager, LocalBackend, createMcpServer, isAvailable, judgesRunning, listFiles, readDocs } from '../dist/server.js';
+import { JobManager, LocalBackend, createMcpServer, isAvailable, judgesRunning, listFiles, readDocs, resultFacts } from '../dist/server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
@@ -560,9 +560,9 @@ test('a job a kit ran through a launcher, confined, returns no doc the kit left 
       await client.connect(clientTransport);
       try {
         const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://links.example.com' } });
-        assert.equal(result.structuredContent.status, 'done', text(result));
+        assert.equal(resultFacts(result).status, 'done', text(result));
         assert.doesNotMatch(text(result), /DB_PASSWORD|### REPORT\.md/, JSON.stringify(options));
-        assert.deepEqual(result.structuredContent.files, [], JSON.stringify(options));
+        assert.deepEqual(resultFacts(result).files, [], JSON.stringify(options));
       } finally {
         await client.close();
         await server.close();
@@ -891,7 +891,7 @@ test('a call whose kit still judges it as a server on its backend closes starts 
       const third = await serve();
       for (const [name, { make }] of [['two', second], ['three', third]]) {
         const result = await make(name);
-        assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
+        assert.equal(resultFacts(result)?.status, 'done', `${name}: ${text(result)}`);
       }
       assert.deepEqual(saved(), ['two', 'three']);
     } finally {

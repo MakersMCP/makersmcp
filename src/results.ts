@@ -1,13 +1,18 @@
 import path from 'node:path';
-import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { JobDoc, JobFile, JobView } from './backend.js';
 import { docEntry, type KitDefinition, type NextLines, type ToolDefinition } from './kits.js';
 import { codeSpan, fenced, fenceHead, fenceTail, inFence, longerBackticks, shownPath, spanText } from './quoted.js';
 import { fillText, flagWords, inParameterWords, listedTools, TextError, unlistedTools, type Placeholder, type TextContext } from './texts.js';
 
-/** The most files a result's text lists, the tool's own first. */
+/** The most files a result's text lists on this machine, the tool's own first: the folder it names has them all. */
 export const MAX_LISTED = 40;
+/**
+ * A file with a link is reached by that link alone, so the list of a hosted job goes on past
+ * MAX_LISTED with every link that fits in this many characters, which most of the 200 files a job
+ * lists do, and says how many it leaves out. The docs share what the list leaves of the result.
+ */
+export const LINKS_BUDGET = 24_000;
 /**
  * All the docs of one result share this many characters, and the whole result stays under
  * RESULT_BUDGET: Claude Code saves a result past 50,000 characters to a file, and a client
@@ -55,34 +60,51 @@ function longFence(text: string): number {
   return 2 * (longerBackticks(text, 3).length - 3);
 }
 
-export const jobOutputSchema = {
-  job_id: z.string(),
-  kit: z.string(),
-  tool: z.string(),
-  status: z.enum(['running', 'done', 'failed', 'canceled']),
-  passed: z.boolean().optional().describe('For checks: whether the check passed.'),
-  exit_code: z.number().int().nullable().optional(),
-  elapsed_seconds: z.number(),
-  folder: z.string().optional().describe('Where the kit saved its files.'),
-  files: z.array(z.object({
-    path: z.string(),
-    bytes: z.number(),
-    url: z.string().optional().describe('Where to download the file, when the job ran on a server.'),
-  })).optional(),
-  expires_at: z.string().optional().describe('When the download links stop working.'),
-  last_line: z.string().optional().describe('What the kit was doing last.'),
-  next_action: z.object({
-    tool: z.string(),
-    arguments: z.record(z.string(), z.unknown()),
-  }).optional(),
-  next: z.string().optional().describe('What to do next, as the Next line says.'),
-  continued: z.boolean().optional().describe('True when this call continued the job an identical call started, instead of starting another.'),
-  docs: z.array(z.object({
-    name: z.string(),
-    path: z.string().optional(),
-    url: z.string().optional(),
-  })).optional().describe('The notes the text shows, and where each one is.'),
-};
+/**
+ * Where a result keeps a job's facts for a program that calls these tools: its `_meta`, under this key. The text is the
+ * whole answer, as Claude Code, VS Code and Codex give their model structuredContent alone where a result has both, so
+ * up to 0.2.12 a kit's notes, what it printed and what a check found never reached the assistant there. For the same reason
+ * no tool here declares an outputSchema, which asks for that half. A fact the assistant needs goes in the text.
+ */
+export const RESULT_FACTS = 'com.makersmcp/result';
+
+/** A job's facts as its result's `_meta` gives them (RESULT_FACTS). */
+export interface JobFacts {
+  job_id: string;
+  kit: string;
+  tool: string;
+  status: JobView['status'];
+  /** For checks that ended: whether the check passed. */
+  passed?: boolean;
+  exit_code: number | null;
+  elapsed_seconds: number;
+  /** Where the kit saved its files. */
+  folder?: string;
+  /** Each file, with where to download it when the job ran on a server. */
+  files?: { path: string; bytes: number; url?: string }[];
+  /** When the download links stop working. */
+  expires_at?: string;
+  /** What the kit was doing last. */
+  last_line?: string;
+  next_action?: { tool: string; arguments: Record<string, unknown> };
+  /** What to do next, as the Next line says. */
+  next?: string;
+  /** True when this call continued the job an identical call started, instead of starting another. */
+  continued?: true;
+  /** The notes the text shows, and where each one is. */
+  docs?: { name: string; path?: string; url?: string }[];
+}
+
+/** A result with facts for a program in its `_meta`. */
+function withFacts(result: CallToolResult, facts: object): CallToolResult {
+  return { ...result, _meta: { ...result._meta, [RESULT_FACTS]: facts } };
+}
+
+/** The facts a result has in its `_meta`: a job's (JobFacts), or list_jobs' `jobs`. None for a refusal, which is text alone. */
+export function resultFacts(result: { _meta?: Record<string, unknown> | undefined }): Record<string, unknown> | undefined {
+  const facts = result._meta?.[RESULT_FACTS];
+  return isRecord(facts) ? facts : undefined;
+}
 
 /** What a result needs to say what comes next. Without it, a result has no Next line. */
 export interface ResultContext {
@@ -157,10 +179,10 @@ export function shownView(view: JobView): JobView {
 }
 
 /**
- * A job's structured content, saying what its text says: the folder and each file's path as the
- * text writes them (shownPath), and the last line as its span holds it (spanText), uncut.
+ * A job's facts, saying what its text says: the folder and each file's path as the text writes
+ * them (shownPath), and the last line as its span holds it (spanText), uncut.
  */
-export function jobStructured(view: JobView) {
+export function jobFacts(view: JobView): JobFacts {
   const lastLine = view.lastLine ? spanText(view.lastLine, Infinity) : '';
   return {
     job_id: view.id,
@@ -181,9 +203,26 @@ export function jobStructured(view: JobView) {
 }
 
 /** A job as list_jobs gives it: how many files it saved, not each one. */
-export function jobListed(view: JobView) {
-  const { files, ...rest } = jobStructured(shownView(view));
+function jobListed(view: JobView) {
+  const { files, ...rest } = jobFacts(view);
   return { ...rest, ...(files ? { file_count: files.length } : {}) };
+}
+
+/** What list_jobs says under its jobs, so an assistant that lost a call's answer knows how to get it. */
+export const JOBS_NOTE = 'Next: Call wait_for_job with a job\'s id for its result. It waits for one that is still running.';
+
+/** The result of list_jobs: a line for each job with what its facts say, and those for a program. */
+export function jobsResult(views: JobView[]): CallToolResult {
+  // As a result shows them: a value of another type in a hosted view is left out (shownView).
+  const jobs = views.map(shownView);
+  const lines = jobs.map((view) => {
+    const { passed, file_count: count, folder } = jobListed(view);
+    const ended = passed === undefined ? view.status : passed ? 'passed' : 'failed the check';
+    const last = view.status === 'running' && view.lastLine ? `, last step: ${codeSpan(view.lastLine)}` : '';
+    return `- ${view.id}: ${view.tool}, ${ended}, ${view.elapsedSeconds} s${count ? `, ${count} file${count === 1 ? '' : 's'}` : ''}${folder ? `, ${folder}` : ''}${last}`;
+  });
+  const text = lines.length ? `## Jobs\n\n${lines.join('\n')}\n\n${JOBS_NOTE}` : 'No jobs yet.';
+  return withFacts({ content: [{ type: 'text', text }] }, { jobs: jobs.map(jobListed) });
 }
 
 /** A kit's exit code for an argument it refused, before it did anything. */
@@ -499,27 +538,23 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   const next = nextText(view, context);
   const nextLine = next ? `Next: ${next}` : '';
   const words = resultFlagWords(context);
-  const structured = { ...jobStructured(view), ...(next ? { next } : {}) };
+  const facts: JobFacts = { ...jobFacts(view), ...(next ? { next } : {}) };
 
   if (view.status === 'running') {
-    return {
+    const wait = `Call wait_for_job with this job_id to keep waiting. Do not call ${view.tool} again for the same thing: that starts a second job.`;
+    return withFacts({
       content: [{
         type: 'text',
         text: `## ${view.title}: still running after ${seconds}\n\n`
           // What the kit printed last, on this line only, in a code span it cannot close.
           + (view.lastLine ? `Last step: ${codeSpan(view.lastLine)}\n\n` : '')
-          + `Job ID: ${view.id}\n\n`
-          + `Call wait_for_job with this job_id to keep waiting. Do not call ${view.tool} again for the same thing: that starts a second job.`,
+          + `Job ID: ${view.id}\n\nNext: ${wait}`,
       }],
-      structuredContent: structured,
-    };
+    }, { ...facts, next: wait });
   }
 
   if (view.status === 'canceled') {
-    return {
-      content: [{ type: 'text', text: `## ${view.title}: canceled after ${seconds}\n\nJob ID: ${view.id}` }],
-      structuredContent: structured,
-    };
+    return withFacts({ content: [{ type: 'text', text: `## ${view.title}: canceled after ${seconds}\n\nJob ID: ${view.id}` }] }, facts);
   }
 
   if (view.status === 'failed') {
@@ -531,11 +566,10 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
     let failure = inFence(written);
     if (failure.length > room) failure = `${fenceHead(written, 2000)}\n(cut)\n${fenceTail(written, room - 2100)}`;
     const said = failure ? fenced(FAILURE_NOTE, failure) : 'The kit said nothing.';
-    return {
+    return withFacts({
       content: [{ type: 'text', text: [heading, nextLine, said, `Job ID: ${view.id}`].filter(Boolean).join('\n\n') }],
-      structuredContent: structured,
       isError: true,
-    };
+    }, facts);
   }
 
   const heading = view.check
@@ -544,9 +578,18 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
 
   let filesPart = '';
   if (view.files) {
-    const listed = view.files.slice(0, MAX_LISTED)
-      .map(file => `- ${shownPath(file.path)} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
-    if (view.files.length > MAX_LISTED) listed.push(`- and ${view.files.length - MAX_LISTED} more`);
+    const lines = view.files.map(file => `- ${shownPath(file.path)} (${size(file.bytes)})${file.url ? `: ${file.url}` : ''}`);
+    const listed = lines.slice(0, MAX_LISTED);
+    if (view.files.some(file => file.url)) {
+      let length = listed.join('\n').length;
+      for (const line of lines.slice(MAX_LISTED)) {
+        length += line.length + 1;
+        if (length > LINKS_BUDGET) break;
+        listed.push(line);
+      }
+    }
+    const left = lines.length - listed.length;
+    if (left) listed.push(`- and ${left} more`);
     // Links on a hosted server, even when there are none left; a folder here, when the job has one.
     const hosted = context?.text.where === 'hosted';
     const links = hosted || view.files.some(file => file.url);
@@ -575,13 +618,10 @@ export function jobResult(view: JobView, context?: ResultContext): CallToolResul
   const docs = docsShown(view, context, Math.min(DOCS_BUDGET, room - summary.length));
 
   const parts = [heading, nextLine, summary, filesPart, ...docs.map(doc => doc.text)];
-  return {
-    content: [{ type: 'text', text: parts.filter(Boolean).join('\n\n') }],
-    structuredContent: {
-      ...structured,
-      ...(docs.length ? { docs: docs.map(({ name, path: at, url }) => ({ name, ...(at ? { path: at } : {}), ...(url ? { url } : {}) })) } : {}),
-    },
-  };
+  return withFacts({ content: [{ type: 'text', text: parts.filter(Boolean).join('\n\n') }] }, {
+    ...facts,
+    ...(docs.length ? { docs: docs.map(({ name, path: at, url }) => ({ name, ...(at ? { path: at } : {}), ...(url ? { url } : {}) })) } : {}),
+  });
 }
 
 /** How long ago in words: seconds under a minute and a half, then minutes. */
@@ -595,7 +635,7 @@ function ago(ms: number): string {
 /**
  * The result of a call that continued the job of an identical earlier call: a note of
  * makersmcp's own above it, which says so and how to make a separate run (`separate`), and
- * continued in the structured content. The note does not say the earlier call's answer did not
+ * continued in its facts. The note does not say the earlier call's answer did not
  * reach the client, as one that ended in an error after its job started may have told it the
  * job's id.
  */
@@ -603,7 +643,8 @@ export function continuedResult(result: CallToolResult, jobId: string, ageMs: nu
   const note = `This call continued job ${jobId}, which an identical call started ${ago(ageMs)} ago, instead of starting a second job. ${separate}`;
   const [first, ...rest] = result.content;
   const content: CallToolResult['content'] = first?.type === 'text' ? [{ ...first, text: `${note}\n\n${first.text}` }, ...rest] : [{ type: 'text', text: note }, ...result.content];
-  return { ...result, content, ...(result.structuredContent ? { structuredContent: { ...result.structuredContent, continued: true } } : {}) };
+  const facts = resultFacts(result);
+  return facts ? withFacts({ ...result, content }, { ...facts, continued: true }) : { ...result, content };
 }
 
 export function errorResult(text: string): CallToolResult {

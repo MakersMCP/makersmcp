@@ -20,7 +20,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { buildCommand, LocalBackend, loadKitDefinitions } from '../dist/server.js';
+import { buildCommand, LocalBackend, loadKitDefinitions, resultFacts } from '../dist/server.js';
 import { folderProblem, kitEnvironment, SAVE_FOLDER_MOST, startFolderProblem } from '../dist/setup.js';
 import { ADDRESS_PADDED } from '../dist/args.js';
 import { listFiles, unreadWords } from '../dist/local-backend.js';
@@ -645,8 +645,8 @@ test('on an NTFS disk makersmcp starts in, saves in and reads from names of 99 J
         await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, ...options, ...more], cwd, env, stderr: 'ignore' }));
         const result = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://acme.com', wait_seconds: 60, ...input } });
         assert.notEqual(result.isError, true, result.content.map(item => item.text).join('\n'));
-        assert.equal(result.structuredContent.status, 'done');
-        assert.equal(result.structuredContent.folder, folder);
+        assert.equal(resultFacts(result).status, 'done');
+        assert.equal(resultFacts(result).folder, folder);
         assert.ok(fs.existsSync(path.join(folder, 'REPORT.md')));
       } finally {
         await client.close();

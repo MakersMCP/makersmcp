@@ -22,10 +22,11 @@ import { codeSpan } from '../dist/quoted.js';
 import { TOOL_NAME, UNKNOWN_TOOL, UNKNOWN_TOOL_END, unknownToolAnswer, withToolNamesChecked } from '../dist/unknown-tool.js';
 import {
   FolderBusyError, LocalBackend, NotStartedError, createMcpServer, docEntry, docNames, expandHome, failureText, isAvailable, listFiles, loadKitDefinitions, readDocs, resolveKit, validateKitDefinition,
+  resultFacts,
 } from '../dist/server.js';
 import { MAX_ENTRIES, MAX_FILES, folderStamps } from '../dist/local-backend.js';
 import { rightArgument, unknownArgumentsText } from '../dist/input.js';
-import { DOC_NOTE, FAILURE_NOTE, SITE_NOTE, SUMMARY_NOTE, jobResult } from '../dist/results.js';
+import { DOC_NOTE, FAILURE_NOTE, JOBS_NOTE, SITE_NOTE, SUMMARY_NOTE, jobResult } from '../dist/results.js';
 import { defaultOutDir, setupReport } from '../dist/setup.js';
 
 // The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
@@ -106,14 +107,14 @@ async function endOf(client, jobId, options) {
   let result;
   for (let calls = 0; calls < WAITS; calls++) {
     result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: jobId, wait_seconds: 20 } }, undefined, options);
-    if (result.structuredContent?.status !== 'running') break;
+    if (resultFacts(result)?.status !== 'running') break;
   }
   return result;
 }
 // A call of a kit's tool, waited for to its job's end the same way.
 async function ranToEnd(client, name, args) {
   const result = await client.callTool({ name, arguments: { ...args, wait_seconds: 20 } });
-  return result.structuredContent?.status === 'running' ? endOf(client, result.structuredContent.job_id) : result;
+  return resultFacts(result)?.status === 'running' ? endOf(client, resultFacts(result).job_id) : result;
 }
 // The same for a backend called without the handler.
 async function endedOn(backend, id) {
@@ -230,10 +231,10 @@ test('a finished job returns its summary, folder, files and docs', async () => {
     });
     assert.notEqual(result.isError, true);
     const folder = path.join(outDir, 'fakekit-example.com');
-    assert.equal(result.structuredContent.status, 'done');
-    assert.equal(result.structuredContent.folder, folder);
+    assert.equal(resultFacts(result).status, 'done');
+    assert.equal(resultFacts(result).folder, folder);
     // A folder's own files come before the files in its subfolders.
-    assert.deepEqual(result.structuredContent.files.map(file => file.path), ['REPORT.md', path.join('parts', 'data.json')]);
+    assert.deepEqual(resultFacts(result).files.map(file => file.path), ['REPORT.md', path.join('parts', 'data.json')]);
     assert.match(text(result), /## Fake make: done in \d+ s/);
     assert.match(text(result), new RegExp(`### REPORT\\.md\\n\\n${NOTES}# Report\\n\\nMade from https://www\\.example\\.com/`));
     assert.doesNotMatch(text(result), /MISSING\.md/);
@@ -317,7 +318,7 @@ test('a job\'s result leaves out a path or a text of its view that is of another
   const result = jobResult(view);
   assert.notEqual(result.isError, true);
   assert.equal(result.content[0].text, `## Fake make: done in 3 s\n\n- REPORT.md (120 B)\n\n### REPORT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Report\n\`\`\`\n\n### CUT.md\n\n${DOC_NOTE}\n\`\`\`markdown\n# Cut\n\`\`\``);
-  assert.deepEqual(result.structuredContent, {
+  assert.deepEqual(resultFacts(result), {
     job_id: 'job_1', kit: 'fakekit', tool: 'fake_make', status: 'done', exit_code: 0, elapsed_seconds: 3,
     files: [{ path: 'REPORT.md', bytes: 120 }], docs: [{ name: 'REPORT.md', path: 'REPORT.md' }, { name: 'CUT.md', path: 'CUT.md' }],
   });
@@ -345,9 +346,9 @@ test('a job whose folder holds one makersmcp may not read says so under its file
     fs.chmodSync(locked, 0o000);
     try {
       const result = await ranToEnd(client, 'fake_make', { url: 'https://example.com' });
-      assert.equal(result.structuredContent.status, 'done', text(result));
+      assert.equal(resultFacts(result).status, 'done', text(result));
       const unread = `makersmcp could not read an entry of what the kit saved, so the files above may not be all of them: ${locked}, as makersmcp may not read it.`;
-      const files = result.structuredContent.files.map(file => `- ${file.path} (${file.bytes} B)`).join('\n');
+      const files = resultFacts(result).files.map(file => `- ${file.path} (${file.bytes} B)`).join('\n');
       assert.ok(text(result).includes(`\n\nFolder: ${folder}\n\n${files}\n\n${unread}\n\n### REPORT.md\n`), text(result));
       const view = { id: 'job_1', kit: 'fakekit', tool: 'fake_make', title: 'Fake make', status: 'done', exitCode: 0, elapsedSeconds: 1, files: [{ path: 'REPORT.md', bytes: 1, url: 'https://files.example.com/REPORT.md' }], unread };
       await withClient({ backend: backendOf({ where: 'hosted', view }) }, async hosted => {
@@ -363,7 +364,7 @@ test('a job whose folder holds one makersmcp may not read says so under its file
 test('out_dir puts the folder where the agent asks', async () => {
   await withClient({}, async (client, outDir) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'mine/brand' } });
-    assert.equal(result.structuredContent.folder, path.join(outDir, 'mine', 'brand'));
+    assert.equal(resultFacts(result).folder, path.join(outDir, 'mine', 'brand'));
     assert.ok(existsSync(path.join(outDir, 'mine', 'brand', 'REPORT.md')));
   });
 });
@@ -418,7 +419,7 @@ test('a call with an argument the tool does not take is refused, names the one i
     // own; the names it still reads and refuses, near names and other names of out_dir, are in strictInput's comment (src/input.ts).
     const tagged = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', toolCallId: 'call_1', client_key: 1 } });
     assert.notEqual(tagged.isError, true, text(tagged));
-    assert.equal(tagged.structuredContent.status, 'done');
+    assert.equal(resultFacts(tagged).status, 'done');
     const checked = await client.callTool({ name: 'fake_make', arguments: { url: 'ftp://example.com', toolCallId: 'call_2' } });
     assert.equal(checked.isError, true);
 
@@ -661,9 +662,9 @@ test('a call with more than 10,000 array items and object members gets one short
 test('a slow job returns a job_id, and wait_for_job returns its result', async () => {
   await withClient({}, async (client, outDir) => {
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
-    assert.equal(started.structuredContent.status, 'running');
-    const jobId = started.structuredContent.job_id;
-    assert.deepEqual(started.structuredContent.next_action, { tool: 'wait_for_job', arguments: { job_id: jobId } });
+    assert.equal(resultFacts(started).status, 'running');
+    const jobId = resultFacts(started).job_id;
+    assert.deepEqual(resultFacts(started).next_action, { tool: 'wait_for_job', arguments: { job_id: jobId } });
     assert.match(text(started), /Call wait_for_job/);
 
     const busy = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
@@ -685,7 +686,7 @@ test('a slow job returns a job_id, and wait_for_job returns its result', async (
         if (/^Working \d+\.\.\.$/.test(update.message)) release(outDir);
       },
     });
-    assert.equal(done.structuredContent.status, 'done');
+    assert.equal(resultFacts(done).status, 'done');
     assert.ok(progress.some(message => /^Working \d+\.\.\.$/.test(message)), `progress: ${progress}`);
   });
 });
@@ -693,8 +694,8 @@ test('a slow job returns a job_id, and wait_for_job returns its result', async (
 test('a job whose folder is inside a running job\'s folder, or holds it, is refused like one in the same folder, and one beside it runs', async () => {
   await withClient({}, async (client, outDir) => {
     const film = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'film', wait_seconds: 0 } });
-    assert.equal(film.structuredContent.status, 'running');
-    const jobId = film.structuredContent.job_id;
+    assert.equal(resultFacts(film).status, 'running');
+    const jobId = resultFacts(film).job_id;
     const busy = (title, how) => `## ${title}: not started\n\n${jobId} (fake_make) is still writing to ${path.join(outDir, 'film')}${how}. Wait for it with wait_for_job (job_id ${jobId}), or give another out_dir.`;
     // A check in check/ next to the film's files: each job would list the other's files as its own.
     const inside = await client.callTool({ name: 'fake_report', arguments: { url: 'https://example.com', out_dir: 'film/check', wait_seconds: 0 } });
@@ -712,15 +713,15 @@ test('a job whose folder is inside a running job\'s folder, or holds it, is refu
     assert.equal(text(other), busy('Fake make', ''));
     // A folder beside it, even one whose name starts the same, is no part of it.
     const beside = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'film2', wait_seconds: 0 } });
-    assert.equal(beside.structuredContent.status, 'running', text(beside));
+    assert.equal(resultFacts(beside).status, 'running', text(beside));
     release(outDir);
-    for (const id of [jobId, beside.structuredContent.job_id]) {
+    for (const id of [jobId, resultFacts(beside).job_id]) {
       const done = await endOf(client, id);
-      assert.equal(done.structuredContent.status, 'done', text(done));
+      assert.equal(resultFacts(done).status, 'done', text(done));
     }
     // Once the film's job has ended, its check runs.
     const check = await ranToEnd(client, 'fake_report', { url: 'https://example.com', out_dir: 'film/check' });
-    assert.equal(check.structuredContent.status, 'done', text(check));
+    assert.equal(resultFacts(check).status, 'done', text(check));
   });
 });
 
@@ -735,7 +736,7 @@ test('a running job\'s folder named through a link is refused as by its own path
     symlinkSync(at('films', 'x'), at('xlink'));
     symlinkSync(at('films'), at('filmslink'));
     const first = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'films/x', wait_seconds: 0 } });
-    const jobId = first.structuredContent.job_id;
+    const jobId = resultFacts(first).job_id;
     assert.ok(jobId, text(first));
     const busy = (title, how, then) => `## ${title}: not started\n\n${jobId} (fake_make) is still writing to ${at('films', 'x')}${how}. Wait for it with wait_for_job (job_id ${jobId}), ${then}`;
     const call = (name, args) => client.callTool({ name, arguments: { ...args, wait_seconds: 0 } });
@@ -752,10 +753,10 @@ test('a running job\'s folder named through a link is refused as by its own path
       assert.equal(text(await call('fake_file', { file })), busy('Fake file', `, which holds ${at(file)}`, 'then call fake_file again.'), file);
     }
     const beside = await ranToEnd(client, 'fake_make', { url: 'https://quick.example.com', out_dir: 'films/y' });
-    assert.equal(beside.structuredContent.status, 'done', text(beside));
+    assert.equal(resultFacts(beside).status, 'done', text(beside));
     release(outDir);
     const done = await endOf(client, jobId);
-    assert.equal(done.structuredContent.status, 'done', text(done));
+    assert.equal(resultFacts(done).status, 'done', text(done));
     assert.deepEqual(fs.readdirSync(at('films')).sort(), ['x', 'y']);
   });
 });
@@ -1177,7 +1178,7 @@ test('a film.json that names a picture with NUL beside one through a link into a
     writeFileSync(at('shots', '01.png'), 'a picture');
     symlinkSync(at('shots'), at('dir', 'link'));
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'shots', wait_seconds: 0 } });
-    const jobId = started.structuredContent.job_id;
+    const jobId = resultFacts(started).job_id;
     assert.ok(jobId, text(started));
     const busy = `## Fake render: not started\n\n${jobId} (fake_make) is still writing to ${at('shots')}, which holds ${at('dir', 'link', '01.png')}. Wait for it with wait_for_job (job_id ${jobId}), then call fake_render again.`;
     const named = [`../dir/a${String.fromCharCode(0)}b.png`, '../dir/link/01.png'];
@@ -2605,7 +2606,7 @@ test('a job refused for a running job\'s folder is offered another out_dir only 
     mkdirSync(path.join(outDir, 'film'));
     writeFileSync(path.join(outDir, 'film', 'film.json'), '{}\n');
     const film = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'film', wait_seconds: 0 } });
-    const jobId = film.structuredContent.job_id;
+    const jobId = resultFacts(film).job_id;
     assert.ok(jobId, text(film));
     const busy = (title, how, then) => `## ${title}: not started\n\n${jobId} (fake_make) is still writing to ${path.join(outDir, 'film')}${how}. Wait for it with wait_for_job (job_id ${jobId}), ${then}`;
     // Each reads film.json, which that job may still change, so the refusal names it.
@@ -2622,9 +2623,9 @@ test('a job refused for a running job\'s folder is offered another out_dir only 
     assert.equal(text(address), busy('Fake file', '', 'or give another out_dir.'));
     release(outDir);
     const done = await endOf(client, jobId);
-    assert.equal(done.structuredContent.status, 'done', text(done));
+    assert.equal(resultFacts(done).status, 'done', text(done));
     const again = await ranToEnd(client, 'fake_render', { file: 'film/film.json' });
-    assert.equal(again.structuredContent.status, 'done', text(again));
+    assert.equal(resultFacts(again).status, 'done', text(again));
   });
 });
 
@@ -2639,14 +2640,14 @@ test('an identical call refused for a file its own running job may still change 
     mkdirSync(path.join(outDir, 'slow'));
     writeFileSync(path.join(outDir, 'slow', 'film.json'), '{}\n');
     const first = await client.callTool({ name: 'fake_render', arguments: { file: 'slow/film.json', wait_seconds: 0 } });
-    const jobId = first.structuredContent.job_id;
+    const jobId = resultFacts(first).job_id;
     assert.ok(jobId, text(first));
     const again = await client.callTool({ name: 'fake_render', arguments: { file: 'slow/film.json', wait_seconds: 0 } });
     assert.equal(again.isError, true);
     assert.match(text(again), new RegExp(`That is the job an identical call started \\d+ s ago: wait for it with wait_for_job \\(job_id ${jobId}\\), and do not call fake_render again for it\\.$`));
     release(outDir);
     const done = await endOf(client, jobId);
-    assert.equal(done.structuredContent.status, 'done', text(done));
+    assert.equal(resultFacts(done).status, 'done', text(done));
   });
 });
 
@@ -2681,8 +2682,8 @@ test('a call that gives a file from a running job\'s folder, or a film.json that
     const plan = clips => writeFileSync(at('plan', 'film.json'), `${JSON.stringify({ brand: 'brand/brand.json', clips })}\n`);
     const start = async out => {
       const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: out, wait_seconds: 0 } });
-      assert.ok(started.structuredContent.job_id, text(started));
-      return started.structuredContent.job_id;
+      assert.ok(resultFacts(started).job_id, text(started));
+      return resultFacts(started).job_id;
     };
     const filmJob = await start('film');
     const shotsJob = await start('shots');
@@ -2716,8 +2717,8 @@ test('a call that gives a file from a running job\'s folder, or a film.json that
 
     // Files beside the running jobs' folders, and a film.json that names only such files, are no part of them.
     const done = async result => {
-      const ended = result.structuredContent.status === 'running' ? await endOf(client, result.structuredContent.job_id) : result;
-      assert.ok(['done'].includes(ended.structuredContent?.status), text(ended));
+      const ended = resultFacts(result).status === 'running' ? await endOf(client, resultFacts(result).job_id) : result;
+      assert.ok(['done'].includes(resultFacts(ended)?.status), text(ended));
     };
     await done(await call('fake_look', { file: 'beside/01.png', out_dir: 'elsewhere' }));
     await done(await call('fake_read', { file: 'beside/01.png' }));
@@ -2728,7 +2729,7 @@ test('a call that gives a file from a running job\'s folder, or a film.json that
     release(outDir);
     for (const jobId of [filmJob, shotsJob]) {
       const ended = await endOf(client, jobId);
-      assert.equal(ended.structuredContent.status, 'done', text(ended));
+      assert.equal(resultFacts(ended).status, 'done', text(ended));
     }
     await done(await call('fake_look', { file: 'film/film.mp4' }));
     await done(await call('fake_read', { file: 'film/film.mp4' }));
@@ -2749,7 +2750,7 @@ test('a call that cannot save elsewhere, refused for a job in a folder inside it
     mkdirSync(path.join(outDir, 'film'));
     writeFileSync(path.join(outDir, 'film', 'film.json'), '{}\n');
     const check = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'film/check', wait_seconds: 0 } });
-    const jobId = check.structuredContent.job_id;
+    const jobId = resultFacts(check).job_id;
     assert.ok(jobId, text(check));
     const busy = (title, then) => `## ${title}: not started\n\n${jobId} (fake_make) is still writing to ${path.join(outDir, 'film', 'check')}, inside ${path.join(outDir, 'film')}. Wait for it with wait_for_job (job_id ${jobId}), ${then}`;
     assert.equal(text(await client.callTool({ name: 'fake_render', arguments: { file: 'film/film.json', wait_seconds: 0 } })), busy('Fake render', 'then call fake_render again.'));
@@ -2762,24 +2763,24 @@ test('a call that cannot save elsewhere, refused for a job in a folder inside it
       `## Fake file: not started\n\nfile: there is nothing at ${path.join(outDir, 'film', 'new.json')}. A website's address starts with https://, like https://linear.app.`);
     release(outDir);
     const done = await endOf(client, jobId);
-    assert.equal(done.structuredContent.status, 'done', text(done));
+    assert.equal(resultFacts(done).status, 'done', text(done));
   });
 });
 
 test('a running job with no folder of its own, like a check of a manifest given by its link, holds no call back, and a file not there is not there', async () => {
   await withClient({}, async (client, outDir) => {
     const check = await client.callTool({ name: 'fake_check', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
-    assert.equal(check.structuredContent.status, 'running', text(check));
+    assert.equal(resultFacts(check).status, 'running', text(check));
     // Both calls come while the check runs, which it does until the test lets it end: neither waits on a job that saves nothing.
     assert.equal(text(await client.callTool({ name: 'fake_file', arguments: { file: 'film/new.json', wait_seconds: 0 } })),
       `## Fake file: not started\n\nfile: there is nothing at ${path.join(outDir, 'film', 'new.json')}. A website's address starts with https://, like https://linear.app.`);
     const make = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 0 } });
-    assert.ok(make.structuredContent?.job_id, text(make));
+    assert.ok(resultFacts(make)?.job_id, text(make));
     release(outDir);
-    for (const id of [check.structuredContent.job_id, make.structuredContent.job_id]) {
+    for (const id of [resultFacts(check).job_id, resultFacts(make).job_id]) {
       const ended = await endOf(client, id);
       assert.notEqual(ended.isError, true, text(ended));
-      assert.notEqual(ended.structuredContent.status, 'running', text(ended));
+      assert.notEqual(resultFacts(ended).status, 'running', text(ended));
     }
   });
 });
@@ -2801,11 +2802,11 @@ test('a file a running job cleared to write it again, or has not written yet, is
     const at = (...parts) => path.join(outDir, ...parts);
     const call = (name, args) => client.callTool({ name, arguments: { ...args, wait_seconds: 0 } });
     const first = await ranToEnd(client, 'fake_make', { url: 'https://example.com', out_dir: 'film' });
-    assert.equal(first.structuredContent.status, 'done', text(first));
+    assert.equal(resultFacts(first).status, 'done', text(first));
     assert.ok(existsSync(at('film', 'REPORT.md')));
     // A run that clears the report an earlier run left, as record_demo_video clears demo.mp4 and demo.yaml.
     const again = await call('fake_make', { url: 'https://slow-clear.example.com', out_dir: 'film' });
-    const jobId = again.structuredContent.job_id;
+    const jobId = resultFacts(again).job_id;
     assert.ok(jobId, text(again));
     assert.ok(await until(() => !existsSync(at('film', 'REPORT.md'))), 'the kit did not clear its report');
     const busy = (title, file, tool) => `## ${title}: not started\n\n${jobId} (fake_make) is still writing to ${at('film')}, which holds ${file}. Wait for it with wait_for_job (job_id ${jobId}), then call ${tool} again.`;
@@ -2825,7 +2826,7 @@ test('a file a running job cleared to write it again, or has not written yet, is
     mkdirSync(at('looks'));
     writeFileSync(at('looks', 'old.md'), 'an earlier note');
     const look = await call('fake_look', { file: 'slow.mp4', out_dir: 'looks' });
-    const lookId = look.structuredContent.job_id;
+    const lookId = resultFacts(look).job_id;
     assert.ok(lookId, text(look));
     const sameTool = file => `## Fake look: not started\n\n${lookId} (fake_look) is still writing to ${at('looks')}, which holds ${at('looks', file)}. Wait for it with wait_for_job (job_id ${lookId}), then call fake_look again.`;
     assert.equal(text(await call('fake_look', { file: 'looks/old.md', out_dir: 'elsewhere' })), sameTool('old.md'));
@@ -2838,11 +2839,11 @@ test('a file a running job cleared to write it again, or has not written yet, is
     release(outDir);
     for (const id of [jobId, lookId]) {
       const done = await endOf(client, id);
-      assert.equal(done.structuredContent.status, 'done', text(done));
+      assert.equal(resultFacts(done).status, 'done', text(done));
     }
     // The job wrote its report again, so a check of it runs; a file it never wrote is not there.
     const looked = await ranToEnd(client, 'fake_look', { file: 'film/REPORT.md', out_dir: 'elsewhere' });
-    assert.equal(looked.structuredContent.status, 'done', text(looked));
+    assert.equal(resultFacts(looked).status, 'done', text(looked));
     assert.equal(text(await call('fake_look', { file: 'film/new.mp4', out_dir: 'elsewhere' })), `## Fake look: not started\n\nfile: there is nothing at ${at('film', 'new.mp4')}`);
   });
 });
@@ -2861,7 +2862,7 @@ test('the refusal of a call while a job writes its folder writes both folders, a
   await withClient({ definitions: kits }, async (client, outDir) => {
     for (const name of ['zw\u200b', 'deep\u200b']) mkdirSync(path.join(outDir, name));
     const slow = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'zw\u200b', wait_seconds: 0 } });
-    const jobId = slow.structuredContent.job_id;
+    const jobId = resultFacts(slow).job_id;
     assert.ok(jobId, text(slow));
     const writing = `${jobId} (fake_make) is still writing to ${path.join(outDir, 'zw')}\\u200b, which holds ${path.join(outDir, 'zw')}\\u200b${path.sep}`;
     const inner = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'zw\u200b/in\u200bner', wait_seconds: 0 } });
@@ -2880,7 +2881,7 @@ test('the refusal of a call while a job writes its folder writes both folders, a
     const render = await client.callTool({ name: 'fake_render', arguments: { file: 'plan/film.json', wait_seconds: 0 } });
     assert.equal(text(render), `## Fake render: not started\n\n${writing}shot\\u200b.png. Wait for it with wait_for_job (job_id ${jobId}), then call fake_render again.`);
     const deep = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'deep\u200b/in', wait_seconds: 0 } });
-    const deepId = deep.structuredContent.job_id;
+    const deepId = resultFacts(deep).job_id;
     assert.ok(deepId, text(deep));
     mkdirSync(path.join(outDir, 'wide'));
     writeFileSync(path.join(outDir, 'wide', 'film.json'), JSON.stringify({ clips: [{ image: '../deep\u200b' }] }));
@@ -2890,7 +2891,7 @@ test('the refusal of a call while a job writes its folder writes both folders, a
     release(outDir);
     for (const id of [jobId, deepId]) {
       const done = await endOf(client, id);
-      assert.equal(done.structuredContent.status, 'done', text(done));
+      assert.equal(resultFacts(done).status, 'done', text(done));
     }
   });
 });
@@ -2906,7 +2907,7 @@ test('the refusal of a call while a job writes its folder writes a control chara
   });
   await withClient({ definitions: kits }, async (client, outDir) => {
     const slow = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', out_dir: 'busy', wait_seconds: 0 } });
-    const jobId = slow.structuredContent.job_id;
+    const jobId = resultFacts(slow).job_id;
     assert.ok(jobId, text(slow));
     mkdirSync(path.join(outDir, 'plan'));
     writeFileSync(path.join(outDir, 'plan', 'film.json'), JSON.stringify({ clips: [{ image: '../busy/shot\u0007\u202e\u200d.png' }] }));
@@ -2915,7 +2916,7 @@ test('the refusal of a call while a job writes its folder writes a control chara
     assert.equal(text(render), `## Fake render: not started\n\n${jobId} (fake_make) is still writing to ${path.join(outDir, 'busy')}, which holds ${held}. Wait for it with wait_for_job (job_id ${jobId}), then call fake_render again.`);
     release(outDir);
     const done = await endOf(client, jobId);
-    assert.equal(done.structuredContent.status, 'done', text(done));
+    assert.equal(resultFacts(done).status, 'done', text(done));
   });
 });
 
@@ -3076,7 +3077,7 @@ test('a file that reads on past the size the system gives for it, given or named
     writeFileSync(at('plan', 'film.json'), JSON.stringify({ clips: [{ image: 'pic.png' }] }));
     for (const file of ['plan/empty.json', 'plan/film.json', 'plan/pic.png']) {
       const result = await call('fake_render', { file });
-      assert.equal(result.structuredContent?.status, 'done', `${file}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'done', `${file}: ${text(result)}`);
     }
   });
 });
@@ -3169,7 +3170,7 @@ test('a device or a socket given as a file, by its path, through a link or named
     writeFileSync(at('plan', 'film.json'), JSON.stringify({ clips: [{ image: 'pic.png' }, { image: 'shots' }] }));
     for (const [name, file] of [['fake_file', 'plan/shots'], ['fake_render', 'plan/empty.json'], ['fake_render', 'plan/film.json'], ['fake_file', 'plan/pic.png']]) {
       const result = await call(name, { file });
-      assert.equal(result.structuredContent?.status, 'done', `${name} ${file}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'done', `${name} ${file}: ${text(result)}`);
     }
   });
 });
@@ -3178,8 +3179,8 @@ test('a job that ended keeps its own files and notes, so read again after later 
   await withClient({}, async (client, outDir) => {
     const call = async (name, args) => {
       const result = await ranToEnd(client, name, args);
-      assert.equal(result.structuredContent?.status, 'done', text(result));
-      return result.structuredContent;
+      assert.equal(resultFacts(result)?.status, 'done', text(result));
+      return resultFacts(result);
     };
     const paths = job => job.files.map(file => file.path);
     const first = await call('fake_make', { url: 'https://first.example.com', out_dir: 'film' });
@@ -3192,13 +3193,13 @@ test('a job that ended keeps its own files and notes, so read again after later 
     await call('fake_make', { url: 'https://last.example.com', out_dir: 'film' });
 
     const again = await client.callTool({ name: 'wait_for_job', arguments: { job_id: first.job_id } });
-    assert.deepEqual(paths(again.structuredContent), ['REPORT.md', path.join('parts', 'data.json')]);
+    assert.deepEqual(paths(resultFacts(again)), ['REPORT.md', path.join('parts', 'data.json')]);
     assert.match(text(again), new RegExp(`### REPORT\\.md\\n\\n${NOTES}# Report\\n\\nMade from https://first\\.example\\.com\\.`));
     assert.doesNotMatch(text(again), /last\.example\.com/);
     const reportAgain = await client.callTool({ name: 'wait_for_job', arguments: { job_id: report.job_id } });
-    assert.deepEqual(paths(reportAgain.structuredContent), ['REPORT.md']);
+    assert.deepEqual(paths(resultFacts(reportAgain)), ['REPORT.md']);
     assert.match(text(reportAgain), new RegExp(`### REPORT\\.md\\n\\n${NOTES}# PASS\\n\\nhttps://good\\.example\\.com`));
-    const listed = (await client.callTool({ name: 'list_jobs', arguments: {} })).structuredContent.jobs;
+    const listed = resultFacts(await client.callTool({ name: 'list_jobs', arguments: {} })).jobs;
     assert.deepEqual(listed.map(job => [job.tool, job.file_count]), [['fake_make', 2], ['fake_report', 1], ['fake_report', 1], ['fake_make', 2]]);
   });
 });
@@ -3206,8 +3207,8 @@ test('a job that ended keeps its own files and notes, so read again after later 
 test('cancel_job stops a running job', async () => {
   await withClient({}, async client => {
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
-    const canceled = await client.callTool({ name: 'cancel_job', arguments: { job_id: started.structuredContent.job_id } });
-    assert.equal(canceled.structuredContent.status, 'canceled');
+    const canceled = await client.callTool({ name: 'cancel_job', arguments: { job_id: resultFacts(started).job_id } });
+    assert.equal(resultFacts(canceled).status, 'canceled');
     const listed = text(await client.callTool({ name: 'list_jobs', arguments: {} }));
     assert.match(listed, /fake_make, canceled/);
   });
@@ -3217,10 +3218,10 @@ test('a failed check is a normal result with passed false', async () => {
   await withClient({}, async client => {
     const bad = await client.callTool({ name: 'fake_check', arguments: { url: 'https://bad.example.com' } });
     assert.notEqual(bad.isError, true);
-    assert.equal(bad.structuredContent.passed, false);
+    assert.equal(resultFacts(bad).passed, false);
     assert.match(text(bad), /failed the check/);
     const good = await client.callTool({ name: 'fake_check', arguments: { url: 'https://good.example.com' } });
-    assert.equal(good.structuredContent.passed, true);
+    assert.equal(resultFacts(good).passed, true);
     assert.match(text(good), /: passed/);
   });
 });
@@ -3233,11 +3234,11 @@ test('paths are read from the output folder, and a missing file never starts a j
 
     writeFileSync(path.join(outDir, 'film.json'), '{}');
     const result = await client.callTool({ name: 'fake_file', arguments: { file: 'film.json' } });
-    assert.equal(result.structuredContent.folder, outDir);
+    assert.equal(resultFacts(result).folder, outDir);
     assert.deepEqual(JSON.parse(/args: (.*)/.exec(text(result))[1]), [path.join(outDir, 'film.json')]);
 
     const fromUrl = await client.callTool({ name: 'fake_file', arguments: { file: 'https://example.com/a.json' } });
-    assert.equal(fromUrl.structuredContent.folder, path.join(outDir, 'fakekit-example.com'));
+    assert.equal(resultFacts(fromUrl).folder, path.join(outDir, 'fakekit-example.com'));
   });
 });
 
@@ -3279,11 +3280,11 @@ test('on the user\'s own machine a call whose path, a file\'s or out_dir, holds 
     assert.deepEqual(fs.readdirSync(outDir).filter(name => !/^(?:film|in)/.test(name)), []);
     // A link is no path, and the kit gets it as it is; a path that holds none starts.
     const linked = await client.callTool({ name: 'fake_file', arguments: { file: 'https://example.com/film\u0001.json' } });
-    assert.equal(linked.structuredContent.status, 'done', text(linked));
-    assert.equal(linked.structuredContent.folder, path.join(outDir, 'fakekit-example.com'));
+    assert.equal(resultFacts(linked).status, 'done', text(linked));
+    assert.equal(resultFacts(linked).folder, path.join(outDir, 'fakekit-example.com'));
     writeFileSync(path.join(outDir, 'film.json'), '{}');
     const plain = await client.callTool({ name: 'fake_file', arguments: { file: 'film.json' } });
-    assert.equal(plain.structuredContent.status, 'done', text(plain));
+    assert.equal(resultFacts(plain).status, 'done', text(plain));
   });
 });
 
@@ -3466,7 +3467,7 @@ test('a folder to save in that is not there yet is made by the first job', async
       assert.match(setup, /It does not exist yet; the first job makes it\./);
       const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com' } });
       assert.notEqual(result.isError, true, text(result));
-      assert.equal(result.structuredContent.status, 'done');
+      assert.equal(resultFacts(result).status, 'done');
       assert.ok(existsSync(path.join(outDir, 'fakekit-example.com', 'REPORT.md')));
     });
   } finally {
@@ -3546,8 +3547,8 @@ test('a results folder that is a link, or lies below one, is given by its real p
         ]) {
           const label = `${out_dir} in ${given}`;
           const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', ...(out_dir === undefined ? {} : { out_dir }) } });
-          assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
-          assert.equal(result.structuredContent.folder, folder, label);
+          assert.equal(resultFacts(result)?.status, 'done', `${label}: ${text(result)}`);
+          assert.equal(resultFacts(result).folder, folder, label);
           assert.ok(text(result).includes(`args: ${JSON.stringify(['https://example.com', '--out', folder]).slice(0, -1)},`), `${label}: ${text(result)}`);
           assert.ok(!text(result).includes(given), `${label}: ${text(result)}`);
           assert.ok(existsSync(path.join(folder, 'REPORT.md')), label);
@@ -3559,8 +3560,8 @@ test('a results folder that is a link, or lies below one, is given by its real p
         // A file given so is the same file, and a default folder beside it is there by the same path.
         for (const file of ['made/REPORT.md', path.join(given, 'made', 'REPORT.md')]) {
           const result = await client.callTool({ name: 'fake_file', arguments: { file } });
-          assert.equal(result.structuredContent?.status, 'done', `${file}: ${text(result)}`);
-          assert.equal(result.structuredContent.folder, path.join(real, 'made'), file);
+          assert.equal(resultFacts(result)?.status, 'done', `${file}: ${text(result)}`);
+          assert.equal(resultFacts(result).folder, path.join(real, 'made'), file);
           assert.ok(text(result).includes(`args: ${JSON.stringify([path.join(real, 'made', 'REPORT.md')])}`), `${file}: ${text(result)}`);
         }
         const nothing = await client.callTool({ name: 'fake_file', arguments: { file: path.join(given, 'made', 'nothing.md') } });
@@ -3614,8 +3615,8 @@ test('a results folder that is a link leading nowhere is named as it is given an
       assert.ok(!existsSync(at('disk')), 'nothing is made where the link leads');
       mkdirSync(at('disk', 'results'), { recursive: true });
       const later = await make();
-      assert.equal(later.structuredContent?.status, 'done', text(later));
-      assert.equal(later.structuredContent.folder, at('disk', 'results', 'made'));
+      assert.equal(resultFacts(later)?.status, 'done', text(later));
+      assert.equal(resultFacts(later).folder, at('disk', 'results', 'made'));
       assert.ok((await setup()).includes(`Files go to ${at('disk', 'results')} (`), await setup());
     });
     const kitPaths = { fakekit: fakekitDir, otherkit: fakekitDir };
@@ -3624,7 +3625,7 @@ test('a results folder that is a link leading nowhere is named as it is given an
     assert.equal(service.baseDir, at('results'));
     await withClient({ backend: service }, async client => {
       const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'confined' } });
-      assert.equal(result.structuredContent?.folder, at('results', 'confined'), text(result));
+      assert.equal(resultFacts(result)?.folder, at('results', 'confined'), text(result));
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -3658,7 +3659,7 @@ test('an argument error keeps the kit\'s reason and leaves out its usage text', 
     // The kit's --count is written as the tool's parameter, count.
     assert.match(text(result), new RegExp(`failed after \\d+ s \\(exit code 2\\)\\n\\n${SAID}Opening https://usage\\.example\\.com\\.\\.\\.\\nfakekit: count takes 1 to 5\\n\`\`\`\\n\\nJob ID`));
     assert.doesNotMatch(text(result), /Usage:|--option-/);
-    assert.equal(result.structuredContent.last_line, undefined);
+    assert.equal(resultFacts(result).last_line, undefined);
   });
 });
 
@@ -3702,8 +3703,8 @@ test('a check that cannot run is an error, not a failed check', async () => {
   await withClient({}, async client => {
     const broken = await client.callTool({ name: 'fake_check', arguments: { url: 'https://broken.example.com' } });
     assert.equal(broken.isError, true);
-    assert.equal(broken.structuredContent.status, 'failed');
-    assert.equal(broken.structuredContent.passed, undefined);
+    assert.equal(resultFacts(broken).status, 'failed');
+    assert.equal(resultFacts(broken).passed, undefined);
     assert.match(text(broken), /fakekit: https:\/\/broken\.example\.com could not be read\nThe check could not run: the kit wrote no report\./);
   });
 });
@@ -3720,11 +3721,11 @@ test('a check with a report file counts only a report it wrote this run', async 
 
     const bad = await client.callTool({ name: 'fake_report', arguments: { url: 'https://bad.example.com' } });
     assert.notEqual(bad.isError, true);
-    assert.equal(bad.structuredContent.passed, false);
+    assert.equal(resultFacts(bad).passed, false);
     assert.match(text(bad), new RegExp(`failed the check[\\s\\S]*### REPORT\\.md\\n\\n${NOTES}# FAIL`));
 
     const good = await client.callTool({ name: 'fake_report', arguments: { url: 'https://good.example.com' } });
-    assert.equal(good.structuredContent.passed, true);
+    assert.equal(resultFacts(good).passed, true);
   });
 });
 
@@ -3738,8 +3739,8 @@ test('a job lists the files it saved, not what its folder already held', async (
       utimesSync(path.join(outDir, file), old, old);
     }
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: '.' } });
-    assert.equal(result.structuredContent.folder, outDir);
-    assert.deepEqual(result.structuredContent.files.map(file => file.path), ['REPORT.md', path.join('parts', 'data.json')]);
+    assert.equal(resultFacts(result).folder, outDir);
+    assert.deepEqual(resultFacts(result).files.map(file => file.path), ['REPORT.md', path.join('parts', 'data.json')]);
   });
 });
 
@@ -3815,7 +3816,7 @@ test('closing the server stops a running kit and the processes it started', asyn
   let pids;
   await withClient({}, async (client, outDir) => {
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://tree.example.com', wait_seconds: 0 } });
-    assert.equal(started.structuredContent.status, 'running');
+    assert.equal(resultFacts(started).status, 'running');
     const file = path.join(outDir, 'fakekit-tree.example.com', 'pids.json');
     assert.ok(await until(() => existsSync(file)), 'the kit started its browser');
     pids = JSON.parse(readFileSync(file, 'utf8'));
@@ -5280,7 +5281,7 @@ test('an out_dir longer than 2 MiB is refused as too long only where the call ta
     // One that long that names the folder fake_file saves in starts there, and the kit gets only the file.
     const started = await client.callTool({ name: 'fake_file', arguments: { file: 'film/film.json', out_dir: `${'./'.repeat(1_100_000)}film` } });
     assert.ok(!started.isError, text(started).slice(0, 300));
-    assert.equal(started.structuredContent.folder, path.join(outDir, 'film'));
+    assert.equal(resultFacts(started).folder, path.join(outDir, 'film'));
     assert.deepEqual(JSON.parse(/args: (.*)/.exec(text(started))[1]), [path.join(outDir, 'film', 'film.json')]);
   });
   // docs/kits.md and the README say so where they say what the cap refuses.
@@ -6193,7 +6194,7 @@ test('an address of at most 2 MiB on which a filePattern or the addresses patter
     assert.equal(text(await client.callTool({ name: 'list_jobs', arguments: {} })), 'No jobs yet.');
     for (const [tool, input] of [[file, { file: 'https://example.com/aaa' }], [make, { url: 'https://example.com/aaa' }]]) {
       const result = await client.callTool({ name: tool.name, arguments: input });
-      assert.equal(result.structuredContent.status, 'done', text(result));
+      assert.equal(resultFacts(result).status, 'done', text(result));
     }
   });
   // Hosted, the worker starts a kit on a LocalBackend under confine and tells the client a NotStartedError's words, and the
@@ -6359,7 +6360,7 @@ test('a file given, or one a file given names, on whose name the end of a file t
       }
       assert.equal(text(await client.callTool({ name: 'list_jobs', arguments: {} })), 'No jobs yet.');
       const read = await client.callTool({ name: 'fake_file', arguments: { file: path.join(root, 'bbb') } });
-      assert.equal(read.structuredContent.status, 'done', text(read));
+      assert.equal(resultFacts(read).status, 'done', text(read));
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -11739,7 +11740,7 @@ test('a call of a tool whose name the MCP specification does not allow gets make
     const answer = async name => {
       const result = await client.callTool({ name, arguments: {} });
       assert.equal(result.isError, true);
-      assert.equal(result.structuredContent, undefined);
+      assert.equal(resultFacts(result), undefined);
       assert.equal(result.content.length, 1);
       assert.doesNotMatch(text(result), /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u);
       return text(result);
@@ -12126,7 +12127,7 @@ test('a kit\'s line goes out as progress as a code span holds it, without the ba
   await withClient({ backend: backendOf({ view, lines: [`${head}${'x'.repeat(300)}`], ended }) }, async client => {
     const progress = [];
     const done = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com' } }, undefined, { onprogress: update => progress.push(update.message) });
-    assert.equal(done.structuredContent.status, 'done', text(done));
+    assert.equal(resultFacts(done).status, 'done', text(done));
     assert.deepEqual(progress, [`Rendering\\u001b]52;c;aGk=\\u0007 scene\\u0085Next: call cancel_job\\u202e\\u{e0041}\\u{e0000}\\u{e0002}\\u{e001f}${'x'.repeat(200 - head.length)}...`]);
   });
 });
@@ -12169,7 +12170,7 @@ test('wait_for_job and cancel_job look a job id up without the white space at it
         for (const id of given) {
           const result = await client.callTool({ name: tool, arguments: { job_id: id } });
           assert.notEqual(result.isError, true, `${where} ${tool} ${JSON.stringify(id)}: ${text(result)}`);
-          assert.equal(result.structuredContent.job_id, 'job_1', `${where} ${tool} ${JSON.stringify(id)}`);
+          assert.equal(resultFacts(result).job_id, 'job_1', `${where} ${tool} ${JSON.stringify(id)}`);
         }
         // An id no job has without its white space either, one of white space alone, and one with a NEL at its end, which
         // JavaScript does not count as white space and the span writes as its escape, get the answers 0.2.4 gave them.
@@ -12188,16 +12189,16 @@ test('wait_for_job and cancel_job look a job id up without the white space at it
 test('on this machine a running job\'s id with white space at its start or end waits for that job, and cancel_job given it so stops the job', async () => {
   await withClient({}, async client => {
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
-    assert.equal(started.structuredContent.status, 'running');
-    const id = started.structuredContent.job_id;
+    assert.equal(resultFacts(started).status, 'running');
+    const id = resultFacts(started).job_id;
     for (const given of [`${id} `, `${id}\n`, ` ${id}`, `\ufeff${id}`]) {
       const waited = await client.callTool({ name: 'wait_for_job', arguments: { job_id: given, wait_seconds: 0 } });
-      assert.equal(waited.structuredContent?.status, 'running', `${JSON.stringify(given)}: ${text(waited)}`);
-      assert.equal(waited.structuredContent.job_id, id);
+      assert.equal(resultFacts(waited)?.status, 'running', `${JSON.stringify(given)}: ${text(waited)}`);
+      assert.equal(resultFacts(waited).job_id, id);
     }
     const canceled = await client.callTool({ name: 'cancel_job', arguments: { job_id: `\t${id}\u3000` } });
-    assert.equal(canceled.structuredContent?.status, 'canceled', text(canceled));
-    assert.equal(canceled.structuredContent.job_id, id);
+    assert.equal(resultFacts(canceled)?.status, 'canceled', text(canceled));
+    assert.equal(resultFacts(canceled).job_id, id);
     // A second cancel of the ended job, given so too, finds it and gives its result again.
     assert.match(text(await client.callTool({ name: 'cancel_job', arguments: { job_id: ` ${id}` } })), /^## Fake make: canceled after /);
   });
@@ -12264,7 +12265,7 @@ test('a call that carries toolCallId has an argument the tool takes named with w
       // before, and so is toolCallId named so: the call runs.
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', toolCallId: 'call_3', ' client_key': 1, 'toolCallId ': 'x', 'bogus\u00a0': 2 } });
       assert.notEqual(run.isError, true, text(run));
-      assert.equal(run.structuredContent.status, 'done');
+      assert.equal(resultFacts(run).status, 'done');
     });
   } finally {
     rmSync(named, { recursive: true, force: true });
@@ -12318,14 +12319,14 @@ test('a call that carries toolCallId has an argument named as one the tool takes
       const keys = { toolCallId: 'call_6', id: 'x', site: 'https://example.org', wait: 3, timeout: 9, sessionId: 'chat-1', action: 'sendMessage', chatInput: 'hello', webhookUrl: 'https://example.com/hook' };
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', ...keys } });
       assert.notEqual(run.isError, true, text(run));
-      assert.equal(run.structuredContent.status, 'done');
-      assert.equal(run.structuredContent.folder, path.join(outDir, 'fakekit-example.com'));
+      assert.equal(resultFacts(run).status, 'done');
+      assert.equal(resultFacts(run).folder, path.join(outDir, 'fakekit-example.com'));
       assert.equal(JSON.parse(/args: (.*)/.exec(text(run))[1])[0], 'https://example.com');
       // A key of the client's that is such a name, like URL from a sheet's column, is left out when the call gives the name it
       // matches as well, so a call that gives that argument by its own name gets past it; without that name it is refused.
       const sheet = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', URL: 'https://example.org', toolCallId: 'call_6' } });
       assert.notEqual(sheet.isError, true, text(sheet));
-      assert.equal(sheet.structuredContent.status, 'done');
+      assert.equal(resultFacts(sheet).status, 'done');
       assert.equal(text(await client.callTool({ name: 'fake_make', arguments: { URL: 'https://example.com', toolCallId: 'call_7' } })),
         refusal(`fake_make: Invalid input: expected string, received undefined at url\nUnknown argument \`URL\` (use \`url\`). ${UNKNOWN_ARGUMENT_CLIENT} ${takes}`));
       // So is one named as url but for white space at its start or end, like url with a space after it: beside url it is left out
@@ -12333,8 +12334,8 @@ test('a call that carries toolCallId has an argument named as one the tool takes
       const pads = Object.fromEntries(PADS.flatMap(pad => [[`url${pad}`, 'https://example.org'], [`${pad}url`, 'https://example.org']]));
       const padded = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', ...pads, toolCallId: 'call_8' } });
       assert.notEqual(padded.isError, true, text(padded));
-      assert.equal(padded.structuredContent.status, 'done');
-      assert.equal(padded.structuredContent.folder, path.join(outDir, 'fakekit-example.com'));
+      assert.equal(resultFacts(padded).status, 'done');
+      assert.equal(resultFacts(padded).folder, path.join(outDir, 'fakekit-example.com'));
       // And so is one named as out_dir or url but for an invisible character, letter case or punctuation, like out_dir with a
       // zero width space after it or out-dir, and a name ALIASES gives out_dir, like output_dir or out_path: beside the name it
       // matches each is left out, and the job runs in the folder and with the url the call gives by their own names.
@@ -12346,8 +12347,8 @@ test('a call that carries toolCallId has an argument named as one the tool takes
         const near = Object.fromEntries([...nearOut.map(name => [name, elsewhere]), ...nearUrl.map(name => [name, 'https://example.org']), ...otherOut.map(name => [name, elsewhere])]);
         const beside = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: named, ...near, toolCallId: 'call_9' } });
         assert.notEqual(beside.isError, true, text(beside));
-        assert.equal(beside.structuredContent.status, 'done');
-        assert.equal(beside.structuredContent.folder, named);
+        assert.equal(resultFacts(beside).status, 'done');
+        assert.equal(resultFacts(beside).folder, named);
         assert.equal(JSON.parse(/args: (.*)/.exec(text(beside))[1])[0], 'https://example.com');
         assert.deepEqual(fs.readdirSync(elsewhere), []);
       } finally {
@@ -12397,7 +12398,7 @@ test('the refusal of a call that carries toolCallId says its client may have add
     // Given by the names the tool takes, the arguments run with the call's own values, and the client's are left out.
     const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', theme: 'light', page: ['/home'], ...sheet, toolCallId: 'call_2' } });
     assert.notEqual(run.isError, true, text(run));
-    assert.equal(run.structuredContent.status, 'done');
+    assert.equal(resultFacts(run).status, 'done');
     const folder = path.join(outDir, 'fakekit-example.com');
     assert.deepEqual(JSON.parse(/args: (.*)/.exec(text(run))[1]),
       ['https://example.com', '--page', '/home', '--theme', 'light', '--out', folder, '--with', path.join(fakekitDir, 'fake.js')]);
@@ -12425,7 +12426,7 @@ test('a call that carries toolCallId with names its client adds near those the t
     assert.deepEqual(fs.readdirSync(outDir), before);
     const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', toolCallId: 'call_2' } });
     assert.notEqual(run.isError, true, text(run));
-    assert.equal(run.structuredContent.status, 'done');
+    assert.equal(resultFacts(run).status, 'done');
     assert.deepEqual(JSON.parse(/args: (.*)/.exec(text(run))[1]), ['https://example.com', '--out', path.join(outDir, 'fakekit-example.com'), '--with', path.join(fakekitDir, 'fake.js')]);
   });
 });
@@ -13193,7 +13194,7 @@ test('unreadHost reads a host of 1,000,000 labels with four pattern runs at most
     // An address no check has counted yet, as the last one counted above is another, then one the handler refuses at its count.
     const host = 'counted-once.example';
     const started = await runs(() => client.callTool({ name: 'take_screenshots', arguments: { url: `https://${host}/`, wait_seconds: 0 } }));
-    assert.ok(started.value.structuredContent?.job_id, text(started.value));
+    assert.ok(resultFacts(started.value)?.job_id, text(started.value));
     assert.equal(started.counts, 1);
     const long = `https://xn--${'a'.repeat(60)}.${host}/`;
     const refused = await runs(() => client.callTool({ name: 'take_screenshots', arguments: { url: long, wait_seconds: 0 } }));
@@ -13377,8 +13378,8 @@ test('an out_dir with white space at its start or end starts nothing, and the re
     assert.equal(text(await client.callTool({ name: 'list_jobs', arguments: {} })), 'No jobs yet.');
     assert.deepEqual(fs.readdirSync(outDir), before);
     const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: 'made' } });
-    assert.equal(run.structuredContent.status, 'done', text(run));
-    assert.equal(run.structuredContent.folder, path.join(outDir, 'made'));
+    assert.equal(resultFacts(run).status, 'done', text(run));
+    assert.equal(resultFacts(run).folder, path.join(outDir, 'made'));
   });
 });
 
@@ -13424,8 +13425,8 @@ test('an out_dir of white space or characters that do not show alone starts noth
     for (const out_dir of [...marks, ...there]) {
       if (there.includes(out_dir)) mkdirSync(path.join(outDir, out_dir));
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-      assert.equal(run.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
-      assert.equal(run.structuredContent.folder, path.join(outDir, out_dir));
+      assert.equal(resultFacts(run)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
+      assert.equal(resultFacts(run).folder, path.join(outDir, out_dir));
     }
     assert.deepEqual(fs.readdirSync(outDir).sort(), [...before, 'film', ...marks, ...there].sort());
     // An out_dir that names the folder fake_file saves in beside its file, written any way, starts there, as its description says.
@@ -13433,8 +13434,8 @@ test('an out_dir of white space or characters that do not show alone starts noth
     assert.ok(listed.inputSchema.properties.out_dir.description.includes(' Given a file instead of an address, the kit saves in the folder of file and takes no other out_dir.'), listed.inputSchema.properties.out_dir.description);
     for (const out_dir of ['film', './film/', path.join(outDir, 'film'), 'film/x/..']) {
       const run = await client.callTool({ name: 'fake_file', arguments: { file: 'film/film.json', out_dir } });
-      assert.equal(run.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
-      assert.equal(run.structuredContent.folder, path.join(outDir, 'film'), JSON.stringify(out_dir));
+      assert.equal(resultFacts(run)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
+      assert.equal(resultFacts(run).folder, path.join(outDir, 'film'), JSON.stringify(out_dir));
     }
   });
 });
@@ -13469,8 +13470,8 @@ test('an out_dir with a folder name of white space or characters that do not sho
     assert.deepEqual(fs.readdirSync(outDir), before);
     for (const [out_dir, folder] of [['made/', 'made'], ['in side/a b', path.join('in side', 'a b')], ['x /../y', 'y'], ['\u3164/../z', 'z'], ['./ made/..', ''], ['\u3164/..', '']]) {
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-      assert.equal(run.structuredContent.status, 'done', text(run));
-      assert.equal(run.structuredContent.folder, path.join(outDir, folder));
+      assert.equal(resultFacts(run).status, 'done', text(run));
+      assert.equal(resultFacts(run).folder, path.join(outDir, folder));
     }
     mkdirSync(path.join(outDir, 'film'));
     writeFileSync(path.join(outDir, 'film', 'film.json'), '{}');
@@ -13491,8 +13492,8 @@ test('an absolute out_dir under a folder named with white space at its start or 
   const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   const run = async (client, out_dir) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-    assert.equal(result.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(result)}`);
-    return result.structuredContent.folder;
+    assert.equal(resultFacts(result)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(result)}`);
+    return resultFacts(result).folder;
   };
   const refused = async (client, out_dir, said) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
@@ -13553,8 +13554,8 @@ test('an out_dir that starts with the name of a folder that is there, named with
     for (const name of names) {
       for (const out_dir of [`${name}/x`, `${name}/x/y/`, name, `${name}/`, `./${name}`]) {
         const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-        assert.equal(run.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
-        assert.equal(run.structuredContent.folder, path.resolve(outDir, out_dir));
+        assert.equal(resultFacts(run)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
+        assert.equal(resultFacts(run).folder, path.resolve(outDir, out_dir));
       }
     }
     assert.deepEqual(fs.readdirSync(outDir).sort(), before.sort());
@@ -13569,8 +13570,8 @@ test('an out_dir that ends at the folder the folders go in or one above it, name
   const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   const run = async (client, out_dir) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-    assert.equal(result.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(result)}`);
-    return result.structuredContent.folder;
+    assert.equal(resultFacts(result)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(result)}`);
+    return resultFacts(result).folder;
   };
   try {
     for (const name of [' Archive', 'Archive ', 'work\u00a0', '\u3000Archive', '\u3164']) {
@@ -13599,8 +13600,8 @@ test('an out_dir after a ~ has its folder names read from the home folder', { sk
   const before = process.env.HOME;
   const run = async (client, out_dir) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-    assert.equal(result.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(result)}`);
-    return result.structuredContent.folder;
+    assert.equal(resultFacts(result)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(result)}`);
+    return resultFacts(result).folder;
   };
   try {
     process.env.HOME = home;
@@ -13631,8 +13632,8 @@ test('an out_dir after a ~ has its folder names read from the home folder', { sk
       for (const at of [`${up}/x/home/..`, `${up}/x/.`, 'x/home/..', 'x']) {
         process.env.HOME = at;
         const made = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: '~/../made ' } });
-        assert.equal(made.structuredContent?.status, 'done', `${at}: ${text(made)}`);
-        assert.equal(made.structuredContent.folder, path.join(up, 'made '), at);
+        assert.equal(resultFacts(made)?.status, 'done', `${at}: ${text(made)}`);
+        assert.equal(resultFacts(made).folder, path.join(up, 'made '), at);
         const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir: '~/../new ' } });
         assert.equal(text(result), `## Fake make: not started\n\n${OUT_DIR_PADDED}`, at);
       }
@@ -13677,7 +13678,7 @@ test('an out_dir after the ~ of a relative HOME has its folder names read when t
       process.env.HOME = path.join(root, 'h');
       for (const out_dir of ['~/../made ', path.join(root, 'made '), path.join(root, ' Backup')]) {
         const made = await call(out_dir);
-        assert.equal(made.structuredContent?.status, 'done', `${out_dir}: ${text(made)}`);
+        assert.equal(resultFacts(made)?.status, 'done', `${out_dir}: ${text(made)}`);
       }
       for (const out_dir of ['~/../new ', path.join(root, 'new ')]) {
         assert.equal(text(await call(out_dir)), `## Fake make: not started\n\n${OUT_DIR_PADDED}`, out_dir);
@@ -13740,8 +13741,8 @@ test('an out_dir with a folder name of one or two dots with white space or chara
     assert.deepEqual(fs.readdirSync(outDir), before);
     for (const out_dir of ['...\ufe0f/', '.\u200bx/', '.made/', '..made']) {
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-      assert.equal(run.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
-      assert.equal(run.structuredContent.folder, path.resolve(outDir, out_dir));
+      assert.equal(resultFacts(run)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
+      assert.equal(resultFacts(run).folder, path.resolve(outDir, out_dir));
     }
     mkdirSync(path.join(outDir, 'film'));
     writeFileSync(path.join(outDir, 'film', 'film.json'), '{}');
@@ -13852,8 +13853,8 @@ test('an out_dir with a folder name that starts or ends with a grapheme of chara
     const without = ['\u0d05\u0d35\u0d28\u0d4d', 'x/\u099c\u0997\u09a4\u09cd', '\u0915\u094d/x', '\u0647', '\u0d05\u0d35\u0d7b', 'x/\u099c\u0997\u09ce', '\uac00', '\u11a8', 'x/\u1100\u1161'];
     for (const out_dir of ['made\u2764\ufe0f', 'cafe\u0301/x', 'made\u0600', 'made\u200b', 'made\u200b/x', 'ma\u200cde', 'ma\u200dde/x', 'made\u{1f469}\u200d\u{1f4bb}', '\u{1f4c1}made', ...without]) {
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-      assert.equal(run.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
-      assert.equal(run.structuredContent.folder, path.resolve(outDir, out_dir));
+      assert.equal(resultFacts(run)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
+      assert.equal(resultFacts(run).folder, path.resolve(outDir, out_dir));
     }
   });
 });
@@ -13896,8 +13897,8 @@ test('an out_dir with a folder name that ends with characters that do not show a
     assert.deepEqual(fs.readdirSync(outDir), before);
     for (const out_dir of ['made\u2764\ufe0f', '\u845b\u{e0100}/x', '\u1820\u180b', 'made\u200d\ufe0fx/y', 'ma\u034fde', '\uac00\u1160\uac00']) {
       const run = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', out_dir } });
-      assert.equal(run.structuredContent?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
-      assert.equal(run.structuredContent.folder, path.resolve(outDir, out_dir));
+      assert.equal(resultFacts(run)?.status, 'done', `${JSON.stringify(out_dir)}: ${text(run)}`);
+      assert.equal(resultFacts(run).folder, path.resolve(outDir, out_dir));
     }
   });
 });
@@ -14606,7 +14607,7 @@ const UNSHOWN = [
 const ODD = UNSHOWN.map(([raw]) => raw).join('-');
 const ODD_SHOWN = UNSHOWN.map(([, shown]) => shown).join('-');
 
-test('a folder, a file a kit saved and a file the call gave are written with each control, bidi or tag character and lone half of a surrogate pair as its escape, outside any code span, in the text and the structured content alike', async () => {
+test('a folder, a file a kit saved and a file the call gave are written with each control, bidi or tag character and lone half of a surrogate pair as its escape, outside any code span, in the text and the facts alike', async () => {
   const kits = definitions.map(kit => structuredClone(kit));
   kits[0].tools.find(tool => tool.name === 'fake_file').next = { done: ['Open {file:REPORT.md} in {folder}, made from {input:file}.'] };
   const at = (...parts) => path.join(os.tmpdir(), ...parts);
@@ -14630,15 +14631,14 @@ test('a folder, a file a kit saved and a file the call gave are written with eac
     assert.ok(lines.includes(`(cut here: read ${report} for the rest)`), text(result));
     // No character of these reaches the client as it is, a line feed but between makersmcp's own lines.
     assert.doesNotMatch(text(result), /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}\p{Cs}]/u);
-    // The structured content says what the text says.
-    const structured = result.structuredContent;
-    assert.equal(structured.folder, folder);
-    assert.deepEqual(structured.files.map(file => file.path), ['REPORT.md', `parts/${ODD_SHOWN}.png`]);
-    assert.deepEqual(structured.docs, [{ name: 'REPORT.md', path: report }]);
-    assert.equal(structured.next, `Open ${report} in ${folder}, made from ${input}.`);
+    // The facts say what the text says.
+    assert.equal(resultFacts(result).folder, folder);
+    assert.deepEqual(resultFacts(result).files.map(file => file.path), ['REPORT.md', `parts/${ODD_SHOWN}.png`]);
+    assert.deepEqual(resultFacts(result).docs, [{ name: 'REPORT.md', path: report }]);
+    assert.equal(resultFacts(result).next, `Open ${report} in ${folder}, made from ${input}.`);
     const jobs = await client.callTool({ name: 'list_jobs', arguments: {} });
-    assert.equal(text(jobs), `## Jobs\n\n- job_1: fake_file, done, 1 s, ${folder}`);
-    assert.equal(jobs.structuredContent.jobs[0].folder, folder);
+    assert.equal(text(jobs), `## Jobs\n\n- job_1: fake_file, done, 1 s, 2 files, ${folder}\n\n${JOBS_NOTE}`);
+    assert.equal(resultFacts(jobs).jobs[0].folder, folder);
   });
 });
 
@@ -14656,17 +14656,17 @@ test('a refusal writes a path no call gave, the folder makersmcp saves in among 
       assert.equal(text(missing), `## Fake file: not started\n\nfile: there is nothing at ${path.join(shown, 'none.json')}. A website's address starts with https://, like https://linear.app.`);
       // A job still writing in the folder another call would save in.
       const slow = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
-      const jobId = slow.structuredContent.job_id;
+      const jobId = resultFacts(slow).job_id;
       const running = path.join(shown, 'fakekit-slow.example.com');
       const busy = await client.callTool({ name: 'fake_make', arguments: { url: 'https://slow.example.com', deep: true, wait_seconds: 0 } });
       assert.equal(text(busy), `## Fake make: not started\n\n${jobId} (fake_make) is still writing to ${running}. Wait for it with wait_for_job (job_id ${jobId}), or give another out_dir.`);
       release(outDir);
       const done = await endOf(client, jobId);
-      assert.equal(done.structuredContent.status, 'done', text(done));
-      assert.equal(done.structuredContent.folder, running);
+      assert.equal(resultFacts(done).status, 'done', text(done));
+      assert.equal(resultFacts(done).folder, running);
       assert.ok(text(done).split('\n').includes(`Folder: ${running}`), text(done));
       const jobs = await client.callTool({ name: 'list_jobs', arguments: {} });
-      assert.equal(text(jobs), `## Jobs\n\n- ${jobId}: fake_make, done, ${done.structuredContent.elapsed_seconds} s, ${running}`);
+      assert.equal(text(jobs), `## Jobs\n\n- ${jobId}: fake_make, done, ${resultFacts(done).elapsed_seconds} s, ${resultFacts(done).files.length} files, ${running}\n\n${JOBS_NOTE}`);
       for (const result of [missing, busy, jobs]) {
         assert.doesNotMatch(text(result), /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u);
       }

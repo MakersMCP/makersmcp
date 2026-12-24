@@ -21,7 +21,7 @@ Read the result first: its first line says what happened, and the text under it 
 - "Tool <tool> not found": that tool is not here. `check_setup` lists the kits that are on. If "The name in this call has white space" follows, call it by its name alone.
 - "<title>: not started": makersmcp refused the call before a kit ran, so nothing changed.
 - "<title>: failed after <time> (exit code <n>)": the kit ran and stopped; what it said follows. Exit code 2 means it refused an argument or a setting before it changed anything. With no exit code the kit could not be started or was stopped by a signal.
-- A first line that says "failed the check": a check ran and did not pass, a normal result with `passed` false: read its report, fix what it lists and tell the user what it could not check.
+- A first line that says "failed the check": a check ran and did not pass, a normal result: read its report, fix what it lists and tell the user what it could not check.
 - "No job <job_id>": `wait_for_job` or `cancel_job` got an id it does not know. `list_jobs` shows the jobs.
 
 ## Not started

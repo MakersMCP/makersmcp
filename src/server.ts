@@ -53,6 +53,8 @@ export { TEXTS_LEAVE_OUT, textsLeaveOut } from './texts.js';
 export type { TextContext } from './texts.js';
 // A service that quotes a value in its own words, as MakersMCP-Server quotes a job id, can write it as makersmcp's results do.
 export { codeSpan } from './quoted.js';
+// What a result says to a program, as a service that wraps these tools reads a job's status.
+export { RESULT_FACTS, resultFacts, type JobFacts } from './results.js';
 export { JobManager, Job, FolderBusyError } from './jobs.js';
 export type { JobSpec } from './jobs.js';
 export { ArgumentError, buildCommand, expandHome, pastBoundWords } from './args.js';

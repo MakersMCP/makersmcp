@@ -5,8 +5,8 @@ import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { NotStartedError, createMcpServer, loadKitDefinitions } from '../dist/server.js';
-import { DOC_NOTE } from '../dist/results.js';
+import { NotStartedError, createMcpServer, loadKitDefinitions, resultFacts } from '../dist/server.js';
+import { DOC_NOTE, JOBS_NOTE } from '../dist/results.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
@@ -126,9 +126,9 @@ test('a hosted job returns links to its files and when they stop working', async
   await withHosted(async (client, backend) => {
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com/', deep: true } });
     assert.deepEqual(backend.started, [{ kit: 'fakekit', tool: 'fake_make', input: { url: 'https://example.com/', deep: true } }]);
-    assert.equal(result.structuredContent.status, 'done');
-    assert.equal(result.structuredContent.expires_at, '2026-11-08T12:30:00.000Z');
-    assert.equal(result.structuredContent.files[1].url, 'https://files.example.com/job1/logo.svg?s=1');
+    assert.equal(resultFacts(result).status, 'done');
+    assert.equal(resultFacts(result).expires_at, '2026-11-08T12:30:00.000Z');
+    assert.equal(resultFacts(result).files[1].url, 'https://files.example.com/job1/logo.svg?s=1');
     // A later job takes them as job:<job_id>/<path> until that time too, and not after, when the service deletes them.
     assert.match(text(result), /Files, to download or to give a later job as job:job1\/<path>, until 2026-11-08 12:30 UTC:\n\n- REPORT\.md \(120 B\): https:\/\/files\.example\.com\/job1\/REPORT\.md\?s=1/);
     // Under the links, that each opens one file: a folder has none, and a link made up from a file's leads nowhere.
@@ -163,24 +163,22 @@ test('a hosted job whose view has a path or a text of another type gives its res
     }
   }
   await withHosted(async (client) => {
-    // The client checks each result against the tool's outputSchema once it has listed the tools.
-    await client.listTools();
     const result = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com/' } });
     assert.notEqual(result.isError, true, text(result));
-    assert.equal(result.structuredContent.status, 'done');
-    assert.deepEqual(result.structuredContent.files.map(file => file.path), ['REPORT.md', 'logo.svg', 'linked.png']);
-    assert.equal(result.structuredContent.files[2].url, undefined);
-    assert.deepEqual(result.structuredContent.docs.map(doc => doc.name), ['REPORT.md', 'Z.md']);
-    assert.equal(result.structuredContent.folder, undefined);
-    assert.equal(result.structuredContent.expires_at, undefined);
+    assert.equal(resultFacts(result).status, 'done');
+    assert.deepEqual(resultFacts(result).files.map(file => file.path), ['REPORT.md', 'logo.svg', 'linked.png']);
+    assert.equal(resultFacts(result).files[2].url, undefined);
+    assert.deepEqual(resultFacts(result).docs.map(doc => doc.name), ['REPORT.md', 'Z.md']);
+    assert.equal(resultFacts(result).folder, undefined);
+    assert.equal(resultFacts(result).expires_at, undefined);
     assert.match(text(result), new RegExp('^## Fake make: done in 12 s\\n\\nFiles:\\n\\n- REPORT\\.md \\(120 B\\): https:\\/\\/files\\.example\\.com\\/job1\\/REPORT\\.md\\?s=1\\n- logo\\.svg \\(2\\.0 KB\\): \\S+\\n- linked\\.png \\(4 B\\)\\n\\n'
       + 'Each link opens only the file it names, and none opens a folder: hand each file over with its own link\\.\\n\\n'
       + `${escaped(shownDoc('REPORT.md', '# Report\n\nAll good.'))}\\n\\n${escaped(shownDoc('Z.md', '# Z'))}$`));
     assert.doesNotMatch(text(result), /object|undefined|NaN/);
     const listed = await client.callTool({ name: 'list_jobs', arguments: {} });
     assert.notEqual(listed.isError, true, text(listed));
-    assert.equal(text(listed), '## Jobs\n\n- job1: fake_make, done, 12 s');
-    assert.equal(listed.structuredContent.jobs[0].file_count, 3);
+    assert.equal(text(listed), `## Jobs\n\n- job1: fake_make, done, 12 s, 3 files\n\n${JOBS_NOTE}`);
+    assert.equal(resultFacts(listed).jobs[0].file_count, 3);
   }, { backend: new OddBackend() });
 });
 
@@ -189,8 +187,8 @@ test('a hosted file param refuses a local path, and a job the service refuses is
     const local = await client.callTool({ name: 'fake_file', arguments: { file: '/home/me/film.json' } });
     assert.equal(local.isError, true);
     const linked = await client.callTool({ name: 'fake_file', arguments: { file: 'job:job0/film.json', wait_seconds: 0 } });
-    assert.equal(linked.structuredContent.status, 'running');
-    assert.deepEqual(linked.structuredContent.next_action, { tool: 'wait_for_job', arguments: { job_id: 'job1' } });
+    assert.equal(resultFacts(linked).status, 'running');
+    assert.deepEqual(resultFacts(linked).next_action, { tool: 'wait_for_job', arguments: { job_id: 'job1' } });
 
     const busy = await client.callTool({ name: 'fake_make', arguments: { url: 'https://busy.example.com/' } });
     assert.equal(busy.isError, true);
@@ -202,7 +200,7 @@ test('a hosted file param refuses a local path, and a job the service refuses is
 test('hosted, an earlier job\'s file whose path holds a control character the schema lets through goes to the service as it is, which keeps its own files', async () => {
   await withHosted(async (client, backend) => {
     const result = await client.callTool({ name: 'fake_file', arguments: { file: 'job:job0/film\u0001.json', wait_seconds: 0 } });
-    assert.equal(result.structuredContent.status, 'running', text(result));
+    assert.equal(resultFacts(result).status, 'running', text(result));
     assert.deepEqual(backend.started.map(entry => entry.input.file), ['job:job0/film\u0001.json']);
   });
 });
@@ -222,9 +220,9 @@ test('the core tools ask the hosted backend, and an unknown job says where to lo
   const backend = await withHosted(async (client, backend) => {
     await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com/', wait_seconds: 0 } });
     const waited = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'job1', wait_seconds: 5 } });
-    assert.equal(waited.structuredContent.status, 'done');
+    assert.equal(resultFacts(waited).status, 'done');
     const listed = await client.callTool({ name: 'list_jobs', arguments: {} });
-    assert.match(text(listed), /- job1: fake_make, done, 12 s, fake_make job1/);
+    assert.match(text(listed), /- job1: fake_make, done, 12 s, 2 files, fake_make job1\n/);
     const unknown = await client.callTool({ name: 'wait_for_job', arguments: { job_id: 'nope' } });
     assert.equal(unknown.isError, true);
     assert.match(text(unknown), /list_jobs shows your jobs/);
@@ -438,13 +436,13 @@ test('wait_seconds counts from the start of the call, so the time a start takes 
     mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     try {
       const { answer: result, took } = await onMockClock(() => client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 3 } }));
-      assert.equal(result.structuredContent.status, 'running');
+      assert.equal(resultFacts(result).status, 'running');
       assert.deepEqual(backend.waits, [1]);
       assert.equal(took, 3000);
 
       // A start that takes longer than wait_seconds leaves nothing to wait.
       const { answer: quick, took: quickTook } = await onMockClock(() => client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 1 } }));
-      assert.equal(quick.structuredContent.status, 'running');
+      assert.equal(resultFacts(quick).status, 'running');
       assert.deepEqual(backend.waits, [1, 0]);
       assert.equal(quickTook, 2000);
     } finally {
@@ -470,7 +468,7 @@ test('a call cancelled before its job starts starts none', async () => {
     assert.deepEqual(backend.started, []);
     // The same call not cancelled starts its job.
     const started = await client.callTool({ name: 'fake_make', arguments: { url: 'https://example.com', wait_seconds: 0 } });
-    assert.equal(started.structuredContent.status, 'running');
+    assert.equal(resultFacts(started).status, 'running');
     assert.equal(backend.started.length, 1);
   } finally {
     await client.close();

@@ -17,7 +17,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createMcpServer, LocalBackend, loadKitDefinitions, resolveKit } from '../dist/server.js';
+import { createMcpServer, LocalBackend, loadKitDefinitions, resolveKit, resultFacts } from '../dist/server.js';
 
 const kits = loadKitDefinitions();
 const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
@@ -455,8 +455,8 @@ const text = result => result.content.map(item => item.text).join('\n');
 /** A tool call that waits for its job to end, however long it takes. */
 async function finished(client, name, args) {
   let result = await client.callTool({ name, arguments: { ...args, wait_seconds: 600 } }, undefined, { timeout: 900_000 });
-  while (result.structuredContent?.status === 'running') {
-    result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: result.structuredContent.job_id, wait_seconds: 600 } }, undefined, { timeout: 900_000 });
+  while (resultFacts(result)?.status === 'running') {
+    result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: resultFacts(result).job_id, wait_seconds: 600 } }, undefined, { timeout: 900_000 });
   }
   return result;
 }
@@ -511,12 +511,12 @@ test('a two clip film renders at the size, frame rate and loudness launch-film\'
     };
     writeFileSync(path.join(outDir, 'film.json'), JSON.stringify(film, null, 2));
     const rendered = await finished(client, 'render_launch_film', { film: 'film.json' });
-    assert.equal(rendered.structuredContent?.status, 'done', text(rendered));
+    assert.equal(resultFacts(rendered)?.status, 'done', text(rendered));
     const size = fact('launch-film', 'size_16_9') ?? '1920x1080';
     const fps = fact('launch-film', 'fps') ?? 25;
     const target = fact('launch-film', 'lufs_target') ?? -14;
     const checked = await finished(client, 'check_video', { film: 'film.mp4', expect: `${size}@${fps}` });
-    assert.equal(checked.structuredContent?.status, 'done', text(checked));
+    assert.equal(resultFacts(checked)?.status, 'done', text(checked));
     const report = measured(path.join(outDir, 'film.mp4'));
     assert.equal(`${report.video.width}x${report.video.height}`, size);
     assert.equal(report.video.fps, fps);
@@ -568,9 +568,9 @@ test('with ffmpeg reachable only through FFMPEG_PATH, a film renders and its che
       };
       writeFileSync(path.join(outDir, 'film.json'), JSON.stringify(film, null, 2));
       const rendered = await finished(client, 'render_launch_film', { film: 'film.json' });
-      assert.equal(rendered.structuredContent?.status, 'done', text(rendered));
+      assert.equal(resultFacts(rendered)?.status, 'done', text(rendered));
       const checked = await finished(client, 'check_video', { film: 'film.mp4' });
-      assert.equal(checked.structuredContent?.status, 'done', text(checked));
+      assert.equal(resultFacts(checked)?.status, 'done', text(checked));
       assert.equal(measured(path.join(outDir, 'film.mp4')).video.fps, fact('launch-film', 'fps') ?? 25);
     }, env);
   } finally {
@@ -589,13 +589,13 @@ test('a five second demo records at the size easyscreenshotkit\'s facts give', {
       const url = `http://127.0.0.1:${site.address().port}/`;
       writeFileSync(path.join(outDir, 'demo.yaml'), `url: "${url}"\nsteps:\n  - visit: "${url}"\n  - wait: 2\n  - scroll: 600\n  - wait: 2\n`);
       const recorded = await finished(client, 'record_demo_video', { url, steps: 'demo.yaml', gif: false, out_dir: 'demo' });
-      assert.equal(recorded.structuredContent?.status, 'done', text(recorded));
+      assert.equal(resultFacts(recorded)?.status, 'done', text(recorded));
       // The kit file's size, and the frame rate record_demo_video records at without fps.
       const size = fact('easyscreenshotkit', 'demo.size');
       const fps = kits.find(entry => entry.kit === 'easyscreenshotkit').tools.find(tool => tool.name === 'record_demo_video').params.fps.default;
       assert.ok(size && fps, 'kits/easyscreenshotkit.json gives demo.size and record_demo_video.fps\'s default');
       const checked = await finished(client, 'check_video', { film: 'demo/demo.mp4', expect: `${size}@${fps}` });
-      assert.equal(checked.structuredContent?.status, 'done', text(checked));
+      assert.equal(resultFacts(checked)?.status, 'done', text(checked));
       const report = measured(path.join(outDir, 'demo', 'demo.mp4'));
       assert.equal(`${report.video.width}x${report.video.height}`, size);
       assert.equal(report.video.fps, fps);

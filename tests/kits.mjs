@@ -17,7 +17,7 @@ import threads from 'node:worker_threads';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, unjudgedWords, validateKitDefinition } from '../dist/server.js';
+import { buildCommand, createMcpServer, describeSetup, JUDGE_MS, JUDGES_AT_ONCE, judgesRunning, kitRefusal, LocalBackend, loadKitDefinitions, REFUSAL_MOST, resolveKit, resultFacts, unjudgedWords, validateKitDefinition } from '../dist/server.js';
 import { impureWords, JUDGE_GONE_MS, JUDGE_MEMORY_MOST, unloadedWords, wordlessWords } from '../dist/judge.js';
 import { findChrome, kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
@@ -98,8 +98,8 @@ function judging(backend, judgement = NO_HURRY) {
 // ran at a load average of 42 (2026-12-11).
 async function ended(client, request) {
   let result = await client.callTool({ ...request, arguments: { ...request.arguments, wait_seconds: 40 } });
-  for (let calls = 0; calls < 15 && result.structuredContent?.status === 'running'; calls++) {
-    result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: result.structuredContent.job_id, wait_seconds: 40 } });
+  for (let calls = 0; calls < 15 && resultFacts(result)?.status === 'running'; calls++) {
+    result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: resultFacts(result).job_id, wait_seconds: 40 } });
   }
   return result;
 }
@@ -1987,13 +1987,13 @@ test('plan_launch_film never deletes a brand folder of the user\'s, and the tool
     }
 
     const fresh = await plan('fresh');
-    assert.equal(fresh.structuredContent.status, 'done', text(fresh));
+    assert.equal(resultFacts(fresh).status, 'done', text(fresh));
     assert.ok(existsSync(path.join(outDir, 'fresh', 'film.json')));
-    assert.deepEqual(fresh.structuredContent.files.map(file => file.path).sort(), [path.join('brand', 'brand.json'), 'film.json', 'words.json']);
+    assert.deepEqual(resultFacts(fresh).files.map(file => file.path).sort(), [path.join('brand', 'brand.json'), 'film.json', 'words.json']);
 
     // A brand/ an earlier run made is the kit's to replace, until a file is added to it by hand.
     const again = await plan('fresh');
-    assert.equal(again.structuredContent.status, 'done', text(again));
+    assert.equal(resultFacts(again).status, 'done', text(again));
     write('fresh/brand/our-notes.md', '# Our notes\n');
     const noted = await plan('fresh');
     assert.equal(noted.isError, true);
@@ -2047,7 +2047,7 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
 
     for (const round of [1, 2]) {
       const result = await plan('kit-with-note');
-      assert.equal(result.structuredContent?.status, 'done', `round ${round}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'done', `round ${round}: ${text(result)}`);
       assert.deepEqual(files('film/brand'), kept);
     }
     // Another kit would not bring the note back.
@@ -2065,7 +2065,7 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
     symlinkSync(path.join('kept', 'notes.md'), path.join(outDir, 'linked-kit', 'notes.md'));
     symlinkSync(path.join('kept', 'fonts'), path.join(outDir, 'linked-kit', 'fonts'));
     const linked = await plan('linked-kit');
-    assert.equal(linked.structuredContent?.status, 'done', text(linked));
+    assert.equal(resultFacts(linked)?.status, 'done', text(linked));
     assert.deepEqual(files('film/brand'), files('linked-kit'));
     assert.ok(['notes.md', 'fonts'].every(name => !lstatSync(path.join(outDir, 'film', 'brand', name)).isSymbolicLink()));
     assert.equal(readFileSync(path.join(outDir, 'film', 'brand', 'notes.md'), 'utf8'), '# Kept with the kit\n');
@@ -2076,7 +2076,7 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
       write(`${kit}/brand.json`, JSON.stringify(ACME_KIT));
       symlinkSync(path.join(outDir, target), path.join(outDir, kit, name));
       const out = await ended(client, { name: 'plan_launch_film', arguments: { url: 'https://acme.com', brand: kit, words: 'words.json', out_dir: `${kit}-film` } });
-      assert.equal(out.structuredContent?.status, 'failed', text(out));
+      assert.equal(resultFacts(out)?.status, 'failed', text(out));
       assert.ok(text(out).includes(`${path.join(kit, name)} leads out of the kit's folder through a link: put the ${what} itself there`), text(out));
       assert.ok(!existsSync(path.join(outDir, `${kit}-film`)), kit);
     }
@@ -2091,7 +2091,7 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
       name: 'plan_launch_film',
       arguments: { url: 'https://acme.com', brand: 'sheets-kit', words: 'words.json', out_dir: 'sheets-film' },
     });
-    assert.equal(sheets.structuredContent?.status, 'done', text(sheets));
+    assert.equal(resultFacts(sheets)?.status, 'done', text(sheets));
     assert.ok(!lstatSync(path.join(outDir, 'sheets-film', 'brand', 'sheets')).isSymbolicLink());
     assert.equal(readFileSync(path.join(outDir, 'sheets-film', 'brand', 'sheets', 'plan.md'), 'utf8'), '# Plan\n');
     assert.deepEqual(files('team'), ['sheets', path.join('sheets', 'plan.md')]);
@@ -2104,7 +2104,7 @@ test('plan_launch_film plans again from the kit folder it copied, with the files
       name: 'plan_launch_film',
       arguments: { url: 'https://acme.com', brand: 'other-kit', words: 'words.json', out_dir: 'shared-film' },
     });
-    assert.equal(shared.structuredContent?.status, 'done', text(shared));
+    assert.equal(resultFacts(shared)?.status, 'done', text(shared));
     assert.ok(!lstatSync(path.join(outDir, 'shared-film', 'brand')).isSymbolicLink());
     const named = folder => JSON.parse(readFileSync(path.join(outDir, folder, 'brand.json'), 'utf8')).name;
     assert.deepEqual([files('shared-film/brand'), named('shared-film/brand'), files('shared'), named('shared')], [['brand.json'], 'Other', ['brand.json'], 'Shared']);
@@ -2127,19 +2127,19 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
     const files = folder => readdirSync(path.join(outDir, folder)).sort();
 
     const first = await plan('site');
-    assert.equal(first.structuredContent?.status, 'done', text(first));
+    assert.equal(resultFacts(first)?.status, 'done', text(first));
     assert.deepEqual(files('site/brand'), ['BRAND.md', 'brand.json']);
     // A note added to that kit stays: easybrandkit replaces only the kit's own files.
     write('site/brand/our-notes.md', '# Our notes\n');
     const again = await plan('site');
-    assert.equal(again.structuredContent?.status, 'done', text(again));
+    assert.equal(resultFacts(again)?.status, 'done', text(again));
     assert.deepEqual(files('site/brand'), ['BRAND.md', 'brand.json', 'our-notes.md']);
     assert.equal(readFileSync(path.join(outDir, 'site', 'brand', 'our-notes.md'), 'utf8'), '# Our notes\n');
 
     // easybrandkit works on launch-film's copy of brand/, which takes the folder's place and follows a link that stays in brand/, or
     // in the film's folder for brand/ itself, so such a link becomes a plain copy of the file or the folder it leads to, and nothing
     // changes where it leads.
-    for (const name of ['linked', 'moved']) assert.equal((await plan(name)).structuredContent?.status, 'done', name);
+    for (const name of ['linked', 'moved']) assert.equal(resultFacts(await plan(name))?.status, 'done', name);
     write('linked/brand/team/notes.md', '# Team notes\n');
     write('linked/brand/team/sheets/plan.md', '# Plan\n');
     symlinkSync(path.join('team', 'notes.md'), path.join(outDir, 'linked', 'brand', 'notes.md'));
@@ -2149,7 +2149,7 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
     symlinkSync('our-brand', path.join(outDir, 'moved', 'brand'));
     for (const name of ['linked', 'moved']) {
       const result = await plan(name);
-      assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'done', `${name}: ${text(result)}`);
     }
     const plain = file => !lstatSync(path.join(outDir, file)).isSymbolicLink();
     assert.ok(plain('linked/brand/notes.md') && plain('linked/brand/sheets') && plain('moved/brand'));
@@ -2168,11 +2168,11 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
       ['brand-out', 'brand', 'team', "brand leads out of the film's folder through a link: put the kit's folder itself there, or give the kit with brand"],
     ]) {
       if (link === 'brand') mkdirSync(path.join(outDir, name));
-      else assert.equal((await plan(name)).structuredContent?.status, 'done', name);
+      else assert.equal(resultFacts(await plan(name))?.status, 'done', name);
       symlinkSync(path.join(outDir, target), path.join(outDir, name, link));
       const before = files(`${name}/brand`);
       const out = await plan(name);
-      assert.equal(out.structuredContent?.status, 'failed', `${name}: ${text(out)}`);
+      assert.equal(resultFacts(out)?.status, 'failed', `${name}: ${text(out)}`);
       assert.ok(text(out).includes(`${name}/${said}`), `${name}: ${text(out)}`);
       assert.deepEqual([files(`${name}/brand`), files('team')], [before, ['notes.md']], name);
       assert.ok(!plain(`${name}/${link}`), name);
@@ -2180,7 +2180,7 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
 
     // The copy leaves out a link that leads nowhere or to brand/ or a folder in it that holds the link, and a pipe, so the tool does
     // not start.
-    for (const name of ['nowhere', 'back', 'piped']) assert.equal((await plan(name)).structuredContent?.status, 'done', name);
+    for (const name of ['nowhere', 'back', 'piped']) assert.equal(resultFacts(await plan(name))?.status, 'done', name);
     symlinkSync(path.join(outDir, 'usb', 'plan.md'), path.join(outDir, 'nowhere', 'brand', 'plan.md'));
     symlinkSync('.', path.join(outDir, 'back', 'brand', 'here'));
     const piped = process.platform !== 'win32' && spawnSync('mkfifo', [path.join(outDir, 'piped', 'brand', 'pipe')]).status === 0;
@@ -2200,7 +2200,7 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
       assert.match(text(dots), /not started[\s\S]*dots\/brand holds \.pipe \(a pipe\), which the copy the kit puts in the folder's place leaves out\./);
       assert.deepEqual(files('dots/brand'), ['.pipe']);
       // So is such a pipe in a kit whose brand.json lists its name: easybrandkit takes no name that starts with a dot for the kit's.
-      assert.equal((await plan('dotted')).structuredContent?.status, 'done');
+      assert.equal(resultFacts(await plan('dotted'))?.status, 'done');
       const marker = path.join(outDir, 'dotted', 'brand', 'brand.json');
       writeFileSync(marker, JSON.stringify({ ...JSON.parse(readFileSync(marker, 'utf8')), logos: [{ file: '.team-sync' }] }));
       assert.equal(spawnSync('mkfifo', [path.join(outDir, 'dotted', 'brand', '.team-sync')]).status, 0, 'mkfifo');
@@ -2211,7 +2211,7 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
     }
     // On Linux, a file whose name is no UTF-8, which Node lists with U+FFFD and the copy cannot open, so the tool does not start.
     if (process.platform === 'linux') {
-      assert.equal((await plan('bytes')).structuredContent?.status, 'done');
+      assert.equal(resultFacts(await plan('bytes'))?.status, 'done');
       const name = Buffer.from([0x66, 0xff, 0x2e, 0x6d, 0x64]);
       writeFileSync(Buffer.concat([Buffer.from(`${path.join(outDir, 'bytes', 'brand')}${path.sep}`), name]), 'ours');
       const bytes = await plan('bytes');
@@ -2219,7 +2219,7 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
       assert.match(text(bytes), /not started[\s\S]*bytes\/brand holds f\ufffd\.md \(a name that is not valid Unicode\), which the copy the kit puts in the folder's place leaves out\./);
       assert.ok(readdirSync(path.join(outDir, 'bytes', 'brand'), { encoding: 'buffer' }).some(entry => entry.equals(name)));
       // So is one whose name as Node gives it brand.json lists, which names another file.
-      assert.equal((await plan('listed')).structuredContent?.status, 'done');
+      assert.equal(resultFacts(await plan('listed'))?.status, 'done');
       const marker = path.join(outDir, 'listed', 'brand', 'brand.json');
       writeFileSync(marker, JSON.stringify({ ...JSON.parse(readFileSync(marker, 'utf8')), logos: [{ file: 'f\ufffd.md' }] }));
       writeFileSync(Buffer.concat([Buffer.from(`${path.join(outDir, 'listed', 'brand')}${path.sep}`), name]), 'ours');
@@ -2239,7 +2239,7 @@ test('plan_launch_film from a website has easybrandkit make brand/ again where i
     // A brand/ that holds no kit: easybrandkit does not start in it, and nothing goes.
     const project = await plan('project');
     assert.equal(project.isError, true);
-    assert.equal(project.structuredContent?.status, 'failed');
+    assert.equal(resultFacts(project)?.status, 'failed');
     assert.match(text(project), /is not empty and holds no earlier brand kit/);
     assert.deepEqual(files('project/brand'), ['team-logo.svg']);
   }, { kitPaths: { easybrandkit: fakeEasybrandkit } });
@@ -2279,7 +2279,7 @@ test('plan_launch_film refuses a kit that is the brand/ folder by another path, 
     }
     // As the refusal says, the folder is then used where it is: the copy of it takes its place, with what it holds.
     const inPlace = await plan('marketing/brand', 'marketing');
-    assert.equal(inPlace.structuredContent?.status, 'done', text(inPlace));
+    assert.equal(resultFacts(inPlace)?.status, 'done', text(inPlace));
     assert.deepEqual(files('marketing/brand'), team);
     // That copy takes the folder's place: a link in it to a file it holds becomes a plain copy of that file, and a link that leads
     // nowhere, which the copy leaves out, stops the tool.
@@ -2291,7 +2291,7 @@ test('plan_launch_film refuses a kit that is the brand/ folder by another path, 
     assert.ok(lstatSync(path.join(outDir, 'marketing', 'brand', 'plan.md')).isSymbolicLink());
     rmSync(path.join(outDir, 'marketing', 'brand', 'plan.md'));
     const copied = await plan('marketing/brand', 'marketing');
-    assert.equal(copied.structuredContent?.status, 'done', text(copied));
+    assert.equal(resultFacts(copied)?.status, 'done', text(copied));
     assert.deepEqual(files('marketing/brand'), [...team, 'team-notes.md'].sort());
     assert.ok(!lstatSync(path.join(outDir, 'marketing', 'brand', 'team-notes.md')).isSymbolicLink());
     assert.equal(readFileSync(path.join(outDir, 'marketing', 'brand', 'team-notes.md'), 'utf8'), '# The team notes\n');
@@ -4559,8 +4559,8 @@ test('check_video on a file that is not a video is an error, not a failed check,
     writeFileSync(path.join(outDir, 'check', 'CHECK.md'), '# film.mp4: PASS\n\nAn earlier run.\n');
     const result = await ended(client, { name: 'check_video', arguments: { film: 'notes.txt' } });
     assert.equal(result.isError, true);
-    assert.equal(result.structuredContent.status, 'failed');
-    assert.equal(result.structuredContent.passed, undefined);
+    assert.equal(resultFacts(result).status, 'failed');
+    assert.equal(resultFacts(result).passed, undefined);
     assert.match(text(result), /could not be read as a video/);
     assert.match(text(result), /The check could not run: the kit wrote no CHECK\.md\./);
     assert.doesNotMatch(text(result), /An earlier run/);
@@ -4623,7 +4623,7 @@ test('a file that only names other files is refused by every tool given one as a
       const label = `${name}, ${param}`;
       const file = name === 'render_launch_film' ? 'film.json' : 'list.mp4';
       const result = await ended(client, { name, arguments: { ...others, [param]: file } });
-      assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'failed', `${label}: ${text(result)}`);
       assert.ok(text(result).includes(words), `${label}: ${text(result)}`);
       assert.deepEqual(readdirSync(at('project')).sort(), before, label);
     }
@@ -4640,8 +4640,8 @@ test('check_video on a real video is a check, passed or failed, with its CHECK.m
     tinyVideo(outDir);
     const result = await ended(client, { name: 'check_video', arguments: { film: 'tiny.mp4', lufs: -14 } });
     assert.notEqual(result.isError, true, text(result));
-    assert.equal(result.structuredContent.status, 'done');
-    assert.equal(typeof result.structuredContent.passed, 'boolean');
+    assert.equal(resultFacts(result).status, 'done');
+    assert.equal(typeof resultFacts(result).passed, 'boolean');
     assert.match(text(result), /### CHECK\.md/);
     assert.ok(readFileSync(path.join(outDir, 'check', 'CHECK.md'), 'utf8').length > 0);
   });
@@ -4710,7 +4710,7 @@ test('focus goes through makersmcp as texts: a plan numbers what moves, a second
   await client.connect(clientTransport);
   const call = async (name, args) => {
     const result = await ended(client, { name, arguments: args });
-    return { result, view: result.structuredContent ?? {}, words: text(result) };
+    return { result, view: resultFacts(result) ?? {}, words: text(result) };
   };
   try {
     // Four seconds of color bars before which a dark box of 40 by 60 pixels goes from the left to the right.
@@ -4786,7 +4786,7 @@ test('the sound tools run through makersmcp: a plan that writes no video, three 
   await client.connect(clientTransport);
   const call = async (name, args) => {
     const result = await ended(client, { name, arguments: args });
-    const view = result.structuredContent ?? {};
+    const view = resultFacts(result) ?? {};
     return { result, view, words: text(result), files: (view.files ?? []).map(file => file.path).sort() };
   };
   const listOf = folder => JSON.parse(readFileSync(path.join(folder, 'moments.json'), 'utf8')).moments;
@@ -4859,7 +4859,7 @@ test('a demo\'s steps.json gives add_sound_effects its click and leaves its typi
   await client.connect(clientTransport);
   const call = async (name, args) => {
     const result = await ended(client, { name, arguments: args });
-    return { result, view: result.structuredContent ?? {}, words: text(result) };
+    return { result, view: resultFacts(result) ?? {}, words: text(result) };
   };
   const playing = folder => JSON.parse(readFileSync(path.join(outDir, folder, 'moments.json'), 'utf8')).moments.filter(({ play }) => play).map(({ kind }) => kind);
   try {
@@ -4908,7 +4908,7 @@ test('the reframe and caption tools run through makersmcp: a plan and a render i
   await client.connect(clientTransport);
   const call = async (name, args) => {
     const result = await ended(client, { name, arguments: args });
-    return { result, view: result.structuredContent ?? {}, words: text(result) };
+    return { result, view: resultFacts(result) ?? {}, words: text(result) };
   };
   try {
     // A 16:9 video of two shots of three seconds each, with sound.
@@ -5008,8 +5008,8 @@ test('a launch film\'s timeline that is a link is not copied beside the captione
   await client.connect(clientTransport);
   const call = async (name, args) => {
     const result = await ended(client, { name, arguments: args });
-    assert.equal(result.structuredContent?.status, 'done', text(result));
-    return result.structuredContent.folder;
+    assert.equal(resultFacts(result)?.status, 'done', text(result));
+    return resultFacts(result).folder;
   };
   try {
     for (const folder of ['project', 'render']) mkdirSync(path.join(root, folder), { recursive: true });
@@ -5368,8 +5368,8 @@ test('with ffmpeg reachable only through the backend\'s FFMPEG_PATH, check_setup
       assert.match(setup, new RegExp(`^ffmpeg: ${ffmpeg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
       assert.match(setup, new RegExp(`^ffprobe: ${ffprobe.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
       const result = await ended(client, { name: 'check_video', arguments: { film: 'tiny.mp4' } });
-      assert.equal(result.structuredContent?.status, 'done', text(result));
-      assert.equal(typeof result.structuredContent.passed, 'boolean');
+      assert.equal(resultFacts(result)?.status, 'done', text(result));
+      assert.equal(typeof resultFacts(result).passed, 'boolean');
       assert.doesNotMatch(text(result), /could not be read as a video/);
     }, { backendEnv: env });
   } finally {
@@ -5411,13 +5411,13 @@ test('a tool that reads a program from a setting that names no program file does
   // A tool that starts: its job is there, and it is stopped at once.
   const starts = async (client, tool, args) => {
     const result = await client.callTool({ name: tool, arguments: { ...args, wait_seconds: 0 } });
-    assert.ok(result.structuredContent?.job_id, `${tool} started: ${text(result)}`);
-    await client.callTool({ name: 'cancel_job', arguments: { job_id: result.structuredContent.job_id } });
+    assert.ok(resultFacts(result)?.job_id, `${tool} started: ${text(result)}`);
+    await client.callTool({ name: 'cancel_job', arguments: { job_id: resultFacts(result).job_id } });
   };
   const notStarted = async (client, tool, args, line) => {
     const result = await ended(client, { name: tool, arguments: args });
     assert.equal(result.isError, true, tool);
-    assert.equal(result.structuredContent, undefined, `${tool}: no job started`);
+    assert.equal(resultFacts(result), undefined, `${tool}: no job started`);
     assert.match(text(result), /: not started\n\n/, tool);
     assert.ok(text(result).endsWith(line), `${tool}: ${text(result)}`);
   };
@@ -5463,7 +5463,7 @@ test('a tool that reads a program from a setting that names no program file does
       ['check_video', { film: 'film.mp4' }, 'LAUNCH_FILM_FFPROBE', gone],
     ]) {
       const result = await ended(noFfmpeg, { name: tool, arguments: args });
-      assert.equal(result.structuredContent, undefined, `${tool}: no job started: ${text(result)}`);
+      assert.equal(resultFacts(result), undefined, `${tool}: no job started: ${text(result)}`);
       assert.ok(text(result).endsWith(noProgram(name, value)), `${tool}: ${text(result)}`);
       assert.deepEqual(filesIn(path.join(baseDir, 'demo')), demo, `${tool} left the folder as it was`);
     }
@@ -5486,14 +5486,14 @@ test('a tool that reads a program from a setting that names no program file does
     }
     await starts(noProbe, 'check_video', { film: 'film.mp4', out_dir: 'probe-check' });
     const styles = await ended(noProbe, { name: 'list_caption_styles', arguments: {} });
-    assert.equal(styles.structuredContent?.status, 'done', text(styles));
+    assert.equal(resultFacts(styles)?.status, 'done', text(styles));
     // A tool that runs fewer programs than its kit is not stopped by the others' settings: take_screenshots runs no ffmpeg,
     // and launch_film_guide no program at all.
     const shots = await noFfmpeg.callTool({ name: 'take_screenshots', arguments: { url: 'http://127.0.0.1:9/', out_dir: 'shots', wait_seconds: 0 } });
-    assert.ok(shots.structuredContent?.job_id, text(shots));
-    await noFfmpeg.callTool({ name: 'cancel_job', arguments: { job_id: shots.structuredContent.job_id } });
+    assert.ok(resultFacts(shots)?.job_id, text(shots));
+    await noFfmpeg.callTool({ name: 'cancel_job', arguments: { job_id: resultFacts(shots).job_id } });
     const guide = await ended(noFfmpeg, { name: 'launch_film_guide', arguments: { topic: 'looks' } });
-    assert.equal(guide.structuredContent?.status, 'done', text(guide));
+    assert.equal(resultFacts(guide)?.status, 'done', text(guide));
     // A tool's needs are some of its kit's.
     for (const needs of [['gpu'], 'chrome']) {
       const broken = structuredClone(kits.find(kit => kit.kit === 'musicfit'));
@@ -5519,7 +5519,7 @@ test('a tool that reads a program from a setting that names no program file does
       assert.doesNotMatch(setup, /is no program file/);
       tinyVideo(baseDir);
       const checked = await ended(bare, { name: 'check_video', arguments: { film: 'tiny.mp4', out_dir: 'tiny-check' } });
-      assert.equal(checked.structuredContent?.status, 'done', text(checked));
+      assert.equal(resultFacts(checked)?.status, 'done', text(checked));
     }
   } finally {
     for (const { client, server } of sessions) {
@@ -5835,7 +5835,7 @@ async function refusalBench(judgement = NO_HURRY) {
     const before = filesIn(folder);
     const client = await clientFor(ffmpeg);
     const result = await ended(client, { name: tool, arguments: { ...call, out_dir: out } });
-    return { result, call, before, after: filesIn(folder), next: result.structuredContent?.next ?? '', folder };
+    return { result, call, before, after: filesIn(folder), next: resultFacts(result)?.next ?? '', folder };
   };
   const close = async () => {
     for (const { client, server } of sessions.values()) {
@@ -5852,7 +5852,7 @@ async function refusedAsListed({ baseDir, run }, rows) {
   for (const [tool, words, args, earlier, ffmpeg, link] of rows) {
     const { result, call, before, after, next } = await run(tool, args, earlier, ffmpeg, link);
     const label = `${tool} ${JSON.stringify(args)}${link ? `, its folder ${link}` : ''}`;
-    assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
+    assert.equal(resultFacts(result)?.status, 'failed', `${label}: ${text(result)}`);
     // The words as the kit wrote them, with the file the call gave in their place, and its flags as the result writes them.
     const kit = kits.find(entry => entry.tools.some(item => item.name === tool));
     const filled = words.replace(/\{([a-z_]+)(:name)?\}/g, (_, param, name) => (name ? path.basename(call[param]) : path.join(baseDir, call[param])));
@@ -5892,7 +5892,7 @@ test('a call a kit refuses, or a run that fails, leaves an earlier run in its fo
     for (const [tool, args, earlier] of failures) {
       const { result, before, after, next, folder } = await run(tool, args, earlier);
       const label = `${tool} ${JSON.stringify(args)}`;
-      assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'failed', `${label}: ${text(result)}`);
       assert.match(text(result), /No Chrome, Chromium, Edge or Brave found/, label);
       assert.deepEqual(after, before, `${label} left the folder as it was`);
       assert.doesNotMatch(next, /gone|deleted|emptied/, label);
@@ -5916,7 +5916,7 @@ test('each kit refuses a call itself where its judgement ran out of its time, an
       const installed = resolveKit(kit, kitPaths);
       const { result, before, after } = await bench.run(toolName, { ...requiredArguments(tool, bench.baseDir), [param]: value }, { 'notes.txt': 'an earlier run' });
       const label = `${toolName}.${param} ${JSON.stringify(value)}`;
-      assert.equal(result.structuredContent?.status, 'failed', `${label}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'failed', `${label}: ${text(result)}`);
       const line = checkedCall(tool, { [param]: value }, bench.baseDir, new Map([...USED_KITS, [name, installed]]));
       const words = inParameterWords(kitsOwn(installed, line), flagWords(kit, tool));
       assert.ok(text(result).includes(words), `${label} is not refused with "${words}": ${text(result)}`);
@@ -5997,14 +5997,14 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
       rmSync(`${gate}.ready`, { force: true });
       rmSync(`${gate}.go`, { force: true });
       const started = await client.callTool({ name: tool, arguments: { voice: 'take.wav', ...args, out_dir: `swap-${tool}/out`, wait_seconds: 0 } });
-      const id = started.structuredContent?.job_id;
+      const id = resultFacts(started)?.job_id;
       assert.ok(id, text(started));
       // The run waits at the gate once its hidden folder in the folder above is its own; a job that ended first never got there.
       let ready = false;
-      let job = started.structuredContent;
+      let job = resultFacts(started);
       for (let looks = 0; looks < 6000 && !ready && job?.status === 'running'; looks++) {
         ready = existsSync(`${gate}.ready`);
-        if (!ready) job = (await client.callTool({ name: 'wait_for_job', arguments: { job_id: id, wait_seconds: 0 } })).structuredContent;
+        if (!ready) job = resultFacts(await client.callTool({ name: 'wait_for_job', arguments: { job_id: id, wait_seconds: 0 } }));
         if (!ready) await new Promise(resolve => setTimeout(resolve, 20));
       }
       assert.ok(ready, `${tool} never held its hidden folder: ${JSON.stringify(job)}`);
@@ -6014,12 +6014,12 @@ test('voiceoverfit stops a fit or a clean whose hidden folder another folder too
       mkdirSync(path.join(folder, hidden[0]));
       writeFileSync(`${gate}.go`, '');
       const result = await ended(client, { name: 'wait_for_job', arguments: { job_id: id } });
-      assert.equal(result.structuredContent?.status, 'failed', text(result));
+      assert.equal(resultFacts(result)?.status, 'failed', text(result));
       assert.match(text(result), /another folder came in the place of the run's hidden folder/, tool);
       assert.equal(existsSync(path.join(folder, 'out')), false, `${tool} made no folder`);
       assert.deepEqual(filesIn(folder), before, `${tool} left the folder above as it was`);
-      assert.doesNotMatch(result.structuredContent.next, /gone|deleted|emptied/, tool);
-      assert.match(result.structuredContent.next, /lists this tool's errors and their fixes\.$/, tool);
+      assert.doesNotMatch(resultFacts(result).next, /gone|deleted|emptied/, tool);
+      assert.match(resultFacts(result).next, /lists this tool's errors and their fixes\.$/, tool);
     }
   } finally {
     await client?.close();
@@ -6247,7 +6247,7 @@ test('no value from outside a call stands on any command line or in any environm
       paths = !NO_WHOLE_PATHS.has(kit.kit);
       const result = await ended(client, { name, arguments: args });
       look();
-      assert.equal(result.structuredContent?.status, 'done', `${name}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'done', `${name}: ${text(result)}`);
       // The supervisor started the kit with its script and --params - alone, the call on its stdin.
       const started = readFileSync(spawns, 'utf8').slice(before).split('\n').filter(Boolean).map(line => JSON.parse(line));
       assert.ok(started.some(entry => entry.node && entry.node.join(' ') === `${scripts.get(kit.kit)} --params -`), `${name}: the kit was started as ${scripts.get(kit.kit)} --params - alone: ${JSON.stringify(started.filter(entry => entry.node))}`);
@@ -6289,8 +6289,8 @@ test('no value from outside a call stands on any command line or in any environm
 
 /** Opens each file the result of a job lists, by the folder it names and the file's name there, each of which lies in `real`, and gives how many. */
 function openedIn(result, real, label) {
-  assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
-  const { folder, files } = result.structuredContent;
+  assert.equal(resultFacts(result)?.status, 'done', `${label}: ${text(result)}`);
+  const { folder, files } = resultFacts(result);
   assert.ok(files.length > 0, `${label}: ${folder} holds no file`);
   for (const file of files) {
     const full = path.join(folder, file.path);
@@ -6348,11 +6348,11 @@ test('a results folder that is a link takes the files of every tool\'s job, and 
         for (const [name, args] of calls) {
           const label = `${name}, the results folder ${setup}`;
           const result = await ended(client, { name, arguments: args });
-          assert.equal(result.structuredContent?.status, 'done', `${label}: ${text(result)}`);
+          assert.equal(resultFacts(result)?.status, 'done', `${label}: ${text(result)}`);
           tools.add(name);
           if (!kits.flatMap(kit => kit.tools).find(tool => tool.name === name).out) continue;
           const place = baseDir === at('makersmcp') ? [at('disk', 'results'), at('disk', 'results')] : [at('films'), at('other-disk', 'films')];
-          assert.ok(result.structuredContent.folder.startsWith(`${place[0]}${path.sep}`), `${label}: ${result.structuredContent.folder}`);
+          assert.ok(resultFacts(result).folder.startsWith(`${place[0]}${path.sep}`), `${label}: ${resultFacts(result).folder}`);
           opened += openedIn(result, place[1], label);
         }
       } finally {
@@ -6408,7 +6408,7 @@ test('started with MAKERSMCP_OUT a link, with ~/makersmcp one, or in a folder re
           const label = `${name}, ${setup} a link`;
           const result = await ended(client, { name, arguments: args });
           openedIn(result, real, label);
-          assert.ok(result.structuredContent.folder.startsWith(`${real}${path.sep}`), `${label}: ${result.structuredContent.folder}`);
+          assert.ok(resultFacts(result).folder.startsWith(`${real}${path.sep}`), `${label}: ${resultFacts(result).folder}`);
         }
       } finally {
         await client.close();
@@ -6459,7 +6459,7 @@ test('a results folder that is the user\'s own link takes the files of a job who
         const label = `${name}, saving in ${out_dir}`;
         const result = await ended(client, { name, arguments: { ...args, out_dir } });
         openedIn(result, real, label);
-        assert.equal(result.structuredContent.folder, path.join(real, path.basename(out_dir)), label);
+        assert.equal(resultFacts(result).folder, path.join(real, path.basename(out_dir)), label);
         assert.ok(!text(result).includes(link), `${label}: ${text(result)}`);
       }
     }
@@ -6548,18 +6548,18 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
       ];
       for (const [out_dir, call, words] of met.has(kit) ? ways.slice(0, 1) : ways) {
         const result = await ended(client, { name, arguments: { ...call, out_dir } });
-        assert.equal(result.structuredContent?.status, 'failed', `${name}, ${out_dir}: ${text(result)}`);
+        assert.equal(resultFacts(result)?.status, 'failed', `${name}, ${out_dir}: ${text(result)}`);
         assert.ok(text(result).includes(words), `${name}, ${out_dir}: ${text(result)}`);
         assert.deepEqual(readdirSync(elsewhere), [], `${name}, ${out_dir}`);
         // The Next line sends to the topic, and says nothing that holds only of a run that began its work.
-        const [, topic] = /(?:makersmcp_playbook (\S+)|The (\S+) playbook \(makersmcp_playbook\)) lists this tool's errors and their fixes\.$/.exec(result.structuredContent.next)?.filter(Boolean) ?? [];
-        assert.ok(topic, `${name}, ${out_dir}: ${result.structuredContent.next}`);
+        const [, topic] = /(?:makersmcp_playbook (\S+)|The (\S+) playbook \(makersmcp_playbook\)) lists this tool's errors and their fixes\.$/.exec(resultFacts(result).next)?.filter(Boolean) ?? [];
+        assert.ok(topic, `${name}, ${out_dir}: ${resultFacts(result).next}`);
         assert.match(text(await client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [topic] } })), /, of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it\./, topic);
       }
       met.add(kit);
       if (heard === undefined) continue;
       const own = await ended(client, { name, arguments: { ...args, out_dir: `own-${name}` } });
-      assert.equal(own.structuredContent?.status, ends, `${name}: ${text(own)}`);
+      assert.equal(resultFacts(own)?.status, ends, `${name}: ${text(own)}`);
       assert.ok(text(own).includes(heard), `${name}: ${text(own)}`);
     }
     // With no out_dir, a tool that saves next to the file it is given gets the same answer where that file lies behind the link, and
@@ -6573,7 +6573,7 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
     for (const [name, kit] of nextTo) {
       const behind = Object.fromEntries(Object.entries(REFUSE_LINKS_OUT.get(name)[0]).map(([key, value]) => [key, files.includes(value) ? `shared/${value}` : value]));
       const result = await ended(client, { name, arguments: behind });
-      assert.equal(result.structuredContent?.status, 'failed', `${name}, no out_dir: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'failed', `${name}, no out_dir: ${text(result)}`);
       assert.ok(text(result).includes(`: ${shared}, on its way, is a link that leads out of the folder ${kit} runs in: give the folder by its real path as out_dir`), `${name}, no out_dir: ${text(result)}`);
       assert.ok(!text(result).includes('--out'), `${name}, no out_dir: ${text(result)}`);
       assert.deepEqual(readdirSync(elsewhere).sort(), before, `${name}, no out_dir`);
@@ -6581,7 +6581,7 @@ test('an out_dir that is a link in the results folder which leads out of it, or 
     // A render and the stills of a film.json save next to that film.json, wherever it lies, and no out_dir moves them.
     for (const [name, param] of [['render_launch_film', 'film'], ['make_launch_stills', 'source']]) {
       const result = await ended(client, { name, arguments: { [param]: 'shared/film.json' } });
-      assert.equal(result.structuredContent?.status, 'failed', `${name}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'failed', `${name}: ${text(result)}`);
       assert.ok(text(result).includes(`: ${shared}, on its way, is a link that leads out of the folder launch-film runs in: give the film.json by its real path`), `${name}: ${text(result)}`);
       assert.deepEqual(readdirSync(elsewhere).sort(), before, name);
     }
@@ -6671,7 +6671,7 @@ test('launch-film, from a temp folder it starts Chrome from, refuses a social pr
     // A script in Chrome's place passes launch-film's look before any work and renders nothing.
     const planned = await run('make_launch_film', { url: SITE, brand: 'kit', words: 'page-words.json' }, EARLIER.film, 'a Chrome script');
     const { folder } = planned;
-    assert.equal(planned.result.structuredContent?.status, 'failed', text(planned.result));
+    assert.equal(resultFacts(planned.result)?.status, 'failed', text(planned.result));
     assert.match(text(planned.result), /Planned \d+ clips in the \w+ look/);
     assert.deepEqual(planned.after, planned.before, 'the failed film left its folder as it was');
     for (const file of ['film.json', 'words.json', 'film.mp4', 'film.timeline.json']) assert.equal(readFileSync(path.join(folder, file), 'utf8'), EARLIER.film[file], file);
@@ -6724,7 +6724,7 @@ test('a file the call gives that a demo run writes over in its folder, like a st
       const result = await call(args);
       const label = JSON.stringify(args);
       assert.equal(result.isError, true, label);
-      assert.equal(result.structuredContent, undefined, `${label}: no job started`);
+      assert.equal(resultFacts(result), undefined, `${label}: no job started`);
       assert.match(text(result), /^## Demo video of a website: not started\n\n/, label);
       const given = path.join(baseDir, args[param]);
       assert.ok(text(result).includes(`${param}: ${given} is the ${name} of ${path.join(baseDir, folder)}, where record_demo_video saves, and a run there writes over that file. Give it another name or folder, or give another out_dir.`), text(result));
@@ -6734,10 +6734,10 @@ test('a file the call gives that a demo run writes over in its folder, like a st
     if (posix) {
       write('four/app.json', steps);
       const started = await call({ steps: 'four/app.json', out_dir: 'four' });
-      assert.equal(started.structuredContent?.status, 'failed', text(started));
+      assert.equal(resultFacts(started)?.status, 'failed', text(started));
       assert.match(text(started), /No Chrome, Chromium, Edge or Brave found/);
       assert.deepEqual(filesIn(path.join(baseDir, 'four')), ['app.json']);
-      assert.ok(started.structuredContent.next.endsWith(` leaves ${path.join(baseDir, 'four')} as it was, an earlier demo there too.`), started.structuredContent.next);
+      assert.ok(resultFacts(started).next.endsWith(` leaves ${path.join(baseDir, 'four')} as it was, an earlier demo there too.`), resultFacts(started).next);
     }
     // A kit file whose runFiles names anything but a file in the folder itself is refused when it is read.
     const screenshots = kits.find(kit => kit.kit === 'easyscreenshotkit');

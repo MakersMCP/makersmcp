@@ -181,7 +181,7 @@ function cutOnCodePoint(text: string, most: number): string {
  * with "..." after a value cut short, and each character of SPAN_ESCAPED that folding white space
  * leaves written as its escape. The cut counts the value's own characters and comes before the
  * escapes, so none is cut in two.
- * Empty for a value of white space alone. A progress message and the structured content's
+ * Empty for a value of white space alone. A progress message and the job's facts'
  * last_line give a kit's line so, the latter uncut.
  */
 export function spanText(value: string, most = 200): string {

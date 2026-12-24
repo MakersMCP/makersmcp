@@ -18,6 +18,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { resultFacts } from '../dist/server.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const fakekit = path.join(root, 'tests', 'fixtures', 'fakekit');
@@ -131,8 +132,8 @@ for (const [place, at] of [['the plugin\'s own folder, a checkout with no dist/'
       assert.ok(setup.includes(`Files go to ${out} (`), setup);
       assert.ok(!existsSync(out), 'nothing made before the first job');
       const result = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://example.com' } }, undefined, PATIENCE);
-      assert.equal(result.structuredContent?.status, 'done', text(result));
-      assert.equal(result.structuredContent.folder, path.join(out, 'easybrandkit-example.com'));
+      assert.equal(resultFacts(result)?.status, 'done', text(result));
+      assert.equal(resultFacts(result).folder, path.join(out, 'easybrandkit-example.com'));
       assert.ok(existsSync(path.join(out, 'easybrandkit-example.com', 'REPORT.md')));
       // Nothing of a job goes into the plugin's folder or the user's, no folder named ~ among it.
       assert.deepEqual(readdirSync(open), []);

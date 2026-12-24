@@ -185,6 +185,7 @@
       "hostedNext": {
         "done": [
           "Check the brand's name and every word on screen in film.json below against words.json and the site: a film.json cannot be changed here, so when one is wrong, tell the user before rendering it.",
+          "Give the user the {name:brand/card.png} link from the list below when the logo or the colors may be wrong.",
           "render_launch_film with film {file:film.json} renders it as planned, and make_launch_stills with source {file:film.json} makes pictures that match it, each only until the time the file list below gives."
         ],
         "failed": [
@@ -278,7 +279,7 @@
       },
       "hostedNext": {
         "done": [
-          "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list."
+          "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look for words cut off, text over text and a wrong logo: nobody here has looked at the pictures."
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",

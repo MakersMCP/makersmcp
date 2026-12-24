@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import util from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { resultFacts } from '../dist/server.js';
 
 // The system's temporary folder by its real path: on a Mac it lies below /var, a link, and makersmcp names the folder files go to by its
 // real path.
@@ -59,7 +60,7 @@ async function startServer({ cwd, env = {}, args = [] }) {
 // Starts a job whose kit runs until it is stopped and has a browser of its own.
 async function startTree(client, out) {
   const started = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://tree.example.com', wait_seconds: 0 } });
-  assert.equal(started.structuredContent.status, 'running', text(started));
+  assert.equal(resultFacts(started).status, 'running', text(started));
   const file = path.join(out, 'easybrandkit-tree.example.com', 'pids.json');
   assert.ok(await until(() => existsSync(file)), 'the kit started');
   const pids = JSON.parse(readFileSync(file, 'utf8'));
@@ -124,7 +125,7 @@ test('started outside any project, as Claude Desktop does, the files go to ~/mak
     // The call waits up to its default of 45 s for the job; this whole test, two servers and the job with them, took about
     // 1.5 s here (2026-12-11), so the bound holds on a machine many times slower.
     const result = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://example.com' } });
-    assert.equal(result.structuredContent.status, 'done', text(result));
+    assert.equal(resultFacts(result).status, 'done', text(result));
     assert.ok(existsSync(path.join(folder, 'easybrandkit-example.com', 'REPORT.md')));
     await client.close();
 
@@ -221,8 +222,8 @@ test('a client that closes stdin right after its requests still gets the answers
       { name: 'make_brand_kit', arguments: { url: 'https://slow.example.com', wait_seconds: 0 } });
     assert.equal(code, 0);
     assert.deepEqual(answers.map(answer => answer.id), [1, 2]);
-    assert.equal(answers[1].result.structuredContent.status, 'running');
-    assert.match(answers[1].result.structuredContent.job_id, /\S/);
+    assert.equal(resultFacts(answers[1].result).status, 'running');
+    assert.match(resultFacts(answers[1].result).job_id, /\S/);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -249,7 +250,7 @@ test('an answer that comes after stdin ends is still sent, within the second mak
   const { code, answers } = await closeRightAfter(['--input-type=module', '-e', script], { name: 'make_brand_kit', arguments: { url: 'https://example.com' } });
   assert.equal(code, 0);
   assert.deepEqual(answers.map(answer => answer.id), [1, 2]);
-  assert.equal(answers[1].result.structuredContent.status, 'done');
+  assert.equal(resultFacts(answers[1].result).status, 'done');
 });
 
 // makersmcp answers a call of a tool whose name the MCP specification does not allow before the SDK sees it, on stdio too
@@ -420,14 +421,14 @@ test('with too few file numbers free for a kit\'s pipes, a call ends as a failed
     // the test; a job still running after six calls, 2 minutes, has hung.
     const brand = async folder => {
       let result = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://acme.example.com', out_dir: folder, wait_seconds: 20 } });
-      for (let calls = 0; calls < 6 && result.structuredContent?.status === 'running'; calls++) {
-        result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: result.structuredContent.job_id, wait_seconds: 20 } });
+      for (let calls = 0; calls < 6 && resultFacts(result)?.status === 'running'; calls++) {
+        result = await client.callTool({ name: 'wait_for_job', arguments: { job_id: resultFacts(result).job_id, wait_seconds: 20 } });
       }
       return result;
     };
     // A job as usual first, so that every file makersmcp keeps open as it serves is open.
     const first = await brand('first');
-    assert.equal(first.structuredContent.status, 'done', text(first));
+    assert.equal(resultFacts(first).status, 'done', text(first));
     const soft = Number(/^Max open files\s+(\d+)/m.exec(readFileSync(`/proc/${server}/limits`, 'utf8'))[1]);
     const setSoft = limit => assert.equal(spawnSync('prlimit', ['--pid', String(server), `--nofile=${limit}:`]).status, 0, `prlimit ${limit}`);
     // The numbers of the files makersmcp holds open, once it has closed the last job's pipes, a moment after its call returned:
@@ -455,7 +456,7 @@ test('with too few file numbers free for a kit\'s pipes, a call ends as a failed
     // process's ends of the three open for good. With none free, the count cannot be read and the spawn's own error ends it.
     for (const count of [0, 2, 6, 7, SPAWN_ROOM - 1]) {
       const { result, before, after } = await starved(count, `starved-${count}`);
-      assert.equal(result.structuredContent?.status, 'failed', `${count}: ${text(result)}`);
+      assert.equal(resultFacts(result)?.status, 'failed', `${count}: ${text(result)}`);
       // In the spawn's own words, with the system's for its code where Node has them, as from 22.12.
       assert.match(text(result), typeof util.getSystemErrorMessage === 'function' ? /spawn \S+ EMFILE \(too many open files\)/ : /spawn \S+ EMFILE/, String(count));
       assert.doesNotMatch(text(result), /Cannot read properties/);
@@ -463,19 +464,19 @@ test('with too few file numbers free for a kit\'s pipes, a call ends as a failed
     }
     // At SPAWN_ROOM numbers free, the kit starts and runs, and its pipes are closed once it has ended.
     const room = await starved(SPAWN_ROOM, 'at-the-room');
-    assert.equal(room.result.structuredContent?.status, 'done', text(room.result));
+    assert.equal(resultFacts(room.result)?.status, 'done', text(room.result));
     assert.equal(room.after, room.before, 'makersmcp holds other files open after the job');
     // makersmcp answers the next call and lists the jobs, and with room again a kit runs.
     assert.match(text(await client.callTool({ name: 'list_jobs', arguments: {} })), /make_brand_kit, failed/);
     const third = await brand('third');
-    assert.equal(third.structuredContent.status, 'done', text(third));
+    assert.equal(resultFacts(third).status, 'done', text(third));
     // Files open above a limit lowered while makersmcp runs take no number below it: with the pipes of a running job above a
     // limit that leaves SPAWN_ROOM numbers free below it, the holes the jobs canceled before it left, a kit runs.
     const tree = n => client.callTool({ name: 'make_brand_kit', arguments: { url: `https://tree${n}.example.com`, wait_seconds: 0 } });
     const canceled = [];
-    for (let n = 1; n <= 5; n++) canceled.push((await tree(n)).structuredContent.job_id);
-    const last = (await tree(6)).structuredContent.job_id;
-    for (const job_id of canceled) assert.equal((await client.callTool({ name: 'cancel_job', arguments: { job_id } })).structuredContent?.status, 'canceled', job_id);
+    for (let n = 1; n <= 5; n++) canceled.push(resultFacts(await tree(n)).job_id);
+    const last = resultFacts(await tree(6)).job_id;
+    for (const job_id of canceled) assert.equal(resultFacts(await client.callTool({ name: 'cancel_job', arguments: { job_id } }))?.status, 'canceled', job_id);
     const open = await settled();
     const free = [];
     for (let fd = 0; free.length <= SPAWN_ROOM; fd++) if (!open.includes(fd)) free.push(fd);
@@ -485,7 +486,7 @@ test('with too few file numbers free for a kit\'s pipes, a call ends as a failed
     setSoft(free[SPAWN_ROOM]);
     const ran = await brand('above-the-limit');
     setSoft(soft);
-    assert.equal(ran.structuredContent?.status, 'done', text(ran));
+    assert.equal(resultFacts(ran)?.status, 'done', text(ran));
     await client.callTool({ name: 'cancel_job', arguments: { job_id: last } });
   } finally {
     if (server && alive(server)) process.kill(server, 'SIGKILL');

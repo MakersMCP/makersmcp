@@ -10,11 +10,11 @@ order: 80
 ---
 # Jobs, waits and files
 
-Every kit tool call starts one job, which runs the kit and ends done, failed or canceled. A check ends done too, with `passed` true or false. `wait_for_job`, `list_jobs` and `cancel_job` work on every job, whichever tool started it.
+Every kit tool call starts one job, which runs the kit and ends done, failed or canceled. A check ends done too, and the first line of its result says whether it passed. `wait_for_job`, `list_jobs` and `cancel_job` work on every job, whichever tool started it.
 
 ## Waiting for a job
 
-- A kit tool waits `wait_seconds` for its job, {default:wait_for_job.wait_seconds} unless given, then returns. A job still running comes back with `status` running, its `job_id`, the kit's last line and a `next_action` naming `wait_for_job` with that `job_id`.
+- A kit tool waits `wait_seconds` for its job, {default:wait_for_job.wait_seconds} unless given, then returns. A job still running comes back with its `job_id`, the kit's last step and a Next line that names `wait_for_job`.
 - Call `wait_for_job` with the `job_id` until the job ends. Never call the tool that started it again: that starts a second job.
 - Some clients end a call after 60 seconds, and claude.ai and Claude Desktop after 240, whatever `wait_seconds` asks. {default:wait_for_job.wait_seconds} is safe in all of them.
 <!-- hosted -->
@@ -127,7 +127,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- with launch-film -->
 - launch-film's tools do not stop at a file of the user's under a name they write: they replace it, unless it is read-only.
 <!-- end -->
-- A result lists the files the job saved or changed in its folder, without hidden files: 40 in the text and up to 200 in `files`. The kit's notes come after them. The list and the notes stay as they were when the job ended: what a later job saves in that folder, or in one inside it, never shows under this one, though it may have replaced some of these files since.
+- A result lists the files the job saved or changed in its folder, without hidden files: it names 40 at most and counts 200 at most, while the folder has them all. The kit's notes come after them. The list and the notes stay as they were when the job ended: what a later job saves in that folder, or in one inside it, never shows under this one, though it may have replaced some of these files since.
 <!-- end -->
 
 <!-- hosted -->
