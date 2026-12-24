@@ -119,7 +119,7 @@ make_brand_kit {"url": "https://linear.app"}
 <!-- end -->
 <!-- end -->
 <!-- with easybrandkit -->
-2. Show the user `card.png` and check the brand's name, logo and colors in `BRAND.md` before building on them. The kit takes the name from the page, or from the host when the page gives no short one, and the film shows that name.
+2. Look at `card.png`, or its copy where one follows the result, show it to the user and check the brand's name, logo and colors in `BRAND.md` before building on them. The kit takes the name from the page, or from the host when the page gives no short one, and the film shows that name.
 <!-- local -->
    When the brand is wrong, as with a cookie wall, a login page or no logo, tell the user what came back and ask for the product's own site when the address is not it, as the brand topic says, or for the logo and colors, before going on.
 <!-- end -->

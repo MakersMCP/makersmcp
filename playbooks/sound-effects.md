@@ -72,7 +72,7 @@ add_sound_effects {"video": "clips/screen.mp4", "add": ["41.4 click", "42-43.8 k
 add_sound_effects {"video": "music/fit/video.mp4", "moments": "demo/steps.json"}
 ```
 <!-- end -->
-4. Show sheet-1.png, and any sheet-2.png and on: a strip of time with every moment, and a card with number and pictures for each one that sounds or waits for its times. Ask whether one is wrong or missing. When you cannot open it, give the user its path.
+4. Look at sheet-1.png, or its copy where one follows the result, and show it to the user, with any sheet-2.png and on: a strip of time with every moment, and a card with number and pictures for each one that sounds or waits for its times. Ask whether one is wrong or missing. When you cannot open it, give the user its path.
 <!-- end -->
 <!-- hosted -->
 ```call
@@ -83,7 +83,7 @@ add_sound_effects {"video": "https://example.com/screen.mp4", "add": ["41.4 clic
 add_sound_effects {"video": "job:<fit_job_id>/video.mp4", "moments": "job:<demo_job_id>/steps.json"}
 ```
 <!-- end -->
-4. Give the user the links to sheet-1.png and any sheet-2.png and on: a strip of time with every moment, and a card with number and pictures for each one that sounds or waits for its times. Ask whether one is wrong or missing.
+4. Look at the copy of sheet-1.png where one follows the result, and give the user its link and those of any sheet-2.png and on: a strip of time with every moment, and a card with number and pictures for each one that sounds or waits for its times. Ask whether one is wrong or missing.
 <!-- end -->
 5. Nobody has listened to the result, and nothing here can. Ask the user to play it on a laptop and on a phone.
 
@@ -126,14 +126,14 @@ add_sound_effects {"video": "demo/demo.mp4", "add": ["1.7-2.5 keys 11"]}
   When neither you nor the user can tell the part, give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so.
 <!-- end -->
 <!-- hosted -->
-  Plan again with `look` on that stretch, give the user the links, ask between which times the letters appear, and give that part:
+  Plan again with `look` on that stretch, read off the copies between which times the letters appear, or ask the user with the links where none follow the result, and give that part:
 ```call
 plan_sound_effects {"video": "job:<demo_job_id>/demo.mp4", "look": "1.6-3.1"}
 ```
 ```call
 add_sound_effects {"video": "job:<demo_job_id>/demo.mp4", "add": ["1.7-2.5 keys 11"]}
 ```
-  Without an answer give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so.
+  When neither you nor the user can tell the part, give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so.
 <!-- end -->
 - Scrolls and page changes are in the list and stay silent until `kinds` names them, like ["clicks", "keys", "cuts"]. A cut less than {fact:easysfxkit.cut_after_click} s after a click that sounds stays silent, as the click brought it.
 <!-- end -->

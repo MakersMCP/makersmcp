@@ -6945,6 +6945,31 @@ test('no text says the folder of a failed run is as it was where the kit\'s reas
 // What easysfxkit's result offers as its own parameters goes into a call here as the topic says: each member whose form differs here,
 // by the kit file, is named in the sentence on it. The texts also promise no typing a call leaves silent, say what a change in the list
 // is, what a card stands for and when a list still fits a video, each as the installed kit has it.
+// A result's Next line has the assistant look at the copy of a picture (`{shown:}` in the kit files), and its topic may not speak as if
+// the user alone could see it: focus, brand, sound-effects and launch-film did.
+test('the topic of each tool has the assistant look at the pictures the tool\'s Next line shows it, on both sides', async () => {
+  for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
+    const side = options.where ?? 'local';
+    let held = 0;
+    for (const { tools } of loadKitDefinitions()) {
+      for (const tool of tools.filter(({ pictures }) => pictures)) {
+        const lines = (side === 'hosted' ? tool.hostedNext : tool.next) ?? tool.next;
+        const shown = new Set([...(lines.done ?? []), ...(lines.passed ?? [])].flatMap(line => [...line.matchAll(/\{shown:([^{}]+)\}/g)].map(([, file]) => file)).filter(file => file !== 'all'));
+        const topics = [tool.playbook, ...(tool.playbook === 'reframe' ? ['focus'] : [])];
+        const text = (await Promise.all(topics.map(topic => readTopics(options, [topic])))).join('\n');
+        for (const file of shown) {
+          // A sentence that says to look at it, hosted at its copy, or of look-1.png here at the pictures.
+          const sentences = text.split(/\n|(?<=[.:]) (?=[A-Z])/);
+          const looks = sentence => /\blook at\b/i.test(sentence) && (sentence.includes(file) || /the pictures, or their copies/.test(sentence));
+          assert.ok(sentences.some(sentence => looks(sentence) && (side === 'local' || /\bcop(?:y|ies)\b/.test(sentence))), `${tool.name} ${side}: ${file}`);
+          held += 1;
+        }
+      }
+    }
+    assert.ok(held >= 14, `${held}`);
+  }
+});
+
 test('the sound-effects topic and tools say which of the kit\'s own members differ here, that typing waits for its times, what a change tells and what sheet-1.png draws, on both sides', async () => {
   const definition = loadKitDefinitions().find(kit => kit.kit === 'easysfxkit');
   const lib = name => createRequire(path.join(resolveKit(definition).dir, 'package.json'))(`./skills/easysfxkit/scripts/lib/${name}.js`);
@@ -6983,7 +7008,7 @@ test('the sound-effects topic and tools say which of the kit\'s own members diff
     const brings = sections(topic).find(section => section.heading === 'What a steps.json brings').text;
     assert.match(brings, /\nplan_sound_effects \{[^\n]*"look": "1\.6-3\.1"\}\n[\s\S]*\nadd_sound_effects \{[^\n]*"add": \["1\.7-2\.5 keys 11"\]\}\n/, side);
     assert.match(brings, options.where === 'hosted'
-      ? /give the user the links, ask between which times the letters appear, and give that part:[\s\S]*Without an answer give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so\./
+      ? /read off the copies between which times the letters appear, or ask the user with the links where none follow the result, and give that part:[\s\S]*When neither you nor the user can tell the part, give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so\./
       : /When neither you nor the user can tell the part, give the moment's number in `add`, like "9", which spreads the keys over the whole stretch, and say so\./, side);
     if (options.where === 'hosted') has('With an https link nothing comes along: give the link to it as `moments`.');
     else has('Of a run of keys the times of its `keys` count, not its own.');

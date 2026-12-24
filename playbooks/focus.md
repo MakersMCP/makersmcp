@@ -49,7 +49,7 @@ plan_reframe {"video": "job:<job_id>/match.mp4", "for": ["tiktok"], "focus": ["3
 4. Look at followed.png: small pictures of what was followed, each with its second and a box, dashed and with a question mark where reframekit was not sure.
 <!-- end -->
 <!-- hosted -->
-4. Give the user the link to followed.png: small pictures of what was followed, each with its second and a box, dashed and with a question mark where reframekit was not sure. Ask at which second one shows something else.
+4. Look at the copy of followed.png where one follows the result: small pictures of what was followed, each with its second and a box, dashed and with a question mark where reframekit was not sure. Where none does, give the user its link and ask at which second one shows something else.
 <!-- end -->
    Where one does, plan again with one more point, at a second where the right thing stands clear of others, and go on until every picture is right. `look` draws the seconds you need, like "7.3" or "7.3,12". Two that look alike can be taken for each other without a word, so every picture is to be looked at.
 <!-- local -->
