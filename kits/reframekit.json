@@ -63,6 +63,7 @@
         "done": [
           "Look at {shown:sheet.png} and show it to the user before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
           "Show {unshown:sheet.png} to the user before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
+          "The shots after number {fact:reframekit.shots_a_sheet} are on {file:sheet-2.png} and any sheet after it: look at each of those too, or give the user its path and say that you have not seen it.",
           "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus, at a second where the right thing stands clear of others.",
           "Look at {unshown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus, at a second where the right thing stands clear of others.",
           "FORMATS.md below says which files passed their place's limits and what was cut to length; hand each file over for its place with its cover beside it.",
@@ -73,6 +74,7 @@
         "done": [
           "Look at {shown:sheet.png} and give the user its link before the files go out: the crop follows what moves, or the points of focus, not faces, so check that each window holds the person, the product and the words.",
           "Give the user the {unshown:sheet.png} link from the list below before the files go out: the crop follows what moves, or the points of focus, not faces, so they should check that each window holds the person, the product and the words.",
+          "The shots after number {fact:reframekit.shots_a_sheet} are on {name:sheet-2.png} and any sheet after it: look at the copy of each where one is below, and give the user the link of any other and say that you have not seen it.",
           "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus.",
           "Give them the {unshown:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, call again with one more point in focus.",
           "FORMATS.md below says which files passed their place's limits and what was cut to length; give the user each file's own link from the list below, with its cover."
@@ -123,6 +125,7 @@
         "done": [
           "Look at {shown:sheet.png}, and check that each window holds the person, the product and the words.",
           "Look at {unshown:sheet.png}, or give the user its path, and check that each window holds the person, the product and the words.",
+          "The shots after number {fact:reframekit.shots_a_sheet} are on {file:sheet-2.png} and any sheet after it: look at each of those too, or give the user its path and say that you have not seen it.",
           "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus, at a second where the right thing stands clear of others.",
           "Look at {unshown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus, at a second where the right thing stands clear of others.",
           "When focus is not given yet and the user named one thing to keep, find its number in {shown:look.png}, or on a page after it, and plan again with that number's point as focus, like \"3 670,511\", one for each shot it is in: the point the summary below gives, never one read off the picture. Where several things fit, show the user the picture and ask for the number.",
@@ -134,6 +137,7 @@
         "done": [
           "Look at {shown:sheet.png}, and check that each window holds the person, the product and the words.",
           "Give the user the {unshown:sheet.png} link from the list below, to check that each window holds the person, the product and the words.",
+          "The shots after number {fact:reframekit.shots_a_sheet} are on {name:sheet-2.png} and any sheet after it: look at the copy of each where one is below, and give the user the link of any other and say that you have not seen it.",
           "Look at {shown:followed.png}, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus.",
           "Give them the {unshown:followed.png} link too, small pictures of what focus followed, each with its second: where one shows something else, plan again with one more point in focus.",
           "When focus is not given yet and the user named one thing to keep, find its number in {shown:look.png}, or on a page after it, and plan again with that number's point as focus, like \"3 670,511\", one for each shot it is in: the point the summary below gives, never one read off the picture. Where several things fit, give the user the {name:look.png} link and ask for the number.",
