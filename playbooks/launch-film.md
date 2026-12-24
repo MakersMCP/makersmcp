@@ -81,7 +81,7 @@ plan_launch_film {"url": "https://linear.app", "brand": "launch/brand", "out_dir
 ```call
 render_launch_film {"film": "launch/film-16x9/film.json", "wait_seconds": 0}
 ```
-5. Check the film as the checks topic says, and look at the `sheet.png` it makes:
+5. Check the film and look at its `sheet.png` as the checks topic says:
 ```call
 check_video {"film": "launch/film-16x9/film.mp4", "expect": "{fact:launch-film.size_16_9}@{fact:launch-film.fps}", "seconds": "{fact:launch-film.length_min}-{fact:launch-film.length_max}"}
 ```
@@ -90,7 +90,7 @@ check_video {"film": "launch/film-16x9/film.mp4", "expect": "{fact:launch-film.s
 make_launch_stills {"source": "launch/film-16x9/film.json", "for": ["ph", "og"]}
 ```
 
-`make_launch_film` does steps 1 and 4 in one job and also saves frames/: read the words in its result the same way, look at `frames/sheet.jpg`, or its copy where one follows the result, for words cut off, text on text and a wrong logo, and render again after a change.
+`make_launch_film` does steps 1 and 4 in one job and also saves frames/: read its result's words the same way, look at `frames/sheet.jpg`, and render again after a change.
 ```call
 make_launch_film {"url": "https://linear.app", "aspect": "9:16", "out_dir": "launch/film-9x16", "wait_seconds": 0}
 ```
@@ -124,10 +124,11 @@ check_video {"film": "job:<job_id>/film.mp4", "expect": "{fact:launch-film.size_
 <!-- without check_video -->
 4. Nothing here checks the film or draws stills of a render, so give the user the `film.mp4` link the render's result lists, to watch before it goes out.
 <!-- end -->
-5. Make the pictures from the same plan when the user wants them, before the time the plan's result gives, look at the copies that follow the result, and ask the user to look at the others by their links:
+5. Make the pictures from the same plan when the user wants them, before the time the plan's result gives:
 ```call
 make_launch_stills {"source": "job:<job_id>/film.json", "for": ["ph", "og"]}
 ```
+   Look at the copies that follow the result, and give the user the links of the others with what to look for.
 
 `make_launch_film` does steps 1 and 3 in one job and also saves frames/: read the words in its result the same way before handing the film over, and look at the copy of `frames/sheet.jpg` where one follows the result, for words cut off, text on text and a wrong logo, or give the user its link.
 ```call
