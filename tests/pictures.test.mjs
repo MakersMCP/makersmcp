@@ -436,6 +436,23 @@ test('a video of more shots than one sheet holds: the Next line and the Pictures
   });
 });
 
+test('plan_sound_effects tells of its first sheet before any after it, with a copy and without', () => {
+  const definitions = loadKitDefinitions();
+  const kit = definitions.find(entry => entry.kit === 'easysfxkit');
+  const tool = kit.tools.find(entry => entry.name === 'plan_sound_effects');
+  const files = ['sheet-1.png', 'sheet-2.png', 'moments.json'].map(name => ({ path: name, bytes: 100 }));
+  for (const where of ['local', 'hosted']) {
+    const context = { text: { where, place: 'x', definitions, enabled: new Set(definitions.map(entry => entry.kit)), versions: new Map() }, topics: new Set(), kit, tool };
+    for (const [pictures, left] of [[[small('sheet-1.png')], ['sheet-2.png']], [undefined, undefined]]) {
+      const view = viewOf(pictures, { kit: 'easysfxkit', tool: tool.name, title: tool.title, files, docs: [], left, ...(where === 'hosted' ? { folder: undefined } : {}) });
+      const next = text(jobResult(view, context)).split('\n').find(row => row.startsWith('Next:'));
+      const [first, second] = ['sheet-1.png', 'sheet-2.png'].map(name => next.indexOf(name));
+      assert.ok(first > 0 && second > first, `${where}: ${next}`);
+      assert.match(next, /sheet-2\.png and on.*, ask whether a moment is wrong or missing, then call add_sound_effects/, where);
+    }
+  }
+});
+
 test('without a copy the answer is the text alone, and no word of it speaks of one', () => {
   for (const where of ['local', 'hosted']) {
     const none = jobResult(viewOf(undefined), contextOf(where));
@@ -581,10 +598,10 @@ test('a kit file\'s pictures are files the tool writes, and a sentence with a co
 
 // The Next lines 0.2.13 had, for each tool that shows pictures now: an app without them loses no step, and no sentence says of a
 // picture nobody shows that it is there.
-test('without a copy each kit\'s Next line is the one 0.2.13 had, but for the one that said nothing here shows a picture', () => {
+test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_sound_effects\', which said nothing here shows a picture and named no sheet after the first', () => {
   const before = JSON.parse(readFileSync(path.join(fixtures, 'next-0213.json'), 'utf8'));
   const definitions = loadKitDefinitions();
-  const reworded = new Set(['plan_sound_effects.hosted']);
+  const reworded = new Set(['plan_sound_effects.local', 'plan_sound_effects.hosted']);
   let compared = 0;
   for (const kit of definitions) {
     for (const tool of kit.tools.filter(entry => entry.pictures)) {
