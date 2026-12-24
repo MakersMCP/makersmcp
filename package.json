@@ -1,6 +1,6 @@
 {
   "name": "makersmcp",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "description": "Free kits for makers, one MCP: brand kits, fonts, screenshots, demo videos, launch films, fitted music, a video in each place's shape, burned captions, fitted voiceovers and sound effects for your agent, all made on your own machine.",
   "type": "module",
   "main": "dist/server.js",
