@@ -7117,16 +7117,22 @@ test('the carousel topic says how a slide deck goes in, and which refusal means 
   assert.deepEqual(faults(deck), []);
   assert.match(read(deck, { lang: 'en' }).notes.map(note => note.words ?? String(note)).join('\n'), /Settings of another tool were passed over: marp, theme and footer\./);
   assert.deepEqual(kinds('# Why\n\n## One drum\nWe roast small.\n\n## A rest\nDay 4').map(([kind]) => kind), ['compare']);
+  // One card is told what is wrong with it; three halves under no slide are told that they are one.
   const card = faults(`# A\n${'- b\n'.repeat(8)}`);
-  assert.equal(card.length, 2);
-  assert.match(card[0], /^The whole text is one slide\. /);
-  assert.match(card[1], /8 items, 7 is the most/);
-  assert.match(faults('## A\n\n## B\n\n## C')[0], /^The whole text is one slide\. /);
+  assert.equal(card.length, 1);
+  assert.match(card[0], /8 items, 7 is the most/);
+  const one = faults('## A\n\n## B\n\n## C');
+  assert.match(one[0], /^The whole text is one slide\. /);
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-pictures-')));
   try {
     const { findPictures } = lib('pictures');
     const slides = read('# A\n\n# B\n![x](nope.png)', { lang: 'en' }).slides;
     const missing = findPictures(slides, { places: { first: [root], last: null } }).faults.map(fault => fault.words ?? String(fault));
+    // Two files with names of a service's own for one picture: the topic says that the message counts both.
+    const others = ['a1.svg', 'b2.svg'].map(name => path.join(root, name));
+    for (const file of others) writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M0 0h9v9z"/></svg>');
+    const [counted] = findPictures(slides, { places: { first: others, last: null } }).faults.map(fault => fault.words ?? String(fault));
+    assert.match(counted, /give the folder it lies in as pictures, or one file for it: 2 with other names were given$/);
     const address = faults('# A\n\n# B\n![x](https://example.com/a.png)');
     for (const options of BOTH_SIDES) {
       const topic = await readTopics(options, ['carousel']);
@@ -7138,20 +7144,20 @@ test('the carousel topic says how a slide deck goes in, and which refusal means 
       }
       assert.ok(faults('# A\n\n# B\n- a\n- b\n\n![x](a.png)\n\n# C').length > 0);
       // Each quote of the topic is what that case gives, and not what stands somewhere in the kit's code.
-      for (const [quote, words] of [['is not loaded from an address', address], ['give the folder it lies in as pictures', missing], ['The whole text is one slide', card]]) {
+      for (const [quote, words] of [['is not loaded from an address', address], ['give the folder it lies in as pictures', missing], ['The whole text is one slide', one]]) {
         assert.ok(topic.includes(`\n- "${quote}": `), quote);
         assert.ok(words.some(each => each.includes(quote)), `${quote} in ${words}`);
       }
-      assert.match(topic, /\n- "The whole text is one slide": .* For a card that is meant as one slide pass over it, and mend what follows\.\n/);
+      assert.ok(topic.includes(' Files under other names stand for the outline\'s in its order, one for each: the message counts both.\n'));
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('the carousel topic and make_carousel say which of the colors a slide stands on, and how a dark card is had, as the kit draws them', async () => {
+test('the carousel topic and make_carousel say which of the colors a slide stands on, and that theme dark leaves no light field but the brand\'s, as the kit draws them', async () => {
   const { tool, lib } = carouselkit();
-  const { turned, fieldsOf } = lib('look');
+  const { turned, unused } = lib('look');
   const { luminance } = lib('color');
   const [{ slide }, { read }] = [lib('slides'), lib('outline')];
   const set = { shape: '4:5', width: 1080, height: 1350, sign: null, lang: 'en', dir: 'ltr' };
@@ -7167,41 +7173,45 @@ test('the carousel topic and make_carousel say which of the colors a slide stand
     return [...html.matchAll(/<div class="field [^"]*" style="--field:(#[0-9a-f]{6});/g)].map(([, color]) => color);
   };
   const isDark = color => luminance(color) < 0.179;
-  const [light, dark] = [name => fields(name).map(isDark), name => fields(name, { theme: 'dark' }).map(isDark)];
-  // In black and white a cover, an end, a number and a list have the letters' color on top, so theme dark alone makes those light.
-  for (const name of ['cover', 'end', 'number', 'list']) assert.deepEqual([light(name), dark(name)], [[true, false], [false, true]], name);
-  for (const name of ['statement', 'comparison']) assert.deepEqual([light(name).at(-1), dark(name).at(-1), light(name)[0], dark(name)[0]], [true, false, false, true], name);
+  // In black and white a cover, an end, a number and a list have the letters' color on top.
+  for (const name of ['cover', 'end', 'number', 'list']) assert.deepEqual(fields(name).map(isDark), [true, false], name);
   // With a color of its own, each stands where the topic says.
   const teal = { color: '#1a6b45' };
   for (const name of ['cover', 'end', 'number', 'list']) assert.equal(fields(name, teal)[0], '#1a6b45', name);
   assert.deepEqual([fields('statement', teal)[0], fields('list', teal)[1], fields('quote', teal)[0]], ['#ffffff', '#ffffff', '#111111']);
-  // Without one, a quote's tone is nearer to the ground than to the letters.
-  assert.deepEqual([isDark(fields('quote')[0]), isDark(fields('quote', { theme: 'dark' })[0])], [false, true]);
-  // A color that is nearly the ground's is as none.
-  assert.equal(fieldsOf({ ground: '#111111', ink: '#ffffff', color: '#111111' }).C, '#ffffff');
+  // Asked to be dark, no kind of slide has a light field, also of a brand whose own page is dark, but one in the brand's color.
+  const lemon = { color: '#ffe14d' };
+  for (const name of Object.keys(slides)) {
+    for (const look of [{ theme: 'dark' }, { theme: 'dark', ...teal }, { theme: 'dark', ground: '#111111', ink: '#ffffff' }]) assert.ok(fields(name, look).every(isDark), `${name}: ${fields(name, look)}`);
+    assert.ok(fields(name, { theme: 'dark', ...lemon }).every(color => isDark(color) || color === lemon.color), name);
+  }
+  // Such a page that nobody asked to be dark keeps its light ones.
+  assert.ok(!Object.keys(slides).every(name => fields(name, { ground: '#111111', ink: '#ffffff' }).every(isDark)));
+  // A ground beside a theme it is not of becomes the color of the words, a color nearly the page's is on no slide, and an ink of the
+  // theme asked for is the page itself: the answer says each.
+  assert.deepEqual([turned({ ground: '#fff4e0', ink: '#111111', theme: 'dark' })].map(({ ground, ink }) => [ground, ink]), [['#111111', '#fff4e0']]);
+  assert.equal(unused({ color: '#1c1c1c', ground: '#111111' }), true);
+  const kitSays = ['brand', 'draw'].map(name => readFileSync(path.join(carouselkit().dir, `skills/easycarouselkit/scripts/lib/${name}.js`), 'utf8')).join('\n');
+  for (const words of ['so that is the color of the words, ', 'so it is the color of the page itself, ', 'No slide has the color ', 'can hardly be told from the ground ', 'Give it as "ground"', 'Too dark to be seen on a dark field']) assert.ok(kitSays.includes(words), words);
 
   for (const options of BOTH_SIDES) {
     const topic = await readTopics(options, ['carousel']);
     const colors = sections(topic).find(section => section.heading === 'The colors').text;
     const has = words => assert.ok(colors.includes(words), words);
-    has('A cover, an end, the figure of a number and the head of a list stand on the brand\'s color, a statement and the items of a list on the ground, a quote on the letters\' color.');
-    has('So in black and white the cover is black, and `theme` dark alone, which swaps the ground and the letters, makes it white.');
-    has('A `color` that is nearly the ground\'s is not used.');
+    has('A cover, an end, the figure of a number and the head of a list stand on the brand\'s color, a statement and the items of a list on the page, a quote on the letters\' color.');
+    has('Without a brand color the letters\' color takes its place, so in black and white the cover is black.');
+    has('No field is light then but one in the brand\'s color, or under a see-through drawing in dark lines, which the result names:');
+    has('Beside a `theme` it is not of it becomes the color of the words, and the result says so.');
+    has('The result names a `color` that is on no slide, with what puts it there.');
     const [{ args }] = callsOf(colors);
-    const { theme, color } = args;
-    assert.equal(theme, 'dark');
-    const [, those] = /\n {2}This holds for an? (.+)\. A quote is dark with that `color` and no `theme`, and a number always has a light half\./.exec(colors) ?? assert.fail(colors);
-    const names = those.split(/, | and /).map(name => name.replace(/^an? /, ''));
-    assert.deepEqual(names, ['cover', 'end', 'statement', 'list', 'comparison']);
-    for (const name of names) assert.ok(fields(name, { theme, color }).every(isDark), `${name}: ${fields(name, { theme, color })}`);
-    assert.ok(fields('quote', { color }).every(isDark) && !fields('quote', { theme, color }).every(isDark));
-    for (const look of [{ color }, { theme, color }, { theme }, {}, teal]) assert.ok(!fields('number', look).every(isDark), JSON.stringify(look));
+    assert.deepEqual([args.theme, 'color' in args, 'ground' in args], ['dark', false, false]);
     assert.doesNotMatch(topic, /black on white/);
   }
   const words = name => tool.params[name].description;
-  assert.match(words('theme'), /Without a brand color dark alone gives a cover, an end and a number a light field: give a dark color too for one that is dark throughout\.$/);
-  assert.match(words('ground'), /Statements and the items of a list stand on it, but covers, ends and numbers on color, or without one on ink\.$/);
-  assert.match(words('color'), /Covers, ends, numbers and the head of a list stand on it\. One that is nearly the ground's is not used\.$/);
+  assert.match(words('theme'), /Give it whenever the user says one of the two, also for a brand whose own page is dark: only slides asked to be dark have no light field but one in the brand's color, /);
+  assert.match(words('ground'), /Statements and the items of a list stand on it, but covers, ends and numbers on color, or without one on ink\. Beside a theme it is not of it becomes the color of the words: give one of the two\.$/);
+  assert.match(words('color'), /Covers, ends, numbers and the head of a list stand on it\. One that ends up on no slide is named in the result, with what helps\. For dark slides give theme, for a page in one color ground\.$/);
+  assert.match(words('ink'), /is refused, or becomes the page where theme asks for another page than the brand's\.$/);
   for (const text of [tool.params.brand.description, tool.params.brand.hostedDescription]) assert.match(text, / Default: black and white in /);
 });
 

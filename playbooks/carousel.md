@@ -110,19 +110,18 @@ make_carousel {"outline": "# Find the leak\n\n# It sits under the sink\n![A sens
 
 ## The colors
 
-A slide has flat fields in three colors: the ground, the letters' and the brand's, by hand `ground`, `ink` and `color`. A cover, an end, the figure of a number and the head of a list stand on the brand's color, a statement and the items of a list on the ground, a quote on the letters' color.
+A slide has flat fields in three colors: the page, the letters' and the brand's, by hand `ground`, `ink` and `color`. A cover, an end, the figure of a number and the head of a list stand on the brand's color, a statement and the items of a list on the page, a quote on the letters' color. Without a brand color the letters' color takes its place, so in black and white the cover is black.
 
-- Without a brand color the letters' color takes its place, and a quote stands on a tone near the ground. So in black and white the cover is black, and `theme` dark alone, which swaps the ground and the letters, makes it white.
-- For a card that is dark throughout give a second dark tone as `color` too:
+- For dark slides give `theme` dark, also for a brand whose own page is dark, and never a dark `color`. No field is light then but one in the brand's color, or under a see-through drawing in dark lines, which the result names:
 ```call
-make_carousel {"outline": "# Few things, done well\ntidewell.example", "theme": "dark", "color": "#444444"}
+make_carousel {"outline": "# Few things, done well\ntidewell.example", "theme": "dark"}
 ```
-  This holds for a cover, an end, a statement, a list and a comparison. A quote is dark with that `color` and no `theme`, and a number always has a light half.
-- A `color` that is nearly the ground's is not used.
+- For the page in a color of the user's give `ground` alone. Beside a `theme` it is not of it becomes the color of the words, and the result says so.
+- The result names a `color` that is on no slide, with what puts it there.
 
 ## Every other parameter
 
-- `shape`: {bounds:make_carousel.shape}. `theme`: light or dark, whatever the brand's page is.
+- `shape`: {bounds:make_carousel.shape}. `theme`: whenever the user says light or dark.
 - `color`, `ground`, `ink`, `logo`, `font`: only when the user asks, as the brand kit has them.
 - `sign`: a handle or an address for the foot of every slide, at most {fact:easycarouselkit.sign_letters} letters. "none" takes away that of an earlier carousel, but no handle in the outline's own words.
 - `lang`: give it whenever you know it.
@@ -148,13 +147,13 @@ make_carousel {"carousel": "job:<job_id>/carousel.json", "for": ["tiktok"]}
 <!-- end -->
 
 - To change one slide, give the whole outline again as `outline`, every slide in it; its earlier pictures need no `pictures`. `source/outline.md` of the earlier one has the words as they were.
-- To change a picture, give the new one in `pictures`, under the name the outline has. For another name give the outline too, with that name in it: else it is not used.
+- To change a picture, give the new one in `pictures`, under the name the outline has. For another name give the outline too, with that name in it: else it is on no slide, and the result says so.
 - A new `brand` takes the place of the old one with its fonts and logo, and the colors given by hand go too.
 <!-- local -->
-- The kit's own last line starts such a change by its script: call `make_carousel` in place of it. Its `out` is `out_dir` here.
+- The kit's own last line is such a call: its `out` is `out_dir` here.
 <!-- end -->
 <!-- hosted -->
-- The kit's own last line starts such a change by its script and names folders of the server: call `make_carousel` in place of it, with job:<job_id>/carousel.json. Its `out` is no parameter here.
+- The kit's own last line is such a call with folders of the server in it: give job:<job_id>/carousel.json as `carousel`, and no `out`.
 <!-- end -->
 
 ## When something goes wrong
@@ -162,9 +161,9 @@ make_carousel {"carousel": "job:<job_id>/carousel.json", "for": ["tiktok"]}
 All faults of form come in one answer, each with its slide and its line, and nothing is saved; once those are mended, one names every slide whose words do not fit. Mend all of it, then call again.
 
 - "too many, from": the words from there on do not fit at the smallest size. Shorten the slide with the user's meaning kept, or make two of it. "is the most" says the same of lines and items.
-- "The whole text is one slide": no line begins with `# `, or more than two `## ` stand under one. For a card that is meant as one slide pass over it, and mend what follows.
+- "The whole text is one slide": no line begins with `# `, or more than two `## ` stand under one.
 - "is not loaded from an address": the outline has a picture's address. Write its file's name there, and give the picture in `pictures`.
-- "give the folder it lies in as pictures": a picture is not where it was looked for. Give it in `pictures`.
+- "give the folder it lies in as pictures": a picture is not where it was looked for. Give it in `pictures`. Files under other names stand for the outline's in its order, one for each: the message counts both.
 - "is cut off or no picture Chrome can draw", "a HEIC photo": ask for it as JPEG or PNG.
 - "no font here has the": no font has the letters of that script or sign. Give `fonts` a font kit that has them, or take the sign out.
 - "reads at <ratio>, and words need": `ink` cannot be read on `ground`. Take a darker or a lighter one.
