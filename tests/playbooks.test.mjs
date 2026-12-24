@@ -6851,7 +6851,7 @@ test('jobs-and-files says locally what to do when something else took the place 
   const local = await readTopics({}, ['jobs-and-files']);
   const listing = sections(local).find(section => section.heading === 'Listing, cancelling and running several jobs').text.split('\n');
   assert.ok(listing.includes(line), 'the local topic');
-  assert.ok(listing.some(each => each.endsWith(' A kit killed before it could tidy up can leave a hidden folder there, which a later run there removes.')), 'a killed run\'s folder');
+  assert.ok(listing.some(each => each.endsWith(' A kit killed before it could tidy up can leave a hidden folder in its folder, which a later run there removes.')), 'a killed run\'s folder');
   // musicfit has words of its own for a file that is not the run's in its hidden folder, which say nothing of what to do.
   const came = 'a file that is not this run\'s came to its hidden folder';
   assert.ok(knownError(came, corpusOf(code.kits.musicfit, definitions)), `musicfit does not say "${came}"`);
