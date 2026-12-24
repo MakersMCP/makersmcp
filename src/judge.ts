@@ -14,10 +14,11 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { MessageChannel, Worker } from 'node:worker_threads';
+import { MessageChannel, type Worker } from 'node:worker_threads';
 import type { KitDefinition, ToolDefinition } from './kits.js';
 import { shownGiven, shownRefusal } from './quoted.js';
 import { flagWords, inParameterWords } from './texts.js';
+import { startThread } from './thread.js';
 
 /** How long a kit has to judge a call, in milliseconds, counted from when its own judgement starts, after any wait for one. */
 export const JUDGE_MS = 2000;
@@ -42,12 +43,6 @@ const MEMORY_EVERY_MS = 10;
 
 /** The most UTF-16 code units of a kit's refusal makersmcp hands on: the worker cuts a longer one there, with ... after it. */
 export const REFUSAL_MOST = 4096;
-
-/**
- * The settings Node's own loader reads as a thread starts, by which it finds the packages a package manager keeps in a store of its
- * own, as Yarn's PnP hooks it through NODE_OPTIONS.
- */
-const LOADER_SETTINGS = ['NODE_OPTIONS', 'NODE_PATH'];
 
 /** The resources a kit's judgement may take: a heap and a stack far past what a call's parameters need. */
 const LIMITS = { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32, codeRangeSizeMb: 64, stackSizeMb: 4 };
@@ -193,35 +188,15 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
     };
     const unjudged = (why: JudgementEnd) => end(unjudgedWords(kit.kit), why);
     const before = process.memoryUsage.rss();
-    const start = (env?: Record<string, string | undefined>) => new Worker(new URL('./judge-worker.js', import.meta.url), {
-      workerData: { script, line: JSON.stringify(line), port: port2, most: REFUSAL_MOST },
-      transferList: [port2],
-      resourceLimits: LIMITS,
-      // A plain Node, as a kit's own run is: no option of makersmcp's own process, as one that reads its code from the command
-      // line, which no worker can start with.
-      execArgv: [],
-      env,
-      // What the kit's code writes on stdout or stderr goes to the worker's own streams, read and dropped here, never to the
-      // process's, which are the MCP channel of a stdio server. A write to file descriptor 1 itself would get there, and a wait
-      // outside JavaScript, as for a program, would hold terminate() until it ends: tests/kits.mjs holds that no kit's load
-      // or build writes, reads or starts anything (the purity fixture).
-      stdout: true,
-      stderr: true,
-    });
     try {
-      try {
-        // None of this process's settings, which in a service's hold its keys: Node's loader has its two as the thread starts, and
-        // the worker takes them out before any code of the kit's runs.
-        worker = start(Object.fromEntries(LOADER_SETTINGS.flatMap(name => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))));
-      } catch (error) {
-        // Node 22.0 to 22.4 refuse a thread a given NODE_OPTIONS that holds an option for the whole process, as --use-openssl-ca,
-        // though this process runs with it; 22.5 and later take the process's own. They refuse it before anything is handed over,
-        // port2 too. With no settings given, Node hands the thread a copy of all of them and refuses none, so it is started once more
-        // so, and the worker takes each of them out the same way. Those Nodes read that NODE_OPTIONS up to such an option, so a hook of
-        // the loader in front of it is there for the kit's modules, and one behind it is not.
-        if (!isRecord(error) || error.code !== 'ERR_WORKER_INVALID_EXEC_ARGV') throw error;
-        worker = start();
-      }
+      // What the kit's code writes on stdout or stderr reaches no stream of the process's (startThread). A write to file descriptor 1
+      // itself would get there, and a wait outside JavaScript, as for a program, would hold terminate() until it ends: tests/kits.mjs
+      // holds that no kit's load or build writes, reads or starts anything (the purity fixture).
+      worker = startThread(new URL('./judge-worker.js', import.meta.url), {
+        workerData: { script, line: JSON.stringify(line), port: port2, most: REFUSAL_MOST },
+        transferList: [port2],
+        resourceLimits: LIMITS,
+      });
     } catch {
       port1.close();
       port2.close();
@@ -232,8 +207,6 @@ function judge(script: string, kit: KitDefinition, tool: ToolDefinition, line: R
     worker.once('exit', () => {
       live -= 1;
     });
-    worker.stdout.resume();
-    worker.stderr.resume();
     timer = setTimeout(() => {
       if (options.where === 'hosted') {
         unjudged('time');

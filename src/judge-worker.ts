@@ -19,7 +19,7 @@ const data = workerData as { script: string; line: string; port?: MessagePort; m
 const port = data.port!;
 delete data.port;
 port.on('message', () => {});
-// The thread's settings are the loader's alone (LOADER_SETTINGS in judge.ts), or a copy of all of the process's on a Node that refuses
+// The thread's settings are the loader's alone (LOADER_SETTINGS in thread.ts), or a copy of all of the process's on a Node that refuses
 // it those, and the loader has read its own by now, so the kit's code finds none.
 for (const name of Object.keys(process.env)) delete process.env[name];
 const post = (answer: Record<string, unknown>) => port.postMessage(answer);
