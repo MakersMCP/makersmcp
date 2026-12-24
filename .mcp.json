@@ -2,7 +2,7 @@
   "mcpServers": {
     "makersmcp": {
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.13"]
+      "args": ["-y", "makersmcp@0.3.0"]
     }
   }
 }

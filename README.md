@@ -28,14 +28,14 @@ If you want the easy way, the hosted MakersMCP at `https://mcp.makersmcp.com/v1`
 
 ## Set it up
 
-On your own machine, you need Node 22 or newer, and Chrome, Chromium, Edge or Brave for every kit but musicfit, reframekit, voiceoverfit and easysfxkit: makersmcp hands each kit the one it finds, or the one `CHROME_PATH` names. Demo videos, launch films and launch pictures, video checks, music, reframed videos, captions, voiceovers and sound effects also need ffmpeg 4.4 or newer, which comes with ffprobe. Launch films need an ffmpeg built with libx264, and reframekit's tools one built with `--enable-gpl`, as Homebrew's and Ubuntu's are. Every setup runs `npx -y makersmcp@0.2.13`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
+On your own machine, you need Node 22 or newer, and Chrome, Chromium, Edge or Brave for every kit but musicfit, reframekit, voiceoverfit and easysfxkit: makersmcp hands each kit the one it finds, or the one `CHROME_PATH` names. Demo videos, launch films and launch pictures, video checks, music, reframed videos, captions, voiceovers and sound effects also need ffmpeg 4.4 or newer, which comes with ffprobe. Launch films need an ffmpeg built with libx264, and reframekit's tools one built with `--enable-gpl`, as Homebrew's and Ubuntu's are. Every setup runs `npx -y makersmcp@0.3.0`: keep the version in it, since `npx` can otherwise go on using an older copy it cached.
 
 Then ask your agent for what you need, like "make a launch film for linear.app" or "get the brand kit and the fonts of stripe.com".
 
 ### Claude Code
 
 ```bash
-claude mcp add makersmcp -- npx -y makersmcp@0.2.13
+claude mcp add makersmcp -- npx -y makersmcp@0.3.0
 ```
 
 Check it with `claude mcp get makersmcp`, or `/mcp` inside Claude Code. Or add it as a plugin from this repository, which runs the same server:
@@ -55,7 +55,7 @@ Add this to `claude_desktop_config.json`, then quit Claude Desktop fully and ope
     "makersmcp": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.13"]
+      "args": ["-y", "makersmcp@0.3.0"]
     }
   }
 }
@@ -72,7 +72,7 @@ Open the command palette (Cmd+Shift+P, or Ctrl+Shift+P on Windows and Linux), ru
   "mcpServers": {
     "makersmcp": {
       "command": "npx",
-      "args": ["-y", "makersmcp@0.2.13"]
+      "args": ["-y", "makersmcp@0.3.0"]
     }
   }
 }
@@ -81,13 +81,13 @@ Open the command palette (Cmd+Shift+P, or Ctrl+Shift+P on Windows and Linux), ru
 ### VS Code
 
 ```bash
-code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.2.13"]}'
+code --add-mcp '{"name":"makersmcp","command":"npx","args":["-y","makersmcp@0.3.0"]}'
 ```
 
 ### Codex
 
 ```bash
-codex mcp add makersmcp -- npx -y makersmcp@0.2.13
+codex mcp add makersmcp -- npx -y makersmcp@0.3.0
 ```
 
 Or add it as a plugin from this repository, which runs the same server:
@@ -111,7 +111,7 @@ Add it under `mcp.servers` in your OpenClaw config:
     "servers": {
       "makersmcp": {
         "command": "npx",
-        "args": ["-y", "makersmcp@0.2.13"]
+        "args": ["-y", "makersmcp@0.3.0"]
       }
     }
   }
@@ -128,13 +128,13 @@ Add it under `mcp_servers` in `~/.hermes/config.yaml`, then run `/reload-mcp`:
 mcp_servers:
   makersmcp:
     command: "npx"
-    args: ["-y", "makersmcp@0.2.13"]
+    args: ["-y", "makersmcp@0.3.0"]
     timeout: 60
 ```
 
 ### Other clients
 
-Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.2.13`. One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`.
+Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.3.0`. One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`.
 
 ### Run it from source
 
@@ -152,12 +152,12 @@ In any setup above, use `node` as the command and the full path of `dist/index.j
 On your own machine, every kit is on unless you say otherwise. To give your agent fewer tools, name the kits you use:
 
 ```bash
-npx -y makersmcp@0.2.13                                   # every kit
-npx -y makersmcp@0.2.13 --kits all                        # every kit, the same
-npx -y makersmcp@0.2.13 --kits easybrandkit,launch-film   # only these two
+npx -y makersmcp@0.3.0                                   # every kit
+npx -y makersmcp@0.3.0 --kits all                        # every kit, the same
+npx -y makersmcp@0.3.0 --kits easybrandkit,launch-film   # only these two
 ```
 
-In a client's settings, the same goes at the end of `args`, like `["-y", "makersmcp@0.2.13", "--kits", "easybrandkit,launch-film"]`.
+In a client's settings, the same goes at the end of `args`, like `["-y", "makersmcp@0.3.0", "--kits", "easybrandkit,launch-film"]`.
 
 ## Where the files go
 
@@ -173,7 +173,7 @@ A long job, like rendering a film, keeps going after the tool returns. The tool 
 
 These are for makersmcp on your own machine.
 
-- The tools don't appear: check that `node --version` says 22 or newer, then restart the client. `npx -y makersmcp@0.2.13 --check` lists what makersmcp found.
+- The tools don't appear: check that `node --version` says 22 or newer, then restart the client. `npx -y makersmcp@0.3.0 --check` lists what makersmcp found.
 - A kit's tools are missing: `--check` says why. Every kit comes with makersmcp, so look at `--kits` and `--kit-path`, and from source run `npm install` again after a pull.
 - A kit can't find Chrome, ffmpeg or ffprobe: set `CHROME_PATH` and `FFMPEG_PATH` in the server's `env`, and `FFPROBE_PATH` for an ffprobe that is not beside that ffmpeg. makersmcp gives them to every kit, to launch-film as `LAUNCH_FILM_CHROME`, `LAUNCH_FILM_FFMPEG` and `LAUNCH_FILM_FFPROBE` too, with the ffprobe beside that ffmpeg when no `FFPROBE_PATH` is set. Without them, it gives each kit the Chrome, the ffmpeg and the ffprobe `--check` shows. A setting names a program by a whole path or a name on PATH, like `ffmpeg`, which makersmcp looks up in PATH's absolute folders alone, never in `.` or an empty or relative entry, which stand for the folder a program starts in, and hands the kits by its whole path; a relative path, like `bin/chromium`, starts no tool that reads it, with `--check`'s line for it, as the folder a program starts in would read it. `--check` also names a setting that leads to no program, and until it is fixed makersmcp starts no tool that reads a program from it.
 - A long job meets the client's time limit: no call waits longer than `wait_seconds`, 45 by default, counted from the start of the call. A job still running then comes back with its job ID and a Next line that names `wait_for_job`, and the agent should call that, never the first tool again, which would start a second job. A call the client gave up on is still covered: the same call again within 10 minutes continues its job, and says so, instead of starting another. Where a client lets you set a tool timeout, keep it above 45 seconds.
