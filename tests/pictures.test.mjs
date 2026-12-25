@@ -214,20 +214,30 @@ test('a thread that hangs is stopped at its time and what it made stays, and the
 });
 
 test('the pictures that wait for the one thread are held to 128 MB of all jobs, and a job past it names its own without waiting', async () => {
-  await withFolder({ 'sheet.png': flat(60, 40) }, async ({ from, baseDir }) => {
-    const worker = new URL('./fixtures/hanging-thread.mjs', import.meta.url);
+  await withFolder({ 'sheet.png': flat(60, 40) }, async ({ root, from, baseDir }) => {
+    const worker = new URL('./fixtures/waiting-thread.mjs', import.meta.url);
     const { backend, run } = backendIn(baseDir);
     assert.equal(HELD_MOST, 128 * 1024 * 1024);
     assert.equal(picturesRoom(), READ_TOGETHER, 'as much as one job reads, while nobody waits');
-    // Four jobs of as much as one may read, behind a thread that never answers.
-    const waiting = Array.from({ length: 4 }, () => makeCopies(['a.png', 'b.png'].map(name => given(name, new Uint8Array(READ_TOGETHER / 2))), { worker, ms: 1500 }));
-    assert.equal(picturesRoom(), 0);
-    const at = Date.now();
-    const past = await run({ from });
-    assert.deepEqual([past.status, past.pictures, past.left], ['done', undefined, ['sheet.png']]);
-    assert.ok(Date.now() - at < 4000, 'it does not wait for the four');
-    assert.equal(picturesRoom() < READ_TOGETHER * 3, true);
-    await Promise.all(waiting);
+    // Four jobs of as much as one may read, behind a thread that ends when the test says so.
+    const go = path.join(root, 'go');
+    const half = () => {
+      const bytes = new Uint8Array(READ_TOGETHER / 2);
+      bytes.set(Buffer.from(go));
+      return bytes;
+    };
+    let ended = 0;
+    const waiting = Array.from({ length: 4 }, () => makeCopies([given('a.png', half()), given('b.png', half())], { worker, ms: 60_000 }).then(() => { ended += 1; }));
+    try {
+      assert.equal(picturesRoom(), 0);
+      const past = await run({ from });
+      assert.deepEqual([past.status, past.pictures, past.left], ['done', undefined, ['sheet.png']]);
+      assert.equal(ended, 0, 'it does not wait for the four');
+      assert.equal(picturesRoom(), 0);
+    } finally {
+      writeFileSync(go, '');
+      await Promise.all(waiting);
+    }
     assert.equal(picturesRoom(), READ_TOGETHER, 'all of it is free again');
     assert.deepEqual(names(await run({ from })), ['sheet.png']);
     backend.close();
