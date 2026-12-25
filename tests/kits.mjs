@@ -1409,6 +1409,8 @@ function settingsStandIn(folder) {
   const [store, packages, hook] = ['store.cjs', 'packages', 'hook.cjs'].map(name => path.join(folder, name));
   mkdirSync(path.join(packages, 'by-node-path'), { recursive: true });
   writeFileSync(store, "module.exports = 'by a hook';\n");
+  // A package.json of its own, or a temporary folder inside a package of ES modules has Node read the file below as one.
+  writeFileSync(path.join(packages, 'by-node-path', 'package.json'), JSON.stringify({ name: 'by-node-path', private: true }));
   writeFileSync(path.join(packages, 'by-node-path', 'index.js'), "module.exports = 'by NODE_PATH';\n");
   writeFileSync(hook, `globalThis.given = Object.keys(process.env).sort().join(' and ');\nconst Module = require('node:module');\nconst find = Module._resolveFilename;\nModule._resolveFilename = function (request, ...rest) { return request === 'by-a-hook' ? ${JSON.stringify(store)} : find.call(this, request, ...rest); };\n`);
   return { script, kit, env: { ...process.env, MAKERSMCP_TEST_KEY: 'a key', NODE_PATH: packages, NODE_OPTIONS: `--require ${JSON.stringify(hook)}` } };
