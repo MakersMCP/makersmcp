@@ -2,7 +2,8 @@
 // A kit for the tests that takes a list of files in an order and saves only in a folder that is new or empty, as a kit of slides
 // does. It takes its call as one JSON object on its stdin, writes the object to LIST.json in the folder its out names, with the name
 // of each file by its place, and its summary on stdout. The name of a file given picks what happens: fails is a file the kit cannot
-// read, named by its path; slow runs until a file named slow.go is in the folder it runs in; any other is a run that ends well.
+// read, named by its path; slow runs until a file named slow.go is in the folder it runs in; flawed ends with 1 once its files are
+// written, as a check that finds something does; any other is a run that ends well.
 const fs = require("fs");
 const path = require("path");
 
@@ -26,7 +27,7 @@ process.stdin.on("end", () => {
     fs.mkdirSync(object.out, { recursive: true });
     fs.writeFileSync(path.join(object.out, "LIST.json"), `${JSON.stringify({ object, names: files.map((file) => path.basename(file)) }, null, 2)}\n`);
     process.stdout.write(`Saved ${files.length} files to ${object.out}\n`);
-    process.exit(0);
+    process.exit(files.some((file) => /flawed/.test(path.basename(file))) ? 1 : 0);
   };
   if (!files.some((file) => /slow/.test(path.basename(file)))) {
     finish();

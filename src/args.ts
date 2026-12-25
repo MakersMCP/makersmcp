@@ -1754,7 +1754,7 @@ export function buildCommand(
       // outside.
       // For a tool that takes the next free name (out.free) the longest it may take is judged, so whether a call may start never
       // rests on how many folders are there.
-      const next = tool.out.free === true && wantedDir === undefined;
+      const next = Boolean(tool.out.free) && wantedDir === undefined;
       const first = wantedDir !== undefined ? resolvedPath(baseDir, wantedDir, linked) : path.resolve(baseDir, named!);
       const wanted = next ? `${first}-${MOST_FREE}` : first;
       const size = Buffer.byteLength(wanted, 'utf8');

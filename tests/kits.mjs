@@ -138,8 +138,9 @@ test('every number has its bounds, and every address an example with https://', 
 
 test('every tool that writes says it is destructive, as each deletes or replaces what an earlier run left in its folder, but one that saves only in a new or an empty folder', () => {
   // In MCP a tool that is not destructive only adds. An ownOnly tool replaces the earlier run once it has ended well, a tool with
-  // replaces deletes those folders, and every other tool that writes saves its files over an earlier run's, but one with out.free,
-  // which saves only in a folder that is new or empty (tests/lists.test.mjs has a kit of such a tool).
+  // replaces deletes those folders, and every other tool that writes saves its files over an earlier run's, but one with out.free
+  // true, which saves only in a folder that is new or empty (tests/lists.test.mjs has a kit of such a tool). One with out.free "own"
+  // replaces an earlier run of its own where out_dir names its folder.
   const listkit = JSON.parse(readFileSync(new URL('./fixtures/listkit.json', import.meta.url), 'utf8'));
   for (const kit of [...kits, listkit]) {
     for (const tool of kit.tools) {

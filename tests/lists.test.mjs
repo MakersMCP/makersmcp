@@ -301,13 +301,19 @@ test('a kit file with a list of files or a free folder is held to what they need
     [tool => { tool.next = { done: ['Look at {input:photos}.'] }; }, /list_make\.next\.done: \{input:photos\} is one file's path, and photos takes a list of files/],
     [tool => { tool.refuses = ['could not lay {photos} on {pictures}']; }, /list_make\.refuses: .* names the files of two lists/],
     [tool => { delete tool.out.free; tool.destructive = true; tool.out.runsOf = 'photos'; }, /list_make: out\.runsOf names the parameter/],
-    [tool => { tool.out.free = 'yes'; }, /list_make: out\.free is true or false/],
+    [tool => { tool.out.free = 'yes'; }, /list_make: out\.free is true, false or "own"/],
     [tool => { tool.out.ownOnly = true; }, /list_make: out\.free is for a tool/],
     [tool => { tool.out.runFiles = ['LIST.json']; }, /list_make: out\.free is for a tool/],
-    [tool => { tool.destructive = true; }, /list_make: out\.free is for a tool/],
+    [tool => { tool.destructive = true; }, /list_make: out\.free true is for a kit that replaces nothing/],
+    [tool => { tool.out.free = 'own'; }, /list_make: out\.free "own" is for a kit that replaces an earlier run of its own/],
+    [tool => { tool.out.free = 'own'; tool.destructive = true; tool.out.ownOnly = true; }, /list_make: out\.free is for a tool/],
     [(tool, kit) => { delete kit.input; delete kit.paramsSince; for (const each of kit.tools) { each.args = [each.stdin.command]; delete each.stdin; } }, /list_make\.photos: a paths is for a kit whose input is params/],
   ];
   for (const [change, words] of cases) assert.throws(broken(change), words, `${words}`);
+  // A kit that replaces an earlier run of its own where it is given that run's folder, and a check that keeps its files.
+  assert.doesNotThrow(broken(tool => { tool.out.free = 'own'; tool.destructive = true; }));
+  assert.doesNotThrow(broken(tool => { tool.check = true; tool.report = 'LIST.json'; }));
+  assert.doesNotThrow(broken(tool => { tool.out.free = 'own'; tool.destructive = true; tool.check = true; tool.report = 'LIST.json'; }));
 });
 
 test('without out_dir a run gets the first free name, and leaves files, links and folders that hold something as they are', { skip: notPosix }, async () => {
@@ -456,6 +462,46 @@ test('a tool with a free folder says so in out_dir, is not destructive, and host
     assert.equal(hosted.find(each => each.name === 'list_make').inputSchema.properties.out_dir, undefined);
     const result = await withClient({ backend }, client => client.callTool({ name: 'list_make', arguments: { photos: ['https://example.com/1.jpg'] } }));
     assert.doesNotMatch(text(result), /was there already/);
+  });
+});
+
+test('a tool that replaces an earlier run of its own takes the next free name all the same, and says in out_dir which folder it takes', { skip: notPosix }, async () => {
+  const own = structuredClone(definition);
+  own.tools[0].out.free = 'own';
+  own.tools[0].destructive = true;
+  await withFolder(async ({ baseDir, at }) => {
+    const folder = input => {
+      const built = build(own.tools[0], { photos: ['1.jpg'], ...input }, baseDir);
+      return [built.folder, built.skipped];
+    };
+    assert.deepEqual(folder(), [at('listkit'), undefined]);
+    // Without out_dir nothing is replaced, whatever the folder holds: that run is an earlier one of the tool's own here.
+    mkdirSync(at('listkit'));
+    writeFileSync(at('listkit/LIST.json'), '{}');
+    assert.deepEqual(folder(), [at('listkit-2'), { folder: at('listkit') }]);
+    // A folder given is the kit's to take or to refuse.
+    assert.deepEqual(folder({ out_dir: 'listkit' }), [at('listkit'), undefined]);
+    const tools = await withClient({ outDir: baseDir, definitions: [own, fakekit] }, async client => (await client.listTools()).tools);
+    const tool = tools.find(each => each.name === 'list_make');
+    assert.equal(tool.inputSchema.properties.out_dir.description,
+      `Folder to save into, absolute or relative to ${baseDir}. Default: listkit, or listkit-2 and on where that is there. A folder given must be new, empty or an earlier run of this tool, which the new one replaces once it has ended well.`);
+    assert.equal(tool.annotations.destructiveHint, true);
+  });
+});
+
+test('a check with a folder of its own for each run that fails keeps its files and names the one it left alone', { skip: notPosix }, async () => {
+  const checked = structuredClone(definition);
+  Object.assign(checked.tools[0], { check: true, report: 'LIST.json' });
+  await withFolder(async ({ baseDir, at }) => {
+    writeFileSync(at('flawed.jpg'), 'x');
+    await withClient({ outDir: baseDir, definitions: [checked, fakekit] }, async client => {
+      const run = async args => text(await client.callTool({ name: 'list_make', arguments: args }));
+      assert.match(await run({ photos: ['1.jpg'] }), /passed/);
+      const failed = await run({ photos: ['flawed.jpg'] });
+      assert.match(failed, /failed the check|check failed/i);
+      assert(failed.includes(`Folder: ${at('listkit-2')}\n\nlistkit was there already and stays as it is, so this run has a folder of its own.`), failed);
+      assert(existsSync(at('listkit-2/LIST.json')));
+    });
   });
 });
 

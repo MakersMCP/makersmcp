@@ -243,12 +243,14 @@ export interface OutDefinition {
   ownOnly?: boolean;
   /**
    * Where a call gives no out_dir and something is at `name` already, the run takes the next free name, name-2 to name-99
-   * (buildCommand), for a kit that saves only in a folder that is new or empty and so replaces nothing. A folder given by
-   * out_dir stays as given, and the kit's own refusal holds there. A folder that holds only what a system leaves in one it shows
+   * (buildCommand). true is for a kit that saves only in a folder that is new or empty and so replaces nothing: such a tool is not
+   * destructive. "own" is for a kit that also takes a folder with an earlier run of its own, which the new one replaces once it is
+   * whole: only a call whose out_dir names that folder replaces anything, and such a tool is destructive. Either way a folder given
+   * by out_dir stays as given, and the kit's own refusal holds there. A folder that holds only what a system leaves in one it shows
    * (.DS_Store, Thumbs.db, desktop.ini) is taken as empty, so such a kit takes it so too. Not beside ownOnly, runsOf, runFiles,
-   * replaces or otherwise, and such a tool is not destructive.
+   * replaces or otherwise.
    */
-  free?: boolean;
+  free?: boolean | 'own';
   /**
    * The parameter whose file the folder's runs are of, like video for reframekit: the kit starts
    * only in a folder that is empty or holds an earlier run of any of its tools for that same file,
@@ -1035,11 +1037,14 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       fail(`${tool.name}: out.ownOnly is true or false, for a tool whose folder the agent gives with out.flag`);
     }
     if (tool.out?.free !== undefined) {
-      if (typeof tool.out.free !== 'boolean') fail(`${tool.name}: out.free is true or false`);
-      if (tool.out.free && (!tool.out.flag || tool.out.ownOnly || tool.out.runsOf !== undefined || tool.out.runFiles !== undefined || tool.out.replaces !== undefined
-        || tool.out.otherwise !== undefined || tool.destructive || tool.check)) {
-        fail(`${tool.name}: out.free is for a tool whose folder the agent gives with out.flag and whose kit saves only in a new or an empty folder, so it goes with no ownOnly, runsOf, runFiles, replaces, otherwise or destructive, and is no check`);
+      const { free } = tool.out;
+      if (typeof free !== 'boolean' && free !== 'own') fail(`${tool.name}: out.free is true, false or "own"`);
+      if (free && (!tool.out.flag || tool.out.ownOnly || tool.out.runsOf !== undefined || tool.out.runFiles !== undefined || tool.out.replaces !== undefined
+        || tool.out.otherwise !== undefined)) {
+        fail(`${tool.name}: out.free is for a tool whose folder the agent gives with out.flag and whose runs get a folder each, so it goes with no ownOnly, runsOf, runFiles, replaces or otherwise`);
       }
+      if (free === true && tool.destructive) fail(`${tool.name}: out.free true is for a kit that replaces nothing, as it saves only in a new or an empty folder, so the tool is not destructive`);
+      if (free === 'own' && !tool.destructive) fail(`${tool.name}: out.free "own" is for a kit that replaces an earlier run of its own in the folder it is given, so the tool is destructive`);
     }
     // A folder's name comes from one file, never from a list of them.
     for (const key of ['name', 'otherwise'] as const) {

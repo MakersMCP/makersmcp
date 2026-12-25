@@ -271,11 +271,13 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
   }
   for (const [, name] of out.name.matchAll(/\{stem:(\w+)\}/g)) parts.push(`<${name}-name> is the name of ${name} without its extension`);
   for (const [, name] of out.name.matchAll(/\{dir:(\w+)\}/g)) parts.push(`<${name}-folder> is the folder ${name} is in`);
-  // A kit that takes only a new or an empty folder replaces nothing, and makersmcp gives it the next free name (out.free).
+  // makersmcp gives a run of such a kit the next free name (out.free), so without out_dir it replaces nothing.
   const next = out.free ? `, or ${templateInWords(out.name)}-2 and on where that is there` : '';
   let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${next}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
   // The screenshot kit tells its screenshots and its demos apart, so the earlier run is this tool's.
-  if (out.free) {
+  if (out.free === 'own') {
+    help += ' A folder given must be new, empty or an earlier run of this tool, which the new one replaces once it has ended well.';
+  } else if (out.free) {
     help += ' A folder given must be new or empty.';
   } else if (out.ownOnly) {
     // These kits put a run's files in place of the earlier run's once it has ended well, and take no other folder.
