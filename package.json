@@ -67,14 +67,14 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "easybrandkit": "^0.5.2",
-    "easycaptionkit": "^0.2.4",
-    "easycarouselkit": "^0.1.1",
+    "easycaptionkit": "^0.2.5",
+    "easycarouselkit": "^0.1.2",
     "easyfontkit": "^0.2.5",
     "easyscreenshotkit": "^0.2.2",
     "easysfxkit": "^0.1.1",
-    "launch-film": "^0.4.3",
+    "launch-film": "^0.4.4",
     "musicfit": "^0.3.7",
-    "reframekit": "^0.3.3",
+    "reframekit": "^0.3.4",
     "voiceoverfit": "^0.2.8",
     "zod": "^4.6.7"
   },

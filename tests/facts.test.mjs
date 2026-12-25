@@ -293,6 +293,8 @@ const READERS = [
   }],
   ['easycarouselkit', /^place_slides\.\w+$/, ({ dir, key }) => carouselLib(dir, 'places').PLACES.get(key.split('.')[1]).slides.most],
   ['easycarouselkit', /^svg_mib$/, ({ read }) => stated(read(`${CAROUSEL}/pictures.js`), /^const SVG_MOST = (\d+) \* 1048576;$/m, 'pictures.js')],
+  // What the pictures of one call may hold together as they are made ready, and those that are .svg.
+  ['easycarouselkit', /^(?:svg_)?together_mib$/, ({ read, key }) => stated(read(`${CAROUSEL}/pictures.js`), { together_mib: /^const TOGETHER_MOST = (\d+) \* 1048576;$/m, svg_together_mib: /^const SVG_TOGETHER_MOST = (\d+) \* 1048576;$/m }[key], 'pictures.js')],
   ['easycarouselkit', /^sheet_slides(?:_upright)?$/, ({ read, key }) => stated(read(`${CAROUSEL}/draw.js`), { sheet_slides: /const most = shape === "9:16" \? \d+ : (\d+);/, sheet_slides_upright: /const most = shape === "9:16" \? (\d+) : \d+;/ }[key], 'draw.js')],
   ['easycarouselkit', /^picture_mib$/, ({ read }) => stated(read(`${CAROUSEL}/pictures.js`), /^const BYTES_MOST = (\d+) \* 1048576;$/m, 'pictures.js')],
   ['easycarouselkit', /^picture_mpx$/, ({ read }) => stated(read(`${CAROUSEL}/picturefile.js`), /^const PIXELS_MOST = (\d+)_000_000;$/m, 'picturefile.js')],
@@ -386,7 +388,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['easyfontkit', ['late_timeout', 'free_matches', 'run_seconds']],
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'focus_max', 'looks_max', 'limits_read']],
     ['easysfxkit', ['add_max', 'keys_max', 'keys_a_second', 'stretches_max', 'pictures_max', 'changes_max', 'look_before', 'look_after', 'cut_after_click', 'sounds_max', 'seconds_min', 'seconds_max']],
-    ['easycarouselkit', ['slides_max', 'pictures_max', 'outline_kib', 'sign_letters', 'items_max', 'lines_max', 'sheet_slides', 'sheet_slides_upright', 'picture_mib', 'picture_mpx', 'svg_mib', 'width', 'cover_lines', 'number_lines', 'quote_lines', 'who_lines', 'half_lines', 'place_slides.instagram', 'place_slides.bluesky']],
+    ['easycarouselkit', ['slides_max', 'pictures_max', 'outline_kib', 'sign_letters', 'items_max', 'lines_max', 'sheet_slides', 'sheet_slides_upright', 'picture_mib', 'picture_mpx', 'svg_mib', 'together_mib', 'svg_together_mib', 'width', 'cover_lines', 'number_lines', 'quote_lines', 'who_lines', 'half_lines', 'place_slides.instagram', 'place_slides.bluesky']],
     ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'sample_rate', 'bits', 'channels', 'cues_mb']],
   ];
   const reached = new Set();

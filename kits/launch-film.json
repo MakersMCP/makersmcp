@@ -5,7 +5,7 @@
   "paramsSince": "0.4.0",
   "judged": true,
   "field": "video",
-  "about": "A 20 to 40 second launch film made from a product's own site, the launch pictures, and a check for any video.",
+  "about": "A 15 to 40 second launch film made from a product's own site, the launch pictures, and a check for any video.",
   "repository": "https://github.com/MakersMCP/launch-film",
   "needs": ["chrome", "ffmpeg"],
   "facts": {
@@ -23,7 +23,7 @@
     "clip_seconds_min": 2,
     "clip_seconds_max": 12,
     "film_seconds_max": 90,
-    "length_min": 20,
+    "length_min": 15,
     "length_max": 40,
     "music_volume": 0.55,
     "scene_max": { "opener_title": 60, "point_title": 32, "headline_title": 90, "bigword_title": 24, "title": 70, "number_value": 16, "feature_title": 34, "feature_text": 80, "typewriter_text": 140, "quote_text": 200, "text": 160, "kicker": 40 },
@@ -76,7 +76,7 @@
       "params": {
         "url": { "type": "url", "most": 8192, "mostInFull": true, "required": true, "description": "The product's website, like https://linear.app, or its App Store or Google Play listing. An App Store listing is read at apps.apple.com or itunes.apple.com, and a link to one at another host is no listing: one at geo.itunes.apple.com is read as Apple's own website, and one under www., m. or mobile. is refused. A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1].", "hostedDescription": "The product's website, like https://linear.app, or its App Store or Google Play listing. An App Store listing is read at apps.apple.com or itunes.apple.com, and a link to one at another host is refused with the listing's own address. A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1]." },
         "look": { "type": "enum", "flag": "--look", "values": ["launch", "aurora", "gridline", "pop", "journal"], "description": "The film's look, which also sets the tempo of its music and so how long a bar lasts (default: picked from the brand). launch_film_guide with topic looks says what each one suits." },
-        "seconds": { "type": "integer", "flag": "--seconds", "min": 20, "max": 40, "default": 30, "description": "Aim for this length (default {default:make_launch_film.seconds}). Clips last whole bars of the look's music and the plan never stretches one to fill the time, so the film can end several seconds away from it, often short; film.timeline.json has its exact length." },
+        "seconds": { "type": "integer", "flag": "--seconds", "min": 15, "max": 40, "default": 30, "description": "Aim for this length (default {default:make_launch_film.seconds}). Clips last whole bars of the look's music and the plan never stretches one to fill the time, so the film can end several seconds away from it, often short; film.timeline.json has its exact length." },
         "aspect": { "type": "enum", "flag": "--aspect", "values": ["16:9", "9:16"], "default": "16:9", "description": "16:9 (default) or 9:16 for phones. For both, make the second one with words from the first." },
         "brand": { "type": "path", "flag": "--brand", "description": "A brand kit you already have: its folder or its brand.json. make_brand_kit makes one. The kit copies the kit given into brand/ in the film's folder; without one, it reads the brand from the site itself.", "hostedDescription": "A brand kit an earlier job saved, as job:<job_id>/brand.json, so its logo files come with it. That job's files go in until the time its result gave. make_brand_kit makes one. The kit copies the kit given into the film's brand/ folder; without one, it reads the brand from the site itself." },
         "words": { "type": "path", "flag": "--words", "description": "A words.json from an earlier plan or film, used instead of reading the page again, so a second aspect keeps the same words." },
@@ -158,7 +158,7 @@
       "params": {
         "url": { "type": "url", "most": 8192, "mostInFull": true, "required": true, "description": "The product's website, like https://linear.app, or its App Store or Google Play listing. An App Store listing is read at apps.apple.com or itunes.apple.com, and a link to one at another host is no listing: one at geo.itunes.apple.com is read as Apple's own website, and one under www., m. or mobile. is refused. A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1].", "hostedDescription": "The product's website, like https://linear.app, or its App Store or Google Play listing. An App Store listing is read at apps.apple.com or itunes.apple.com, and a link to one at another host is refused with the listing's own address. A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1]." },
         "look": { "type": "enum", "flag": "--look", "values": ["launch", "aurora", "gridline", "pop", "journal"], "description": "The film's look, which also sets the tempo of its music and so how long a bar lasts (default: picked from the brand). launch_film_guide with topic looks says what each one suits." },
-        "seconds": { "type": "integer", "flag": "--seconds", "min": 20, "max": 40, "default": 30, "description": "Aim for this length (default {default:plan_launch_film.seconds}). Clips last whole bars of the look's music and the plan never stretches one to fill the time, so the film can end several seconds away from it, often short." },
+        "seconds": { "type": "integer", "flag": "--seconds", "min": 15, "max": 40, "default": 30, "description": "Aim for this length (default {default:plan_launch_film.seconds}). Clips last whole bars of the look's music and the plan never stretches one to fill the time, so the film can end several seconds away from it, often short." },
         "aspect": { "type": "enum", "flag": "--aspect", "values": ["16:9", "9:16"], "default": "16:9", "description": "16:9 (default) or 9:16 for phones. For both, plan the second one with words from the first." },
         "brand": { "type": "path", "flag": "--brand", "description": "A brand kit you already have: its folder or its brand.json. make_brand_kit makes one. The kit copies the kit given into brand/ in the film's folder; without one, it reads the brand from the site itself.", "hostedDescription": "A brand kit an earlier job saved, as job:<job_id>/brand.json, so its logo files come with it. That job's files go in until the time its result gave. make_brand_kit makes one. The kit copies the kit given into the film's brand/ folder; without one, it reads the brand from the site itself." },
         "words": { "type": "path", "flag": "--words", "description": "A words.json from an earlier plan or film, used instead of reading the page again, so a second aspect keeps the same words." },

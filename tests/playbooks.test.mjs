@@ -7132,7 +7132,7 @@ test('the carousel topic says how a slide deck goes in, and which refusal means 
     const others = ['a1.svg', 'b2.svg'].map(name => path.join(root, name));
     for (const file of others) writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M0 0h9v9z"/></svg>');
     const [counted] = findPictures(slides, { places: { first: others, last: null } }).faults.map(fault => fault.words ?? String(fault));
-    assert.match(counted, /give the folder it lies in as pictures, or one file for it: 2 with other names were given$/);
+    assert.match(counted, /give its file, or the folder it lies in, as pictures, or one file for it: 2 with other names were given$/);
     const address = faults('# A\n\n# B\n![x](https://example.com/a.png)');
     for (const options of BOTH_SIDES) {
       const topic = await readTopics(options, ['carousel']);
@@ -7144,12 +7144,48 @@ test('the carousel topic says how a slide deck goes in, and which refusal means 
       }
       assert.ok(faults('# A\n\n# B\n- a\n- b\n\n![x](a.png)\n\n# C').length > 0);
       // Each quote of the topic is what that case gives, and not what stands somewhere in the kit's code.
-      for (const [quote, words] of [['is not loaded from an address', address], ['give the folder it lies in as pictures', missing], ['The whole text is one slide', one]]) {
+      for (const [quote, words] of [['is not loaded from an address', address], ['give its file, or the folder it lies in, as pictures', missing], ['The whole text is one slide', one]]) {
         assert.ok(topic.includes(`\n- "${quote}": `), quote);
         assert.ok(words.some(each => each.includes(quote)), `${quote} in ${words}`);
       }
       assert.ok(topic.includes(' Files under other names stand for the outline\'s in its order, one for each: the message counts both.\n'));
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the carousel topic changes a picture of an earlier carousel at home by its name, and on the hosted server by a new name in the outline, as the kit finds pictures', async () => {
+  const { lib } = carouselkit();
+  const { read } = lib('outline');
+  const { findPictures } = lib('pictures');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-change-')));
+  try {
+    const drawn = name => {
+      const file = path.join(root, name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M0 0h9v9z"/></svg>');
+      return file;
+    };
+    // The picture of the earlier carousel, the new one in a folder of the user's under the same name, and the new one as the hosted
+    // service saves a link's file: under a name of its own.
+    const [before, , linked] = [drawn('source/sensor.svg'), drawn('new/sensor.svg'), drawn('in/7f_pictures_1.svg')];
+    const earlier = { pictures: [{ named: 'sensor.svg', file: before }] };
+    const find = (name, given) => {
+      const { slides } = read(`# A\n\n# B\n![x](${name})`, { lang: 'en' });
+      const { faults, notes, files } = findPictures(slides, { places: { first: [given], last: null }, earlier });
+      assert.deepEqual(faults, []);
+      return { file: files.get(name).file, notes: notes.map(note => note.words ?? String(note)).join('\n') };
+    };
+    assert.equal(find('sensor.svg', path.join(root, 'new')).file, path.join(root, 'new', 'sensor.svg'));
+    const kept = find('sensor.svg', linked);
+    assert.equal(kept.file, before);
+    assert.match(kept.notes, /7f_pictures_1\.svg was given and is on no slide/);
+    assert.equal(find('sensor-2.svg', linked).file, linked);
+    const [home, hosted] = await Promise.all(BOTH_SIDES.map(options => readTopics(options, ['carousel'])));
+    const [atHome, byLink] = ['- To change a picture, give the new one in `pictures`, under the name the outline has.', '- To change a picture, give the whole outline again with a new name for it, and its link in `pictures`. Under the old name the earlier picture stays, as a link brings no name with it.\n'];
+    assert.ok(home.includes(atHome) && !home.includes(byLink));
+    assert.ok(hosted.includes(byLink) && !hosted.includes(atHome));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -7258,7 +7294,7 @@ test('make_carousel offers every value the kit knows, needs Chrome, brings a pic
     has('Every place shows 4:5 whole but TikTok, which puts bars on it: make 9:16 for TikTok in a run of its own.');
     has('Bluesky takes 10 slides in one post, Instagram, X and Threads 20: more are drawn, and the result says so.');
     has('"none" takes away that of an earlier carousel, but no handle in the outline\'s own words.');
-    has('JPEG, PNG, WebP, GIF or AVIF, each at most 64 MiB and 50 million pixels, or SVG, at most 8 MiB; 40 in one outline.');
+    has('JPEG, PNG, WebP, GIF or AVIF, each at most 64 MiB and 50 million pixels, or SVG, at most 8 MiB; 40 in one outline, and made ready at most 128 MiB together, 32 of SVG.');
     if (!options.where) has('A run never writes into one that holds anything, so no carousel is ever replaced; without it each run takes the next free name.');
     const session = await connect({ definitions: loadKitDefinitions(), ...options });
     try {

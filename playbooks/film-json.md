@@ -68,9 +68,9 @@ To reach a length exactly, give `seconds` to the last clip only.
 | --- | --- | --- |
 | scene | words in motion | `scene`, a scene object |
 | screen | a screenshot in a browser window | `image`; `mode` pan, or zoom with `box` [x, y, w, h] in the picture's pixels; `side`, where the slow push in is anchored: center, left, right, top or bottom |
-| shots | one to three store screenshots side by side, as they are | `images` |
+| shots | one to three pictures, each whole: store screenshots side by side, or in a fan in 9:16, and pictures of other shapes in a row or a column, the smaller the more of them | `images` |
 | phone | a phone's own screen capture in a drawn phone, not a store screenshot, which often shows a phone already | `image` |
-| scroll | a tall page scrolling in a window | `image` |
+| scroll | a tall page scrolling in a window; one that does not fill it stands still | `image` |
 | logo | the logo close | `logo`, a logo file of the brand kit, or `icon`, an app icon; `site`, the line under it |
 
 Pictures are PNG or JPEG files, named by a path from the folder of `film.json`, like brand/screen-01.png.

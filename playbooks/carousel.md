@@ -79,7 +79,7 @@ make_carousel {"outline": "# Find the leak\n\n# 31 litres\nis what a tap loses i
 <!-- hosted -->
    When no copy of it follows the result, give the user its link and what to look for.
 <!-- end -->
-4. Hand over the slides with what `CAROUSEL.md` says for each place, the gaps, and every note that names a missing font, a commercial font license or a small picture. LinkedIn shows slides from `carousel.pdf` alone. Keep source/ back: it is for changes and may hold font files the license lets nobody pass on. The kit posts nothing; the user does.
+4. Hand over the slides with what `CAROUSEL.md` says for each place, the gaps, and every note that names a missing font, a commercial font license or a small picture. LinkedIn shows slides from `carousel.pdf` alone. Keep source/ back: it is for changes and may hold font files the license lets nobody pass on.
 
 ## Pictures
 
@@ -91,7 +91,7 @@ make_carousel {"outline": "# Find the leak\n\n# It sits under the sink\n![A sens
 ```
 <!-- end -->
 <!-- hosted -->
-- Give each in `pictures`, in the order the outline names them, as an https link or as job:<job_id>/<path>. One file of an earlier job brings all of that job's, so one is enough for them.
+- Give each in `pictures`, in the order the outline names them, as an https link or as job:<job_id>/<path>. One file of an earlier job stands for all in its folder and below it: name one that lies below as <folder>/<name>.
 ```call
 make_carousel {"outline": "# Find the leak\n\n# It sits under the sink\n![A sensor under a sink](sensor.jpg)", "pictures": ["https://example.com/sensor.jpg"]}
 ```
@@ -106,7 +106,7 @@ make_carousel {"outline": "# Find the leak\n\n# It sits under the sink\n![A sens
 <!-- end -->
 <!-- end -->
 - An upright photo stands small beside its words. `![A path](path.jpg "fill")` lets a photo fill its place and cuts what is too much.
-- JPEG, PNG, WebP, GIF or AVIF, each at most {fact:easycarouselkit.picture_mib} MiB and {fact:easycarouselkit.picture_mpx} million pixels, or SVG, at most {fact:easycarouselkit.svg_mib} MiB; {fact:easycarouselkit.pictures_max} in one outline.
+- JPEG, PNG, WebP, GIF or AVIF, each at most {fact:easycarouselkit.picture_mib} MiB and {fact:easycarouselkit.picture_mpx} million pixels, or SVG, at most {fact:easycarouselkit.svg_mib} MiB; {fact:easycarouselkit.pictures_max} in one outline, and made ready at most {fact:easycarouselkit.together_mib} MiB together, {fact:easycarouselkit.svg_together_mib} of SVG.
 
 ## The colors
 
@@ -147,7 +147,12 @@ make_carousel {"carousel": "job:<job_id>/carousel.json", "for": ["tiktok"]}
 <!-- end -->
 
 - To change one slide, give the whole outline again as `outline`, every slide in it; its earlier pictures need no `pictures`. `source/outline.md` of the earlier one has the words as they were.
+<!-- local -->
 - To change a picture, give the new one in `pictures`, under the name the outline has. For another name give the outline too, with that name in it: else it is on no slide, and the result says so.
+<!-- end -->
+<!-- hosted -->
+- To change a picture, give the whole outline again with a new name for it, and its link in `pictures`. Under the old name the earlier picture stays, as a link brings no name with it.
+<!-- end -->
 - A new `brand` takes the place of the old one with its fonts and logo, and the colors given by hand go too.
 <!-- local -->
 - The kit's own last line is such a call: its `out` is `out_dir` here.
@@ -163,7 +168,7 @@ All faults of form come in one answer, each with its slide and its line, and not
 - "too many, from": the words from there on do not fit at the smallest size. Shorten the slide with the user's meaning kept, or make two of it. "is the most" says the same of lines and items.
 - "The whole text is one slide": no line begins with `# `, or more than two `## ` stand under one.
 - "is not loaded from an address": the outline has a picture's address. Write its file's name there, and give the picture in `pictures`.
-- "give the folder it lies in as pictures": a picture is not where it was looked for. Give it in `pictures`. Files under other names stand for the outline's in its order, one for each: the message counts both.
+- "give its file, or the folder it lies in, as pictures": a picture is not where it was looked for. Files under other names stand for the outline's in its order, one for each: the message counts both.
 - "is cut off or no picture Chrome can draw", "a HEIC photo": ask for it as JPEG or PNG.
 - "no font here has the": no font has the letters of that script or sign. Give `fonts` a font kit that has them, or take the sign out.
 - "reads at <ratio>, and words need": `ink` cannot be read on `ground`. Take a darker or a lighter one.

@@ -10,7 +10,7 @@ order: 72
 ---
 # A video in each place's shape
 
-`reframe_video` turns one finished video into the file each place takes: it finds the shots, gives each shot and shape a window that follows what moves, pads a shot a crop would cut, cuts each file at a shot change to its place's length, keeps it under its size limit, sets its loudness and checks it against the limits the place publishes. `plan_reframe` does the same without rendering, so the windows can be looked at first. `check_place_limits` measures any MP4 against those limits.
+`reframe_video` turns one finished video into the file each place takes: it finds the shots, gives each shot and shape a window that follows what moves, pads a shot a crop would cut, cuts each file at a shot change to its place's length, keeps it under its size limit, sets its loudness and checks it against the limits the place publishes. `plan_reframe` does the same without rendering, to look at the windows first. `check_place_limits` measures any MP4 against those limits.
 
 ## Decide first
 
@@ -21,7 +21,7 @@ order: 72
 <!-- end -->
 - The crop follows motion, not faces: nothing in it knows a person or a product. For anything that matters, plan first and look at the windows. When the user names what has to stay in, like one player or whoever speaks, point `focus` at it (the focus topic).
 <!-- with make_launch_film, plan_launch_film -->
-- A launch film: a 9:16 plan of `plan_launch_film` is laid out for a phone, which a crop of the 16:9 film is not. For TikTok, Reels and Shorts, render the film in 9:16 too when the user wants the best one, and reframe the 16:9 film for the feeds, square, X and LinkedIn.
+- A launch film: a 9:16 plan of `plan_launch_film` is laid out for a phone, which a crop of the 16:9 film is not. Render it in 9:16 too for TikTok, Reels and Shorts when the user wants the best one, and reframe the 16:9 film for the other places.
 <!-- with fit_music -->
   When `fit_music` laid the user's track under the film as video.mp4, give `reframe_video` video.mp4 in place of film.mp4, whose sound is then only its effects, and `cuts` the film's film.timeline.json, since no timeline is beside video.mp4 under its name.
 <!-- end -->
@@ -32,7 +32,7 @@ order: 72
   When `fit_music` laid a track under the demo as video.mp4, give `reframe_video` video.mp4 and `steps` the demo's steps.json, which is not beside it under its name.
 <!-- end -->
 <!-- end -->
-- Never call a file cleared for posting: reframekit checks the limits each place published when it was read, {fact:reframekit.limits_read}, and nothing of rights.
+- Never call a file cleared for posting: reframekit checks the limits places publish, as read since {fact:reframekit.limits_read}, and nothing of rights.
 
 ## The places
 
@@ -63,7 +63,7 @@ plan_reframe {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", "
 ```
 <!-- end -->
 <!-- local -->
-2. Look at sheet.png, and sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot. Check that each holds the person, the product and the words; words cut at a window's edge are the usual miss. When you see no picture, give the user its path with what to look for.
+2. Look at sheet.png, and sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot. Check that each holds the person, the product and the words, which a window's edge cuts most often. When you see no picture, give the user its path with what to look for.
 3. Fix a window that misses in crop.json, as the next section says, then render with `crop`, the same `video` and the plan's other arguments, without `focus`, `close`, `steady`, `look`, `mode`, `cuts` or `steps`, which crop.json holds:
 ```call
 reframe_video {"video": "launch/film-16x9/film.mp4", "for": ["feed", "square", "x", "linkedin"], "crop": "launch/film-16x9/reframekit-film/crop.json"}
@@ -82,7 +82,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
    It gives the run that renders again as reframekit's parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number, a ratio as the number it makes to the thousandth, like 29.97 for 30000/1001, 23.976 for 24000/1001, 59.94 for 60000/1001 or 12.5 for 25/2, which renders at that same rate.
 <!-- end -->
 <!-- with easycaptionkit -->
-5. Captions go on after reframing (the captions topic): give `caption_video` one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts together, since `check_place_limits` holds every 9:16 place to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
+5. Captions go on after reframing (the captions topic): give `caption_video` one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
 <!-- end -->
 <!-- with check_video -->
 6. `check_video` measures what this check does not: black, still and silent stretches, and the cuts against a track's beats.
@@ -91,7 +91,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
 <!-- local -->
 ## Moving a window
 
-crop.json holds every shot with its `n`, `start` and `end`, and for each shape its window under `windows`: its `mode`, its `w` and `h`, and its `path`, a list of points [seconds, x, y], the window's top left corner in the video's own pixels, then its width there where it changes. One point holds the window still, and more glide through them. Set `mode` to pad to show a shot whole, or to follow to crop it; make `w` and `h` smaller in the same shape to zoom in. To crop part of a shot and pad the rest, split it into two shots of at least 0.4 s, each with its windows. `keeps` is the share of what moves inside the window. A crop.json rendered after an edit keeps counting as edited, so render it with `crop` from then on.
+crop.json holds every shot with its `n`, `start` and `end`, and for each shape its window under `windows`: its `mode`, its `w` and `h`, and its `path`, a list of points [seconds, x, y], the window's top left corner in the video's own pixels, then its width there where it changes. One point holds the window still, and more glide through them. Set `mode` to pad to show a shot whole, or to follow to crop it; make `w` and `h` smaller in the same shape to zoom in. To crop part of a shot and pad the rest, split it into two shots of at least 0.4 s, each with its windows. Once rendered after an edit, crop.json counts as edited: render with `crop` from then on.
 
 Given places of a shape crop.json has no windows of, a `crop` render plans that shape for its shots and keeps the rest; `plan_reframe` with `crop` shows those windows first.
 <!-- end -->
@@ -101,7 +101,7 @@ Given places of a shape crop.json has no windows of, a `crop` render plans that 
 `reframe_video` and `plan_reframe` take the same:
 - `video`, the file. A launch film's timeline or a demo's steps file beside it, under its name, gives its shots; `steps` gives a demo's steps file that is not beside it, and `cuts` every shot change by hand, as seconds like "3.2,7.5" or a .json file, in place of all found. Give them all: a cut left out is no cut.
 <!-- with fit_music -->
-  The video.mp4 of `fit_music` has neither beside it, so for a launch film with the user's track under it give `cuts` the film's timeline:
+  For a launch film with the user's track under it by `fit_music`:
 <!-- local -->
 ```call
 reframe_video {"video": "launch/film-16x9/music/video.mp4", "cuts": "launch/film-16x9/film.timeline.json", "for": ["feed", "square", "x", "linkedin"]}
@@ -116,7 +116,7 @@ reframe_video {"video": "job:<fit_job_id>/video.mp4", "cuts": "job:<film_job_id>
 <!-- end -->
 - `for`, at most {fact:reframekit.places_max} places in one run.
 - `focus`, with `close` and `steady`, and `look` for `plan_reframe`: the focus topic.
-- `mode`: follow (default), center, pad, or fit, which keeps the picture's own shape and only fits each place's limits, so places of any shape whose frame fits the picture share one file.
+- `mode`: follow (default), center, pad, or fit, which keeps the picture's own shape and only fits each place's limits, so places can share one file.
 - `pad`: what a padded shot sits on, blur (default), black, white, a color like #0f172a, or brand with `brand`, a brand kit whose page background is used.
 <!-- with easybrandkit -->
   `make_brand_kit` makes that kit.
@@ -192,7 +192,15 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 <!-- hosted -->
   Or give `mode` pad, which keeps every shot whole.
 <!-- end -->
-- A voice missing from the files: the video has more than one sound track and only the first is kept, as FORMATS.md says.
+- "In the middle of a fade the picture goes from padded to cropped or back": what fades there jumps in size.
+<!-- local -->
+  Where it is seen, give both shots one `mode` in crop.json.
+<!-- end -->
+<!-- hosted -->
+  Where it is seen, give `mode` pad.
+<!-- end -->
+- "The video is HDR": the files' colors look flat, which the plan's pictures do not show. Ask for the video in SDR.
+- A voice missing from the files: only the video's first sound track is kept, as FORMATS.md says.
 <!-- hosted -->
 - "for <size>: a file reframekit makes here may have at most 2560x1440 pixels (or 1440x2560)": ask for a smaller size. "for takes at most 12 places in one run. Ask for the others in another job.": split the places over two jobs.
 - "<param> is <size>: <tool> here takes a video of at most 3840x2160 pixels (or 2160x3840)" or "<tool> here takes a picture in 4:2:0 of 8 or 10 bits alone": ask the user for a smaller copy in H.264 or HEVC.
@@ -213,4 +221,4 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 <!-- end -->
 - From FORMATS.md: what was cut to length, and any limit a file missed.
 - Whether sheet.png was looked at, and that the crop follows motion, not faces.
-- That the limits are what each place published on {fact:reframekit.limits_read}, and that nothing here checked whether the video may be posted.
+- That the limits are as read since {fact:reframekit.limits_read}, and that nothing here checked whether the video may be posted.
