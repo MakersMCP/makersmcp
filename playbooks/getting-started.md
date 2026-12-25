@@ -5,7 +5,7 @@ index: which tool fits which request, how jobs, waits and files work, and what t
 description: Explains what MakersMCP's kits make from a website or a file and what they never make, which tool answers which request, how a job runs and how to wait for it, where the files go, the rules for using what the kits made, and what to tell the user at the end. Use it when a request names no tool, when it is unclear whether these kits can do it, or before a first job.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, easysfxkit, musicfit, reframekit, easycaptionkit, check_video, fit_music, analyze_music, make_launch_film, plan_launch_film]
+optional: [check_video, fit_music, analyze_music, make_launch_film, plan_launch_film]
 order: 10
 ---
 # Getting started with MakersMCP
@@ -75,38 +75,7 @@ jobs-and-files has the rest.
 <!-- hosted -->
 - Look at the copy of a picture where one follows a result, else give the user its link with what to look for, and never say you looked.
 <!-- end -->
-<!-- with easybrandkit -->
-- Show `card.png` and check the name, logo and colors in `BRAND.md` before building on a brand kit, and use its logo files as they are.
-<!-- end -->
-<!-- with easyscreenshotkit -->
-- Show `sheet.png` before building on screenshots, `poster.png` on a demo.
-<!-- end -->
-<!-- with easycarouselkit -->
-- Show the user your outline before its slides are made.
-<!-- end -->
-<!-- with easyfontkit -->
-- Give each font's license as `FONTS.md` states it, and let the user choose.
-<!-- end -->
-<!-- with check_video -->
-- Have a film's contact sheet looked at: a measurement cannot read words.
-<!-- end -->
-<!-- with make_launch_film, plan_launch_film -->
-<!-- without check_video -->
-- Nothing here checks a film, and a render draws no stills of it: give the user the film to watch with what to look for, and say it was not checked. Of a film from `make_launch_film`, `frames/sheet.jpg` shows two stills a clip.
-<!-- end -->
-<!-- end -->
-<!-- with easysfxkit -->
-- Nobody has listened to a video's effects: ask the user to play it.
-<!-- end -->
-<!-- with musicfit -->
-- Never call a track cleared: nothing here checks rights.
-<!-- end -->
-<!-- with reframekit -->
-- Show a reframe's `sheet.png` first: its crop follows motion, not faces.
-<!-- end -->
-<!-- with easycaptionkit -->
-- Captions say what the words file says: nothing here hears speech.
-<!-- end -->
+- Show the user a result before the next step builds on it, and pass on what its topic says nobody here checked, like the rights to a track or how a sound is heard.
 
 ## When something fails
 
