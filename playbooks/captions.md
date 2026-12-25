@@ -16,7 +16,7 @@ order: 74
 
 - The words with their times. Nothing here listens to a video or transcribes speech, so the user brings one of these:
   - a speech-to-text JSON with word or line times: OpenAI's verbose_json, whisper.cpp, WhisperX, faster-whisper, ElevenLabs, Deepgram, AssemblyAI, NeMo, Parakeet, transformers' chunks, AWS Transcribe or Google Speech-to-Text;
-  - an SRT or WebVTT file, like the captions a voice-over tool writes from its script, whose lines are spread over their words by length;
+  - an SRT or WebVTT file, like the captions a voice-over tool writes from its script;
 <!-- with voiceoverfit -->
   - the captions.srt or captions.vtt of `fit_voice`, timed from its script where each line landed;
 <!-- end -->
@@ -25,6 +25,7 @@ order: 74
 <!-- end -->
   - a plain JSON list of entries with `text`, `start` and `end`, or the words.json of an earlier run.
   An ASS file is no words file. Without words, say so and ask for a file; never write times by guess.
+  Spoken words light up only where the file times each word: from one with times for whole lines alone, as an SRT or whisper.cpp's plain JSON is, the captions are drawn as line whatever `style` asks for, and a note says so. For a lit word ask for a JSON with word times.
 - The places, as `for`: tiktok, reels, shorts, youtube, x, linkedin or square. One file is safe on every place named. Left out, the places come from the video's shape.
 <!-- hosted -->
 - The video's size here: at most 3,686,400 pixels, as many as 2560x1440 has, like 1920x1920 too, in 4:2:0 at 8 or 10 bits, as phones and cameras record it. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A larger one, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy of that size first.
