@@ -131,7 +131,10 @@ mcp_servers:
     command: "npx"
     args: ["-y", "makersmcp@0.3.1"]
     timeout: 60
+    connect_timeout: 180
 ```
+
+The first start downloads the kits, which on a slow line takes longer than Hermes waits by itself.
 
 ### Other clients
 
