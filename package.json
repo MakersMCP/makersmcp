@@ -68,6 +68,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "easybrandkit": "^0.5.2",
     "easycaptionkit": "^0.2.4",
+    "easycarouselkit": "^0.1.1",
     "easyfontkit": "^0.2.5",
     "easyscreenshotkit": "^0.2.2",
     "easysfxkit": "^0.1.1",
