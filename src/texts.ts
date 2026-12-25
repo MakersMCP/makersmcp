@@ -1,5 +1,5 @@
 import type { HostedLimits } from './backend.js';
-import type { KitDefinition, ParamDefinition, ToolDefinition } from './kits.js';
+import { MADE_FROM, type KitDefinition, type MadeFrom, type ParamDefinition, type ToolDefinition } from './kits.js';
 import { shownPath } from './quoted.js';
 
 /**
@@ -430,14 +430,22 @@ export function fillText(text: string, context: TextContext, options: FillOption
 }
 
 /**
- * What the kits that are on make, joined: a site's brand kit, ... and music fitted to a
- * video. A kit's own phrases count while it is on, a tool's while the server lists it.
+ * What the kits that are on make, told by what goes in, each phrase once in its group: brand kits and screenshots from a site;
+ * captions from a video or a recording; and carousel slides from words and pictures. What a kit gives without a source stands
+ * last. A kit's own phrases count while it is on, a tool's while the server lists it.
  */
 export function makesText(context: TextContext): string {
   const listed = listedTools(context);
-  const phrases = context.definitions.filter(kit => context.enabled.has(kit.kit))
-    .flatMap(kit => [...(kit.makes ?? []), ...kit.tools.filter(tool => listed.has(tool.name)).flatMap(tool => tool.makes ?? [])]);
-  return phrases.length ? inWords([...new Set(phrases)]) : 'files';
+  const groups = new Map<string, Set<string>>([...Object.keys(MADE_FROM), ''].map(source => [source, new Set()]));
+  for (const kit of context.definitions.filter(entry => context.enabled.has(entry.kit))) {
+    for (const { makes = [], makesFrom = '' } of [kit, ...kit.tools.filter(tool => listed.has(tool.name))]) {
+      for (const phrase of makes) groups.get(makesFrom)!.add(phrase);
+    }
+  }
+  const told = [...groups].filter(([, phrases]) => phrases.size)
+    .map(([source, phrases]) => inWords([...phrases]) + (source ? ` from ${MADE_FROM[source as MadeFrom]}` : ''));
+  if (told.length > 1) told.push(`and ${told.pop()}`);
+  return told.join('; ') || 'files';
 }
 
 /** A kit with only the tools the server lists, for the texts made from its tools. */

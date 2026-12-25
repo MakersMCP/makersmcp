@@ -27,6 +27,7 @@
       "name": "add_sound_effects",
       "title": "Sound effects on a video's moments",
       "makes": ["sound effects"],
+      "makesFrom": "media",
       "asks": "to hear a demo's or a screen recording's clicks and typing, or sound effects on a video",
       "playbook": "sound-effects",
       "description": "Puts clicks, keys, whooshes, slides and pops on the moments of a finished video, their loudness set by the sound it has there, and copies the picture as it is. It finds no moment by itself: the times come from add or from a list, moments. Of a demo from record_demo_video, the steps.json beside it is that list, and its typing stays silent until add says when. Writes video.mp4 (video.webm for a WebM), effects.wav, the effects alone, sheet-1.png, every moment's number and pictures of those that sound, moments.json, the list to go on from, and SOUNDS.md. Where nobody knows the times, call plan_sound_effects first. Lay music and a voice before it, reframe and caption after it. A video it made is refused: to change one, give the video it was made from, with that run's moments.json as moments.",

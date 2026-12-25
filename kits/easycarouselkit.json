@@ -35,6 +35,7 @@
       "name": "make_carousel",
       "title": "Slides of a carousel post",
       "makes": ["carousel slides"],
+      "makesFrom": "words",
       "asks": "a carousel or slides for Instagram, LinkedIn or TikTok, a quote or stat card, or a text turned into slides",
       "playbook": "carousel",
       "description": "Lays the words you write out as slides, {fact:easycarouselkit.width} pixels wide, in a brand's colors, fonts and logo. The words are an outline in ordinary Markdown: \"# \" begins a slide, and what stands under it makes it a cover, a statement, a list, a big number, a quote, a picture, a comparison or an end. They are drawn as written: the kit writes none and cuts none, and where some do not fit it names each such slide with its line and saves nothing. Writes sheet.jpg, the slides on one picture to look at first, 01.png and on, carousel.pdf for LinkedIn, jpg/ where a place needs it, and CAROUSEL.md with the words as drawn, alt texts and how to post. One slide is a card. To change one, call it again with carousel, the earlier one, and what is new. For pictures of a site's own first page and words, use make_launch_stills instead.",

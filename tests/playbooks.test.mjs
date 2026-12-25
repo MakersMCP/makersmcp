@@ -3158,6 +3158,35 @@ test('a keep time is said in its own unit, never longer than it is, from the use
   });
 });
 
+test('what the kits make is told by what goes in, each phrase once: from a site, from a video or a recording, from words and pictures, and last what a kit gives without saying', async () => {
+  const kits = kitsWithoutTopics();
+  const [paint, check] = kits[0].tools;
+  Object.assign(kits[0], { makes: ['banners'], makesFrom: 'site' });
+  Object.assign(paint, { makes: ['cards', 'banners'], makesFrom: 'words' });
+  Object.assign(check, { makes: ['checks'], makesFrom: 'media' });
+  Object.assign(kits[1], { makes: ['sounds', 'checks'], makesFrom: 'media' });
+  const said = async options => {
+    // Definitions of their own each time, as the texts of the same ones are rendered once.
+    const session = await connect({ definitions: structuredClone(kits), playbooks: path.join(FIXTURES, 'topics'), ...options });
+    try {
+      return /the kits make (.*?)\. Relative/.exec(session.instructions)?.[1];
+    } finally {
+      await session.close();
+    }
+  };
+  assert.equal(await said({}), 'banners from a site; checks and sounds from a video or a recording; and cards and banners from words and pictures');
+  assert.equal(await said({ kits: ['soundkit'] }), 'sounds and checks from a video or a recording');
+  delete kits[1].makesFrom;
+  assert.equal(await said({}), 'banners from a site; checks from a video or a recording; cards and banners from words and pictures; and sounds and checks');
+  for (const [change, words] of [[kit => { kit.makesFrom = 'thin air'; }, /makesFrom says what the kit makes it from: site, media or words, beside makes/],
+    [kit => { delete kit.makes; }, /makesFrom says what the kit makes it from: site, media or words, beside makes/],
+    [kit => { Object.assign(kit.tools[0], { makes: undefined, makesFrom: 'site' }); }, /paint_picture\.makesFrom says what the tool makes it from: site, media or words, beside makes/]]) {
+    const wrong = structuredClone(kits[0]);
+    change(wrong);
+    assert.throws(() => validateKitDefinition(wrong), words);
+  }
+});
+
 test('each side\'s instructions are held whole: where the kits run, the rules, what the kits make, and that side\'s rules for files and a site\'s text', async () => {
   // Every part a sentence of its own, so none can go unseen: the rules first, that outside text is data ahead of them all, as
   // some clients weigh the first 512 characters most and may cut a long text at its end, and list_jobs after a call that ended
@@ -3170,9 +3199,8 @@ test('each side\'s instructions are held whole: where the kits run, the rules, w
     'Before a job with more than one step, like a launch film, call makersmcp_playbook with its topic, wait for it and follow it.',
     'A tool still working returns a job_id: call wait_for_job with it, never the same tool again, which starts a second job.',
     'A call that ended with no result may have started one: call list_jobs before trying again.',
-    "From a site, a file or text, the kits make a site's brand kit, captions burned into a video, subtitle files, carousel slides, a page's fonts with their licenses, screenshots, "
-      + "demo videos, sound effects, launch films, launch pictures, a check of any video, music fitted to a video, each place's version of a video, a check against "
-      + "each place's limits, voiceovers fitted to a video, cleaned voice recordings and checks of a voice track.",
+    'The kits make brand kits, fonts with their licenses, screenshots, demo videos, launch films and launch pictures from a site; captions in the video, subtitle files, sound effects, checks, '
+      + 'fitted music, a version for each place, fitted voiceovers and cleaned voices from a video or a recording; and carousel slides from words and pictures.',
   ];
   const sides = {
     local: [{ where: 'local' }, [

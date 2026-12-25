@@ -24,6 +24,7 @@
     {
       "name": "take_screenshots",
       "makes": ["screenshots"],
+      "makesFrom": "site",
       "title": "Screenshots of a website",
       "asks": "screenshots of a site, App Store or Google Play screenshots, Product Hunt gallery images, or a web app manifest's screenshots",
       "playbook": "screenshots",
@@ -85,6 +86,7 @@
     {
       "name": "record_demo_video",
       "makes": ["demo videos"],
+      "makesFrom": "site",
       "title": "Demo video of a website",
       "asks": "a demo video, a walkthrough, a GIF of a site, or footage of the real site for a video",
       "playbook": "demo-video",

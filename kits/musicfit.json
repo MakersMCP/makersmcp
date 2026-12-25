@@ -21,7 +21,8 @@
     {
       "name": "fit_music",
       "title": "Fit music to a video's length",
-      "makes": ["music fitted to a video"],
+      "makes": ["fitted music"],
+      "makesFrom": "media",
       "asks": "a music track made as long as a video, its drop on a moment, or music ducked under a voice",
       "playbook": "music",
       "description": "Fits a music track to a video cut: makes it exactly the given length by cutting or looping whole bars, lands its drop on the hit, ends it on a beat, ducks it under a voice and sets its loudness, without changing its tempo or pitch. Writes fitted.wav, mix.wav with a voice (the voice over the ducked music), cues.json (every beat, bar, seam and the hit, in seconds and in frames at fps), seams.png (the picture to show the user) and FIT.md (what was done and where to listen). Given the video, it also writes video.mp4, the video's picture as it was with the track under it and its own sound as video_sound says. A launch film to carry the track is planned with plan_launch_film and music false, so its sound is its effects, and give out_dir a folder inside the film's, like its music/, so the film's folder holds its track. Give cues.json to check_video to check the cuts land on the beat. To read a track's tempo, drop and ending without fitting it, use analyze_music instead.",

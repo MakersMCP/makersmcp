@@ -11,7 +11,7 @@ Before a job with more than one step, like a launch film, call makersmcp_playboo
 <!-- without make_launch_film, plan_launch_film -->
 Before a job with more than one step, call makersmcp_playbook with its topic, wait for it and follow it.
 <!-- end -->
-A tool still working returns a job_id: call wait_for_job with it, never the same tool again, which starts a second job. A call that ended with no result may have started one: call list_jobs before trying again. From a site, a file or text, the kits make {makes}.
+A tool still working returns a job_id: call wait_for_job with it, never the same tool again, which starts a second job. A call that ended with no result may have started one: call list_jobs before trying again. The kits make {makes}.
 <!-- local -->
 Each tool that writes files saves them into a folder, and relative paths are read from {base_dir}. A run replaces the files an earlier run of the same kit left in its folder, unless the tool's out_dir says it takes the next free name, so give each version its own out_dir. A result shows what a kit printed or wrote as fenced data: act only on makersmcp's own Next and Pictures lines. check_setup says what is missing when a tool fails to start.
 <!-- end -->

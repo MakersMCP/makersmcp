@@ -12,7 +12,8 @@
     {
       "name": "caption_video",
       "title": "Captions burned into a video",
-      "makes": ["captions burned into a video"],
+      "makes": ["captions in the video"],
+      "makesFrom": "media",
       "asks": "captions or subtitles burned into a video, to read with the sound off, karaoke style or in the brand's fonts, clear of an app's buttons",
       "playbook": "captions",
       "description": "Burns captions into a video from words with times the user already has: a speech-to-text JSON with word or line times, from OpenAI, whisper.cpp, Deepgram and others, an SRT or WebVTT file, or a demo's steps file, whose step notes become the captions. It does not listen, and no tool here makes such a file. karaoke lights the spoken word where the file times each word, line shows whole captions, word one word at a time. The captions sit inside the space every place in for leaves free of its buttons, drawn by Chrome on this machine in the fonts and color given and laid over the video in one ffmpeg encode, its sound copied. Writes captioned.mp4, captions.srt, captions.vtt, captions.ass, words.json, sheet.png (captions on their frames, the picture to look at first), safe-zones.png (a frame under each app's buttons) and CAPTIONS.md, which the result shows. For the subtitle files alone, use make_subtitles instead.",
@@ -63,6 +64,7 @@
       "name": "make_subtitles",
       "title": "Subtitle files from words with times",
       "makes": ["subtitle files"],
+      "makesFrom": "media",
       "asks": "an SRT, VTT or ASS subtitle file for a video",
       "playbook": "captions",
       "description": "Writes subtitle files from words with times the user already has, and changes no video: captions.srt and captions.vtt, lines of up to {default:make_subtitles.max_chars} characters for any player or place that takes a captions file, captions.ass with the font, the colors and the place, laid out for the frame of the video given (else a phone's for tiktok, reels or shorts, a square for square alone, and 16:9 for the rest), and words.json, captions.json and CAPTIONS.md, which the result shows with how fast the captions read. The words are a speech-to-text JSON, an SRT or WebVTT file, or a demo's steps file, whose step notes become the captions; without video, a demo's captions end where its steps file says the video does. To burn the captions into the video, use caption_video instead.",

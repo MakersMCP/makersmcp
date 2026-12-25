@@ -13,7 +13,8 @@
     {
       "name": "fit_voice",
       "title": "Fit a voiceover to a video",
-      "makes": ["voiceovers fitted to a video"],
+      "makes": ["fitted voiceovers"],
+      "makesFrom": "media",
       "asks": "a voiceover laid on a video's steps or scenes, each line where it belongs, cleaned and leveled, with captions from the script",
       "playbook": "voiceover",
       "description": "Lays a voiceover on a video's steps or scenes: one take, split at its pauses into the script's lines, or a folder of one file per line. Each line is cleaned, starts just after its cue and ends before the next one; a line too long for its room has its pauses tightened and plays up to 10 % faster, and one that still does not fit is flagged. Writes voice.wav on the video's timeline, cues.json, wave.png and VOICE.md, with a script or step notes captions.srt, captions.vtt and phrases.json, with a video mix.wav and mix.mp4, and with music musicfit's fit in music/. Read VOICE.md first. A fit's mix is refused as the voice: give the take it was made from. It replaces only what an earlier voiceoverfit run wrote in its folder, and is refused where one of those files changed since. Measure mix.mp4 with check_video. To clean a recording alone, use clean_voice instead.",
@@ -49,7 +50,8 @@
     {
       "name": "clean_voice",
       "title": "Clean a voice recording",
-      "makes": ["cleaned voice recordings"],
+      "makes": ["cleaned voices"],
+      "makesFrom": "media",
       "asks": "a voice recording or a video's sound cleaned of hum and room noise, its long pauses cut and its loudness set",
       "playbook": "voiceover",
       "description": "Cleans one voice recording or text-to-speech take with classic filters: a high-pass at 80 Hz and gentle compression, with hum notches, noise reduction and de-essing where its reading calls for them. Cuts pauses past max_pause down to it, and the room before the first word and after the last to a moment, fits it to a length if asked, and sets the loudness with the true peak under -1 dBTP. Writes voice.wav, clean.json, wave.png and VOICE.md, with the numbers before and after. A video's sound is cleaned without cuts, under its picture as clean.mp4. A fit's mix over music or the video's sound is refused: clean its voice.wav. Its folder is named after the recording, so every voice.wav, and two recordings of one name, need an out_dir each; it replaces only what an earlier voiceoverfit run wrote there.",
@@ -75,7 +77,8 @@
     {
       "name": "check_voice",
       "title": "Check a voice track",
-      "makes": ["checks of a voice track"],
+      "makes": ["checks"],
+      "makesFrom": "media",
       "asks": "a voice track's loudness, peaks, room tone, hum and pauses checked",
       "playbook": "voiceover",
       "description": "Measures a voice track and changes nothing: loudness, true peak, clipping, the room tone, mains hum, the longest pause, how much of it is speech, and whether one channel holds the voice alone. Writes CHECK.md, pass or fail with what to fix, check.json and wave.png, in check-<name> next to the track, its name without its extension, so mix.wav and mix.mp4 need an out_dir each. A fit's voice.wav as the fit wrote it, and a video's own sound, keep their pauses, which are not held against them; a fit's mix over music or the video's sound is checked only for loudness, true peak and clipping. A failed check is a normal result here: read CHECK.md. To measure a finished video's sound and picture, use check_video instead.",

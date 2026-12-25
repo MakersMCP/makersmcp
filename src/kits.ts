@@ -7,7 +7,7 @@ import { patternForms, type PatternPlace } from './patterns.js';
 import { SIDES } from './picture-worker.js';
 import { isPicture, PICTURES_MOST } from './pictures.js';
 import { shownPath } from './quoted.js';
-import { textProblems, type TextKind } from './texts.js';
+import { inWords, textProblems, type TextKind } from './texts.js';
 
 /**
  * A kit is a command line tool in its own repository and npm package. makersmcp
@@ -450,7 +450,13 @@ export interface ToolDefinition {
    * instructions while the server lists the tool: a service may hold one tool of a kit back.
    */
   makes?: string[];
+  /** What the tool makes those from (MADE_FROM), which the instructions tell them by. */
+  makesFrom?: MadeFrom;
 }
+
+/** What a kit makes something from, in the order the server's instructions tell it: a site, a film or a sound that is there, or what the call says and gives. */
+export const MADE_FROM = { site: 'a site', media: 'a video or a recording', words: 'words and pictures' } as const;
+export type MadeFrom = keyof typeof MADE_FROM;
 
 /** A picture a tool saves that its answer shows the assistant as a small copy (pictures.ts). */
 export interface PictureEntry {
@@ -526,6 +532,8 @@ export interface KitDefinition {
   tools: ToolDefinition[];
   /** What the kit makes, as short phrases like "launch films", for the server's instructions; a tool's own go on its `makes`. */
   makes?: string[];
+  /** What the kit makes those from (MADE_FROM). */
+  makesFrom?: MadeFrom;
   /** Numbers and short texts of the kit, like its frame rate, which {fact:<kit>.<key>} shows. */
   facts?: Facts;
 }
@@ -896,6 +904,10 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
   if (definition.makes !== undefined && !phrases(definition.makes)) {
     fail('makes is a list of short phrases, like "launch films", without a final period');
   }
+  // A source with nothing made from it says nothing, so it stands beside `makes` alone.
+  const sourced = ({ makes, makesFrom }: { makes?: string[]; makesFrom?: unknown }) => makesFrom === undefined || (makes !== undefined && typeof makesFrom === 'string' && Object.hasOwn(MADE_FROM, makesFrom));
+  const sources = inWords(Object.keys(MADE_FROM), 'or');
+  if (!sourced(definition)) fail(`makesFrom says what the kit makes it from: ${sources}, beside makes`);
   if (definition.facts !== undefined) {
     const facts = definition.facts as unknown;
     if (!facts || typeof facts !== 'object' || Array.isArray(facts)) fail('facts is an object of numbers and short texts');
@@ -975,8 +987,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       texts(tool.asks, `${tool.name}.asks`, 'kit', 'local');
     }
     if (tool.makes !== undefined && !phrases(tool.makes)) {
-      fail(`${tool.name}.makes is a list of short phrases, like "a check of any video", without a final period`);
+      fail(`${tool.name}.makes is a list of short phrases, like "checks", without a final period`);
     }
+    if (!sourced(tool)) fail(`${tool.name}.makesFrom says what the tool makes it from: ${sources}, beside makes`);
     if (tool.playbook !== undefined && !(typeof tool.playbook === 'string' && TOPIC_NAME.test(tool.playbook))) {
       fail(`${tool.name}.playbook names a topic, like launch-film`);
     }
