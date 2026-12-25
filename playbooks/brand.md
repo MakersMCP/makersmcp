@@ -10,12 +10,12 @@ order: 30
 ---
 # Brand kits from a website
 
-`make_brand_kit` opens a website in Chrome, reads it the way it is drawn and saves its brand in one folder, with `facts` also the site's own claims with their pages. One call makes the kit.
+`make_brand_kit` opens a website in Chrome, reads it the way it is drawn and saves its brand in one folder, with `facts` also the site's own claims with their pages.
 
 ## Decide first
 
 - The address, as `url`. Give the product's home page, like https://linear.app. A deeper page is read from the site's home page, as step 4 says, and so is a blog, docs, help, support, news or community subdomain, like blog.linear.app. For an app, its App Store listing at apps.apple.com or itunes.apple.com, or its Google Play listing, works: the icon and screenshots come from the listing, the rest from the website it names. A profile on X, Instagram, Facebook, LinkedIn, YouTube, TikTok, Threads or Pinterest is refused. When the user names a product but no address, ask for it.
-- `facts`, for work that needs what the site says about itself: numbers, testimonials, customers, prices, integrations or security standards, as in launch copy, a comparison page or a pricing table. It also reads the pricing, customers, security, integrations and about pages the home page links to, where robots.txt allows, and takes longer. A launch film does not read the facts: it reads the page itself.
+- `facts`, for work that needs what the site says about itself: numbers, testimonials, customers, prices, integrations or security standards, as in launch copy, a comparison page or a pricing table. It also reads the pricing, customers, security, integrations and about pages the home page links to, where robots.txt allows. A launch film does not read the facts: it reads the page itself.
 - `stores` false skips the icons, screenshots and profile pictures of the apps and social pages the site links to.
 <!-- with easyfontkit -->
 - For font files, their licenses and the closest free fonts, use `make_font_kit` (the fonts topic): this kit only names the heading and body fonts.
@@ -61,8 +61,8 @@ make_brand_kit {"url": "https://linear.app", "facts": true}
 
 ## What it writes
 
-- `BRAND.md`: the colors with where the site uses each, the heading and body fonts, "Words on the page" (the title, the description, the headings and the button labels), each logo with its background and size, the store assets, links and notes.
-- `brand.json`, the same for tools, and `_brand.yml`, the name, logo, colors and fonts for Quarto and Shiny.
+- `BRAND.md`: the colors with where the site uses each, the page's own ground, the heading and body fonts, "Words on the page" (the title, the description, the headings and the button labels), each logo with its background and size, the store assets, links and notes.
+- `brand.json`, the same for tools, with that ground as `background`, empty where the page sets none, and `_brand.yml`, the name, logo, colors and fonts for Quarto and Shiny.
 - `card.png`, the whole kit on one picture, {fact:easybrandkit.card_size}. `screen-01.png`, the first screen at 2x, {fact:easybrandkit.screen_size}.
 - `logo-01.png` and on: each logo cut on its real background, with no transparency, at least {fact:easybrandkit.logo_min_side} px on its short side, header logos first. `logo-01.svg` and the like: the same logo as a vector with no background, when the page draws it as plain SVG.
 - `appstore-icon.png`, `appstore-shot-01.png`, `googleplay-icon.png` and the like for apps, and `x-profile.jpg` and the like for profiles.
@@ -70,8 +70,8 @@ make_brand_kit {"url": "https://linear.app", "facts": true}
 
 ## Using the kit
 
-- Use the hex values as given, each in its role: the button color for main actions, the heading and link colors for text, the header, footer and surface colors for backgrounds.
-- Use the logo files as they are. Never redraw, recolor, retype or crop a logo: it would stop being the brand's. Place a PNG on the background `BRAND.md` lists for it, and use the SVG on another color or at a large size. A logo listed on "a picture" was cut with part of a photo around it, so prefer its SVG.
+- Use the hex values as given, each in its role: the button color for main actions, the heading and link colors for text, the page's own color for the ground, and the header, footer and surface colors for the areas on it.
+- Use the logo files as they are. Never redraw, recolor, retype or crop a logo. Place a PNG on the background `BRAND.md` lists for it, and use the SVG on another color or at a large size. A logo listed on "a picture" was cut with part of a photo around it, so prefer its SVG.
 - Use the font families named. When one is not available, use the closest free font and tell the user which.
 - Write headlines and feature lines only from "Words on the page". Never invent a claim, a number or a customer: the user would publish it as true.
 - Use a fact exactly as `FACTS.md` quotes it, with its page: no rounding, merging or moving it to another product. A kind listed under "Not found" is one the kit found none of on the pages read, which does not mean those pages or the site have none, so ask the user. The page files hold each page's text, to check a claim in context.
@@ -182,7 +182,7 @@ Notes in a finished result:
 
 <!-- local -->
 - The kit saves into `out_dir`, absolute or relative to {base_dir}. The default folder is named after the host without www or the port, like easybrandkit-linear.app, so all App Store apps share easybrandkit-apps.apple.com and all Google Play apps easybrandkit-play.google.com.
-- A run makes the new kit apart and puts it in place of an earlier one only once it has ended well: a run that fails, is refused or is canceled leaves the folder as it was. Give each site, app or version its own `out_dir`, like launch/brand, since a run that ends well replaces the kit there.
+- A run makes the new kit apart and puts it in place of an earlier one only once it has ended well: a run that fails, is refused or is canceled leaves the folder as it was. Give each site, app or version its own `out_dir`, since a run that ends well replaces the kit there.
 <!-- end -->
 <!-- hosted -->
 - Each job saves into a folder of its own, so no job replaces another. The result lists the files with their links, as many as fit, and says where the others are. A link works for anyone who has it until the time the result gives, so give the links only to the user.
@@ -192,4 +192,4 @@ Notes in a finished result:
 
 ## Hand over
 
-Once every note is understood, tell the user the brand's name as the kit gave it, where `card.png` is, the colors with their roles, the heading and body fonts, the logo files with the background each belongs on, and what was not found or not read. With `facts`, give the claims they need, each with its page.
+Tell the user the brand's name as the kit gave it, where `card.png` is, the colors with their roles, the heading and body fonts, the logo files with the background each belongs on, and what was not found or not read. With `facts`, give the claims they need, each with its page.
