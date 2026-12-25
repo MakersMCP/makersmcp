@@ -51,6 +51,19 @@ test('the MCP configs and the README run the release in package.json', () => {
   assert.doesNotMatch(readme, /npx -y makersmcp(?!@)/, 'every npx in the README pins the version');
 });
 
+// The marketplace's plugin once more in a folder of its own, for a catalog that copies or scans a plugin's whole folder: with the
+// repository's root as the plugin it takes the tests, the topics and the workflows for the plugin's too.
+test('plugin/ holds the plugin the marketplace gives and nothing else', () => {
+  const plugin = read('.claude-plugin/marketplace.json').plugins[0];
+  delete plugin.source;
+  assert.deepEqual(read('plugin/.claude-plugin/plugin.json'), plugin);
+  assert.deepEqual(read('plugin/.mcp.json'), read('.mcp.json'));
+  const text = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  assert.equal(text('plugin/LICENSE'), text('LICENSE'));
+  const files = readdirSync(new URL('../plugin', import.meta.url), { recursive: true, withFileTypes: true }).filter(entry => !entry.isDirectory());
+  assert.deepEqual(files.map(entry => entry.name).sort(), ['.mcp.json', 'LICENSE', 'README.md', 'plugin.json']);
+});
+
 // A client that takes plugins in the Agent Plugins format, as Hermes, Cursor and VS Code do, reads mcp.json. One that follows its
 // specification starts a server whose entry gives no cwd in the plugin's own folder, a checkout of this repository, which npx
 // takes for the package asked for by its name, as its package.json has that name and that version, so npx runs the bin the

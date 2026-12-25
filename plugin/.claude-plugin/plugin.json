@@ -1,0 +1,24 @@
+{
+  "name": "makersmcp",
+  "description": "One MCP server for the MakersMCP kits: easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit and easysfxkit. Each tool that writes files saves them in a folder and tells your agent what is in it.",
+  "version": "0.3.1",
+  "author": {
+    "name": "Emin Budak"
+  },
+  "homepage": "https://makersmcp.com",
+  "repository": "https://github.com/MakersMCP/makersmcp",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "brand",
+    "fonts",
+    "screenshots",
+    "carousel",
+    "video",
+    "music",
+    "captions",
+    "voiceover",
+    "sound effects",
+    "design"
+  ]
+}
