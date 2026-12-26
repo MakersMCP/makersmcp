@@ -22,6 +22,7 @@ import { impureWords, JUDGE_GONE_MS, JUDGE_MEMORY_MOST, unloadedWords, wordlessW
 import { findChrome, kitEnvironment, settingProblems, settingsRead, setupReport } from '../dist/setup.js';
 import { shownRefusal } from '../dist/quoted.js';
 import { flagWords, inParameterWords } from '../dist/texts.js';
+import { shippedFolders } from './fixtures/shipped.mjs';
 
 // One after another these tests took 883 of the 885 seconds of 0.2.10's publish run on GitHub, so npm test runs them in parts, each in a
 // process of its own: tests/kits-1.test.mjs and the next load this file as ./kits.mjs?dealt, which runs none, and hand node:test the
@@ -5942,7 +5943,7 @@ function kitWords(kit) {
       }
     }
   };
-  walk(installed.dir);
+  for (const dir of shippedFolders(installed.dir)) walk(dir);
   return words.join('\n');
 }
 

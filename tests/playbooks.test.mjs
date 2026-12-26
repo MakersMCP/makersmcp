@@ -29,6 +29,7 @@ import {
   DOC_END, DOC_NOTE, DOCS_BUDGET, FAILED_NEXT, FAILURE_END, FAILURE_NOTE, FILES_GONE_NEXT, MAX_LISTED, nextSentences, orderedFiles, RESULT_BUDGET, SITE_END, SITE_NOTE, SUMMARY_END, SUMMARY_NOTE,
 } from '../dist/results.js';
 import { BASE_DIR_IN_WORDS, flagWords, inParameterWords, sentencesOf } from '../dist/texts.js';
+import { shippedFolders } from './fixtures/shipped.mjs';
 
 // A kit's checkout in place of its package, as tests/kits.mjs takes it: every kit's code a text is held to is then that one's.
 const kitPaths = Object.fromEntries((process.env.MAKERSMCP_KIT_PATHS ?? '').split(',').map(entry => entry.trim())
@@ -1784,14 +1785,14 @@ test('the lint measures topics and descriptions in every config, so one past its
 
 /**
  * The code the package's quoted errors are looked for in, each file with its comments blanked by the same reader: each
- * kit's apart, by its id, as a quote is looked up in the code of its own kit (quoteKits), and in `shared` makersmcp's src
+ * kit's apart, by its id, as a quote is looked up in the code of its own kit (quoteKits), what npm hands out of it alone, and in `shared` makersmcp's src
  * and the SDK's and zod's files that word a refused call and an unknown tool, which any quote may come from.
  */
 function packageCode(definitions) {
   return {
     kits: Object.fromEntries(definitions.map(kit => {
       const installed = resolveKit(kit);
-      return [kit.kit, installed.dir ? codeTexts(installed.dir) : []];
+      return [kit.kit, installed.dir ? shippedFolders(installed.dir).flatMap(dir => codeTexts(dir)) : []];
     })),
     shared: [
       ...codeTexts(path.join(here, '..', 'src')),
@@ -7434,7 +7435,7 @@ test('the press topic quotes the kit\'s refusals as the kit gives them for what 
   const press = more => `# One\n\nA light.\n\n${more}\n\n## Facts\n\n- Price: 89 euros`;
   const said = [
     ['is no part the kit knows', refused({ press: press('## Prizes and more\n\n- A: b') })],
-    ['says nothing', refused({ press: '# One\n\nA light.\n\n## Facts\n\n- Price: TBA' })],
+    ['the value of <label> says nothing', refused({ press: '# One\n\nA light.\n\n## Facts\n\n- Price: TBA' })],
     ['has no name; ask who said it or leave it out', refused({ press: press('## Quotes\n\n> It opens with one screw.') })],
     ['the zone is missing', refused({ press: press(''), embargo: '2027-03-03 08:00' })],
     ['is no zone by the name of a place', refused({ press: press(''), embargo: '2027-03-03 08:00 CET' })],
@@ -7461,7 +7462,7 @@ test('the press topic quotes the kit\'s refusals as the kit gives them for what 
   for (const options of BOTH_SIDES) {
     const errors = sections(await readTopics(options, ['press'])).find(({ heading }) => heading === 'When something goes wrong').text;
     for (const [quote, words] of said) {
-      assert.ok(words.includes(quote), `${quote} in ${words}`);
+      assert.ok(quote.split(/<[^<>]*>/).every(part => words.includes(part)), `${quote} in ${words}`);
       assert.ok(errors.includes(`"${quote}"`), quote);
     }
     // What only a run tells, by the words its code has for it.
@@ -7470,7 +7471,7 @@ test('the press topic quotes the kit\'s refusals as the kit gives them for what 
     // The lines a kit that was made has, which the steps name.
     const steps = sections(await readTopics(options, ['press'])).find(({ heading }) => heading === 'Steps').text;
     const source = ['embargo', 'answer', 'gaps'].map(name => readFileSync(from.resolve(`./skills/easypresskit/scripts/lib/${name}.js`), 'utf8')).join('\n');
-    for (const quote of ['Read as', 'If this release is meant', 'it still runs', 'Read these first', 'Held against nothing', 'Nearest on the site', 'Not given, and writers look for it', 'Ask or look', 'Days still to come']) {
+    for (const quote of ['Read as', 'If this release is meant', 'An embargo is spoken of', 'Read these first', 'Held against nothing', 'Nearest on the site', 'Not given, and writers look for it', 'Ask or look', 'Days still to come']) {
       assert.ok(source.includes(quote) && steps.includes(quote), quote);
     }
     assert.ok(steps.includes('"Read these first" has the weightiest first. Settle it with the user before anything is uploaded or mailed'));

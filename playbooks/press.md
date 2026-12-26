@@ -158,7 +158,7 @@ make_press_kit {"press": "# Lanternfish One\n\nA bicycle light that opens with o
 ```
 <!-- end -->
 2. Read the line "Read as": how the words were read. A wrong reading is told nowhere else.
-3. "Read these first" has the weightiest first. Settle it with the user before anything is uploaded or mailed: an embargo the words speak of and the call does not give ("If this release is meant", "if it still runs"), one that is over, no press contact, an earlier kit to take down. Of a fact beside which the site or the release has another value tell the user both, ask which is right and change nothing yourself. A line under "Nearest on the site" can be about something else: then let it be. Facts "Held against nothing" are looked up on the page of the site that tells them. A fact that is not in the release needs nothing.
+3. "Read these first" has the weightiest first. Settle it with the user before anything is uploaded or mailed: an embargo the words speak of and the call does not give ("If this release is meant", "An embargo is spoken of"), one that is over, no press contact, an earlier kit to take down. Of a fact beside which the site or the release has another value tell the user both, ask which is right and change nothing yourself. A line under "Nearest on the site" can be about something else: then let it be. Facts "Held against nothing" are looked up on the page of the site that tells them. A fact that is not in the release needs nothing.
 4. "Not given, and writers look for it": ask once more for what you have not asked, and leave out the rest. "Ask or look" and "Days still to come": pass on what the user has to decide. Whether people agreed to be shown is asked even if you know, as the words have no place for it. A release that says "today" goes up on its day, not before.
 5. Look at `page.jpg` and `prints.jpg`, or their copies where they follow the result: a picture in the wrong place, a word cut off, a logo that cannot be seen. A long page does not fit `page.jpg` to its end: the result says so, and the page itself has the rest.
 <!-- local -->
@@ -234,7 +234,7 @@ make_press_kit {"press": "# Lanternfish One\n\nA bicycle light that opens with o
 Nothing is made while one stands. All faults of the words come in one answer, each with its line in the text of `press`: mend them all, then call again. `check:` before a message is `url`.
 
 - "is no part the kit knows": write the English name before the heading, as the message says.
-- "says nothing": a value such as "TBA". Leave the line out.
+- "the value of <label> says nothing": a value such as "TBA". Leave the line out.
 - "has no name; ask who said it or leave it out": a quote with nobody behind it.
 - "is not beside", "is neither beside": a picture's name is wrong, or `files` lacks it.
 - "is a HEIC photo", "is cut short or broken": ask for the file the message describes.
