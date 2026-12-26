@@ -3199,8 +3199,8 @@ test('each side\'s instructions are held whole: where the kits run, the rules, w
     'Before a job with more than one step, like a launch film, call makersmcp_playbook with its topic, wait for it and follow it.',
     'A tool still working returns a job_id: call wait_for_job with it, never the same tool again, which starts a second job.',
     'A call that ended with no result may have started one: call list_jobs before trying again.',
-    'The kits make brand kits, fonts with their licenses, screenshots, demo videos, launch films and launch pictures from a site; captions in the video, subtitle files, sound effects, checks, '
-      + 'fitted music, a version for each place, fitted voiceovers and cleaned voices from a video or a recording; and carousel slides from words and pictures.',
+    'The kits make brand kits, fonts with their licenses, press page checks, screenshots, demo videos, launch films and launch pictures from a site; captions in the video, subtitle files, sound effects, checks, '
+      + 'fitted music, a version for each place, fitted voiceovers and cleaned voices from a video or a recording; and carousel slides and press kits from words and pictures.',
   ];
   const sides = {
     local: [{ where: 'local' }, [
@@ -3543,13 +3543,13 @@ test('a wrong brand, a bot check or a missing logo is answered with another addr
   assert.match(await read(sides.hosted, 'troubleshooting'), /ask for another address: the product's own site when this one is not it/);
 });
 
-test('hosted, a plan, a film or pictures that stop because the brand could not be read are answered with another address, since no tool there takes a logo file or colors in place of the site\'s own', async () => {
-  // launch-film ends easybrandkit's bot check with advice of its own, which a hosted agent cannot follow: no tool there takes
-  // a logo file or colors in place of the site's own, and a brand kit of the same site stops on the same bot check.
+test('hosted, a plan, a film or pictures that stop because the brand could not be read are answered with another address, since no film there takes a logo file or colors in place of the site\'s own', async () => {
+  // launch-film ends easybrandkit's bot check with advice of its own, which a hosted agent cannot follow: no film there takes
+  // a logo file or colors in place of the site's own (a press kit takes the logo files a user gives), and a brand kit of the same site stops on the same bot check.
   const advice = 'The brand could not be read: ask for the logo file and the main colors, or give a kit with --brand.';
   const reason = 'https://botsite.example/ answered with a bot check ("Just a moment...") instead of its page, so no kit was made. '
     + `Get the logo and colors from the site in a normal browser. ${advice}`;
-  const answer = "When the reason says the brand could not be read, no tool here takes a logo file or colors in place of the site's own, and a brand kit of the same site stops the same way: "
+  const answer = "When the reason says the brand could not be read, no film here takes a logo file or colors in place of the site's own, and a brand kit of the same site stops the same way: "
     + "ask for the product's own site when the address is not it, or for an app its App Store listing.";
   const failed = (request, id) => ({ id, kit: 'launch-film', tool: request.tool.name, title: request.tool.title, status: 'failed', exitCode: 1, elapsedSeconds: 39, failure: reason });
   const calls = { plan_launch_film: { url: 'https://botsite.example' }, make_launch_film: { url: 'https://botsite.example' }, make_launch_stills: { source: 'https://botsite.example' } };
@@ -3581,18 +3581,18 @@ test('hosted, a plan, a film or pictures that stop because the brand could not b
       await session.close();
     }
   };
-  const quoted = `- \`${advice.replace('--brand', 'brand')}\` ends the reason when the site answered with a bot check. No tool here takes a logo file or colors in place of the site's own, and a brand kit of the same site `
+  const quoted = `- \`${advice.replace('--brand', 'brand')}\` ends the reason when the site answered with a bot check. No film here takes a logo file or colors in place of the site's own, and a brand kit of the same site `
     + "stops the same way, so ask for the product's own site when the address is not it, or for an app its App Store listing:";
   for (const options of [hosted, { ...hosted, kits: ['launch-film'] }]) assert.ok((await topic(options)).includes(quoted), JSON.stringify(options));
   assert.ok(!(await topic({})).includes(quoted));
 });
 
 // Hosted, record_demo_video's background takes a colour, two or three colours or a picture file, as a link the user gives.
-// What no tool there takes is a logo, colors or screens the user gives in place of the site's own, as the brand topic's
-// step 4 says, so a sentence that says no tool takes them says in place of what.
+// make_press_kit takes the logos a user gives. What no brand kit and no film there takes is a logo, colors or screens in place
+// of the site's own, as the brand topic's step 4 says, so a sentence that says so says in place of what, and none says it of every tool.
 const IN_PLACE = "in place of the site's own";
 
-test('hosted, a text that says no tool takes a logo, colors or screens says in place of the site\'s own, since record_demo_video\'s background takes colors and a picture link', async () => {
+test('hosted, a text that says no brand kit or film takes a logo, colors or screens says in place of the site\'s own, since record_demo_video\'s background takes colors and a picture link', async () => {
   const definitions = loadKitDefinitions();
   const kitOf = new Map(definitions.flatMap(kit => kit.tools.map(tool => [tool.name, { kit, tool }])));
   let state;
@@ -3625,11 +3625,11 @@ test('hosted, a text that says no tool takes a logo, colors or screens says in p
         }
       }
       const claims = texts.flatMap(([where, content]) => content.split('\n').flatMap(sentencesIn)
-        .filter(sentence => /\bno tool (?:here|there) takes\b/i.test(sentence) && /\b(?:logos?|colou?rs?|screens?)\b/i.test(sentence))
+        .filter(sentence => /\bno (?:tool|film|brand kit|brand kit or film) (?:here|there) takes\b/i.test(sentence) && /\b(?:logos?|colou?rs?|screens?)\b/i.test(sentence))
         .map(sentence => [where, sentence]));
       // Both the topics and the Next lines make the claim, so neither goes unread.
       assert.ok(claims.some(([where]) => where.endsWith(' topic')) && claims.some(([where]) => where.includes('Next line')), `${label}: ${JSON.stringify(claims)}`);
-      for (const [where, sentence] of claims) assert.ok(sentence.includes(IN_PLACE), `${label}, ${where}: ${sentence}`);
+      for (const [where, sentence] of claims) assert.ok(sentence.includes(IN_PLACE) && !/\bno tool\b/i.test(sentence), `${label}, ${where}: ${sentence}`);
     } finally {
       await session.close();
     }
@@ -4994,7 +4994,7 @@ test('the topic of every kit says what to give for an out_dir that is a link, or
   const line = '- "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.';
   const quotes = doubleQuoted(line).map(quotedPattern);
   assert.equal(quotes.length, 2);
-  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easysfxkit: ['sound-effects'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'], easycarouselkit: ['carousel'], 'launch-film': ['launch-film', 'checks'] };
+  const topicsOf = { musicfit: ['music'], voiceoverfit: ['voiceover'], easysfxkit: ['sound-effects'], easycaptionkit: ['captions'], reframekit: ['reframe'], easyfontkit: ['fonts'], easybrandkit: ['brand'], easyscreenshotkit: ['screenshots', 'demo-video'], easycarouselkit: ['carousel'], easypresskit: ['press'], 'launch-film': ['launch-film', 'checks'] };
   assert.deepEqual(Object.keys(topicsOf).sort(), loadKitDefinitions().map(entry => entry.kit).sort());
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-link-')));
   const at = (...parts) => path.join(root, ...parts);
@@ -5974,7 +5974,7 @@ test('the README, getting-started, jobs-and-files, the instructions, docs/kits.m
         assert.doesNotMatch(text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics } })), every, `${where}: ${topics.join(', ')}`);
       }
       const read = async topic => text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics: [topic] } })).split('\n');
-      assert.ok((await read('getting-started')).includes('MakersMCP runs open source kits {place}. Each tool that writes files makes them from a website, a file or an outline, and its result lists them with the kit\'s notes. Nothing is generated by AI: what the kits make comes from what they are given.'.replace('{place}', where === 'local' ? 'on this machine' : 'on makersmcp.com')), `${where}: getting-started`);
+      assert.ok((await read('getting-started')).includes('MakersMCP runs open source kits {place}. Each tool that writes files makes them from a website, a file or words you give, and its result lists them with the kit\'s notes. Nothing is generated by AI: what the kits make comes from what they are given.'.replace('{place}', where === 'local' ? 'on this machine' : 'on makersmcp.com')), `${where}: getting-started`);
       assert.ok((await read('jobs-and-files')).some(line => line.startsWith('Every kit tool call starts one job, which runs the kit and ends done, failed or canceled. ')), `${where}: jobs-and-files`);
       if (where !== 'local') continue;
       assert.ok(session.instructions.includes(`Each tool that writes files saves them into a folder, and relative paths are read from ${LOCAL_DIR}.`), session.instructions);
@@ -6027,14 +6027,15 @@ test('getting-started, jobs-and-files and the README say where each tool that wr
       folders.set(tool.name, { folder, place, gaveFile });
       // In the base folder, a folder named after the site or the file; elsewhere, only next to the file or in its folder.
       // One that saves only in a new or an empty folder has one name, its kit's, and goes on to the next free one.
-      if (place === 'base') assert.match(path.basename(folder), gaveFile ? /demo/ : tool.out.free ? /^easycarouselkit$/ : /example\.com/, `${tool.name}: ${folder}`);
+      if (place === 'base') assert.match(path.basename(folder), tool.out.free ? /^easy(?:carouselkit|presskit)$/ : gaveFile ? /demo/ : /example\.com/, `${tool.name}: ${folder}`);
       else assert.ok(gaveFile && place !== 'elsewhere', `${tool.name}: ${folder}`);
     }
     const where = name => folders.get(name)?.place;
     assert.equal(folders.get('check_video').folder, path.join(videos, 'check'));
     assert.deepEqual(['render_launch_film', 'make_launch_stills'].map(where), ['the file\'s folder', 'the file\'s folder']);
     // The tools that save in the base folder though given a file, which the README names, and those that save next to it.
-    const inBase = [...folders].filter(([, entry]) => entry.gaveFile && entry.place === 'base').map(([name]) => name).sort();
+    const free = new Set(writing.filter(tool => tool.out.free).map(tool => tool.name));
+    const inBase = [...folders].filter(([name, entry]) => entry.gaveFile && entry.place === 'base' && !free.has(name)).map(([name]) => name).sort();
     assert.deepEqual(inBase, ['analyze_music', 'clean_voice', 'fit_music', 'fit_voice']);
     const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
     const sentence = /A tool that changes or checks a video, like ((?:`\w+`(?:, | or )?)+), saves in a folder next to that video, but ((?:`\w+`(?: and )?)+) save where the folders go, in one named after the track, given a video or not, and ((?:`\w+`(?: and )?)+) there too, in one named after the take, while `(\w+)` saves next to the track it checks\./.exec(readme);
@@ -6283,9 +6284,10 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
     const read = await readTopics(options, ['jobs-and-files', 'troubleshooting']);
     assert.deepEqual([shown, timeout, hidePage].map(words => read.includes(words)), [true, true, true], options.where ?? 'local');
     assert.ok(read.includes('A result writes them as the parameters they stand for, but not in a doc that quotes the site, and a file a kit wrote may still hold them.'), options.where ?? 'local');
-    // The tools that show a doc that quotes the site are easybrandkit's, easyfontkit's, easyscreenshotkit's and launch-film's,
-    // and --hide and --page are easyscreenshotkit's alone.
-    const site = loadKitDefinitions().filter(kit => kit.tools.some(tool => (tool.docs ?? []).some(doc => typeof doc === 'object' && doc.site))).map(kit => kit.kit);
+    // The tools that show a doc that quotes the site and may name a flag of the kit's are easybrandkit's, easyfontkit's,
+    // easyscreenshotkit's and launch-film's, as easypresskit names its parameters by their own names (keepsWords), and --hide and --page
+    // are easyscreenshotkit's alone.
+    const site = loadKitDefinitions().filter(kit => kit.tools.some(tool => !tool.keepsWords && (tool.docs ?? []).some(doc => typeof doc === 'object' && doc.site))).map(kit => kit.kit);
     assert.deepEqual(site.sort(), ['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'launch-film']);
     for (const [kits, lines] of [[['musicfit'], [false, false, false]], [['reframekit', 'easycaptionkit'], [false, false, false]], [['easyfontkit'], [true, true, false]], [['easybrandkit'], [true, true, false]], [['easyscreenshotkit'], [true, true, true]], [['launch-film'], [true, false, false]]]) {
       const alone = await readTopics({ ...options, kits }, ['jobs-and-files']);
@@ -6304,7 +6306,7 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
 test('every topic a failed job points to sends "spawn <program> <code> (<words>)" on to troubleshooting, on both sides', async () => {
   const definitions = loadKitDefinitions();
   const topics = [...new Set(definitions.flatMap(kit => kit.tools.map(tool => tool.playbook)).filter(Boolean))];
-  assert.deepEqual(topics.sort(), ['brand', 'captions', 'carousel', 'checks', 'demo-video', 'fonts', 'launch-film', 'music', 'reframe', 'screenshots', 'sound-effects', 'voiceover']);
+  assert.deepEqual(topics.sort(), ['brand', 'captions', 'carousel', 'checks', 'demo-video', 'fonts', 'launch-film', 'music', 'press', 'reframe', 'screenshots', 'sound-effects', 'voiceover']);
   for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
     for (const topic of topics) {
       const read = await readTopics(options, [topic]);
@@ -7331,6 +7333,317 @@ test('make_carousel offers every value the kit knows, needs Chrome, brings a pic
       await session.close();
     }
   }
+});
+
+/** What a pattern finds in a module of easypresskit's, its first group or the whole. */
+function stated(from, name, pattern) {
+  const found = pattern.exec(readFileSync(from.resolve(`./skills/easypresskit/scripts/lib/${name}.js`), 'utf8')) ?? assert.fail(`${pattern} in ${name}.js`);
+  return found[1] ?? found[0];
+}
+async function withLocalTools() {
+  const session = await connect({ definitions: loadKitDefinitions() });
+  await session.close();
+  return session.tools;
+}
+
+// What the press topic and its two tools say of press.md, of an embargo and of a check, against easypresskit's own code: its reader of
+// press.md, its judgement of an embargo and its bounds. A part, a number or a refusal that is no longer the kit's fails here.
+const presskit = () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'easypresskit');
+  const { dir } = resolveKit(definition);
+  const from = createRequire(path.join(dir, 'package.json'));
+  return { definition, tool: name => definition.tools.find(tool => tool.name === name), from, lib: name => from(`./skills/easypresskit/scripts/lib/${name}.js`) };
+};
+
+test('the press topic\'s press.md is one the kit reads whole, with nothing left for a writer to ask but what it leaves out, and its parts and numbers are the kit\'s', async () => {
+  const { lib, definition } = presskit();
+  const { readPress } = lib('pressmd');
+  const { KEYS, PARTS } = lib('words');
+  const faults = (source, file = 'press.md') => readPress(source, { file }).faults.map(({ words }) => words);
+  const examples = [];
+  for (const options of BOTH_SIDES) {
+    const topic = await readTopics(options, ['press']);
+    const [, example] = /\n```markdown\n([\s\S]*?)\n```\n/.exec(topic) ?? assert.fail(topic);
+    examples[options.where ? 1 : 0] = example;
+    const { press, needs } = readPress(example, { file: 'press.md' });
+    assert.deepEqual([faults(example), needs], [[], null]);
+    assert.deepEqual([press.contacts.length, press.facts.length, press.pictures.length, press.logos.length, press.people.length, press.quotes.length, press.terms.length], [1, 3, 1, 1, 1, 1, 1]);
+    // Every part the kit knows stands in the example or in the line that names the others.
+    const [others] = topic.match(/^- Needed are .*$/m) ?? assert.fail(topic);
+    const english = Object.fromEntries(KEYS.map(key => [key, PARTS.en[key].split(',')[0].trim()]));
+    for (const [key, word] of Object.entries(english)) {
+      const listed = press.order.includes(key) || new RegExp(`\\b${word}\\b`, 'i').test(others);
+      assert.ok(listed, `${key}: ${word}`);
+    }
+    // The name, the sentence under it, and one of facts, pictures, texts and a release.
+    assert.equal(readPress('# One\n\nA light.\n\n## Terms\n\nFree to use.', { file: 'press.md' }).needs.words, 'nothing to give to a writer yet; add "## Facts", "## Pictures" or "## Texts", or give a release');
+    assert.ok(faults('# One\n\n## Facts\n\n- Price: 89 euros').some(words => words.startsWith('a sentence is missing under the name')));
+    // A heading the kit does not know goes in with the English name before it, as the line shows it.
+    assert.ok(topic.includes('One that is refused gets the English name before it: `## facts: T\u00e9nyek`.'));
+    assert.match(faults('# One\n\nA light.\n\n## T\u00e9nyek\n\n- \u00c1r: 89 eur\u00f3')[0], /is no part the kit knows/);
+    assert.deepEqual(faults('# One\n\nA light.\n\n## facts: T\u00e9nyek\n\n- \u00c1r: 89 eur\u00f3'), []);
+    // The most of each part, taken by the kit, and one more refused.
+    const { facts_max: facts, pictures_max: pictures, logos_max: logos } = definition.facts;
+    assert.ok(topic.includes(`At most ${facts} facts, ${pictures} pictures and ${logos} logos; about ${definition.facts.sheet_facts} short facts fit the fact sheet.`));
+    const many = (part, count, line) => `# One\n\nA light.\n\n## ${part}\n\n${Array.from({ length: count }, (_, i) => line(i)).join('\n\n')}`;
+    for (const [part, most, line] of [['Facts', facts, i => `- Part ${i}: ${i} mm`], ['Pictures', pictures, i => `![Part ${i}](${i}.jpg)`], ['Logos', logos, i => `![Logo](${i}.svg)`]]) {
+      assert.deepEqual(faults(many(part, most, line)), [], part);
+      assert.equal(faults(many(part, most + 1, line)).length, 1, part);
+    }
+    // A film as a link, an article and a release, each as its line shows it.
+    const one = (part, line) => `# One\n\nA light.\n\n## Facts\n\n- Price: 89 euros\n\n## ${part}\n\n${line}`;
+    for (const [part, line] of [['Film', '[What it shows](https://films.example/one)'], ['Coverage', '- [Title](https://...), Paper, day']]) {
+      assert.ok(topic.includes(`\`${line}\``), line);
+      assert.deepEqual(faults(one(part, line.replace('https://...', 'https://paper.example/one'))), [], line);
+    }
+    assert.ok(topic.includes('`# Headline`, one sentence in bold, then paragraphs'));
+    const { release } = lib('releasemd').readRelease('# Headline\n\n**one sentence**\n\nUtrecht, 3 November 2026. It is a light.', { file: 'release.md' });
+    assert.deepEqual([release.head, release.sub, release.blocks.length], ['Headline', 'one sentence', 1]);
+    // The page's own words, in as many languages as the topic says.
+    assert.ok(topic.includes("the page's own words, there in ten languages"));
+    assert.equal(Object.keys(lib('words').WORDS).length, 10);
+  }
+  // A file given by a link has no name press could give it, so there the same example names each by its place in the list.
+  const [named, placed] = examples;
+  assert.ok(placed.includes('(1 "Photo: Joost Hak")') && placed.includes('![Logo](2)') && !/\.(?:jpg|svg)\b/.test(placed), placed);
+  assert.equal(placed.replace('(1 "Photo: Joost Hak")', '(handlebar.jpg "Photo: Joost Hak")').replace('![Logo](2)', '![Logo](logo.svg)'), named);
+  assert.ok((await readTopics({ where: 'hosted' }, ['press'])).includes('named by their place in `files`, as above: 1 is the first.'));
+});
+
+// A switch every hosted call has on is no advice for anybody there, and no parameter; one a user's own machine alone takes is, as
+// a message may name it.
+test('the list of the kits\' flags leaves out on a hosted server the switch every call there has on', async () => {
+  for (const options of BOTH_SIDES) {
+    const topic = await readTopics(options, ['troubleshooting']);
+    assert.equal(topic.includes('- `--page-zip` is `page_zip` true'), !options.where, options.where ?? 'local');
+    assert.ok(topic.includes('- `--libass` is `libass` true') && topic.includes('- `--no-music` is `music` false'), options.where ?? 'local');
+  }
+});
+
+test('the press topic quotes the kit\'s refusals as the kit gives them for what each line says', async () => {
+  const { lib, from } = presskit();
+  const { build, readObject } = from('./skills/easypresskit/scripts/easypresskit.js');
+  const refused = call => {
+    try {
+      build(readObject(call));
+    } catch (error) {
+      return error.message;
+    }
+    return assert.fail(`the kit took ${JSON.stringify(call)}`);
+  };
+  const press = more => `# One\n\nA light.\n\n${more}\n\n## Facts\n\n- Price: 89 euros`;
+  const said = [
+    ['is no part the kit knows', refused({ press: press('## Prizes and more\n\n- A: b') })],
+    ['says nothing', refused({ press: '# One\n\nA light.\n\n## Facts\n\n- Price: TBA' })],
+    ['has no name; ask who said it or leave it out', refused({ press: press('## Quotes\n\n> It opens with one screw.') })],
+    ['the zone is missing', refused({ press: press(''), embargo: '2027-03-03 08:00' })],
+    ['is no zone by the name of a place', refused({ press: press(''), embargo: '2027-03-03 08:00 CET' })],
+    ['nobody outside can open', refused({ check: 'http://localhost:8080/press' })],
+  ];
+  assert.match(said.at(-1)[1], /^check: /);
+  // What only a file or the clock tells the run.
+  const { findFiles } = lib('findfiles');
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-press-')));
+  try {
+    const { readPress } = lib('pressmd');
+    const found = (ref, files = []) => findFiles(readPress(`# One\n\nA light.\n\n## Pictures\n\n![x](${ref})`, { file: 'press.md' }).press, { base: root, files, brand: null, before: null, names: { press: 'press.md' } }).faults[0].words;
+    writeFileSync(path.join(root, 'phone.jpg'), Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic\0\0\0\0mif1heic'), Buffer.alloc(64)]));
+    writeFileSync(path.join(root, 'cut.png'), Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(8)]));
+    // A font folder without a font file, as easyfontkit makes it of a site with system fonts.
+    mkdirSync(path.join(root, 'fonts'));
+    writeFileSync(path.join(root, 'fonts', 'fonts.css'), ':root { --font-heading: "Georgia"; }\n');
+    const fonts = lib('fonts').readFonts(path.join(root, 'fonts'), { brand: { heading: '', body: '' } });
+    said.push(['has no font file a page can have', fonts.faults[0].words]);
+    said.push(['is not beside', found('gone.jpg')], ['is neither beside', found('gone.jpg', [root])], ['is a HEIC photo', found('phone.jpg')], ['is cut short or broken', found('cut.png')]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  for (const options of BOTH_SIDES) {
+    const errors = sections(await readTopics(options, ['press'])).find(({ heading }) => heading === 'When something goes wrong').text;
+    for (const [quote, words] of said) {
+      assert.ok(words.includes(quote), `${quote} in ${words}`);
+      assert.ok(errors.includes(`"${quote}"`), quote);
+    }
+    // What only a run tells, by the words its code has for it.
+    const told = ['embargo', 'findfiles', 'logos'].map(name => readFileSync(from.resolve(`./skills/easypresskit/scripts/lib/${name}.js`), 'utf8')).join('\n');
+    for (const quote of ['the call has no embargo', 'the call has none', 'this call has no embargo', 'takes too long to draw here', 'which no browser draws']) assert.ok(told.includes(quote) && errors.includes(`"${quote}"`), quote);
+    // The lines a kit that was made has, which the steps name.
+    const steps = sections(await readTopics(options, ['press'])).find(({ heading }) => heading === 'Steps').text;
+    const source = ['embargo', 'answer', 'gaps'].map(name => readFileSync(from.resolve(`./skills/easypresskit/scripts/lib/${name}.js`), 'utf8')).join('\n');
+    for (const quote of ['Read as', 'If this release is meant', 'it still runs', 'Read these first', 'Held against nothing', 'Nearest on the site', 'Not given, and writers look for it', 'Ask or look', 'Days still to come']) {
+      assert.ok(source.includes(quote) && steps.includes(quote), quote);
+    }
+    assert.ok(steps.includes('"Read these first" has the weightiest first. Settle it with the user before anything is uploaded or mailed'));
+    // A page that turns programs away is checked from a folder, by the object the kit's own message gives and a flag it takes.
+    const online = sections(await readTopics(options, ['press'])).find(({ heading }) => heading === 'A page that is online').text;
+    assert.ok(errors.includes('Check it by hand, as the section on a page that is online says.') && online.includes('`{"check": "<that folder>"}`') && online.includes('`npx -y easypresskit@latest --params-once <that file>`'));
+    assert.ok(readFileSync(from.resolve('./skills/easypresskit/scripts/lib/checkweb.js'), 'utf8').includes('{"check": "<that folder>"}'));
+    assert.ok(from('./skills/easypresskit/scripts/easypresskit.js').USAGE.includes('--params-once <file>'));
+    // What the top of a check and its first part name, in the words the kit has for them.
+    const check = ['checkweb', 'checklines'].map(name => readFileSync(from.resolve(`./skills/easypresskit/scripts/lib/${name}.js`), 'utf8')).join('\n');
+    for (const [quote, words] of [['led on to', 'whether the address led on to another page'], ['asks for a password and gives nothing else a writer looks for', 'A page that asks for a password and has nothing else for a writer stands under "To fix".'], ['not asked for', 'A file that was "not asked for" can be right']]) {
+      assert.ok(check.includes(quote) && online.includes(words), quote);
+    }
+    // A member of the kit's that has another name here is named so where a message begins with it.
+    assert.ok(errors.includes('`check:` before a message is `url`.'));
+  }
+});
+
+test('the press topic\'s embargo is one the kit takes, its steps follow it to the hour and after, and what each side hands over is told apart by the files alone', async () => {
+  const { lib, tool } = presskit();
+  const { judgeEmbargo } = lib('embargo');
+  for (const options of BOTH_SIDES) {
+    const side = options.where ?? 'local';
+    const topic = await readTopics(options, ['press']);
+    const embargo = sections(topic).find(({ heading }) => heading === 'An embargo').text;
+    const [call] = callsOf(embargo);
+    assert.deepEqual(judgeEmbargo(call.args.embargo), { day: '2027-03-03', time: '08:00', zone: 'Europe/Istanbul' });
+    assert.deepEqual([...embargo.matchAll(/^(\d)\. /gm)].map(([, n]) => n), ['1', '2', '3', '4']);
+    for (const words of ['the place whose clock counts', 'Nothing of it goes online', 'Give `embargo` in every call until then, with the last kit as `before`.', 'After the hour make the same call once more, with the last kit as `before`: now it makes the page.',
+      side === 'local' ? "The clock that counts is this computer's." : "The clock that counts is the service's."]) assert.ok(embargo.includes(words), `${side}: ${words}`);
+    const context = { text: { where: side, place: 'x', definitions: loadKitDefinitions(), enabled: new Set(['easypresskit']), versions: new Map() }, topics: new Set(['press']), kit: presskit().definition, tool: tool('make_press_kit') };
+    const next = files => nextSentences({ id: 'job_1', kit: 'easypresskit', tool: 'make_press_kit', status: 'done', folder: '/w/easypresskit', files: files.map(file => ({ path: file, bytes: 1 })) }, context).join(' ');
+    // The files of a run as the kit names them: with its page, with the page as one file, and under an embargo, with page_zip or not.
+    const page = ['PRESSKIT.md', 'page.jpg', 'prints.jpg', 'presskit.json', 'press/index.html', 'press/one-press-kit.zip'];
+    const zipped = ['PRESSKIT.md', 'page.jpg', 'prints.jpg', 'presskit.json', 'press-page.zip', 'one-press-kit.zip'];
+    const held = ['PRESSKIT.md', 'page.jpg', 'prints.jpg', 'presskit.json', 'embargoed/index.html', 'embargoed/embargoed-until-2027-03-03-one-press-kit.zip'];
+    // Until the hour every call gives it. Here the kit looks at the folders beside its own for one that waits, on a server a job knows of
+    // no other but by before.
+    assert.ok(next(held).includes('Give embargo in every call until then') && !next(page).includes('Give embargo'), next(held));
+    assert.equal(tool('make_press_kit').params.before[options.where ? 'hostedDescription' : 'description'].includes('no job knows of another, so without it a call that forgets the embargo makes the page at once'), side === 'hosted');
+    assert.equal(next(held).includes('a call that gives neither makes a page to upload'), side === 'hosted', next(held));
+    assert.ok(embargo.includes(side === 'local' ? 'is refused while the kit it gives as `before` waits, and, where it gives none, while one of this name in a folder beside the new one does.' : 'makes the page at once, as no job knows of another'), side);
+    // A job's files go into another until their time is over, mostly before the hour, and then the same words give the same names.
+    const kept = ['`before` brings no words or pictures and goes in until the time its result gave. After that leave it out and make the brand kit anew; a changed caption then renames its file.', "Once that kit's files are gone, leave `before` out, now and after the hour, but never `embargo`: a call without both makes the page at once, as no job knows of another."];
+    for (const words of kept) assert.equal(topic.includes(words), side === 'hosted', `${side}: ${words}`);
+    if (options.where) assert.ok(tool('make_press_kit').params.before.hostedDescription.endsWith("That job's files go in until the time its result gave."));
+    // One that was lifted before its hour has a word of its own, given on the user's word alone.
+    assert.deepEqual(judgeEmbargo('lifted'), { isLifted: true });
+    assert.ok(embargo.includes('give `"embargo": "lifted"` with the last kit as `before`, only once the user said so, never to get past a refusal.'));
+    assert.ok(tool('make_press_kit').params.embargo[options.where ? 'hostedDescription' : 'description'].includes('or "lifted" where the user says it was lifted before that hour.'));
+    assert.ok(embargo.includes("Ask whether the user's site, shop or old press page tells the news already."));
+    const [upload, unpack, mail] = [/uploaded as a whole/, /unpack/, /mail(?:s)? (?:it |the file )?to people who agreed to wait|goes by mail to people who agreed to wait/];
+    const told = files => [upload, unpack, mail].map(words => words.test(next(files)));
+    if (side === 'local') assert.deepEqual(told(page), [true, false, false]);
+    assert.deepEqual(told(zipped), [false, true, false], side);
+    assert.deepEqual(told(held), [false, false, true], side);
+    assert.match(next(held), side === 'local' ? /before \/w\/easypresskit\.$/ : /before job:job_1\/presskit\.json; /);
+  }
+  // Hosted no folder can be fetched, so the page always goes as one file there, and no call says so.
+  assert.deepEqual([tool('make_press_kit').params.page_zip.hostedDefault, tool('make_press_kit').params.page_zip.where], [true, 'local']);
+});
+
+test('make_press_kit and check_press_page offer what the kit takes: its papers, as many of the page\'s words as it has, a check that starts no Chrome, and a new kit beside every earlier one', async () => {
+  const { definition, tool, lib, from } = presskit();
+  const { params, out } = tool('make_press_kit');
+  assert.equal(params.labels.mostItems, Object.keys(lib('words').WORDS.en).length);
+  const { VALUES } = lib('call');
+  for (const paper of params.paper.values) assert.equal(VALUES.paper(paper), paper);
+  // The example of each label is one the kit takes.
+  const examples = [...params.labels.description.matchAll(/"([^"]+: [^"]+)"/g)].map(([, one]) => one);
+  assert.deepEqual(VALUES.labels(examples), { kit: 'Press room', sheet: 'At a glance' });
+  const { most } = lib('paths').BOUNDS.out;
+  assert.deepEqual([out.most, tool('check_press_page').out.most, out.free], [most, most, 'own']);
+  assert.deepEqual([definition.needs, tool('check_press_page').needs], [['chrome'], []]);
+  // The kit's own list of members, each a parameter here but those makersmcp gives itself and the print as JSON.
+  const members = readFileSync(from.resolve('./skills/easypresskit/scripts/easypresskit.js'), 'utf8').match(/"release", "embargo", "brand",[^;\]]*/)[0].match(/"[\w-]+"/g).map(name => name.slice(1, -1));
+  const given = new Set([...Object.keys(params).map(name => name.replaceAll('_', '-')), 'check', 'out', 'json']);
+  assert.deepEqual(members.filter(name => !given.has(name)), []);
+  for (const options of BOTH_SIDES) {
+    const session = await connect({ definitions: loadKitDefinitions(), ...options });
+    try {
+      const { inputSchema: { properties } } = session.tools.find(entry => entry.name === 'make_press_kit');
+      assert.equal('page_zip' in properties, !options.where);
+      const topic = await readTopics(options, ['press']);
+      // Every parameter this side offers stands in a call of the topic, or by its name in its words.
+      const used = new Set(callsOf(topic).filter(({ tool: name }) => name === 'make_press_kit').flatMap(({ args }) => Object.keys(args)));
+      for (const name of Object.keys(properties)) assert.ok(used.has(name) || topic.includes(`\`${name}\``), `${options.where ?? 'local'}: ${name}`);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('what the press tools and texts say of folders, files, Chrome and the user\'s own words is what the kit does', async () => {
+  const { tool, lib, from } = presskit();
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-press-')));
+  const put = (name, text) => {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), text);
+    return path.join(root, name);
+  };
+  try {
+    // A check takes a folder with an earlier check alone, and says so in out_dir.
+    put('mine/letter.txt', 'mine');
+    const { choose } = lib('folder');
+    assert.throws(() => choose(path.join(root, 'mine'), { kind: 'check' }), error => error.faults[0].words.includes('nothing of yours is replaced'));
+    assert.equal(tool('check_press_page').out.ownOnly, true);
+    const tools = await withLocalTools();
+    assert.ok(tools.find(entry => entry.name === 'check_press_page').inputSchema.properties.out_dir.description.endsWith('The folder must be empty or hold an earlier run of this tool: any other folder stops it.'));
+    // The files the kit reads in a folder given: each is found where it stands alone, and no other name is.
+    const { brand, fonts, before } = tool('make_press_kit').params;
+    assert.deepEqual(brand.inFolder, ['', 'brand/'].flatMap(at => [...stated(from, 'brand', /^const NAMES = \[(.*)\];$/m).matchAll(/"([^"]+)"/g)].map(([, name]) => at + name)));
+    for (const [i, name] of brand.inFolder.entries()) {
+      put(`brand-${i}/${name}`, name.endsWith('.json') ? '{"name": "One"}' : 'meta:\n  name: One\n');
+      const read = lib('brand').readBrand(path.join(root, `brand-${i}`));
+      assert.deepEqual([read.faults, read.name], [[], 'One'], name);
+    }
+    assert.deepEqual([fonts.inFolder, before.inFolder], [['fonts.css', 'fonts.json'], ['presskit.json']]);
+    for (const [name, file] of [['fontscss', 'fonts.css'], ['fontscss', 'fonts.json'], ['compare', 'presskit.json']]) stated(from, name, new RegExp(`path\\.join\\(\\w+, "${file.replace('.', '\\.')}"\\)`));
+
+    // The oldest Chrome each of the two kits takes, where a user reads it.
+    const carousel = createRequire(path.join(resolveKit(loadKitDefinitions().find(kit => kit.kit === 'easycarouselkit')).dir, 'package.json'));
+    const { OLDEST } = lib('chrome');
+    assert.equal(carousel('./skills/easycarouselkit/scripts/lib/chrome.js').OLDEST, OLDEST);
+    assert.ok(readFileSync(path.join(here, '..', 'README.md'), 'utf8').includes(`easycarouselkit and easypresskit need one of version ${OLDEST} or newer, but the check of a press page needs none.`));
+    assert.ok((await readTopics({}, ['troubleshooting'])).includes(`easypresskit says "easypresskit needs Chrome", ${OLDEST} or newer, but for its check.`));
+
+    // The kinds of files, each by its first bytes, as the kit tells them.
+    const { kindOrFault } = lib('findfiles');
+    const head = (start, more = 64) => Buffer.concat([Buffer.from(start, 'latin1'), Buffer.alloc(more)]);
+    const heads = { JPEG: '\xff\xd8\xff\xe0', PNG: '\x89PNG\r\n\x1a\n', WebP: 'RIFF\0\0\0\0WEBPVP8 ', SVG: '<svg xmlns="http://www.w3.org/2000/svg">', HEIC: '\0\0\0\x18ftypheic\0\0\0\0mif1heic', GIF: 'GIF89a', AVIF: '\0\0\0\x18ftypavif\0\0\0\0mif1avif', TIFF: 'II*\0', PDF: '%PDF-1.7' };
+    const kinds = Object.fromEntries(Object.entries(heads).map(([kind, start]) => [kind, kindOrFault(head(start))]));
+    const taken = Object.keys(kinds).filter(kind => typeof kinds[kind] === 'string');
+    assert.deepEqual(taken, ['JPEG', 'PNG', 'WebP', 'SVG'], JSON.stringify(kinds));
+    for (const options of BOTH_SIDES) {
+      const topic = await readTopics(options, ['press']);
+      assert.match(topic, /^- JPEG, PNG or WebP, each at most [^\n]*, a logo as SVG or PNG, a film as MP4 /m);
+      for (const kind of Object.keys(heads).filter(each => !taken.includes(each))) assert.ok(!new RegExp(`\\b${kind}\\b`).test(topic.replace('"is a HEIC photo"', '')), kind);
+      assert.deepEqual(lib('pressmd').readPress('# One\n\nA light.\n\n## Pictures\n\n![x](app screen (2).png "Photo: Ada")', { file: 'press.md' }).faults, []);
+      // What is the user's to say, and what a rule that found nothing means.
+      for (const words of ['"Not found by our rules" does not mean missing: read `page.md` before you say so.', "- A changed quote needs its speaker's yes again, and a changed release the user's.",
+        "A release is the user's own text, or yours once the user has read it and said yes.", 'ask which is right and change nothing yourself', 'If it was one of them, the press page was not read: say so and check it by hand.',
+        '- A check that failed with no "To fix" read the page only in part', "or one on the user's own computer or a home network, is refused.",
+        'Where it saved no font file, as for a site with system fonts, leave `fonts` out', 'open that one yourself and compare price, sizes and dates.']) assert.ok(topic.includes(words), words);
+      // The check says of itself which address it refuses, before a call meets it.
+      const check = tool('check_press_page');
+      assert.ok(check.description.includes("A page on the user's own computer or a home network is refused.") && check.params.url.description.includes("an address on the user's own computer or a home network is refused"));
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('launch-kit, brand, screenshots, checks and jobs-and-files lead to a press kit while easypresskit is on, and not while it is off', async () => {
+  for (const options of BOTH_SIDES) {
+    const others = loadKitDefinitions().map(kit => kit.kit).filter(kit => kit !== 'easypresskit');
+    for (const [topic, tools] of [['launch-kit', ['make_press_kit', 'check_press_page']], ['brand', ['make_press_kit']], ['screenshots', ['make_press_kit']], ['checks', ['check_press_page']], ['jobs-and-files', ['make_press_kit']]]) {
+      const [on, off] = await Promise.all([options, { ...options, kits: others }].map(each => readTopics(each, [topic])));
+      for (const name of tools) assert.deepEqual([on.includes(`\`${name}\``), off.includes(name)], [true, false], `${topic}, ${options.where ?? 'local'}: ${name}`);
+    }
+    // The order of a launch: the brand kit with facts first, then the press kit, and its check once the page is online.
+    const launch = await readTopics(options, ['launch-kit']);
+    const at = words => { const found = launch.indexOf(words); assert.ok(found >= 0, words); return found; };
+    assert.ok(at('`make_brand_kit`, with `facts`') < at('make them a press kit with `make_press_kit`'));
+    assert.ok(launch.includes('Once its page is online, check it with `check_press_page`'));
+  }
+  // On a server too a press kit takes the logos and the screens a user has, so only a brand kit is said to take none.
+  const hosted = (await Promise.all(['brand', 'troubleshooting', 'launch-film', 'launch-kit'].map(name => readTopics({ where: 'hosted', limits: SERVER_LIMITS }, [name])))).join('\n');
+  assert.deepEqual([/no tool here takes a logo/i.test(hosted), hosted.split('No brand kit here takes a logo').length], [false, 4]);
+  // Which folder a run replaces.
+  const jobs = await readTopics({}, ['jobs-and-files']);
+  assert.ok(jobs.includes('`make_press_kit` saves in easypresskit or the next free name, and replaces only a press kit that `out_dir` names.'));
+  assert.ok(jobs.includes('`check_press_page` saves in easypresskit-check-<host>.'));
 });
 
 test('getting-started and troubleshooting keep what they say to every kit: quotes come from the site or the user, and every kit gets the programs check_setup names', async () => {

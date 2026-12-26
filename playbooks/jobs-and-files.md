@@ -1,11 +1,11 @@
 ---
 name: jobs-and-files
 title: Jobs, waits and files
-index: long jobs, calls that end early, cancelling, folders, passing one job's files to the next
+index: long jobs, calls that end early, cancelling, folders, one job's files in the next
 description: Explains how a MakersMCP job runs and ends, how to wait for a long one, what to do after a call that ended with no result, what cancel_job and list_jobs do, where each job's files go and, locally, what a new run replaces, and how one job's files go into the next. Use it before running several jobs, after a call ended early, before reusing a folder, or when a file from one job has to go into another.
 kit: makersmcp
 requires: []
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, easypresskit, launch-film, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
 order: 80
 ---
 # Jobs, waits and files
@@ -43,7 +43,6 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 ## Listing, cancelling and running several jobs
 
 - `list_jobs` gives one line a job, newest first: its id, tool, how it ended, seconds, how many files it saved, its folder and, while it runs, its last step.
-- `cancel_job` on a job that has ended returns it as it is.
 <!-- local -->
 - `list_jobs` shows the jobs this makersmcp started: those still running, and the last 50 that ended. Jobs end when makersmcp ends, and their ids too: `wait_for_job` then answers "No job <job_id>", but their files stay in their folders.
 - `cancel_job` stops a running job with its browser or ffmpeg, and lists the files it had saved by then, most often none. A kit killed before it could tidy up can leave a hidden folder in its folder, which a later run there removes.
@@ -95,10 +94,15 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - `make_carousel` saves in easycarouselkit, or in the next free name.
 <!-- end -->
 <!-- end -->
+<!-- with easypresskit -->
+<!-- local -->
+- `make_press_kit` saves in easypresskit or the next free name, and replaces only a press kit that `out_dir` names. `check_press_page` saves in easypresskit-check-<host>.
+<!-- end -->
+<!-- end -->
 <!-- with launch-film -->
 <!-- local -->
 - `plan_launch_film`, `make_launch_film` and `make_launch_stills` given an address save in launch-film-<host>. `render_launch_film` saves next to its film.json, `make_launch_stills` given a film.json saves in stills/ next to it, and `check_video` saves in check/ next to the video.
-- A new plan replaces film.json, words.json and brand/ in its folder, and leaves an earlier film.mp4, film.timeline.json, frames/ and stills/ there, which no longer match it. Given `brand`, these tools copy that kit into brand/, and a brand/ that holds a file of the user's stops the call before anything changes. Any other file of the user's under a name these tools write, like film.json, or `check_video`'s CHECK.md in check/ next to the video, is replaced unless it is read-only. The launch-film topic has the rest.
+- A new plan replaces film.json, words.json and brand/ in its folder, and leaves an earlier film.mp4, film.timeline.json, frames/ and stills/ there, which no longer match it. Given `brand`, these tools copy that kit into brand/, and a brand/ that holds a file of the user's stops the call before anything changes. Any other file of the user's under a name these tools write, like film.json, or `check_video`'s CHECK.md in check/ next to the video, is replaced unless it is read-only.
 <!-- end -->
 <!-- end -->
 <!-- with musicfit -->
@@ -132,7 +136,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- with launch-film -->
 - launch-film's tools do not stop at a file of the user's under a name they write: they replace it, unless it is read-only.
 <!-- end -->
-- A result lists the files the job saved or changed in its folder, without hidden files: it names 40 at most and counts 200 at most, while the folder has them all. The list and the kit's notes stay as they were when the job ended, though a later job in that folder may have replaced some since.
+- A result lists the files the job saved or changed in its folder, without hidden files: it names 40 at most and counts 200 at most, while the folder has them all. A later job in that folder may have replaced some since.
 <!-- end -->
 
 <!-- hosted -->
@@ -156,6 +160,9 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with easycarouselkit -->
   A carousel goes in as job:<job_id>/carousel.json, with its source/ files.
+<!-- end -->
+<!-- with easypresskit -->
+  An earlier press kit goes in as job:<job_id>/presskit.json, as `before` of the next `make_press_kit`.
 <!-- end -->
 <!-- with reframekit -->
   A reframe run goes in as job:<job_id>/formats.json, with the files it lists.

@@ -14,6 +14,9 @@
 // build and go on, where any other is stubbed to throw: for a kit whose
 // build makes one until its next release. What the build does after it is
 // watched too, which a throw the build takes for an answer would hide.
+// "the clock" among them stands for every read of the hour and of the time
+// zones, Date's and Intl.DateTimeFormat's: for a call whose verdict rests on
+// them, as one with an embargo does.
 //
 // Acts, noted at load and in the build, and in the build stubbed to throw:
 // - a call or a construction of any function of fs and fs/promises, os,
@@ -77,6 +80,8 @@ const Module = require("node:module");
 
 const [script, corpusFile, ...goesOn] = process.argv.slice(2);
 const corpus = JSON.parse(fs.readFileSync(corpusFile, "utf8"));
+const CLOCK = "the clock";
+const READS_CLOCK = /^(?:new )?(?:Date|Intl\.DateTimeFormat)\b/;
 // The fixture's own ways out and reads, taken before anything is watched.
 const writeSync = fs.writeSync;
 const bytesOf = Buffer.from;
@@ -147,6 +152,10 @@ function act(what, kind = "act") {
   } else if (phase === "build") {
     if (kind === "memory") {
       noted.push(`build: ${what}`);
+      return;
+    }
+    if (goesOn.includes(CLOCK) && READS_CLOCK.test(what)) {
+      if (!acts.includes(`build: ${CLOCK}`)) acts.push(`build: ${CLOCK}`);
       return;
     }
     acts.push(`build: ${what}`);

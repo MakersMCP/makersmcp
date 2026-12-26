@@ -1,12 +1,12 @@
 ---
 name: launch-kit
 title: Everything a launch needs
-index: the files a launch needs, made in order across the kits, with the place map and what to hand over
+index: the files a launch needs, in order across the kits, the place map, what to hand over
 description: Runs the whole set of launch files for a product's site with the MakersMCP kits on the server, in the order that works, from the brand kit and screenshots to launch films and launch pictures, with fitted music and checks where the server lists those tools. Says which place takes which file at which size and what to hand over. Use it when the user asks for a launch kit, for launch assets, or for what can be made for a launch on a named place.
 kit: makersmcp
 requires: [launch-film]
 any: [make_launch_film, plan_launch_film]
-optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music]
+optional: [easybrandkit, easyfontkit, easyscreenshotkit, easycarouselkit, easypresskit, musicfit, reframekit, easycaptionkit, voiceoverfit, easysfxkit, check_video, fit_music]
 order: 20
 ---
 # Everything a launch needs
@@ -24,6 +24,9 @@ A launch kit is the set of files a launch takes, all made from the product's own
 <!-- end -->
 <!-- with easybrandkit -->
 - The claims: when copy for the launch needs the site's numbers, customers, quotes or prices, run `make_brand_kit` with `facts`. The film reads the page itself and does not use them.
+<!-- end -->
+<!-- with easypresskit -->
+- A press kit for writers: it needs what only the user knows, such as the press contact, the price and who took each photo. Ask for all of it now, as the press topic says.
 <!-- end -->
 - No tool here makes a 9:16 picture or an App Store preview video, and none uploads or posts anything. Say so when a place needs one.
 
@@ -124,7 +127,7 @@ make_brand_kit {"url": "https://linear.app"}
    When the brand is wrong, as with a cookie wall, a login page or no logo, tell the user what came back and ask for the product's own site when the address is not it, as the brand topic says, or for the logo and colors, before going on.
 <!-- end -->
 <!-- hosted -->
-   When the brand is wrong, as with a cookie wall, a login page or no logo, tell the user what came back: no tool here takes a logo or colors the user gives in place of the site's own, so ask for the product's own site when the address is not it, as the brand topic says, or whether to go on with it. For an app, a plan whose `url` is its App Store or Google Play listing, with no `brand`, closes on the app's icon.
+   When the brand is wrong, as with a cookie wall, a login page or no logo, tell the user what came back: no brand kit or film here takes a logo or colors the user gives in place of the site's own, so ask for the product's own site when the address is not it, as the brand topic says, or whether to go on with it. For an app, a plan whose `url` is its App Store or Google Play listing, with no `brand`, closes on the app's icon.
 <!-- end -->
 <!-- end -->
 <!-- with easyscreenshotkit -->
@@ -189,6 +192,13 @@ make_launch_stills {"source": "job:<job_id>/film.json", "for": ["ph", "og", "x"]
 <!-- with easybrandkit -->
    Give `brand` the brand kit of step 1.
 <!-- end -->
+<!-- end -->
+<!-- with easypresskit -->
+   When writers are to have the news, make them a press kit with `make_press_kit` out of the user's own words (the press topic).
+<!-- with easybrandkit -->
+   Give `brand` the brand kit of step 1, made with `facts`, so the facts are held against the pages it read.
+<!-- end -->
+   Once its page is online, check it with `check_press_page` before writers get the address.
 <!-- end -->
 5. Render each plan with `render_launch_film`.
 <!-- with check_video -->

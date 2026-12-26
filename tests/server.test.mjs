@@ -12697,8 +12697,8 @@ test('a backend called without the handler that gives a url the schema does not 
       return { refused: error.constructor.name, said: error.message };
     }
   };
-  const tools = loadKitDefinitions().flatMap(kit => kit.tools).filter(entry => Object.values(entry.params).some(param => param.type === 'url'));
-  assert.deepEqual(tools.map(entry => entry.name), ['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'plan_launch_film']);
+  const tools = loadKitDefinitions().flatMap(kit => kit.tools).filter(entry => entry.params.url?.type === 'url');
+  assert.deepEqual(tools.map(entry => entry.name), ['make_brand_kit', 'make_font_kit', 'check_press_page', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'plan_launch_film']);
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {
     const context = { baseDir: root, installed: USED_KITS };
@@ -12766,7 +12766,7 @@ test('a backend called without the handler that gives a url the schema does not 
   try {
     mkdirSync(base);
     mkdirSync(outside);
-    for (const name of ['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'easyscreenshotkit-demo', 'launch-film', 'fakekit']) symlinkSync(outside, path.join(base, `${name}-acme.com`));
+    for (const name of ['easybrandkit', 'easyfontkit', 'easypresskit-check', 'easyscreenshotkit', 'easyscreenshotkit-demo', 'launch-film', 'fakekit']) symlinkSync(outside, path.join(base, `${name}-acme.com`));
     const isOutside = said => said.startsWith('out_dir: ') && said.includes(' is outside ');
     const context = { baseDir: base, installed: USED_KITS, confine: true };
     for (const entry of tools) {
@@ -12827,7 +12827,7 @@ test('a url text over 2 MiB is refused in the cap\'s words, not the schema\'s, a
 test('a url whose host is www. alone saves in the folder of the kit name and a hyphen, given as --out and held as any default folder', async () => {
   const urls = ['https://www.', 'HTTP://WWW./x', 'https://www%2E/', 'https://user@www.:8443/p'];
   const folders = {
-    make_brand_kit: 'easybrandkit-', make_font_kit: 'easyfontkit-', take_screenshots: 'easyscreenshotkit-', record_demo_video: 'easyscreenshotkit-demo-',
+    make_brand_kit: 'easybrandkit-', make_font_kit: 'easyfontkit-', check_press_page: 'easypresskit-check-', take_screenshots: 'easyscreenshotkit-', record_demo_video: 'easyscreenshotkit-demo-',
     make_launch_film: 'launch-film-', plan_launch_film: 'launch-film-', make_launch_stills: 'launch-film-',
   };
   const tools = loadKitDefinitions().flatMap(kit => kit.tools).filter(entry => entry.out?.name.includes('{host}'));
@@ -12930,7 +12930,7 @@ test('a url whose host has a character other than a to z, 0 to 9, a dot or a hyp
     ['https://[2001:db8::1]:8443/', '-2001-db8--1-'], ['https://b\u00fccher.de', 'xn--bcher-kva.de'], ['https://www.linear.app', 'linear.app'],
   ];
   const tools = loadKitDefinitions().flatMap(kit => kit.tools).filter(entry => entry.out?.name.includes('{host}'));
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 8);
   const address = entry => Object.keys(entry.params).find(key => entry.params[key].type === 'url' || entry.params[key].type === 'url_or_path');
   const root = fs.realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-')));
   try {

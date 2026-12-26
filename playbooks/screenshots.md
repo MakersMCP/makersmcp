@@ -5,7 +5,7 @@ index: take_screenshots and check_pwa_screenshots: pages, store and gallery size
 description: Takes real screenshots of a website's pages with easyscreenshotkit, at desktop, phone, App Store, whole page and custom sizes, light or dark, and the screenshots a web app manifest needs, then checks a manifest's screenshots against Chrome's rules. Use it when the user asks for screenshots of a site, store or gallery screenshots, or screenshots for a web app's install dialog, or when work needs the product's real screens.
 kit: easyscreenshotkit
 requires: [easyscreenshotkit]
-optional: [launch-film, easycarouselkit, make_launch_film, plan_launch_film]
+optional: [launch-film, easycarouselkit, easypresskit, make_launch_film, plan_launch_film]
 order: 50
 ---
 # Screenshots of a website
@@ -77,7 +77,6 @@ take_screenshots {"url": "https://linear.app", "sizes": ["iphone", "mobile"]}
 <!-- local -->
 - `out_dir`: by default easyscreenshotkit-<host> in {base_dir}. It must be empty or hold an earlier run of this tool, which a run replaces once it has ended well: one that fails or is canceled leaves it as it was. Give each set its own `out_dir`.
 <!-- end -->
-- `hide` and `reduced_motion` do what their descriptions say.
 
 ## What it writes
 
@@ -94,6 +93,9 @@ A launch film can show them: a screen, phone or scroll clip in film.json names a
 <!-- end -->
 <!-- with easycarouselkit -->
 `make_carousel` puts them on slides (the carousel topic).
+<!-- end -->
+<!-- with easypresskit -->
+`make_press_kit` gives them to writers (the press topic).
 <!-- end -->
 
 ## Manifest screenshots

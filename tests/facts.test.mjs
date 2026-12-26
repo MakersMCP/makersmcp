@@ -85,6 +85,8 @@ const SHOTS = 'skills/easyscreenshotkit/scripts/lib';
 const SOUND = 'skills/easysfxkit/scripts/lib';
 const CAROUSEL = 'skills/easycarouselkit/scripts/lib';
 
+const PRESS = 'skills/easypresskit/scripts/lib';
+
 /** A module of easycarouselkit, as it exports its values. */
 const carouselLib = (dir, name) => createRequire(path.join(dir, 'package.json'))(`./${CAROUSEL}/${name}.js`);
 
@@ -298,6 +300,21 @@ const READERS = [
   ['easycarouselkit', /^sheet_slides(?:_upright)?$/, ({ read, key }) => stated(read(`${CAROUSEL}/draw.js`), { sheet_slides: /const most = shape === "9:16" \? \d+ : (\d+);/, sheet_slides_upright: /const most = shape === "9:16" \? (\d+) : \d+;/ }[key], 'draw.js')],
   ['easycarouselkit', /^picture_mib$/, ({ read }) => stated(read(`${CAROUSEL}/pictures.js`), /^const BYTES_MOST = (\d+) \* 1048576;$/m, 'pictures.js')],
   ['easycarouselkit', /^picture_mpx$/, ({ read }) => stated(read(`${CAROUSEL}/picturefile.js`), /^const PIXELS_MOST = (\d+)_000_000;$/m, 'picturefile.js')],
+  // easypresskit's bounds of a call, from call.js; of press.md, from pressmd.js; of a release, from releasemd.js; of a picture and a
+  // film, from findfiles.js, a megabyte there being a million bytes; how many files a check reads the beginning of, from checkweb.js;
+  // and how many short facts fit its fact sheet, which its own guide gives and no code holds.
+  ['easypresskit', /^text_kb$/, ({ read }) => stated(read(`${PRESS}/call.js`), /^const TEXT_MOST = (\d+)_000;$/m, 'call.js')],
+  ['easypresskit', /^files_max$/, ({ read }) => stated(read(`${PRESS}/call.js`), /^const FILES_MOST = (\d+);$/m, 'call.js')],
+  ['easypresskit', /^(?:facts|pictures|logos)_max$/, ({ read, key }) => stated(read(`${PRESS}/pressmd.js`), new RegExp(`^const MOST = \\{(?:.*,)? ${key.replace('_max', '')}: (\\d+)[, ]`, 'm'), 'pressmd.js')],
+  ['easypresskit', /^sheet_facts$/, ({ read }) => stated(read('skills/easypresskit/SKILL.md'), /and about (\d+) short ones fit the fact sheet\./, 'SKILL.md')],
+  ['easypresskit', /^release_words$/, ({ read }) => 1000 * millis(read(`${PRESS}/releasemd.js`), /^const MOST_WORDS = ([\d_]+);$/m, 'releasemd.js')],
+  ['easypresskit', /^(?:picture|film)_mb$/, ({ read, key }) => {
+    const files = read(`${PRESS}/findfiles.js`);
+    assert.ok(files.includes('\nconst MB = 1e6;\n'), 'findfiles.js counts a megabyte another way now');
+    return stated(files, { picture_mb: /^const PICTURE_MOST = (\d+) \* MB;$/m, film_mb: /^const FILM_MOST = (\d+) \* MB;$/m }[key], 'findfiles.js');
+  }],
+  ['easypresskit', /^picture_mpx$/, ({ read }) => stated(read(`${PRESS}/findfiles.js`), /^const POINTS_MOST = (\d+)e6;$/m, 'findfiles.js')],
+  ['easypresskit', /^checked_files$/, ({ read }) => stated(read(`${PRESS}/checkweb.js`), /^  files: (\d+), atOnce: \d+, head: 65_536,/m, 'checkweb.js')],
   // voiceoverfit holds --length to these, a fit to MAX_SECONDS and a clean to four hours, in voiceoverfit.js.
   ['voiceoverfit', /^length_min$/, ({ read }) => stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /options\.length >= (\d+) && options\.length <= most/, 'voiceoverfit.js')],
   ['voiceoverfit', /^fit_length_max$/, ({ read }) => 60 * stated(read('skills/voiceoverfit/scripts/voiceoverfit.js'), /const MAX_SECONDS = (\d+) \* 60;/, 'voiceoverfit.js')],
@@ -389,6 +406,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['reframekit', ['size.tiktok', 'seconds.x', 'places_max', 'side_min', 'side_max', 'shots_a_sheet', 'focus_max', 'looks_max', 'limits_read']],
     ['easysfxkit', ['add_max', 'keys_max', 'keys_a_second', 'stretches_max', 'pictures_max', 'changes_max', 'look_before', 'look_after', 'cut_after_click', 'sounds_max', 'seconds_min', 'seconds_max']],
     ['easycarouselkit', ['slides_max', 'pictures_max', 'outline_kib', 'sign_letters', 'items_max', 'lines_max', 'sheet_slides', 'sheet_slides_upright', 'picture_mib', 'picture_mpx', 'svg_mib', 'together_mib', 'svg_together_mib', 'width', 'cover_lines', 'number_lines', 'quote_lines', 'who_lines', 'half_lines', 'place_slides.instagram', 'place_slides.bluesky']],
+    ['easypresskit', ['text_kb', 'files_max', 'facts_max', 'pictures_max', 'logos_max', 'sheet_facts', 'release_words', 'picture_mb', 'film_mb', 'picture_mpx', 'checked_files']],
     ['voiceoverfit', ['length_min', 'fit_length_max', 'clean_length_max', 'hosted_clean_max', 'sample_rate', 'bits', 'channels', 'cues_mb']],
   ];
   const reached = new Set();
@@ -451,6 +469,11 @@ test('the readers find what they look for in the installed kits', () => {
   assert.equal(value('easycarouselkit', 'svg_mib'), 8);
   assert.equal(value('easycarouselkit', 'who_lines'), 2);
   assert.equal(value('easycarouselkit', 'place_slides.bluesky'), 10);
+  assert.equal(value('easypresskit', 'facts_max'), 40);
+  assert.equal(value('easypresskit', 'pictures_max'), 30);
+  assert.equal(value('easypresskit', 'release_words'), 1500);
+  assert.equal(value('easypresskit', 'picture_mpx'), 60);
+  assert.equal(value('easypresskit', 'checked_files'), 60);
   // The phrases the guides say, word for word.
   assert.equal(value('easybrandkit', 'run_seconds'), '20 to 90');
   assert.equal(value('launch-film', 'plan_seconds'), '30 to 90');

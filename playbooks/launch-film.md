@@ -201,7 +201,7 @@ A run writes, and `stills/STILLS.md` lists, only the places it is given: after a
   Point the logo clip at another logo file or an app icon, as the film-json topic says, or ask the user for a logo file.
 <!-- end -->
 <!-- hosted -->
-  No tool here takes a logo the user gives in place of the site's own, and a plan cannot be changed, so tell the user that no film can be made from this brand kit here. For an app, a plan whose `url` is its App Store or Google Play listing, with no `brand`, uses the app's icon, which can close the film instead. Pictures for places without ph still come out, with the name where the logo goes.
+  No film here takes a logo the user gives in place of the site's own, and a plan cannot be changed, so tell the user that no film can be made from this brand kit here. For an app, a plan whose `url` is its App Store or Google Play listing, with no `brand`, uses the app's icon, which can close the film instead. Pictures for places without ph still come out, with the name where the logo goes.
 <!-- end -->
 - `No logo could be used (<reasons>), so the name stands in for it.` is a note of `make_launch_stills` for places without ph, which then ends done: tell the user.
 - `"<url>" is not a command or an address.` from `make_launch_film`, `give the site's address, <for example its parameters>` from `plan_launch_film`, and `"<url>" is not an address or a film.json` from `make_launch_stills`: the host has no dot, like localhost, or is an IPv6 address.
@@ -226,7 +226,7 @@ A run writes, and `stills/STILLS.md` lists, only the places it is given: after a
 - With "Run it again" or "in the page as it was read" in `brand/BRAND.md`, the page lost a file as it was read: plan again. A plan given `brand` copies that kit's BRAND.md as it is, and easybrandkit's own tool is off here: plan again without `brand`, or tell the user to make that kit again.
 <!-- end -->
 <!-- hosted -->
-- `The brand could not be read: ask for the logo file and the main colors, or give a kit with brand.` ends the reason when the site answered with a bot check. No tool here takes a logo file or colors in place of the site's own, and a brand kit of the same site stops the same way, so ask for the product's own site when the address is not it, or for an app its App Store listing: a plan from it with no `brand` is made from the listing alone when the site it names cannot be read.
+- `The brand could not be read: ask for the logo file and the main colors, or give a kit with brand.` ends the reason when the site answered with a bot check. No film here takes a logo file or colors in place of the site's own, and a brand kit of the same site stops the same way, so ask for the product's own site when the address is not it, or for an app its App Store listing: a plan from it with no `brand` is made from the listing alone when the site it names cannot be read.
 <!-- end -->
 <!-- local -->
 - `replaces the <brand> folder in <folder> with a copy of <kit>`, with the files of the user's it would lose, or `makes the <brand> folder in <folder> again, which replaces a kit's own files there`: nothing was deleted; give another `out_dir`, or have the user move them.

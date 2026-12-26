@@ -1,7 +1,7 @@
 {
   "name": "makersmcp",
   "version": "0.3.2",
-  "description": "Free kits for makers in one MCP: brand kits, fonts, screenshots, carousel slides, demo videos, launch films, fitted music, a video in each place's shape, burned captions, fitted voiceovers and sound effects, made on your own machine.",
+  "description": "Free kits for makers in one MCP: brand kits, fonts, screenshots, carousel slides, press kits, demo videos, launch films, fitted music, a video in each place's shape, burned captions, fitted voiceovers and sound effects, made on your own machine.",
   "mcpServers": {
     "makersmcp": {
       "command": "npx",

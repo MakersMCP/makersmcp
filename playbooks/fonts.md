@@ -1,11 +1,11 @@
 ---
 name: fonts
 title: The fonts of a website
-index: make_font_kit: the fonts a page draws with, their files and licenses, the closest free fonts
+index: make_font_kit: a page's fonts, their files and licenses, the closest free fonts
 description: Finds the fonts one page of a website really draws its headings, body text, buttons and code with, using easyfontkit, saves every font file the page loads, says how each one is licensed and names the closest free font for each one that is not free. Use it when the user asks what font a site uses or whether it is free, wants to match a site's type, or needs the font files for a page, a video or an image.
 kit: easyfontkit
 requires: [easyfontkit]
-optional: [easybrandkit, easycarouselkit]
+optional: [easybrandkit, easycarouselkit, easypresskit]
 order: 40
 ---
 # The fonts of a website
@@ -122,6 +122,9 @@ Each error as the result shows it, then the fix.
 Tell the user which page was read, each role's font with its weights and its license, the closest free font beside each commercial or unknown one, and where the files are: the folder, or the links. Let them decide which fonts to use.
 <!-- with easycarouselkit -->
 Slides of a post in these fonts take the kit as `fonts` of `make_carousel` (the carousel topic).
+<!-- end -->
+<!-- with easypresskit -->
+A press page in them takes it as `fonts` of `make_press_kit` (the press topic).
 <!-- end -->
 <!-- hosted -->
 The links work for anyone who has them until the time the result gives, so give them only to the user, with that time.

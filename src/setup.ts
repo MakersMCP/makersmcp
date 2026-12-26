@@ -98,7 +98,7 @@ const REFUSE_SETTING = 'MAKERSMCP_REFUSE_ADDRESSES';
 /**
  * The kits that read it, each with the file beside its script that reads it and the function there
  * that says why a value does not parse: easyscreenshotkit's refusalsProblem() gives the words or "",
- * and easybrandkit's, easyfontkit's and launch-film's refusedAddresses() throws them, all four by the same rule.
+ * and easybrandkit's, easyfontkit's, launch-film's and easypresskit's refusedAddresses() throws them, all five by the same rule.
  * check_setup shows the words of the first that is there, easyscreenshotkit's when it is.
  */
 const REFUSE_READERS: ReadonlyArray<{ kit: string; file: string[]; read: string }> = [
@@ -106,6 +106,7 @@ const REFUSE_READERS: ReadonlyArray<{ kit: string; file: string[]; read: string 
   { kit: 'easybrandkit', file: ['lib', 'address.js'], read: 'refusedAddresses' },
   { kit: 'easyfontkit', file: ['lib', 'rule.js'], read: 'refusedAddresses' },
   { kit: 'launch-film', file: ['..', 'src', 'address.js'], read: 'refusedAddresses' },
+  { kit: 'easypresskit', file: ['lib', 'address.js'], read: 'refusedAddresses' },
 ];
 /** The addresses of a long MAKERSMCP_REFUSE_ADDRESSES that check_setup writes out, before the count of the rest. */
 const REFUSE_SHOWN = 10;
@@ -434,7 +435,7 @@ function refusalReaders(kits: Array<InstalledKit | MissingKit>): Array<{ kit: st
  * read it do with them, or the words of the first of them for why it does not parse; that no kit
  * that is on reads it, when `kits`, the kits that are on, hold none of REFUSE_READERS'. The words
  * quote the value as the kit escapes it: easyscreenshotkit every character but printable ASCII,
- * while easybrandkit, easyfontkit and launch-film quote it as JSON does, which escapes the C0
+ * while easybrandkit, easyfontkit, launch-film and easypresskit quote it as JSON does, which escapes the C0
  * controls and leaves DEL, a C1 control, a bidi control or a tag character as it is. So the words,
  * and the addresses too, which a kit takes as IP addresses or CIDR ranges, are written as shownPath
  * writes a path: a client's settings and a project's MCP config give the value, not a call.

@@ -5,12 +5,15 @@ index: check_video: what to expect of each video, cuts on the beat, reading CHEC
 description: Measures a video's size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping and cuts on the beat with launch-film's check, and says what to ask of a launch film, a demo or a copy with music laid in, how to read the report and its contact sheet, and what the check does not measure. Use it before handing over any video, or when the user asks whether a video meets a platform's limits.
 kit: launch-film
 requires: [launch-film, check_video]
-optional: [easyscreenshotkit, fit_music, analyze_music, make_launch_film, plan_launch_film, reframekit]
+optional: [easyscreenshotkit, easypresskit, fit_music, analyze_music, make_launch_film, plan_launch_film, reframekit]
 order: 67
 ---
 # Checking a video before it goes out
 
 `check_video` measures a video with ffmpeg and writes a report that passes or fails. Nobody here can watch the video or hear it, and a measurement cannot read words, so measure it with this tool, then have the contact sheet it makes looked at. It knows no platform: it checks the values it is given.
+<!-- with easypresskit -->
+A press page that is online has a check of its own, `check_press_page` (the press topic).
+<!-- end -->
 
 ## Decide first
 

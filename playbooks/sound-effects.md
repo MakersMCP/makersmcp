@@ -1,7 +1,7 @@
 ---
 name: sound-effects
 title: Sound effects on a video's clicks and keys
-index: plan_sound_effects and add_sound_effects: clicks, keys, whooshes and pops laid on the moments of a video
+index: plan_sound_effects, add_sound_effects: clicks, keys, whooshes and pops on a video's moments
 description: Lays small sounds on the moments of a finished video with easysfxkit, a click where a button is pressed, keys where text is typed, a whoosh where a page comes in, under the music or the voice the video has. Use it when the user wants the clicks or the typing of a demo or a screen recording to be heard, asks for sound effects on a video, or wants to know at which second something happens in one.
 kit: easysfxkit
 requires: [easysfxkit]

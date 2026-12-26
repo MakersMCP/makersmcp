@@ -1,7 +1,7 @@
 ---
 name: focus
 title: One thing kept in the picture
-index: reframe_video and plan_reframe with focus: the crop kept on a player, the ball, a speaker or a corner, closer or wider
+index: reframe_video and plan_reframe with focus: the crop kept on a player, the ball, a speaker or a corner
 description: Keeps the windows of a reframed video on one thing with reframekit's focus, a player, the ball, whoever speaks, a product or a corner of a page, closer or wider, by the number a plan's look.png gives it. Use it when the user names what has to stay in the picture of a vertical, square or other cut, like one player of a match, or asks to zoom in on a part of a video.
 kit: reframekit
 requires: [reframekit]

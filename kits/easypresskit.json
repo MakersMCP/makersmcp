@@ -1,0 +1,128 @@
+{
+  "kit": "easypresskit",
+  "package": "easypresskit",
+  "input": "params",
+  "paramsSince": "0.1.0",
+  "judged": true,
+  "field": "press",
+  "about": "A press kit out of a text, pictures, logos and a brand, with a page to upload, and a check of a press page that is there.",
+  "repository": "https://github.com/MakersMCP/easypresskit",
+  "needs": ["chrome"],
+  "facts": {
+    "text_kb": 100,
+    "files_max": 60,
+    "facts_max": 40,
+    "pictures_max": 30,
+    "logos_max": 8,
+    "sheet_facts": 25,
+    "release_words": 1500,
+    "picture_mb": 64,
+    "picture_mpx": 60,
+    "film_mb": 200,
+    "checked_files": 60
+  },
+  "tools": [
+    {
+      "name": "make_press_kit",
+      "title": "Make a press kit",
+      "makes": ["press kits"],
+      "makesFrom": "words",
+      "asks": "a press kit, a media kit, a press page, a fact sheet, a press release as a file, or logos, pictures and facts ready for journalists",
+      "playbook": "press",
+      "description": "Makes a press kit out of the words you write and the user's pictures, logos and brand: press/, a folder to upload, with a press page, a one page fact sheet, the release as page and PDF, and one ZIP for writers. The place, the camera and the hour are taken out of the pictures, and each fact is held against the pages of the brand kit. It writes no words and guesses nothing: PRESSKIT.md says what is missing, what differs from the site and what was taken out. Ask the user before the call for what you did not find, all at once. With embargo it makes a kit to mail to people who agreed to wait, and no press/, until that hour. To change a kit, call it again with before, the earlier folder. For a press page that is online, use check_press_page.",
+      "hostedDescription": "Makes a press kit out of the words you write and the user's pictures, logos and brand: press-page.zip, the folder to upload, with a press page, a one page fact sheet, the release as page and PDF, and one ZIP for writers. The place, the camera and the hour are taken out of the pictures, and each fact is held against the pages of the brand kit. It writes no words and guesses nothing: PRESSKIT.md says what is missing, what differs from the site and what was taken out. Ask the user before the call for what you did not find, all at once. With embargo it makes a kit to mail to people who agreed to wait, and no press-page.zip, until that hour. To change a kit, call it again with before, the earlier job's presskit.json. For a press page that is online, use check_press_page.",
+      "stdin": { "press": "{press}" },
+      "out": { "flag": "--out", "most": 3884, "name": "easypresskit", "free": "own" },
+      "destructive": true,
+      "keepsWords": true,
+      "params": {
+        "press": { "type": "text_or_path", "most": 100000, "pattern": "[\\s\\S]*[\\n\\r\\u2028\\u2029][\\s\\S]*|\\ufeff?# [\\s\\S]*", "required": true, "description": "The words: the text itself, or a file of it, at most {fact:easypresskit.text_kb} KB: \"# \" and the name, one sentence, then parts under \"## \". Like \"# Lanternfish One\\n\\nA light that opens with one screw.\\n\\n## Press contact\\n\\nMarit de Wolde, press@lanternfish.example\\n\\n## Facts\\n\\n- Price: 89 euros\". A picture goes under \"## Pictures\" as ![The light at dusk](its file \"Photo: Joost Hak\"). The other parts are Logos, Texts, People, Quotes, Film, Coverage, Terms and Other languages.", "hostedDescription": "The words: the text itself, or a file of it as an https link or job:<job_id>/<path> until the time its result gave, at most {fact:easypresskit.text_kb} KB: \"# \" and the name, one sentence, then parts under \"## \". Like \"# Lanternfish One\\n\\nA light that opens with one screw.\\n\\n## Press contact\\n\\nMarit de Wolde, press@lanternfish.example\\n\\n## Facts\\n\\n- Price: 89 euros\". A picture goes under \"## Pictures\" as ![The light at dusk](1 \"Photo: Joost Hak\"), where 1 is the picture's place in files. The other parts are Logos, Texts, People, Quotes, Film, Coverage, Terms and Other languages." },
+        "release": { "type": "text_or_path", "most": 100000, "flag": "--release", "pattern": "[\\s\\S]*[\\n\\r\\u2028\\u2029][\\s\\S]*|\\ufeff?# [\\s\\S]*", "description": "A press release of at most {fact:easypresskit.release_words} words, the text itself or a file of it: \"# \" and the headline, one sentence in bold, then paragraphs, the first with place and day. Give the user's own text, or one the user has read and agreed to.", "hostedDescription": "A press release of at most {fact:easypresskit.release_words} words, the text itself, or a file of it as an https link or job:<job_id>/<path> until the time its result gave: \"# \" and the headline, one sentence in bold, then paragraphs, the first with place and day. Give the user's own text, or one the user has read and agreed to." },
+        "embargo": { "type": "string", "mostUnits": 2048, "flag": "--embargo", "description": "Until when nothing may be public: the day, the hour and the place whose clock counts, like \"2027-03-03 08:00 Europe/Istanbul\", or UTC for the place. Ask the user for the place. Give it in every call until then, or \"lifted\" where the user says it was lifted before that hour.", "hostedDescription": "Until when nothing may be public: the day, the hour and the place whose clock counts, like \"2027-03-03 08:00 Europe/Istanbul\", or UTC for the place. Ask the user for the place. Give it in every call until then, or \"lifted\" where the user says it was lifted before that hour. Until then the kit's files lie here under links that open for anybody who has them: give those links to the user alone." },
+        "files": { "type": "paths", "flag": "--files", "mostItems": 60, "description": "Files and folders where the pictures, the logos and the film press names are, where they do not lie beside its file. Give them whenever press is a text.", "hostedDescription": "The pictures, the logos and the film, each an https link or job:<job_id>/<path> until the time its result gave. press names each by its place here, as ![What it shows](3) for the third, or a job's file by its name." },
+        "brand": { "type": "path", "flag": "--brand", "inFolder": ["brand.json", "_brand.yml", "brand/brand.json", "brand/_brand.yml"], "description": "A brand kit: its folder, or its brand.json. It gives the colors, the names of the fonts, the logos where press names none, and the pages the facts are held against. make_brand_kit with facts true makes one. Default: black on white.", "hostedDescription": "A brand kit an earlier job saved, as job:<job_id>/brand.json, so its logos and pages come with it: the colors, the names of the fonts, the logos where press names none, and the pages the facts are held against. make_brand_kit with facts true makes one. That job's files go in until the time its result gave. Default: black on white." },
+        "fonts": { "type": "path", "flag": "--fonts", "inFolder": ["fonts.css", "fonts.json"], "description": "A font kit: its folder, or its fonts.css, as a brand kit has the names of the fonts alone. make_font_kit makes one. Default: the system's font.", "hostedDescription": "A font kit an earlier job saved, as job:<job_id>/fonts.css, so its font files come with it: a brand kit has the names of the fonts alone. make_font_kit makes one. That job's files go in until the time its result gave. Default: the system's font, on the page the reader's and in the PDFs the server's." },
+        "page": { "type": "url", "most": 2048, "flag": "--page", "description": "The web address the page will have, like https://lanternfish.example/press. The PDFs and the release lead to it." },
+        "lang": { "type": "string", "mostUnits": 2048, "flag": "--lang", "description": "The language of the words, like en, de or pt-BR. Give it whenever you know it (default: told from the words, and where they leave it open the call is refused)." },
+        "labels": { "type": "repeat", "flag": "--labels", "mostItems": 18, "most": 2048, "description": "The page's own words in other words, each one text like \"kit: Press room\" or \"sheet: At a glance\", for a language the kit has none in, or where the user wants another. The refusal of a wrong one lists them all." },
+        "paper": { "type": "enum", "flag": "--paper", "values": ["a4", "letter"], "default": "a4", "description": "The paper of the PDFs (default {default:make_press_kit.paper})." },
+        "as_of": { "type": "string", "mostUnits": 2048, "flag": "--as-of", "description": "The day the facts are of, like 2027-02-01, which stands on the page (default: today)." },
+        "before": { "type": "path", "flag": "--before", "inFolder": ["presskit.json"], "description": "The earlier kit this one changes: its folder, or its presskit.json. Files keep their names, and the result says what is new, changed and gone. Give the last kit in every call after the first, under embargo or not, also in the first one after the hour. It brings no words, pictures or options: give them again.", "hostedDescription": "The earlier kit this one changes, as job:<job_id>/presskit.json. Files keep their names, and the result says what is new, changed and gone. Give the last kit in every call after the first, under embargo or not, also in the first one after the hour: no job knows of another, so without it a call that forgets the embargo makes the page at once. It brings no words, pictures or options: give them again. That job's files go in until the time its result gave." },
+        "page_zip": { "type": "boolean", "flag": "--page-zip", "default": false, "hostedDefault": true, "where": "local", "description": "Set to true for the folder to upload as one file, press-page.zip, with the ZIP for writers and the PDFs beside it. Under an embargo it changes nothing." }
+      },
+      "docs": [{ "file": "PRESSKIT.md", "site": true }],
+      "pictures": [{ "file": "page.jpg", "of": "given", "side": 1568 }, { "file": "prints.jpg", "of": "given", "side": 1568 }],
+      "writes": ["PRESSKIT.md", "page.jpg", "prints.jpg", "press-page.zip", "press/*.zip", "press/*.pdf", "press/index.html", "embargoed/*.zip", "embargoed/*.pdf", "embargoed/index.html", "*.zip", "*.pdf", "presskit.json", "press/*", "embargoed/*"],
+      "next": {
+        "done": [
+          "Read PRESSKIT.md below: see that \"Read as\" is right, settle with the user what stands under \"Read these first\" before anything is uploaded or mailed, and ask once for what is listed as not given and was not asked before.",
+          "Where it names facts held against nothing, look at the page of the site that tells them, or ask the user.",
+          "Look at {shown:page.jpg} for a picture in the wrong place, a word cut off or a logo that cannot be seen.",
+          "Look at {unshown:page.jpg}, or give the user its path, for a picture in the wrong place, a word cut off or a logo that cannot be seen.",
+          "The folder {file:press/index.html} lies in is uploaded as a whole: tell the user so.",
+          "{file:press-page.zip} holds the whole page: the user unpacks it on the web server.",
+          "The folder {file:embargoed/index.html} lies in stays off the web until the hour: the ZIP in it goes by mail to people who agreed to wait. Give embargo in every call until then.",
+          "PRESSKIT.md and presskit.json name what was taken out: they are for the user and are not handed on.",
+          "To change the kit, change the words and call make_press_kit again with everything as it was and before {folder}."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Read PRESSKIT.md below: see that \"Read as\" is right, settle with the user what stands under \"Read these first\" before anything is uploaded or mailed, and ask once for what is listed as not given and was not asked before.",
+          "Where it names facts held against nothing, look at the page of the site that tells them, or ask the user.",
+          "Look at {shown:page.jpg} for a picture in the wrong place, a word cut off or a logo that cannot be seen, and give the user its link.",
+          "Give the user the {unshown:page.jpg} link and ask whether a picture is in the wrong place, a word is cut off or a logo cannot be seen.",
+          "Give the user the {name:press-page.zip} link: it is the whole page, to unpack on the web server.",
+          "{name:embargoed/index.html} and the files beside it stay off the web until the hour, by the service's clock. Give the user alone the link of the ZIP in embargoed/, to download it and mail the file to people who agreed to wait: the link opens for anybody who has it. Give embargo in every call until then, and this kit as before: a call that gives neither makes a page to upload.",
+          "PRESSKIT.md and presskit.json name what was taken out: they are for the user and are not handed on.",
+          "To change the kit, call make_press_kit again with everything as it was, what is new and before {file:presskit.json}; a file of a job or a link that is gone by then has to be made or given anew."
+        ]
+      }
+    },
+    {
+      "name": "check_press_page",
+      "title": "Check a press page",
+      "makes": ["press page checks"],
+      "makesFrom": "site",
+      "asks": "a press page or a press kit that is online checked, or to know what writers miss on it",
+      "playbook": "press",
+      "description": "Reads a press page and the first part of each file on it, without a browser, and says what does not answer, which photos say where they were taken, which logos and mail addresses there are, and which of the things writers look for it did not find by its rules. page.md has the page's words: read it before you say that something is missing. Something to fix is a normal result, with CHECK.md as its report. It looks at one page and up to {fact:easypresskit.checked_files} files, follows no link but the one called Press on a home page, and does not judge how the page looks. A page on the user's own computer or a home network is refused. To make a press page, use make_press_kit.",
+      "stdin": { "check": "{url}" },
+      "needs": [],
+      "out": { "flag": "--out", "most": 3884, "name": "easypresskit-check-{host}", "ownOnly": true },
+      "destructive": true,
+      "keepsWords": true,
+      "check": true,
+      "report": "CHECK.md",
+      "params": {
+        "url": { "type": "url", "most": 2048, "required": true, "description": "The press page's address, like https://lanternfish.example/press, one anybody can open: an address on the user's own computer or a home network is refused. Where the user has no address for it, the home page: the check follows a link called Press." }
+      },
+      "docs": [{ "file": "CHECK.md", "site": true }],
+      "writes": ["CHECK.md", "page.md", "check.json"],
+      "next": {
+        "passed": [
+          "Look first at the top of CHECK.md below: where the address led on to another page, or the page has a few words alone, it can be a login page, a cookie wall or a bot check. If it was one, the press page was not read: tell the user so and check it by hand, as the press topic says.",
+          "Read {file:page.md} before you say that something is missing, as the rules find only what is written in a usual way.",
+          "Tell the user what CHECK.md below measured, what it did not find by its rules and what it did not look at."
+        ],
+        "check_failed": [
+          "Look first at the top of CHECK.md below: where the address led on to another page, or the page has a few words alone, it can be a login page, a cookie wall or a bot check. If it was one, the press page was not read: tell the user so and check it by hand, as the press topic says.",
+          "Tell the user what stands under \"To fix\" in CHECK.md below, each with its file, or, where it says that the page was read only in part, that and why.",
+          "Read {file:page.md} before you say that something is missing, as the rules find only what is written in a usual way."
+        ]
+      },
+      "hostedNext": {
+        "passed": [
+          "Look first at the top of CHECK.md below: where the address led on to another page, or the page has a few words alone, it can be a login page, a cookie wall or a bot check. If it was one, the press page was not read: tell the user so and check it by hand, as the press topic says.",
+          "The page's words are in {name:page.md}: read it by its link where you can before you say that something is missing.",
+          "Tell the user what CHECK.md below measured, what it did not find by its rules and what it did not look at."
+        ],
+        "check_failed": [
+          "Look first at the top of CHECK.md below: where the address led on to another page, or the page has a few words alone, it can be a login page, a cookie wall or a bot check. If it was one, the press page was not read: tell the user so and check it by hand, as the press topic says.",
+          "Tell the user what stands under \"To fix\" in CHECK.md below, each with its file, or, where it says that the page was read only in part, that and why.",
+          "The page's words are in {name:page.md}: read it by its link where you can before you say that something is missing."
+        ]
+      }
+    }
+  ]
+}

@@ -162,6 +162,7 @@ const REFUSED = {
   voiceoverfit: ['clean_voice', { lufs: -4 }],
   easysfxkit: ['add_sound_effects', { level: 13 }],
   easycarouselkit: ['make_carousel', { sign: 'a'.repeat(41) }],
+  easypresskit: ['make_press_kit', { as_of: '2027-02-30' }],
 };
 
 // What a value needs beside it before its kit takes it at all: reframekit's steady, how calmly the windows follow a focus, musicfit's
@@ -354,14 +355,15 @@ const AT_BOUND = {
   url: bytes => `https://example.com/${'a'.repeat(bytes - 20)}`,
   manifest: bytes => `https://example.com/${'a'.repeat(bytes - 20)}`,
   source: bytes => `https://example.com/${'a'.repeat(bytes - 20)}`,
-  page: bytes => [`/${'a'.repeat(bytes - 1)}`],
+  // A page's path for easyscreenshotkit, and the address the page will have for easypresskit.
+  page: (bytes, kit) => (kit === 'easypresskit' ? `https://example.com/${'a'.repeat(bytes - 20)}` : [`/${'a'.repeat(bytes - 1)}`]),
   hide: bytes => [`.${'a'.repeat(bytes - 1)}`],
   // A size easyscreenshotkit takes, its scale written with as many zeros as make up the bytes.
   sizes: bytes => [`desktop@1.${'0'.repeat(bytes - 10)}`],
   background: bytes => `rgb(${'1'.repeat(bytes - 5)})`,
-  // easycarouselkit reads a language with the white space at its ends taken off.
+  // easycarouselkit and easypresskit read a language with the white space at its ends taken off.
   lang: (bytes, kit) => {
-    if (kit === 'easycarouselkit') return `en${' '.repeat(bytes - 2)}`;
+    if (['easycarouselkit', 'easypresskit'].includes(kit)) return `en${' '.repeat(bytes - 2)}`;
     let code = 'en';
     while (code.length + 9 <= bytes) code += '-abcdefgh';
     return bytes - code.length >= 3 ? `${code}-${'a'.repeat(bytes - code.length - 1)}` : `${code.slice(0, code.length - 9 + bytes - code.length)}${'-abcdefgh'.slice(0, 9)}`.slice(0, bytes);
@@ -389,6 +391,13 @@ const AT_BOUND = {
   ground: units => `#ffffff${' '.repeat(units - 7)}`,
   ink: units => `#111111${' '.repeat(units - 7)}`,
   sign: units => `@tidewell${' '.repeat(units - 9)}`,
+  // The least easypresskit makes a kit of and tells the language of, and a release, with empty lines for the rest of a text's bytes; one of the page's own words,
+  // a day and an hour, each with the white space at its ends taken off.
+  press: bytes => `# One\n\nA light that opens with one screw.\n\n## Facts\n\n- Price: 89 euros${'\n'.repeat(bytes - 70)}`,
+  release: bytes => `# One goes on sale\n\nIt is a light.${'\n'.repeat(bytes - 34)}`,
+  labels: bytes => [`kit: Press room${' '.repeat(bytes - 15)}`],
+  as_of: units => `2027-02-01${' '.repeat(units - 10)}`,
+  embargo: units => `2099-03-03 08:00 Europe/Istanbul${' '.repeat(units - 32)}`,
 };
 
 // For each parameter a kit counts in UTF-16 code units (mostUnits), a value of exactly the units given outside ASCII that the kit
@@ -405,6 +414,8 @@ const AT_BOUND_WIDE = {
   ink: units => `#111111${'\u00a0'.repeat(units - 7)}`,
   sign: units => `\u00e9${'\u00a0'.repeat(units - 1)}`,
   lang: units => `en${'\u00a0'.repeat(units - 2)}`,
+  as_of: units => `2027-02-01${'\u00a0'.repeat(units - 10)}`,
+  embargo: units => `2099-03-03 08:00 Europe/Istanbul${'\u00a0'.repeat(units - 32)}`,
 };
 
 // The parameters each kit file bounds, as each kit's reader bounds them before any work: a kit file that leaves one out fails here.
@@ -419,6 +430,7 @@ const BOUNDED = {
   voiceoverfit: ['fit_voice.cues'],
   easysfxkit: ['add_sound_effects.add', 'add_sound_effects.skip', 'add_sound_effects.kinds', 'plan_sound_effects.look', 'plan_sound_effects.add', 'plan_sound_effects.skip', 'plan_sound_effects.kinds'],
   easycarouselkit: ['make_carousel.outline', 'make_carousel.pictures', 'make_carousel.for', 'make_carousel.color', 'make_carousel.ground', 'make_carousel.ink', 'make_carousel.font', 'make_carousel.sign', 'make_carousel.lang'],
+  easypresskit: ['make_press_kit.press', 'make_press_kit.release', 'make_press_kit.embargo', 'make_press_kit.files', 'make_press_kit.page', 'make_press_kit.lang', 'make_press_kit.labels', 'make_press_kit.as_of', 'check_press_page.url'],
 };
 
 /** Whether a kit file bounds a parameter's value: in bytes (most), in UTF-16 code units (mostUnits) or in items (mostItems). */
@@ -443,7 +455,11 @@ for (const kit of kits) {
     assert.ok(installed.script, `${kit.kit} cannot run here: ${installed.reason}`);
     const folder = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-'));
     // The folders a list of pictures names, which makersmcp looks for before the kit is asked.
-    if (kit.kit === 'easycarouselkit') for (let i = 0; i <= 40; i++) mkdirSync(path.join(folder, `photos-${i}`));
+    const folders = { easycarouselkit: 40, easypresskit: 60 }[kit.kit];
+    if (folders) for (let i = 0; i <= folders; i++) mkdirSync(path.join(folder, `photos-${i}`));
+    // The page's own words easypresskit lets a call write, each once, with the places it fills in one.
+    const { WORDS } = kit.kit === 'easypresskit' ? createRequire(import.meta.url)(path.join(path.dirname(installed.script), 'lib', 'words.js')) : {};
+    const label = i => { const all = Object.entries(WORDS.en); const [key, words] = all[i % all.length]; return `${key}: ${words}`; };
     const kitRun = object => (dry ? dryRunObject(installed, object, folder) : builtObject(installed, object));
     try {
       for (const [tool, name, param] of bounded) {
@@ -488,7 +504,7 @@ for (const kit of kits) {
         }
         if (param.mostItems !== undefined) {
           // A page's path and a selector may be the same many times over; each point of a focus and each sound has a second of its own.
-          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click`, pictures: `photos-${i}` })[name] ?? '.a';
+          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click`, pictures: `photos-${i}`, files: `photos-${i}`, ...(name === 'labels' ? { labels: label(i) } : {}) })[name] ?? '.a';
           const items = count => Array.from({ length: count }, (_, i) => one(i));
           cases.push([`${param.mostItems} items`, items(param.mostItems), items(param.mostItems + 1), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
         }
@@ -941,6 +957,53 @@ const JUDGE_CASES = {
     ['make_carousel', 'font', 'a;b', false],
     ['make_carousel', 'logo', ' None ', true],
   ],
+  easypresskit: [
+    // A text by its first sign or by a line break of any kind, and its faults of form, all of them judged before any job, as is one too
+    // short to tell its language by.
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Facts\n\n- Price: 89 euros', false],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Facts\n\n- Price: 89 euros', true, { lang: 'en' }],
+    ['make_press_kit', 'press', '\ufeff# One\r\n\r\nA light.\r\n\r\n## Facts\r\n\r\n- Price: 89 euros', true, { lang: 'en' }],
+    ['make_press_kit', 'press', 'One\u2028A light.', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.', true, { release: '# One goes on sale\n\nIt is a light.', lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Prices\n\n- Price: 89 euros', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Tények: ár\n\n- Ár: 89 euró', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## facts: Tények\n\n- Ár: 89 euró', true, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Facts\n\n- Price: TBA', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Press contact\n\nMara Lind, designer\n\n## Facts\n\n- Price: 89 euros', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Pictures\n\n![](dusk.jpg)', false, { lang: 'en' }],
+    ['make_press_kit', 'press', '# One\n\nA light.\n\n## Quotes\n\n> It opens with one screw.\n\n## Facts\n\n- Price: 89 euros', false, { lang: 'en' }],
+    ['make_press_kit', 'press', `# One\n\nA light.\n\n## Facts\n\n${Array.from({ length: 40 }, (_, i) => `- Part ${i}: ${i} mm`).join('\n')}`, true, { lang: 'en' }],
+    ['make_press_kit', 'press', `# One\n\nA light.\n\n## Facts\n\n${Array.from({ length: 41 }, (_, i) => `- Part ${i}: ${i} mm`).join('\n')}`, false, { lang: 'en' }],
+    ['make_press_kit', 'release', '# One goes on sale\n\n**It opens with one screw.**\n\nIt is a light.', true],
+    ['make_press_kit', 'release', '\u2029One goes on sale', false],
+    ['make_press_kit', 'release', `# One goes on sale\n\n${'word '.repeat(1496)}`, true],
+    ['make_press_kit', 'release', `# One goes on sale\n\n${'word '.repeat(1497)}`, false],
+    // An hour still to come, in a place by name, or the word that it was lifted: no hour long past, none a clock leaves out, and no
+    // release beside it that says it may go out.
+    ['make_press_kit', 'embargo', '2099-03-03 08:00 Europe/Istanbul', true],
+    ['make_press_kit', 'embargo', '2099-03-03 08:00 UTC', true],
+    ['make_press_kit', 'embargo', 'lifted', true],
+    ['make_press_kit', 'embargo', '2099-03-03 08:00', false],
+    ['make_press_kit', 'embargo', '2099-03-03 08:00 CET', false],
+    ['make_press_kit', 'embargo', '2099-03-03 08:00 Europe/Lanternfish', false],
+    ['make_press_kit', 'embargo', '2099-03-29 02:30 Europe/Berlin', false],
+    ['make_press_kit', 'embargo', '3 March 2099, 08:00', false],
+    ['make_press_kit', 'embargo', '2020-03-03 08:00 UTC', false],
+    ['make_press_kit', 'embargo', '2099-03-03 08:00 UTC', false, { release: '# One goes on sale\n\nFor immediate release\n\nIt is a light.', lang: 'en' }],
+    ['make_press_kit', 'as_of', '2027-02-01', true],
+    ['make_press_kit', 'as_of', '1 February 2027', false],
+    ['make_press_kit', 'page', 'https://lanternfish.example/press', true],
+    ['make_press_kit', 'page', 'http://localhost:8080/press', false],
+    ['make_press_kit', 'lang', 'pt_BR', true],
+    ['make_press_kit', 'lang', 'english', false],
+    ['make_press_kit', 'labels', ['kit: Press room', 'sheet: At a glance'], true],
+    ['make_press_kit', 'labels', ['press: Press room'], false],
+    ['make_press_kit', 'labels', ['asOf: As of today'], false],
+    ['check_press_page', 'url', 'https://lanternfish.example/press', true],
+    ['check_press_page', 'url', 'http://192.168.1.4/press', false],
+  ],
 };
 
 // The cases the kit refuses only once it has read a file, judged after the call is taken by design, each kit's with why: what
@@ -1136,6 +1199,7 @@ const QUOTED = {
   voiceoverfit: ['fit_voice', 'length', 'x'],
   easysfxkit: ['add_sound_effects', 'skip', 'x'],
   easycarouselkit: ['make_carousel', 'color', 'x'],
+  easypresskit: ['make_press_kit', 'embargo', 'x'],
 };
 test('a value a kit quotes in its refusal reaches no client with a control, a format character or one that does not show as it is, on the hosted path and on this machine\'s', async () => {
   assert.deepEqual(Object.keys(QUOTED).sort(), kits.map(kit => kit.kit).sort());
@@ -1170,9 +1234,9 @@ test('a value a kit quotes in its refusal reaches no client with a control, a fo
         assert.equal(text(result), `## ${tool.title}: not started\n\n${said}`, `${label}: on this machine`);
       }
     }
-    // Every kit but two that write their own quote safe, voiceoverfit each such character as ? and easycarouselkit as its escape,
-    // threw them as they are.
-    assert.deepEqual(Object.keys(QUOTED).filter(name => !raw.has(name)).sort(), ['easycarouselkit', 'voiceoverfit']);
+    // Every kit but three that write their own quote safe, voiceoverfit each such character as ? and easycarouselkit and easypresskit
+    // as its escape, threw them as they are.
+    assert.deepEqual(Object.keys(QUOTED).filter(name => !raw.has(name)).sort(), ['easycarouselkit', 'easypresskit', 'voiceoverfit']);
   } finally {
     await client.close();
     await server.close();
@@ -1578,6 +1642,10 @@ test('a kit file\'s judged is true or false, for a kit whose input is params', (
 // its release: makersmcp's copy of the fixture notes those and lets them go on, so what the build does after one is watched too and
 // each call ends as here. Its judgement runs in the worker meanwhile, held to the worker's time and memory.
 const IMPURE = {};
+// The calls whose verdict rests on the hour, apart from a kit's others: easypresskit holds the hour of an embargo against the clock and
+// the time zones, and does nothing else for it.
+const CLOCK = 'the clock';
+const BY_THE_CLOCK = { easypresskit: ({ embargo }) => typeof embargo === 'string' && embargo !== 'lifted' };
 const HARNESS = fileURLToPath(new URL('./fixtures/kit-purity.cjs', import.meta.url));
 /**
  * The purity fixture's report on `script` over `corpus`, a list of { object } and { argv }, run in a process of its own, with its
@@ -1591,6 +1659,21 @@ function purity(script, corpus, folder, goesOn = []) {
   assert.equal(run.status, 0, `${script}: ${run.stderr}`);
   return { ...JSON.parse(run.stdout), stderr: run.stderr };
 }
+test('the purity fixture lets a build named so read the clock and the time zones, and finds whatever else it does', () => {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kits-')));
+  try {
+    const script = path.join(folder, 'kit.cjs');
+    writeFileSync(script, "const fs = require('node:fs');\nexports.readObject = object => object;\nexports.build = ({ asks }) => (asks === 'hour' ? new Date(Date.now()).getHours() < 24 && new Intl.DateTimeFormat('en', { timeZone: 'Europe/Istanbul' }).format(new Date(0)) : asks === 'number' ? new Intl.NumberFormat('en').format(1000) : fs.readFileSync(__filename, 'utf8'));\n");
+    const corpus = ['hour', 'number', 'file'].map(asks => ({ object: { asks } }));
+    const { build } = purity(script, corpus, folder, [CLOCK]);
+    assert.deepEqual(build.outcomes, [{ taken: '"1/1/1970"' }, { refused: 'PURE STUB new Intl.NumberFormat(en)' }, { refused: `PURE STUB fs.readFileSync(${script.slice(0, 60)})` }]);
+    assert.deepEqual(build.acts, ['build: the clock', 'build: new Intl.NumberFormat(en)', `build: fs.readFileSync(${script.slice(0, 60)})`]);
+    // Without that name the clock is an act as any other.
+    assert.deepEqual(purity(script, corpus.slice(0, 1), folder).build.outcomes, [{ refused: 'PURE STUB Date.now()' }]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 /** A value as the purity fixture's report gives what a build returned: as JSON writes it, a bigint as text. */
 const builtText = value => JSON.stringify(value, (key, inner) => (typeof inner === 'bigint' ? `${inner}n` : inner));
 test('each kit\'s main script loads with no act and no change, and its build judges each call with no act but those held apart and ends it as here', { timeout: 180_000 }, async () => {
@@ -1621,27 +1704,31 @@ test('each kit\'s main script loads with no act and no change, and its build jud
         }
       }
       assert.ok(lines.length >= 3, `${kit.kit}: ${lines.length} calls`);
-      const impure = IMPURE[kit.kit] ?? [];
-      const report = purity(installed.script, lines.map(object => ({ object })), folder, impure);
-      const did = [...new Set(report.build.acts)];
-      assert.equal(report.loadError, undefined, kit.kit);
-      assert.equal(report.stderr, '', kit.kit);
-      assert.deepEqual([report.load.acts, report.load.changed], [[], []], `${kit.kit}: its load did ${[...report.load.acts, ...report.load.changed].slice(0, 5).join(', ')}`);
-      if (impure.length) assert.ok(did.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
-      assert.deepEqual([did, report.build.changed], [impure.map(act => `build: ${act}`), []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
-      // Each call ends there as here, where nothing is stubbed.
-      const { readObject, build } = createRequire(import.meta.url)(installed.script);
-      const here = [];
-      for (const line of lines) {
-        try {
-          let built = build(readObject(JSON.parse(JSON.stringify(line))));
-          if (built && typeof built.then === 'function') built = await built;
-          here.push({ taken: builtText(built) });
-        } catch (error) {
-          here.push({ refused: String(error?.message ?? error) });
+      const byTheClock = BY_THE_CLOCK[kit.kit] ?? (() => false);
+      const [timed, others] = [lines.filter(byTheClock), lines.filter(line => !byTheClock(line))];
+      if (BY_THE_CLOCK[kit.kit]) assert.ok(timed.length > 0, `${kit.kit}: no call with an hour`);
+      for (const [calls, impure] of [[others, IMPURE[kit.kit] ?? []], [timed, [CLOCK]]].filter(([some]) => some.length)) {
+        const report = purity(installed.script, calls.map(object => ({ object })), folder, impure);
+        const did = [...new Set(report.build.acts)];
+        assert.equal(report.loadError, undefined, kit.kit);
+        assert.equal(report.stderr, '', kit.kit);
+        assert.deepEqual([report.load.acts, report.load.changed], [[], []], `${kit.kit}: its load did ${[...report.load.acts, ...report.load.changed].slice(0, 5).join(', ')}`);
+        if (impure.length) assert.ok(did.length > 0, `${kit.kit}'s build does no act now: take it off IMPURE`);
+        assert.deepEqual([did, report.build.changed], [impure.map(act => `build: ${act}`), []], `${kit.kit}: its build did ${[...did, ...report.build.changed].slice(0, 5).join(', ')}`);
+        // Each call ends there as here, where nothing is stubbed.
+        const { readObject, build } = createRequire(import.meta.url)(installed.script);
+        const here = [];
+        for (const line of calls) {
+          try {
+            let built = build(readObject(JSON.parse(JSON.stringify(line))));
+            if (built && typeof built.then === 'function') built = await built;
+            here.push({ taken: builtText(built) });
+          } catch (error) {
+            here.push({ refused: String(error?.message ?? error) });
+          }
         }
+        assert.deepEqual(report.build.outcomes, here, kit.kit);
       }
-      assert.deepEqual(report.build.outcomes, here, kit.kit);
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -3282,7 +3369,7 @@ test('the kit files say what the installed kits read by a cuts text\'s name, as 
   assert.throws(() => validateKitDefinition(unpaired), /fit_voice\.cues: readsFirstPattern and readsFirstTrimmed say which texts the kit reads by their names, so they go with readsFirst/);
   const time = JSON.parse(/^const TIME = (".*");$/m.exec(cues)[1]);
   assert.equal(tool('fit_voice').params.cues.pattern, `\\s*${time}(?:\\s*,\\s*${time})*\\s*|\\s*\\[[^\\[\\]]*\\]\\s*`);
-  assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'fit_voice.cues file any name', 'fit_voice.script none any name', 'make_carousel.logo none any name', 'make_carousel.outline none any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
+  assert.deepEqual(marked.sort(), ['check_video.cuts file any name', 'fit_voice.cues file any name', 'fit_voice.script none any name', 'make_carousel.logo none any name', 'make_carousel.outline none any name', 'make_press_kit.press none any name', 'make_press_kit.release none any name', 'plan_reframe.cuts anything .json', 'record_demo_video.background none any name', 'reframe_video.cuts anything .json']);
   assert.equal(tool('plan_reframe').params.cuts.pattern, tool('reframe_video').params.cuts.pattern);
 });
 
@@ -5007,6 +5094,154 @@ test('make_carousel runs through makersmcp: an outline, the same again in a fold
   }
 });
 
+// The parts of a press kit through makersmcp: each run in a folder of its own, a kit changed with the last one as before, an embargo,
+// under which no page is made, and the one folder a run replaces, an earlier press kit that out_dir names.
+test('make_press_kit runs through makersmcp: a kit, the same again beside it, a changed one, an embargo, a kit made again in its folder, and a folder of the user\'s own that stays', { skip: !findChrome() && 'Chrome is not installed', timeout: 600_000 }, async () => {
+  const outDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-press-')));
+  const server = createMcpServer({ kits: ['easypresskit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async args => {
+    const result = await ended(client, { name: 'make_press_kit', arguments: { lang: 'en', ...args } });
+    const view = resultFacts(result) ?? {};
+    return { view, words: text(result), files: (view.files ?? []).map(file => file.path).sort(), pictures: result.content.filter(item => item.type === 'image') };
+  };
+  const first = path.join(outDir, 'easypresskit');
+  const press = '# Lanternfish One\n\nA light that opens with one screw.\n\n## Press contact\n\nMarit de Wolde, press@lanternfish.example\n\n## Facts\n\n- Price: 89 euros\n- Run: `acme --theme dark --out ./app`';
+  try {
+    const made = await call({ press });
+    assert.equal(made.view.status, 'done', made.words);
+    assert.equal(made.view.folder, first);
+    for (const file of ['PRESSKIT.md', 'page.jpg', 'presskit.json', 'press/index.html', 'prints.jpg']) assert.ok(made.files.includes(file), `${file}: ${made.files}`);
+    assert.equal(made.pictures.length, 2);
+    assert.match(made.words, /The folder \S*press\/index\.html lies in is uploaded as a whole/);
+
+    const again = await call({ press });
+    assert.equal(again.view.folder, `${first}-2`, again.words);
+    const held = await call({ press: press.replace('dark', 'light'), before: 'easypresskit-2', embargo: '2099-03-03 08:00 Europe/Istanbul', page_zip: true });
+    assert.equal(held.view.status, 'done', held.words);
+    assert.equal(held.view.folder, `${first}-3`);
+    assert.ok(held.files.includes('embargoed/index.html') && !held.files.some(file => file.startsWith('press/') || file === 'press-page.zip'), `${held.files}`);
+    assert.match(held.words, /stays off the web until the hour/);
+    // Each kit made before that has these words without the hour is named, the one of before and the first one, by the name it has here,
+    // under the heading the Next line sends to before any upload.
+    const kept = held.words.slice(held.words.indexOf('\nRead these first\n'), held.words.indexOf('\nWhat is new\n'));
+    assert.match(kept, /^ {2}easypresskit-2\/press\/ has these words without the hour: do not upload it, /m);
+    assert.match(kept, /^ {2}easypresskit\/press\/ is an earlier kit of this name without the hour: do not upload it, /m);
+    // What the kit quotes of the user's words stays as it stands there, a flag of a program of theirs too.
+    assert.ok(held.words.includes('acme --theme light --out ./app'), held.words);
+    assert.ok(!/acme (?:theme|--theme light out)/.test(held.words), held.words);
+    assert.doesNotMatch(held.words, /is uploaded as a whole/);
+
+    // A call that forgets the hour is refused by the kit with it, where it gives the one that waits as before or gives none and that one
+    // lies beside its folder, whatever the folder's name is.
+    for (const args of [{}, { before: 'easypresskit-3' }, { out_dir: 'other' }]) {
+      const forgot = await call({ press, ...args });
+      assert.deepEqual([forgot.view.status, forgot.view.exit_code], ['failed', 2], forgot.words);
+      assert.match(forgot.words, /The earlier kit in \S*easypresskit-3, of `Lanternfish One`, is under embargo until 3 March 2099, 08:00 in Istanbul \(05:00 UTC\), and this call has no embargo\. Add "embargo": "2099-03-03 08:00 Europe\/Istanbul"\. Ask whether it was lifted; if it was, give "embargo": "lifted"/);
+    }
+    assert.ok(!existsSync(`${first}-4`) && !existsSync(path.join(outDir, 'other')));
+    // One that gives another kit as before is made, and told of the one that waits before all else.
+    const told = await call({ press, before: 'easypresskit' });
+    assert.deepEqual([told.view.status, told.view.folder], ['done', `${first}-4`], told.words);
+    assert.match(told.words, /\nRead these first\n {2}The earlier kit of this name in easypresskit-3 is under embargo until 3 March 2099[^\n]*upload nothing and give "embargo": /);
+    // Once the user said that the hour was lifted, the word for it makes the page, and the answer begins with what was lifted.
+    const lifted = await call({ press, before: 'easypresskit-3', embargo: 'lifted' });
+    assert.ok(lifted.files.includes('press/index.html'), lifted.words);
+    assert.match(lifted.words, /```text\nThis call lifts the embargo until 3 March 2099, 08:00 in Istanbul \(05:00 UTC\), under which easypresskit-3 was made\. That hour is not over: /);
+    // Where the words of another product speak of an embargo the kit asks before all else, which the Next line sends to before any upload.
+    const asked = await call({ press: '# Moorhen\n\nA bell.\n\n## Facts\n\n- Launch: under embargo until 3 March 2099', out_dir: 'moorhen' });
+    assert.equal(asked.view.status, 'done', asked.words);
+    assert.match(asked.words, /\nRead these first\n {2}An embargo is spoken of in the fact "Launch", and this call has none: if it still runs, give "embargo" and upload nothing\./);
+    const settle = asked.view.next.indexOf('settle with the user what stands under "Read these first" before anything is uploaded or mailed');
+    assert.ok(settle >= 0 && settle < asked.view.next.indexOf('is uploaded as a whole'), asked.view.next);
+    // An earlier press kit that out_dir names is replaced, and a folder with a file of the user's is not.
+    const zipped = await call({ press: press.replace('89 euros', '95 euros'), before: 'easypresskit', out_dir: 'easypresskit-2', page_zip: true });
+    assert.equal(zipped.view.folder, `${first}-2`, zipped.words);
+    assert.ok(zipped.files.includes('press-page.zip') && !existsSync(path.join(`${first}-2`, 'press')), `${zipped.files}`);
+    mkdirSync(path.join(outDir, 'mine'));
+    writeFileSync(path.join(outDir, 'mine', 'letter.txt'), 'mine');
+    const refused = await call({ press, out_dir: 'mine' });
+    assert.equal(refused.view.status, 'failed', refused.words);
+    assert.match(refused.words, /which easypresskit did not write, and nothing of yours is replaced/);
+    assert.deepEqual(filesIn(path.join(outDir, 'mine')), ['letter.txt']);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+// The check reads a page on the public internet alone, so the kit is started with tests/fixtures/press-net.cjs, which gives it this
+// test's own server for every address: a page with what writers look for, one with a file that is gone, and one that answers 403.
+test('check_press_page runs through makersmcp: a page that is well, one with a file that is gone, which is no error, a login page and a cookie wall in its place, one read in part, and one that turns programs away', { timeout: 300_000 }, async () => {
+  const outDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-press-')));
+  const page = more => `<!doctype html><html lang="en"><title>Press, Lanternfish</title><meta name="viewport" content="width=device-width"><h1>Lanternfish One</h1><p>A light that opens with one screw.</p><h2>Press contact</h2><p>Marit de Wolde, <a href="mailto:press@lanternfish.example">press@lanternfish.example</a></p>${more}</html>`;
+  const site = http.createServer((request, response) => {
+    const { pathname } = new URL(request.url, 'http://lanternfish.example');
+    if (pathname === '/blocked') return response.writeHead(403).end('no');
+    if (pathname === '/press') return response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page(''));
+    if (pathname === '/moved') return response.writeHead(302, { location: '/login' }).end();
+    if (pathname === '/login') return response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><html lang="en"><title>Sign in</title><form><label>Password <input type="password"></label></form></html>');
+    if (pathname === '/wall') return response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><html lang="en"><title>One moment</title><p>We value your privacy. Accept to go on.</p></html>');
+    if (pathname === '/long') return response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page(`<!--${'x'.repeat(6_000_000)}-->`));
+    if (pathname === '/gone') return response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page('<p><a href="/kit.zip">Press kit</a></p>'));
+    return response.writeHead(404).end();
+  });
+  await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+  const { NODE_OPTIONS, PRESS_TEST_PORT } = process.env;
+  const server = createMcpServer({ kits: ['easypresskit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const check = async where => {
+    const result = await ended(client, { name: 'check_press_page', arguments: { url: `http://lanternfish.example/${where}` } });
+    return { result, view: resultFacts(result) ?? {}, words: text(result) };
+  };
+  try {
+    process.env.NODE_OPTIONS = `--require ${JSON.stringify(fileURLToPath(new URL('./fixtures/press-net.cjs', import.meta.url)))}`;
+    process.env.PRESS_TEST_PORT = String(site.address().port);
+    const well = await check('press');
+    assert.deepEqual([well.view.status, well.view.exit_code, well.view.folder], ['done', 0, path.join(outDir, 'easypresskit-check-lanternfish.example')], well.words);
+    assert.deepEqual(well.view.files.map(file => file.path).sort(), ['CHECK.md', 'check.json', 'page.md']);
+    const gone = await check('gone');
+    assert.deepEqual([gone.view.status, gone.view.exit_code, Boolean(gone.result.isError)], ['done', 1, false], gone.words);
+    assert.match(gone.words, /kit\.zip`? answers 404/);
+    // An address that leads on to a page with nothing but a password to give: the top of the report, where Next sends first, names both
+    // addresses, and the page is one to fix.
+    const login = await check('moved');
+    assert.deepEqual([login.view.status, login.view.exit_code, Boolean(login.result.isError)], ['done', 1, false], login.words);
+    assert.match(login.words, /# Check of a press page\n\n(?:[^\n]+\n+){0,3}lanternfish\.example\/moved led on to `lanternfish\.example\/login`, and that one was read\. Look whether it is the page you mean\./);
+    assert.match(login.words, /## To fix\n\n- the page asks for a password and gives nothing else a writer looks for, in \d{1,2} letters of words/);
+    assert.match(login.view.next, /^Look first at the top of CHECK\.md below: where the address led on to another page, .*If it was one, the press page was not read/);
+    // One of a few words that asks for nothing, as a cookie wall or a bot check is, passes: the number of letters tells it, and Next says so.
+    const wall = await check('wall');
+    assert.deepEqual([wall.view.status, wall.view.exit_code], ['done', 0], wall.words);
+    assert.match(wall.words, /# Check of a press page\n\nlanternfish\.example\/wall, read [^\n]*: \d{1,2} letters, no files\.\n/);
+    assert.match(wall.view.next, /^Look first at the top of CHECK\.md below: .*or the page has a few words alone, it can be a login page, a cookie wall or a bot check\./);
+    // One read in part fails with nothing under "To fix", and the Next line says so.
+    const long = await check('long');
+    assert.deepEqual([long.view.status, long.view.exit_code, long.words.includes('## To fix')], ['done', 1, false], long.words);
+    assert.match(long.words, /This page was read only in part: /);
+    assert.ok(long.view.next.includes('or, where it says that the page was read only in part, that and why.'), long.view.next);
+    const blocked = await check('blocked');
+    assert.equal(blocked.view.status, 'failed', blocked.words);
+    assert.match(blocked.words, /answered 403[\s\S]*Some sites turn programs away and answer a browser/);
+  } finally {
+    for (const [name, value] of Object.entries({ NODE_OPTIONS, PRESS_TEST_PORT })) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await client.close();
+    await server.close();
+    await new Promise(resolve => site.close(resolve));
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
 // The parts of easysfxkit the texts on a demo go by, through makersmcp: of a steps.json beside a video its click sounds and its typing
 // stays silent until `add` gives its number, the result offers `kinds` as the list the tool takes, and once the video is coded again its
 // steps.json still fits it and the run's moments.json does not.
@@ -5383,14 +5618,14 @@ test('each kit gets the Chrome, the ffmpeg and the ffprobe check_setup reports u
 // server's entry, so check_setup shows it while it is set: the addresses as the kits take them, or why it does not parse in the words
 // the refusalsProblem() of easyscreenshotkit's lib/address.js gives, from the easyscreenshotkit that runs, a --kit-path checkout among
 // them. The README's settings say what it does and how it is written.
-test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresses easybrandkit, easyfontkit, easyscreenshotkit and launch-film refuse besides their own rule or easyscreenshotkit\'s own words for why it does not parse, and the README names it', async () => {
+test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresses easybrandkit, easyfontkit, easypresskit, easyscreenshotkit and launch-film refuse besides their own rule or easyscreenshotkit\'s own words for why it does not parse, and the README names it', async () => {
   const installed = kits.map(kit => resolveKit(kit, kitPaths));
   const screenshots = installed.find(kit => kit.definition.kit === 'easyscreenshotkit');
   assert.ok(screenshots.script, screenshots.reason);
   const { refusalsProblem } = createRequire(screenshots.script)(path.join(path.dirname(screenshots.script), 'lib', 'address.js'));
   const dir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-refusals-'));
   try {
-    const readers = 'easybrandkit, easyfontkit, easyscreenshotkit and launch-film';
+    const readers = 'easybrandkit, easyfontkit, easypresskit, easyscreenshotkit and launch-film';
     // With every kit on: the line names the kits that read the setting.
     const lines = (value, { given = installed, enabled = new Set(kits.map(kit => kit.kit)) } = {}) => setupReport({
       version: '9.9.9', baseDir: dir, kits: given, enabled, env: { PATH: dir, ...(value === undefined ? {} : { MAKERSMCP_REFUSE_ADDRESSES: value }) }, places: { chrome: [], ffmpeg: [] },
@@ -5403,7 +5638,7 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     assert.deepEqual(line('10.0.0.0/8'), [refused('10.0.0.0/8')]);
     // A kit turned off by --kits runs nothing here, so it is not named: with one of them on, that one alone, and with none of them
     // on, the line says that no kit that is on reads it, a value that does not parse too.
-    for (const one of ['launch-film', 'easyfontkit']) {
+    for (const one of ['launch-film', 'easyfontkit', 'easypresskit']) {
       assert.deepEqual(line('10.0.0.0/8', { enabled: new Set([one, 'musicfit']) }), [`MAKERSMCP_REFUSE_ADDRESSES: 10.0.0.0/8. ${one} refuses these addresses besides its own rule, the address it is given included.`]);
     }
     for (const value of ['10.0.0.0/8', 'not-an-address']) assert.deepEqual(line(value, { enabled: new Set(['easycaptionkit', 'musicfit']) }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.'], value);
@@ -5436,7 +5671,7 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     const own = withCheckouts(installed, { easyscreenshotkit: checkout('easyscreenshotkit', 'own', 'module.exports = { refusalsProblem: value => (value === "x" ? "The checkout refuses x." : "") };') });
     assert.deepEqual(lines('x', { given: own }).slice(-2), ['', stops('The checkout refuses x.')]);
     assert.deepEqual(line('192.0.2.7', { given: own }), [refused('192.0.2.7')]);
-    // ...else easybrandkit's, which reads the setting by the same rule, easyfontkit's and launch-film's, each in its own words, as
+    // ...else easybrandkit's, which reads the setting by the same rule, easyfontkit's, launch-film's and easypresskit's, each in its own words, as
     // when no easyscreenshotkit is there, or one is that cannot say: one that is not there, one with no lib/address.js, and one
     // from before the setting, whose lib/address.js has no refusalsProblem.
     const { refusedAddresses } = createRequire(installed.find(kit => kit.definition.kit === 'easybrandkit').script)('./lib/address.js');
@@ -5449,7 +5684,7 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
       }
     };
     assert.match(theirs('not-an-address'), /^MAKERSMCP_REFUSE_ADDRESSES holds "not-an-address", which is neither an IP address nor a range/);
-    const others = 'easybrandkit, easyfontkit and launch-film';
+    const others = 'easybrandkit, easyfontkit, easypresskit and launch-film';
     for (const [label, given] of [
       ['no easyscreenshotkit', installed.filter(kit => kit.definition.kit !== 'easyscreenshotkit')],
       ['one that is not there', withCheckouts(installed, { easyscreenshotkit: path.join(dir, 'gone') })],
@@ -5460,17 +5695,19 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
       assert.deepEqual(line('192.0.2.7', { given }), [`MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. ${others} refuse these addresses besides their own rule, the address they are given included.`], label);
     }
     // A kit from before the setting reads none, so it is not named: with an easyscreenshotkit and an easybrandkit of that kind, and
-    // an easyfontkit from before 0.2.2, which has no lib/rule.js, launch-film alone.
+    // an easyfontkit from before 0.2.2, which has no lib/rule.js, launch-film alone. easypresskit has read it since its first version,
+    // and is left out here as one whose file does not load.
     const older = withCheckouts(installed, {
       easyscreenshotkit: checkout('easyscreenshotkit', 'older-esk', 'module.exports = {};'),
       easybrandkit: checkout('easybrandkit', 'older-ebk', 'module.exports = { isPublicAddress: () => true };'),
       easyfontkit: checkout('easyfontkit', 'older-efk'),
+      easypresskit: checkout('easypresskit', 'bare-epk'),
     });
     assert.deepEqual(lines('not-an-address', { given: older }).slice(-1), [`${theirs('not-an-address')} Until then, launch-film stops on it before any work that opens an address.`]);
     assert.deepEqual(line('192.0.2.7', { given: older }), ['MAKERSMCP_REFUSE_ADDRESSES: 192.0.2.7. launch-film refuses these addresses besides its own rule, the address it is given included.']);
     // With none of those kits here, no kit that is on reads it; with each of them from before the setting, which reads none, no
     // kit here says whether it parses.
-    assert.deepEqual(line('not-an-address', { given: installed.filter(kit => !['easyscreenshotkit', 'easybrandkit', 'easyfontkit', 'launch-film'].includes(kit.definition.kit)) }),
+    assert.deepEqual(line('not-an-address', { given: installed.filter(kit => !['easyscreenshotkit', 'easybrandkit', 'easyfontkit', 'launch-film', 'easypresskit'].includes(kit.definition.kit)) }),
       ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit that is on here reads it.']);
     const oldest = withCheckouts(older, { 'launch-film': checkout('launch-film', 'older-lf', 'module.exports = {};') });
     assert.deepEqual(line('not-an-address', { given: oldest }), ['MAKERSMCP_REFUSE_ADDRESSES is set, and no kit here that reads it says whether it parses.']);
@@ -6225,7 +6462,9 @@ function canarySpawns() {
  * fail where the kit refuses]. `dir` is the base folder, where the files are laid out; `site` the local site's address.
  */
 // The tools the canary runs only with MAKERSMCP_SLOW, as each starts Chrome on a page: every other tool runs without it.
-const CANARY_CHROME_TOOLS = new Set(['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'make_launch_stills', 'render_launch_film', 'make_carousel']);
+/** The tools no canary call can reach: easypresskit's check reads a page on the public internet alone, and no test asks for one. */
+const CANARY_NOWHERE = new Set(['check_press_page']);
+const CANARY_CHROME_TOOLS = new Set(['make_brand_kit', 'make_font_kit', 'take_screenshots', 'record_demo_video', 'make_launch_film', 'make_launch_stills', 'render_launch_film', 'make_carousel', 'make_press_kit']);
 
 function canaryCalls(c, dir, site, named) {
   const put = (file, body) => {
@@ -6267,6 +6506,7 @@ function canaryCalls(c, dir, site, named) {
     ['check_pwa_screenshots', { manifest: `manifest-${c}.json` }, 'ffmpeg'],
   ];
   if (site) {
+    put(`press-${c}.md`, `# Acme ${c}\n\nA can that waters ${c} plants.\n\n## Press contact\n\nAda ${c}, press@${c}.example.com\n\n## Facts\n\n- Price: 31 euros\n\n## Pictures\n\n![${c} on a table](shot-${c}.png)\n`);
     put(`slides-${c}.md`, `# Acme ${c}\n\n# 31 widgets\nfor ${c} teams\n`);
     put(`demo-${c}.yaml`, `url: "${site}${c}/"\nsteps:\n  - visit: "${site}${c}/"\n  - wait: 1\n  - scroll: 300\n  - wait: 1\n`);
     // A film of two clips whose words hold the canary, as the facts tests render one.
@@ -6285,6 +6525,7 @@ function canaryCalls(c, dir, site, named) {
       ['make_launch_film', { url: `${site}${c}/`, seconds: 20, out_dir: `whole-film-${c}` }, 'chrome'],
       ['render_launch_film', { film: `render-${c}/film.json` }, 'chrome'],
       ['make_carousel', { outline: `slides-${c}.md`, brand: `kit-${c}`, sign: `@${c}`, out_dir: `slides-${c}` }, 'chrome'],
+      ['make_press_kit', { press: `press-${c}.md`, release: `# Acme ${c} is here\n\nIt waters ${c} plants.\n`, files: [`shot-${c}.png`], brand: `kit-${c}`, lang: 'en', page: `https://${c}.example.com/press`, out_dir: `press-${c}` }, 'chrome'],
       ['make_carousel', { outline: `# ${c} widgets\n\n# For every team\n${c} and more`, out_dir: `words-${c}` }, 'chrome'],
       // A demo given no out_dir saves in a folder named from the host, here a name under localhost that holds the canary, which
       // reached ffmpeg as part of the whole path of each file it wrote there up to easyscreenshotkit 0.2.0.
@@ -6437,8 +6678,8 @@ test('no value from outside a call stands on any command line or in any environm
     if (site) assert.ok(noted.some(entry => /chrom/i.test(entry.program)), 'a Chrome was started');
     // Every tool of every kit runs here, each tool by its own call: with MAKERSMCP_SLOW every one, else every one that needs no
     // browser, so a tool left out of the calls fails the test.
-    const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).sort();
-    assert.deepEqual([...tools].sort(), site ? everyTool : everyTool.filter(name => !CANARY_CHROME_TOOLS.has(name)));
+    const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).filter(name => !CANARY_NOWHERE.has(name)).sort();
+    assert.deepEqual([...tools].sort(), everyTool.filter(name => site || !CANARY_CHROME_TOOLS.has(name)));
   } finally {
     clearInterval(sampler);
     await client?.close();
@@ -6469,7 +6710,7 @@ const oneOfEachKit = calls => kits.flatMap(kit => {
   return call ? [[call[0], call[1], kit.kit]] : [];
 });
 /** The kits oneOfEachKit gives a call for, sorted: without a site none that saves files only with Chrome, as easycarouselkit, and as easyscreenshotkit's check of a manifest saves none. */
-const kitsSaving = site => kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'easycarouselkit'].includes(kit)).sort();
+const kitsSaving = site => kits.map(kit => kit.kit).filter(kit => site || !['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'easycarouselkit', 'easypresskit'].includes(kit)).sort();
 
 // Where files go can be a link the user made, as ~/makersmcp or MAKERSMCP_OUT to a folder on another disk, or lie below one, and so can
 // an out_dir. The kits refuse a link at the folder's own name, and one a project brings that leads out of the folder they run in, and
@@ -6524,8 +6765,8 @@ test('a results folder that is a link takes the files of every tool\'s job, and 
       }
       t.diagnostic(`the results folder ${setup}: ${tools.size} tools, ${opened} files opened`);
       if (baseDir === at('makersmcp')) {
-        const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).sort();
-        assert.deepEqual([...tools].sort(), site ? everyTool : everyTool.filter(name => !CANARY_CHROME_TOOLS.has(name)));
+        const everyTool = kits.flatMap(kit => kit.tools.map(tool => tool.name)).filter(name => !CANARY_NOWHERE.has(name)).sort();
+        assert.deepEqual([...tools].sort(), everyTool.filter(name => site || !CANARY_CHROME_TOOLS.has(name)));
       } else {
         assert.deepEqual(kits.filter(kit => kit.tools.some(tool => tools.has(tool.name))).map(kit => kit.kit).sort(), kitsSaving(site));
       }
@@ -6617,7 +6858,8 @@ test('a results folder that is the user\'s own link takes the files of a job who
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     for (const [name, given, kit] of calls) {
-      const args = Object.fromEntries(Object.entries(given).map(([key, value]) => [key, beside(value) ? at('home', value) : value]));
+      const whole = value => (beside(value) ? at('home', value) : value);
+      const args = Object.fromEntries(Object.entries(given).map(([key, value]) => [key, Array.isArray(value) ? value.map(whole) : whole(value)]));
       for (const out_dir of [`new-${kit}`, path.join(link, `through-${kit}`)]) {
         const label = `${name}, saving in ${out_dir}`;
         const result = await ended(client, { name, arguments: { ...args, out_dir } });
@@ -6664,6 +6906,9 @@ const REFUSE_LINKS_OUT = new Map([
   ['plan_launch_film', [{ url: SITE }, 'No Chrome, Chromium, Edge or Brave found']],
   ['make_launch_stills', [{ source: SITE }, 'launch-film needs Chrome']],
   ['make_carousel', [{ outline: '# Find the leak' }, 'easycarouselkit needs Chrome']],
+  ['make_press_kit', [{ press: '# One\n\nA light.\n\n## Facts\n\n- Price: 89 euros', lang: 'en' }, 'easypresskit needs Chrome']],
+  // No page is opened here: the folder is judged first, and a check in a folder of its own would go to the network.
+  ['check_press_page', [{ url: SITE }]],
   ['check_video', [{ film: 'no-sound.mp4' }, 'CHECK.md', 'done']],
 ]);
 test('an out_dir that is a link in the results folder which leads out of it, or lies below one, is refused by every kit before it writes anything, in words that name out_dir, and so is a folder next to a file behind that link', { skip: (process.platform === 'win32' && 'links need rights on Windows, and its launcher /usr/bin/env') || (!hasFfmpeg && 'ffmpeg is not installed') }, async () => {
@@ -6779,6 +7024,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
     add_sound_effects: video, plan_sound_effects: video,
     fit_voice: { voice: 'films/take.wav', cues: '0,2' }, clean_voice: { voice: 'films/take.wav' }, check_voice: { voice: 'films/take.wav' },
     caption_video: { ...video, words: 'films/words.srt' }, make_subtitles: { words: 'films/words.srt' }, make_carousel: { outline: '# Find the leak' },
+    make_press_kit: { press: '# One\n\nA light.\n\n## Facts\n\n- Price: 89 euros' }, check_press_page: site,
   };
   const tools = kits.flatMap(kit => kit.tools).filter(tool => tool.out?.flag);
   assert.deepEqual(tools.map(tool => tool.name).sort(), Object.keys(calls).sort());
@@ -7294,7 +7540,7 @@ test('a params kit\'s file says since which version the kit takes its call on it
   assert.doesNotThrow(() => validateKitDefinition(fixture));
   // Every kit of makersmcp takes its call so, each since the release its kit file names.
   assert.deepEqual(Object.fromEntries(kits.map(kit => [kit.kit, kit.paramsSince])), {
-    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0', easysfxkit: '0.1.0', easycarouselkit: '0.1.0',
+    easybrandkit: '0.5.0', easycaptionkit: '0.2.0', easyfontkit: '0.2.0', easyscreenshotkit: '0.2.0', 'launch-film': '0.4.0', musicfit: '0.3.0', reframekit: '0.2.0', voiceoverfit: '0.2.0', easysfxkit: '0.1.0', easycarouselkit: '0.1.0', easypresskit: '0.1.0',
   });
   for (const since of [undefined, '', '2', '2.0', '2.0.0.0', 'v2.0.0', '02.0.0', '2.00.0', '2.0.0-rc.1', ' 2.0.0', '2.0.0\n', '1234567890.0.0', 2, null, ['2.0.0']]) {
     const copy = structuredClone(fixture);
@@ -7398,8 +7644,8 @@ test('createMcpServer holds the definitions a service hands in to what a kit fil
     assert.throws(built(changed(kit => { kit.tools[1].params.brand.flag = '--fakekit'; })), /^Error: paramskit: params_plan: the member "fakekit" is given twice, by uses' flag --fakekit and before it$/);
     assert.throws(built(changed(kit => { kit.tools[0].args = ['{source}']; })), /^Error: paramskit: params_make: a kit whose input is params takes no args/);
     assert.throws(built(changed(kit => { delete kit.paramsSince; })), /^Error: paramskit: paramsSince is the first version of the kit/);
-    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[10\]: needs kit and package$/);
-    assert.throws(built(null), /^TypeError: definitions\[10\] is a kit definition, an object$/);
+    assert.throws(built(changed(kit => { kit.kit = ''; })), /^Error: definitions\[11\]: needs kit and package$/);
+    assert.throws(built(null), /^TypeError: definitions\[11\] is a kit definition, an object$/);
     // makersmcp reads a list of definitions once, and a server built again from it reads none of them over (tests/playbooks.test.mjs),
     // so each definition is checked once for each object, and a changed one comes as a new object, which is checked: here brand's flag
     // set to the used kit's member, where the call's brand path would have gone. The README says so.
@@ -7513,7 +7759,7 @@ test('a params kit\'s local flags read as their parameters on a hosted server to
       assert.equal(words.get(param.flag), param.type === 'boolean' ? `${name} ${param.when === false ? 'false' : 'true'}` : name, `${kit.kit} ${param.flag}`);
     }
   }
-  assert.deepEqual(local, { '--libass': 'libass true', '--jobs': 'jobs', '--keep': 'keep true', '--crop': 'crop', '--timeout': 'timeout_seconds', '--music': 'music', '--hit': 'hit' });
+  assert.deepEqual(local, { '--libass': 'libass true', '--jobs': 'jobs', '--keep': 'keep true', '--crop': 'crop', '--timeout': 'timeout_seconds', '--music': 'music', '--hit': 'hit', '--page-zip': 'page_zip true' });
   // A command line kit's hosted tools leave a local parameter out, so its flag stays as the kit wrote it there.
   const fakekit = JSON.parse(readFileSync(new URL('./fixtures/fakekit.json', import.meta.url), 'utf8'));
   fakekit.tools[0].params.count.where = 'local';

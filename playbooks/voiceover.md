@@ -1,7 +1,7 @@
 ---
 name: voiceover
 title: A voiceover fitted to a video
-index: fit_voice, clean_voice and check_voice: a take laid on a demo's steps or a film's clips, cleaned, leveled, checked
+index: fit_voice, clean_voice and check_voice: a take on a demo's steps or a film's clips, cleaned, leveled, checked
 description: Fits a voiceover to a video with voiceoverfit: splits one take into the script's lines, cleans it, lays each line on its step or scene so it ends before the next one, sets the loudness, writes captions from the script and mixes the voice over the video's own sound. Also cleans one recording or a video's sound, and checks a voice track. Use it when the user wants narration on a demo or a launch film, a recording cleaned, or a voice track checked.
 kit: voiceoverfit
 requires: [voiceoverfit]

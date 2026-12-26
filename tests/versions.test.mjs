@@ -129,5 +129,8 @@ test('the README\'s table has each kit with its field, its repository and its to
   assert.deepEqual(rows.sort(byName), kits.map(({ kit, field, repository, tools }) => ({ kit, field, repository, tools: tools.map(({ name }) => `\`${name}\``) })).sort(byName));
   const plugin = read('.claude-plugin/marketplace.json').plugins[0].description;
   assert.deepEqual(kits.filter(({ kit }) => !new RegExp(`(?<![\\w-])${kit}(?![\\w-])`).test(plugin)).map(({ kit }) => kit), []);
+  // The other places say what the kits make: each in one list, in the order of the table.
+  const making = /brand kits, fonts, screenshots, carousel slides, press kits, demo videos, launch films, fitted music, a video in each place's shape, burned captions, fitted voiceovers and sound effects/i;
+  for (const file of ['package.json', 'plugin.json', 'gemini-extension.json', '.claude-plugin/marketplace.json', '.codex-plugin/plugin.json']) assert.match(read(file).description, making, file);
   assert.ok(read('server.json').description.length <= 100);
 });

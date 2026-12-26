@@ -480,7 +480,8 @@ export function flagWords(kit: KitDefinition, first?: ToolDefinition, where: 'lo
 /**
  * A line for each flag of the kits that are on whose parameter has another name, like
  * --out for out_dir or --no-music for "music false", then one sentence for the rest, each
- * the parameter of its own name. A flag two kits read apart is listed with both.
+ * the parameter of its own name. A flag two kits read apart is listed with both. A switch
+ * every call of a hosted server has on, like easypresskit's --page-zip, is left out there.
  */
 export function flagsText(context: TextContext): string {
   const lines = new Map<string, Set<string>>();
@@ -488,7 +489,10 @@ export function flagsText(context: TextContext): string {
   let example: [string, string] | undefined;
   let dashed = false;
   for (const kit of context.definitions.filter(entry => context.enabled.has(entry.kit))) {
+    const always = new Set(context.where !== 'hosted' ? [] : kit.tools.flatMap(tool => Object.values(tool.params))
+      .filter(param => param.type === 'boolean' && param.where === 'local' && param.hostedDefault === (param.when !== false)).map(param => param.flag));
     for (const [flag, words] of flagWords(listedKit(kit, context), undefined, context.where)) {
+      if (always.has(flag)) continue;
       const line = `\`${flag}\` is ${words.includes(' ') ? words.replace(/^(\w+)/, '`$1`') : `\`${words}\``}`;
       if (words === flag.slice(2).replace(/-/g, '_')) {
         same.add(line);
