@@ -11,12 +11,12 @@ order: 20
 ---
 # Everything a launch needs
 
-A launch kit is the set of files a launch takes, all made from the product's own site with the kits on this server. Each piece has a topic of its own. This one gives the order, which file goes into which call, and the hand over.
+A launch kit is the set of files a launch takes, all made from the product's own site with the kits on this server. Each piece has a topic of its own. This one gives the order and the hand over.
 
 ## Decide first
 
 - The site: the product's own address with https://, like https://linear.app. An App Store or Google Play listing works as the film's address too; a social profile is refused.
-- The places it is for. The place map below says what each takes. When the user names none, make the film and the pictures for every place, and say which those are.
+- The places it is for, from the place map below. When the user names none, make the film and the pictures for every place, and say which those are.
 - The film's shape: 16:9, 9:16 for phones, or both, which is two plans.
 - The music: the film's own, or the user's track fitted under the rendered film.
 <!-- with voiceoverfit -->
@@ -47,7 +47,7 @@ The launch pictures come from `make_launch_stills`, one `for` value per place:
 | App Store header and search | appstore | appstore-header.png, appstore-search.png | {fact:launch-film.still_size.appstore_header}, {fact:launch-film.still_size.appstore_search} |
 
 <!-- with easyscreenshotkit -->
-Store and gallery screenshots come from `take_screenshots`, one `sizes` entry per place:
+`take_screenshots` takes the site's pages for stores and galleries, one `sizes` entry per place; an installed app's screens are the user's:
 
 | Place | Setting | File | Size |
 | --- | --- | --- | --- |

@@ -14,7 +14,7 @@ order: 50
 
 ## Decide first
 
-- The site, as `url`. Only what anyone can open is reached: a page behind a login, or a site that answers with a bot check, gives no screenshots. When the user names no address, ask for it.
+- The site, as `url`. Only what anyone can open is reached: a page behind a login, or a site that answers with a bot check, gives no screenshots. The screens of an app installed on a phone are the user's to take, on the device or its simulator: say so before a store gets its website's pages. When the user names no address, ask for it.
 - The places, since each needs its own size (the table under Sizes) and a web app's install dialog `pwa`. Ask when the request does not say.
 <!-- with make_launch_film, plan_launch_film -->
 - `make_launch_stills` (the launch-film topic) draws what is no screenshot: Google Play's feature graphic, Chrome Web Store tiles, the App Store's header and search picture, an og:image.
@@ -23,7 +23,7 @@ order: 50
 <!-- local -->
 - A site on the user's machine or network whose app, data or files another port or private host of it serves comes out without them, often on its loading screen: say so first.
 <!-- end -->
-- Never draw, retype or invent a screen, and never present a screenshot as the product's when it came neither from this tool nor from the user: the user would publish a screen the product does not have.
+- Never draw, retype or invent a screen, and never present a screenshot as the product's when it came neither from this tool nor from the user.
 
 ## Steps
 
@@ -56,9 +56,9 @@ take_screenshots {"url": "https://linear.app", "sizes": ["iphone-medium", "iphon
 | --- | --- | --- | --- |
 | desktop | {fact:easyscreenshotkit.window.desktop} at {fact:easyscreenshotkit.scale.desktop}x | {fact:easyscreenshotkit.size.desktop} | slides, videos, a README |
 | mobile | {fact:easyscreenshotkit.window.mobile} at {fact:easyscreenshotkit.scale.mobile}x | {fact:easyscreenshotkit.size.mobile} | Google Play phones, vertical video |
-| iphone-medium | {fact:easyscreenshotkit.window.iphone_medium} at {fact:easyscreenshotkit.scale.iphone_medium}x | {fact:easyscreenshotkit.size.iphone_medium} | App Store, asked of every iPhone app |
-| iphone | {fact:easyscreenshotkit.window.iphone} at {fact:easyscreenshotkit.scale.iphone}x | {fact:easyscreenshotkit.size.iphone} | App Store, large iPhones |
-| duo-outer, duo-inner | {fact:easyscreenshotkit.window.duo_outer} and {fact:easyscreenshotkit.window.duo_inner} at {fact:easyscreenshotkit.scale.duo_outer}x | {fact:easyscreenshotkit.size.duo_outer} and {fact:easyscreenshotkit.size.duo_inner} | App Store, iPhone Duo |
+| iphone-medium | {fact:easyscreenshotkit.window.iphone_medium} at {fact:easyscreenshotkit.scale.iphone_medium}x | {fact:easyscreenshotkit.size.iphone_medium} | App Store, asked of an iPhone app |
+| iphone | {fact:easyscreenshotkit.window.iphone} at {fact:easyscreenshotkit.scale.iphone}x | {fact:easyscreenshotkit.size.iphone} | App Store, asked of an iPhone app |
+| duo-outer, duo-inner | {fact:easyscreenshotkit.window.duo_outer} and {fact:easyscreenshotkit.window.duo_inner} at {fact:easyscreenshotkit.scale.duo_outer}x | {fact:easyscreenshotkit.size.duo_outer} and {fact:easyscreenshotkit.size.duo_inner} | App Store, iPhone Duo, from April 2027 on |
 | ipad | {fact:easyscreenshotkit.window.ipad} at {fact:easyscreenshotkit.scale.ipad}x | {fact:easyscreenshotkit.size.ipad} | App Store, an app that runs on iPad |
 | mac | {fact:easyscreenshotkit.window.mac} at {fact:easyscreenshotkit.scale.mac}x | {fact:easyscreenshotkit.size.mac} | Mac App Store |
 | chrome | {fact:easyscreenshotkit.window.chrome} at {fact:easyscreenshotkit.scale.chrome}x | {fact:easyscreenshotkit.size.chrome} | Chrome Web Store |
@@ -106,7 +106,7 @@ A launch film can show them: a screen, phone or scroll clip in film.json names a
 ## Manifest screenshots
 
 1. Run `take_screenshots` with `pwa` true. Each page's first screen is taken at {fact:easyscreenshotkit.pwa.wide} for desktops and {fact:easyscreenshotkit.pwa.narrow} for phones, in the first theme only, at most {fact:easyscreenshotkit.pwa.max} in all and half of each when there are pages enough.
-2. The user puts the pwa/screenshots folder next to the app's manifest and adds the entries of `pwa/manifest-screenshots.json` to its screenshots. Each label is the main heading on that screen: read them, and change any that does not say what the screen shows.
+2. The user puts the pwa/screenshots folder next to the app's manifest and adds the entries of `pwa/manifest-screenshots.json` to its screenshots. Each label is that screen's main heading: change any that does not say what it shows.
 3. Check them with `check_pwa_screenshots`: `pwa/manifest-screenshots.json` as it is, or, once the entries are in, the manifest or the site.
 
 Chrome's rules, as the check applies them: PNG or JPEG; sides from {fact:easyscreenshotkit.pwa.side_min} to {fact:easyscreenshotkit.pwa.side_max} pixels, the long one at most {fact:easyscreenshotkit.pwa.ratio_max} times the short one; desktops show the entries whose form_factor is wide and phones the rest, one shape each; only the first {fact:easyscreenshotkit.pwa.max} entries count, and DevTools warns past {fact:easyscreenshotkit.pwa.phone_max} on a phone; sizes must be the file's own.
@@ -146,7 +146,6 @@ check_pwa_screenshots {"manifest": "https://linear.app"}
 - MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran; have the user fix that setting in this server's entry, or tell the user what it says.
 - "holds no earlier easyscreenshotkit run": give another `out_dir`.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
-- "the disk, or your disk quota, is full": ask the user to free space, or give an `out_dir` on another disk.
 <!-- end -->
 <!-- hosted -->
 - MAKERSMCP_REFUSE_ADDRESSES with "takes IP addresses and CIDR ranges", or "network interfaces could not be read": nothing ran, and only the service can fix its own setup: tell the user.

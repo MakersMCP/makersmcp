@@ -52,7 +52,8 @@
       },
       "docs": ["FORMATS.md"],
       "writes": [
-        "tiktok.mp4", "reels.mp4", "shorts.mp4", "youtube.mp4", "x.mp4", "linkedin.mp4", "feed.mp4", "square.mp4", "*x*.mp4", "*-cover.jpg",
+        "tiktok.mp4", "reels.mp4", "shorts.mp4", "youtube.mp4", "x.mp4", "linkedin.mp4", "feed.mp4", "square.mp4",
+        "etsy.mp4", "shopify.mp4", "ebay.mp4", "google-shopping.mp4", "amazon.mp4", "trendyol.mp4", "tiktok-shop.mp4", "pinterest.mp4", "*x*.mp4", "*-cover.jpg",
         "sheet.png", "sheet-*.png", "followed.png", "look.png", "look-*.png", "crop.json", "formats.json", "FORMATS.md"
       ],
       "pictures": [

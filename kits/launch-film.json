@@ -296,6 +296,7 @@
         "done": [
           "Read STILLS.md below, look at {shown:all} for words cut off, text over text and a wrong logo, and at every picture without one by its path, then tell the user which place each file is for and its size.",
           "Read STILLS.md below and look at every picture{unshown:all}, or give the user the paths to look at, then tell the user which place each file is for and its size.",
+          "Apple takes no web address, price, discount or sign of another platform on {file:stills/appstore-header.png} and {file:stills/appstore-search.png}: look for those too, on the screens in them as well.",
           "To change their words, change them in {file:film.json} and make the pictures again with source {file:film.json} and every place in for, since a run leaves the pictures of the other places as they were.",
           "To change their words, change them in {input:source} and make the pictures again with source {input:source} and every place in for, since a run leaves the pictures of the other places as they were."
         ]
@@ -303,7 +304,8 @@
       "hostedNext": {
         "done": [
           "Look at {shown:all} for words cut off, text over text and a wrong logo, then tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look at the pictures you saw no copy of.",
-          "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look for words cut off, text over text and a wrong logo: nobody here has looked at the pictures{unshown:all}."
+          "Tell the user which place each picture is for and its size, from STILLS.md below, with the links from the list, and ask them to look for words cut off, text over text and a wrong logo: nobody here has looked at the pictures{unshown:all}.",
+          "Apple takes no web address, price, discount or sign of another platform on {name:stills/appstore-header.png} and {name:stills/appstore-search.png}: look for those in the copies too, on the screens in them as well, or ask the user to."
         ],
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",

@@ -327,7 +327,7 @@ test('hosted, fit_voice, clean_voice and check_voice take files as links or a jo
     assert.match(fit.voice.description, /job:<job_id>\/<path>/);
     assert.match(fit.cues.description, /whose video does not come with it, so give video again/);
     assert.match(byName.clean_voice.inputSchema.properties.voice.description, /up to 3600 seconds long here/);
-    assert.match(byName.fit_voice.description, /To lay music under the voice, give fit_music its voice\.wav as voice\./);
+    assert.match(byName.fit_voice.description, /fit_music lays music under the voice, given this fit's voice\.wav as voice\./);
     for (const [name, args] of [
       ['fit_voice', { voice: 'job:job0/take.wav', cues: '0,4.5,9', music: 'job:job0/track.mp3' }],
       ['fit_voice', { voice: '/home/someone/take.wav', cues: '0,4.5,9' }],

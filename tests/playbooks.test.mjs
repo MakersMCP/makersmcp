@@ -2414,7 +2414,7 @@ test('hosted, launch-film renders one clip at a time, as jobs is no parameter th
       const topic = text(await session.client.callTool({ name: 'makersmcp_playbook', arguments: { topics: ['launch-film'] } }));
       assert.match(topic, where === 'hosted'
         ? /\n- `make_launch_film` and `render_launch_film` render one clip at a time here: more at once can run out of the memory a job has\.\n/
-        : /\n- `jobs` is the number of clips `make_launch_film` and `render_launch_film` render at once, 2 unless given; 1 suits a slow machine\.\n/);
+        : /\n- `jobs`: how many clips render at once, 2 unless given; 1 suits a slow machine\. `keep` keeps each clip's MP4 in the temp folder\.\n/);
       if (where === 'hosted') assert.doesNotMatch(topic, /`jobs`/);
     } finally {
       await session.close();

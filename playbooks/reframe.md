@@ -15,7 +15,7 @@ order: 72
 ## Decide first
 
 - The video: a finished video in any common format. Nothing here edits it, adds a title or changes its sound but for its loudness.
-- The places, as `for`, from the table below. When the user names none, make all in the table and say which those are.
+- The places, as `for`, from the table below. When the user names none, make all in the table and say which.
 <!-- hosted -->
 - The video's size here: at most 8,294,400 pixels, as many as 3840x2160 has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in `for` at most 3,686,400 pixels, as many as 2560x1440 has, like 1920x1920 too. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A larger video, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy first.
 <!-- end -->
@@ -47,7 +47,7 @@ order: 72
 | The 4:5 feeds | feed | feed.mp4 | {fact:reframekit.size.feed} | as Reels |
 | Any feed, square | square | square.mp4 | {fact:reframekit.size.square} | none |
 
-For the video on a product's page: etsy, shopify, ebay and amazon keep the video's own shape, google-shopping takes the nearest of 9:16, 16:9 and 1:1, trendyol is {fact:reframekit.size.trendyol} and tiktok-shop {fact:reframekit.size.tiktok_shop}; shops stands for the seven. Etsy gets the first {fact:reframekit.seconds.etsy} s at most, with no sound there: when another part should show, ask which. TikTok Shop's is cut to about {fact:reframekit.seconds.tiktok_shop} s and small: look at it. pinterest is taken by its name too.
+For the video on a product's page: etsy, shopify, ebay and amazon keep the video's own shape, google-shopping takes the nearest of 9:16, 16:9 and 1:1, trendyol is {fact:reframekit.size.trendyol} and tiktok-shop {fact:reframekit.size.tiktok_shop}; shops stands for the seven. Etsy gets the first {fact:reframekit.seconds.etsy} s at most, with no sound there. No tool here takes out a later part: have the user cut it out first, as with ffmpeg's -ss and -t. TikTok Shop's is cut to about {fact:reframekit.seconds.tiktok_shop} s and small: look at it. pinterest goes by its name too.
 
 Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name. Places that need the same picture share one encode. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
 
@@ -65,7 +65,7 @@ plan_reframe {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", "
 ```
 <!-- end -->
 <!-- local -->
-2. Look at sheet.png, and sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot. Check that each holds the person, the product and the words, which a window's edge cuts most often. When you see no picture, give the user its path with what to look for.
+2. Look at sheet.png, and sheet-2.png and on for more than {fact:reframekit.shots_a_sheet} shots: each shape's window on three frames of every shot, solid for a crop, dashed for a padded shot. Check that each holds the person, the product and the words. When you see no picture, give the user its path with what to look for.
 3. Fix a window that misses in crop.json, as the next section says, then render with `crop`, the same `video` and the plan's other arguments, without `focus`, `close`, `steady`, `look`, `mode`, `cuts` or `steps`, which crop.json holds:
 ```call
 reframe_video {"video": "launch/film-16x9/film.mp4", "for": ["feed", "square", "x", "linkedin"], "crop": "launch/film-16x9/reframekit-film/crop.json"}
@@ -130,7 +130,7 @@ reframe_video {"video": "job:<fit_job_id>/video.mp4", "cuts": "job:<film_job_id>
 - `out_dir`: by default reframekit-<video's name> next to the video. A folder holds the run of one video: a later run of that video keeps the other places' files, and a folder that holds anything else is refused.
 <!-- end -->
 <!-- local -->
-- `wait_seconds`: a plan takes seconds to a minute; rendering every place of a long video takes minutes.
+- `wait_seconds`: a plan takes up to a minute, every place of a long video minutes.
 <!-- end -->
 <!-- hosted -->
 - `wait_seconds`: a job here has a share of one machine. A plan of a minute of 1920x1080 video at 30 frames a second takes about 20 seconds, and each file from about 2 minutes for each minute of video, as easy footage takes it, to about 5 with grain, each twice as long at 60. With every place in `for` there are four files for a video up to 140 seconds long, five up to 3 minutes and six past that, since places of one size and length share a file; fewer places take fewer. A job stops after {limit:job_minutes}. A video that could not be made in the time its job has left even as easy footage fails before its kit starts, with what fits: for `reframe_video` ask for fewer places or give `seconds`, and for `plan_reframe`, which reads the whole video, give a shorter one. Footage with grain or noise, as from a phone camera, takes two to three times as long, so it can pass that check and still be stopped when the time runs out, with no files kept: for more than about half a minute of 1920x1080 video at 30 frames a second with every place, or two minutes with one place, and half that at 60, which is what fits the shortest jobs here, offer fewer places or `seconds` first, or a run on the user's own machine.
