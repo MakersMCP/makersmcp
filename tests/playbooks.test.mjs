@@ -4005,12 +4005,25 @@ test('hosted with only the longest wait given, as MakersMCP-Server gives its lim
   assert.deepEqual([files(1), files(140), files(141), files(180), files(181), files(3600)], [4, 4, 5, 5, 6, 6]);
   assert.equal(bounds.places.x.seconds, 140);
   assert.equal(bounds.places.tiktok.seconds, 180);
-  assert.ok(reframe.includes(`With every place in \`for\` there are ${COUNT_WORDS[files(140)]} files for a video up to 140 seconds long, ${COUNT_WORDS[files(180)]} up to 3 minutes and ${COUNT_WORDS[files(181)]} past that, since places of one size and length share a file; fewer places take fewer.`));
+  // The shops' files by reframekit's own table: one without a size of its own takes the video's shape, or the nearest it has, and a
+  // file is cut where its place refuses a longer one, or from `cut` seconds on (trimFor in its render.js).
+  const { PLACES: kitPlaces, SHOPS, sized } = createRequire(path.join(resolveKit(loadKitDefinitions().find(kit => kit.kit === 'reframekit')).dir, 'package.json'))('./skills/reframekit/scripts/lib/places.js');
+  const shopFiles = (picture, seconds) => new Set(SHOPS.map(name => {
+    const { width, height, limits: { seconds: most } } = sized(kitPlaces[name], picture);
+    return `${width}x${height} ${most.max && (most.hard || seconds > most.cut) ? Math.min(seconds, most.max) : seconds}`;
+  })).size;
+  const shapes = [[1920, 1080], [1080, 1920], [1080, 1080], [1080, 1350], [2560, 1080], [1440, 1080], [600, 1300]].map(([width, height]) => ({ width, height }));
+  const counts = shapes.flatMap(picture => [8, 14, 30, 60, 90, 239, 300, 600].map(seconds => shopFiles(picture, seconds)));
+  assert.equal(SHOPS.length, 7);
+  assert.ok(reframe.includes(`Without \`for\` there are ${COUNT_WORDS[files(140)]} files for a video up to 140 seconds long, ${COUNT_WORDS[files(180)]} up to 3 minutes and ${COUNT_WORDS[files(181)]} past that, since places of one size and length share a file; the seven shops make ${COUNT_WORDS[Math.min(...counts)]} to ${COUNT_WORDS[Math.max(...counts)]} up to 10 minutes, and fewer places fewer.`));
+  // TikTok Shop is the one place whose file limit a minute of video passes at the kit's usual quality.
+  assert.equal(Math.min(...Object.values(kitPlaces).map(place => place.limits?.bytes?.max ?? Infinity)), kitPlaces['tiktok-shop'].limits.bytes.max);
+  assert.match(reframe, /The file for tiktok-shop takes about half as long again as another, since it is encoded again to fit 5 MB\./);
   // A plan's time rounded to ten seconds, and a file's for each minute of video from the API's easy time to its grain time.
   assert.ok(reframe.includes(`A plan of a minute of 1920x1080 video at ${bounds.fps} frames a second takes about ${Math.round((plan.fixed + 60 * plan.perSecond) / 10) * 10} seconds, and each file from about ${Math.round(file.readPerSecond + file.perSecond)} minutes for each minute of video, as easy footage takes it, to about ${file.grain} with grain, each twice as long at ${double}.`));
   assert.match(reframe, /A job stops after a set time\. A video that could not be made in the time its job has left even as easy footage fails before its kit starts, with what fits: for `reframe_video` ask for fewer places or give `seconds`, and for `plan_reframe`, which reads the whole video, give a shorter one\. Footage with grain or noise, as from a phone camera, takes two to three times as long, so it can pass that check and still be stopped when the time runs out/);
   assert.doesNotMatch(captions, /for a video of more than a few minutes/);
-  assert.ok(reframe.includes(`with no files kept: for more than about ${said(reframeEvery)} of 1920x1080 video at ${bounds.fps} frames a second with every place, or ${said(reframeOne)} with one place, and half that at ${double}, which is what fits the shortest jobs here, offer fewer places or \`seconds\` first, or a run on the user's own machine.`));
+  assert.ok(reframe.includes(`with no files kept: for more than about ${said(reframeEvery)} of 1920x1080 video at ${bounds.fps} frames a second with ${COUNT_WORDS[files(30)]} files, or ${said(reframeOne)} with one, and half that at ${double}, which is what fits the shortest jobs here, offer fewer places or \`seconds\` first, or a run on the user's own machine.`));
   assert.doesNotMatch(reframe, /for more than a minute of video with every place/);
   const trouble = await readTopics(bare, ['troubleshooting']);
   assert.match(trouble, /A video that passed that check can still be stopped at the job's time limit, as footage with grain takes two to three times as long as easy footage\./);

@@ -608,10 +608,12 @@ test('a kit file\'s pictures are files the tool writes, and a sentence with a co
 
 // The Next lines 0.2.13 had, for each tool that shows pictures now: an app without them loses no step, and no sentence says of a
 // picture nobody shows that it is there.
-test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_sound_effects\', which said nothing here shows a picture and named no sheet after the first', () => {
+test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_sound_effects\', which said nothing here shows a picture and named no sheet after the first, and for the sentence on the App Store\'s two pictures', () => {
   const before = JSON.parse(readFileSync(path.join(fixtures, 'next-0213.json'), 'utf8'));
   const definitions = loadKitDefinitions();
   const reworded = new Set(['plan_sound_effects.local', 'plan_sound_effects.hosted']);
+  // The pictures for the App Store came with 0.5.0, and so did what Apple refuses on them.
+  const added = { make_launch_stills: /^Apple takes no web address, price, discount or sign of another platform on \S*appstore-header\.png and \S*appstore-search\.png: / };
   let compared = 0;
   const later = [];
   for (const kit of definitions) {
@@ -624,7 +626,9 @@ test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_s
           const files = tool.writes.map(name => name.replace('*', '1').replace('NN', '01')).map(name => ({ path: name, bytes: 1, url: `https://x.example/${name}` }));
           const view = { ...viewOf(undefined), kit: kit.kit, tool: tool.name, check: tool.check, exitCode, files, inputs: { source: '/w/film.json' } };
           const context = { text: { where, place: 'x', definitions, enabled: new Set(definitions.map(({ kit: name }) => name)), versions: new Map() }, topics: new Set(), kit, tool };
-          const now = nextSentences(view, context);
+          const said = nextSentences(view, context);
+          const now = said.filter(sentence => !added[tool.name]?.test(sentence));
+          assert.equal(said.length - now.length, added[tool.name] ? 1 : 0, `${tool.name} ${where}`);
           if (reworded.has(`${tool.name}.${where}`)) {
             assert.notDeepEqual(now, nextSentences(view, { ...context, tool: old }));
             continue;
