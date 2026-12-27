@@ -29,7 +29,7 @@
     "scene_max": { "opener_title": 60, "point_title": 32, "headline_title": 90, "bigword_title": 24, "title": 70, "number_value": 16, "feature_title": 34, "feature_text": 80, "typewriter_text": 140, "quote_text": 200, "text": 160, "kicker": 40 },
     "read_letters_per_second": 15,
     "read_extra_seconds": 1.5,
-    "still_size": { "ph": "1270x760", "ph_thumbnail": "240x240", "og": "1200x630", "x": "1600x900", "play": "1024x500", "chrome_small": "440x280", "chrome_marquee": "1400x560" },
+    "still_size": { "ph": "1270x760", "ph_thumbnail": "240x240", "og": "1200x630", "x": "1600x900", "play": "1024x500", "chrome_small": "440x280", "chrome_marquee": "1400x560", "appstore_header": "3840x1646", "appstore_search": "3840x2560" },
     "ph_frames_max": 5,
     "plan_seconds": "30 to 90",
     "render_minutes": "one to three minutes",
@@ -247,9 +247,9 @@
       "title": "Launch pictures",
       "makes": ["launch pictures"],
       "makesFrom": "site",
-      "asks": "Product Hunt gallery images and thumbnail, an og:image, an X post image, a Google Play feature graphic or Chrome Web Store tiles",
+      "asks": "Product Hunt gallery images and thumbnail, an og:image, an X post image, a Google Play feature graphic, Chrome Web Store tiles or the App Store's header and search pictures",
       "playbook": "launch-film",
-      "description": "Makes the pictures a launch needs at the exact size each place asks for, as opaque PNGs in stills/, listed in STILLS.md, which the result shows. ph makes ph-1.png (the logo, the promise and the screen) and up to {fact:launch-film.ph_frames_max} of the film's scenes from ph-2.png on, all {fact:launch-film.still_size.ph}, and ph-thumbnail.png at {fact:launch-film.still_size.ph_thumbnail}; og makes og.png at {fact:launch-film.still_size.og}; x makes x.png at {fact:launch-film.still_size.x}; play makes play-feature.png at {fact:launch-film.still_size.play}, Google Play's feature graphic only; chrome makes chrome-small.png at {fact:launch-film.still_size.chrome_small} and chrome-marquee.png at {fact:launch-film.still_size.chrome_marquee}. The words and the look come from a film.json, the logo from the brand and the screen from the site; no picture is 9:16. Given a site instead of a film.json, it plans a film first with the default look, length and aspect. For App Store or Google Play screenshots, use take_screenshots instead.",
+      "description": "Makes the pictures a launch needs at the exact size each place asks for, as opaque PNGs in stills/, listed in STILLS.md, which the result shows. ph makes ph-1.png (the logo, the promise and the screen) and up to {fact:launch-film.ph_frames_max} of the film's scenes from ph-2.png on, all {fact:launch-film.still_size.ph}, and ph-thumbnail.png at {fact:launch-film.still_size.ph_thumbnail}; og makes og.png at {fact:launch-film.still_size.og}; x makes x.png at {fact:launch-film.still_size.x}; play makes play-feature.png at {fact:launch-film.still_size.play}, Google Play's feature graphic only; chrome makes chrome-small.png at {fact:launch-film.still_size.chrome_small} and chrome-marquee.png at {fact:launch-film.still_size.chrome_marquee}; appstore makes appstore-header.png at {fact:launch-film.still_size.appstore_header} and appstore-search.png at {fact:launch-film.still_size.appstore_search}. The words and the look come from a film.json, the logo from the brand and the screen from the site; no picture is 9:16. Given a site instead of a film.json, it plans a film first with the default look, length and aspect. For App Store or Google Play screenshots, use take_screenshots instead.",
       "stdin": {"command": "stills", "source": "{source}"},
       "out": {
         "flag": "--out",
@@ -273,11 +273,11 @@
       "usesUnless": ["source"],
       "params": {
         "source": { "type": "url_or_path", "most": 8192, "mostInFull": true, "required": true, "filePattern": ".*\\.[jJ][sS][oO][nN]", "reads": ["brand", "clips.image", "clips.images", "clips.logo", "clips.icon", "music"], "readsMost": 1048576, "readsBom": true, "description": "The product's website, like https://linear.app, or a film.json you already have, so the pictures match that film. Given the website, it plans a film first with the default look, length and aspect; stills/ goes next to the film.json. The address needs a dot in its host name, so localhost on its own is refused, and so is an IPv6 address, like [::1].", "hostedDescription": "The product's website, like https://linear.app, or the film.json an earlier job saved, as job:<job_id>/film.json, so the pictures match that film. That job's files go in until the time its result gave. The address needs a dot in its host, and an IPv6 address is refused. A link is read as the website, and one that ends in .json is refused." },
-        "for": { "type": "list", "most": 65536, "flag": "--for", "values": ["ph", "og", "x", "play", "chrome"], "default": ["ph", "og", "x", "play", "chrome"], "description": "Which places to make pictures for (default all of them): ph, the Product Hunt gallery and thumbnail; og, a link preview; x, a post on X; play, the Google Play feature graphic; chrome, the Chrome Web Store tiles." }
+        "for": { "type": "list", "most": 65536, "flag": "--for", "values": ["ph", "og", "x", "play", "chrome", "appstore"], "default": ["ph", "og", "x", "play", "chrome", "appstore"], "description": "Which places to make pictures for (default all of them): ph, the Product Hunt gallery and thumbnail; og, a link preview; x, a post on X; play, the Google Play feature graphic; chrome, the Chrome Web Store tiles; appstore, the App Store's product page header and search picture." }
       },
       "docs": ["stills/STILLS.md"],
       "writes": [
-        "stills/STILLS.md", "stills/ph-*.png", "stills/og.png", "stills/x.png", "stills/play-feature.png", "stills/chrome-small.png", "stills/chrome-marquee.png",
+        "stills/STILLS.md", "stills/ph-*.png", "stills/og.png", "stills/x.png", "stills/play-feature.png", "stills/chrome-small.png", "stills/chrome-marquee.png", "stills/appstore-header.png", "stills/appstore-search.png",
         "film.json", "words.json",
         "brand/brand.json", "brand/BRAND.md", "brand/_brand.yml", "brand/card.png", "brand/logo-*.png", "brand/logo-*.svg", "brand/screen-*.png",
         "brand/appstore-*", "brand/googleplay-*"
@@ -288,7 +288,9 @@
         { "file": "stills/x.png", "of": "site", "side": 768 },
         { "file": "stills/play-feature.png", "of": "site", "side": 768 },
         { "file": "stills/chrome-small.png", "of": "site", "side": 768 },
-        { "file": "stills/chrome-marquee.png", "of": "site", "side": 768 }
+        { "file": "stills/chrome-marquee.png", "of": "site", "side": 768 },
+        { "file": "stills/appstore-header.png", "of": "site", "side": 768 },
+        { "file": "stills/appstore-search.png", "of": "site", "side": 768 }
       ],
       "next": {
         "done": [

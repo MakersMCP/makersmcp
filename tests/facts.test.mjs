@@ -95,7 +95,7 @@ const reframekitPlaces = dir => createRequire(path.join(dir, 'package.json'))('.
 
 /** A device of easyscreenshotkit, by name, in a file of it: [width, height, scale]. */
 function device(read, file, name) {
-  const match = new RegExp(`${name}: \\{ width: (\\d+), height: (\\d+), scale: ([\\d.]+)`).exec(read(`skills/easyscreenshotkit/scripts/lib/${file}`));
+  const match = new RegExp(`[ "]${name.replaceAll('_', '-')}"?: \\{ width: (\\d+), height: (\\d+), scale: ([\\d.]+)`).exec(read(`skills/easyscreenshotkit/scripts/lib/${file}`));
   assert.ok(match, `${file} no longer has ${name}`);
   return match.slice(1).map(Number);
 }
@@ -123,8 +123,8 @@ const READERS = [
   ['launch-film', /^film_seconds_max$/, ({ read }) => stated(read('src/film.js'), /if \(total > (\d+)\)/, 'src/film.js')],
   ['launch-film', /^length_min$/, ({ params }) => params('make_launch_film').seconds.min],
   ['launch-film', /^length_max$/, ({ params }) => params('make_launch_film').seconds.max],
-  // Each still's size, by its name in src/stills.js (ph, ph-thumbnail, og, x, play-feature, chrome-small, chrome-marquee).
-  ['launch-film', /(?:^|[._])(?:ph(?:_\d)?|ph_thumbnail|og|x|play(?:_feature)?|chrome_(?:small|marquee))(?:_size)?$/, ({ read, key }) => {
+  // Each still's size, by its name in src/stills.js (ph, ph-thumbnail, og, x, play-feature, chrome-small, chrome-marquee, appstore-header, appstore-search).
+  ['launch-film', /(?:^|[._])(?:ph(?:_\d)?|ph_thumbnail|og|x|play(?:_feature)?|chrome_(?:small|marquee)|appstore_(?:header|search))(?:_size)?$/, ({ read, key }) => {
     const name = key.split('.').pop().replace(/_size$/, '').replace(/^stills?_/, '').replace(/_/g, '-').replace(/^play$/, 'play-feature');
     return stated(read('src/stills.js'), new RegExp(`name: "${name}", W: (\\d+), H: (\\d+)`), 'src/stills.js');
   }],
@@ -141,7 +141,7 @@ const READERS = [
     return checkRules(read)[part][kind];
   }],
   // A size name's pixels, its window and its scale, from DEVICES in shots.js.
-  ['easyscreenshotkit', /^(?:size|sizes|window|scale)\.(?:desktop|mobile|iphone)$/, ({ read, key }) => {
+  ['easyscreenshotkit', /^(?:size|sizes|window|scale)\.(?:desktop|mobile|iphone|iphone_medium|duo_outer|duo_inner|ipad|mac|chrome)$/, ({ read, key }) => {
     const [width, height, scale] = device(read, 'shots.js', key.split('.')[1]);
     if (key.startsWith('window.')) return size(width, height);
     if (key.startsWith('scale.')) return scale;
@@ -247,7 +247,7 @@ const READERS = [
   // Each place's size and the longest it takes, from PLACES in places.js, as reframekit makes and checks its files.
   ['reframekit', /^(?:size|seconds)\.\w+$/, ({ dir, key }) => {
     const [kind, name] = key.split('.');
-    const place = reframekitPlaces(dir).PLACES[name];
+    const place = reframekitPlaces(dir).PLACES[name.replaceAll('_', '-')];
     assert.ok(place, `places.js has no place ${name}`);
     return kind === 'size' ? size(place.width, place.height) : place.limits.seconds?.max;
   }],
@@ -398,7 +398,7 @@ test('the readers find what they look for in the installed kits', () => {
     ['launch-film', ['fps', 'size_16_9', 'size_9_16', 'sample_rate', 'lufs_target', 'true_peak', 'look_bpm.pop', 'bar_seconds.pop', 'clip_bars_default', 'clip_seconds_min',
       'clip_seconds_max', 'film_seconds_max', 'length_min', 'length_max', 'still_size.ph_thumbnail', 'check_most', 'check_end.still', 'scene_max.feature_title', 'scene_max.title',
       'ph_frames_max', 'music_volume', 'lufs_social', 'read_extra_seconds', 'plan_seconds', 'render_minutes']],
-    ['easyscreenshotkit', ['size.iphone', 'scale.full', 'pwa.wide', 'demo.size', 'demo.fps', 'demo.gif_max_mb', 'full_page_max', 'custom.side_min', 'custom.side_max',
+    ['easyscreenshotkit', ['size.iphone', 'size.iphone_medium', 'window.duo_inner', 'scale.ipad', 'scale.full', 'pwa.wide', 'demo.size', 'demo.fps', 'demo.gif_max_mb', 'full_page_max', 'custom.side_min', 'custom.side_max',
       'custom.scale_min', 'custom.scale_max', 'custom.phone_below', 'slow_timeout', 'pwa.max', 'demo.window', 'demo.time_left', 'tour.pick_seconds', 'steps.zoom_max']],
     ['musicfit', ['sample_rate', 'channels', 'length_min', 'length_max', 'hit_tail', 'true_peak', 'analyze_fps']],
     ['easybrandkit', ['screen_size', 'card_size', 'logo_min_side', 'facts_timeout', 'slow_timeout', 'run_seconds', 'facts_run_minutes']],
@@ -432,6 +432,7 @@ test('the readers find what they look for in the installed kits', () => {
   assert.equal(value('launch-film', 'still_size.play'), '1024x500');
   assert.equal(value('launch-film', 'check_end.still'), 6);
   assert.equal(value('easyscreenshotkit', 'size.iphone'), '1320x2868');
+  assert.equal(value('easyscreenshotkit', 'size.iphone_medium'), '1206x2622');
   assert.equal(value('easyscreenshotkit', 'window.desktop'), '1600x900');
   assert.equal(value('easyscreenshotkit', 'pwa.narrow'), '1080x1920');
   assert.equal(value('easyscreenshotkit', 'full_page_max'), 15000);

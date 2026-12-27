@@ -15512,7 +15512,7 @@ test('a value past the bound its kit takes, or a list of a params kit of more th
 // at each end, so a name outside ASCII the kit takes starts, as a time with no-break spaces after it does, which a bound in bytes
 // refused, while one past the bound starts nothing, in words that say how it is counted, on this machine and hosted. voiceoverfit
 // holds cues given as text to 1 MiB. Each kit holds the path of the folder it is handed to save in to a bound of its own, like the
-// 3,918 bytes of take_screenshots, given as out_dir or its default in the folder makersmcp saves in, which no schema can give:
+// 3,916 bytes of take_screenshots, given as out_dir or its default in the folder makersmcp saves in, which no schema can give:
 // buildCommand refuses a longer one, on this machine, and one of 4,096 a kit would take as longer than the system takes, which is
 // 4,095 on Linux.
 test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a folder to save in past the bytes its kit takes start nothing, in words that give each bound', async () => {

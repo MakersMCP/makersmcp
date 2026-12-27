@@ -11,19 +11,19 @@ order: 20
 ---
 # Everything a launch needs
 
-A launch kit is the set of files a launch takes, all made from the product's own site with the kits on this server. Each piece has a topic of its own. This one gives the order, which file goes into which call, and what to hand over.
+A launch kit is the set of files a launch takes, all made from the product's own site with the kits on this server. Each piece has a topic of its own. This one gives the order, which file goes into which call, and the hand over.
 
 ## Decide first
 
 - The site: the product's own address with https://, like https://linear.app. An App Store or Google Play listing works as the film's address too; a social profile is refused.
-- The places it is for. The place map below says what each one takes. When the user names none, make the film and the pictures for every place, and say which places those are.
-- The shape of the film: 16:9, 9:16 for phones, or both, which is two plans.
-- The music: the film's own, or a track of the user's fitted under the rendered film.
+- The places it is for. The place map below says what each takes. When the user names none, make the film and the pictures for every place, and say which those are.
+- The film's shape: 16:9, 9:16 for phones, or both, which is two plans.
+- The music: the film's own, or the user's track fitted under the rendered film.
 <!-- with voiceoverfit -->
 - A voiceover: a take of the user's, laid on the rendered film's clips by `fit_voice` with its film.timeline.json as `cues` (the voiceover topic).
 <!-- end -->
 <!-- with easybrandkit -->
-- The claims: when copy for the launch needs the site's numbers, customers, quotes or prices, run `make_brand_kit` with `facts`. The film reads the page itself and does not use them.
+- The claims: when launch copy needs the site's numbers, customers, quotes or prices, run `make_brand_kit` with `facts`. The film reads the page itself and does not use them.
 <!-- end -->
 <!-- with easypresskit -->
 - A press kit for writers: it needs what only the user knows, such as the press contact, the price and who took each photo. Ask for all of it now, as the press topic says.
@@ -43,17 +43,20 @@ The launch pictures come from `make_launch_stills`, one `for` value per place:
 | A shared link's preview | og | og.png | {fact:launch-film.still_size.og} |
 | A post on X | x | x.png | {fact:launch-film.still_size.x} |
 | Google Play feature graphic | play | play-feature.png | {fact:launch-film.still_size.play} |
-| Chrome Web Store tiles | chrome | chrome-small.png and chrome-marquee.png | {fact:launch-film.still_size.chrome_small} and {fact:launch-film.still_size.chrome_marquee} |
+| Chrome Web Store tiles | chrome | chrome-small.png, chrome-marquee.png | {fact:launch-film.still_size.chrome_small}, {fact:launch-film.still_size.chrome_marquee} |
+| App Store header and search | appstore | appstore-header.png, appstore-search.png | {fact:launch-film.still_size.appstore_header}, {fact:launch-film.still_size.appstore_search} |
 
 <!-- with easyscreenshotkit -->
 Store and gallery screenshots come from `take_screenshots`, one `sizes` entry per place:
 
 | Place | Setting | File | Size |
 | --- | --- | --- | --- |
-| App Store, 6.9 inch iPhone | sizes iphone | <nn>-<page>-iphone.png | {fact:easyscreenshotkit.size.iphone} |
+| App Store, iPhone | sizes iphone-medium, iphone | <nn>-<page>-<size>.png | {fact:easyscreenshotkit.size.iphone_medium}, {fact:easyscreenshotkit.size.iphone} |
+| App Store, iPad and Mac | sizes ipad, mac | <nn>-<page>-<size>.png | {fact:easyscreenshotkit.size.ipad}, {fact:easyscreenshotkit.size.mac} |
 | Google Play phone | sizes mobile | <nn>-<page>-mobile.png | {fact:easyscreenshotkit.size.mobile} |
-| Product Hunt gallery, the real screens | sizes 1270x760@2 | <nn>-<page>-1270x760.png | 2540x1520 |
-| A web app's install dialog | pwa true | pwa/screenshots/wide-<nn>.png and narrow-<nn>.png | {fact:easyscreenshotkit.pwa.wide} and {fact:easyscreenshotkit.pwa.narrow} |
+| Chrome Web Store screenshots | sizes chrome | <nn>-<page>-chrome.png | {fact:easyscreenshotkit.size.chrome} |
+| Product Hunt gallery, real screens | sizes 1270x760@2 | <nn>-<page>-1270x760.png | 2540x1520 |
+| A web app's install dialog | pwa true | pwa/screenshots/wide-<nn>.png, narrow-<nn>.png | {fact:easyscreenshotkit.pwa.wide}, {fact:easyscreenshotkit.pwa.narrow} |
 <!-- end -->
 
 ## The order
@@ -101,13 +104,13 @@ make_brand_kit {"url": "https://linear.app", "out_dir": "launch/brand", "wait_se
 <!-- with easyscreenshotkit -->
 <!-- local -->
 ```call
-take_screenshots {"url": "https://linear.app", "sizes": ["iphone", "mobile", "1270x760@2"], "out_dir": "launch/screenshots", "wait_seconds": 0}
+take_screenshots {"url": "https://linear.app", "sizes": ["iphone-medium", "iphone", "mobile", "1270x760@2"], "out_dir": "launch/screenshots", "wait_seconds": 0}
 record_demo_video {"url": "https://linear.app", "out_dir": "launch/demo", "wait_seconds": 0}
 ```
 <!-- end -->
 <!-- hosted -->
 ```call
-take_screenshots {"url": "https://linear.app", "sizes": ["iphone", "mobile", "1270x760@2"], "pwa": true}
+take_screenshots {"url": "https://linear.app", "sizes": ["iphone-medium", "iphone", "mobile", "1270x760@2"], "pwa": true}
 check_pwa_screenshots {"manifest": "job:<job_id>/pwa/manifest-screenshots.json"}
 record_demo_video {"url": "https://linear.app"}
 ```
@@ -175,7 +178,7 @@ plan_launch_film {"url": "https://linear.app", "brand": "job:<job_id>/brand.json
    A plan made again takes the brand kit's brand.json only until the time the brand kit's result gave: past it, plan without `brand`, which reads the brand from the site itself, or make the brand kit again right before.
 <!-- end -->
 <!-- end -->
-4. Make the pictures with `make_launch_stills`, with `source` the plan's film.json, the 16:9 one when there are two, and `for` the places, so they match the film's look and words: they need the plan, not its render. They go to stills/ next to that film.json, with `stills/STILLS.md` saying which file is for which place.
+4. Make the pictures with `make_launch_stills`, `source` the plan's film.json, the 16:9 one when there are two, and `for` the places: they need the plan, not its render, and match the film. They go to stills/ next to that film.json, `stills/STILLS.md` saying which is for which place.
 <!-- local -->
 ```call
 make_launch_stills {"source": "launch/film-16x9/film.json", "for": ["ph", "og", "x"]}
@@ -268,7 +271,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
    - Look at every check's sheet.png and at every picture, for words cut off, text on text and a wrong logo. Copies of some may follow the results; where you see neither a copy nor the file, give the user its path with what to look for.
 <!-- end -->
 <!-- hosted -->
-   - Give the user the links to the pictures, the checks' sheet.png among them, as each job ends, with what to look for: words cut off, text on text and a wrong logo. Look for them yourself on each copy that follows a result, and say which pictures you saw.
+   - Give the user the links to the pictures, the checks' sheet.png among them, as each job ends, with what to look for: words cut off, text on text and a wrong logo. Look for them yourself on each copy that follows a result, and say which you saw.
 <!-- end -->
 <!-- end -->
 <!-- without check_video -->
@@ -291,7 +294,7 @@ Give each piece its own folder under one launch folder, so no run replaces anoth
 <!-- with easyfontkit -->
 - launch/fonts
 <!-- end -->
-- launch/film-16x9 and launch/film-9x16, one for each plan
+- launch/film-16x9 and launch/film-9x16, one a plan
 <!-- with musicfit -->
 - launch/film-16x9/music, the fitted track, inside the film's folder
 <!-- end -->

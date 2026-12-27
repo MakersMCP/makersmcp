@@ -177,8 +177,9 @@ The sound is set to {fact:launch-film.lufs_target} LUFS, its true peak at {fact:
 | x | `x.png`, a post on X | {fact:launch-film.still_size.x} |
 | play | `play-feature.png`, the Google Play feature graphic only | {fact:launch-film.still_size.play} |
 | chrome | `chrome-small.png`, the logo alone, and `chrome-marquee.png`, the logo and the screen | {fact:launch-film.still_size.chrome_small}, {fact:launch-film.still_size.chrome_marquee} |
+| appstore | `appstore-header.png`, `appstore-search.png` | {fact:launch-film.still_size.appstore_header}, {fact:launch-film.still_size.appstore_search} |
 
-The words and the look come from `film.json`: give `source` the film's for pictures that match it; given the site, it plans a film first with the defaults. None is 9:16 or an app's store screenshot: say so when a place needs one.
+The words and the look come from `film.json`: give `source` the film's so that they match; given the site, it plans a film first with the defaults. None is 9:16 or a store's screenshot: say so when a place needs one.
 <!-- local -->
 A run writes, and `stills/STILLS.md` lists, only the places it is given: after a change to `film.json` give every place again.
 <!-- end -->
@@ -189,7 +190,7 @@ A run writes, and `stills/STILLS.md` lists, only the places it is given: after a
 <!-- local -->
 - "launch-film needs <ffmpeg or ffprobe>": the troubleshooting topic.
 <!-- end -->
-- `film.json has problems:` and a list: each line names a clip and a field, as the film-json topic explains.
+- `film.json has problems:` and a list: each line names a clip and a field, as the film-json topic says.
 <!-- local -->
   Fix each one and render again.
 <!-- end -->
@@ -203,7 +204,7 @@ A run writes, and `stills/STILLS.md` lists, only the places it is given: after a
 <!-- hosted -->
   No film here takes a logo the user gives in place of the site's own, and a plan cannot be changed, so tell the user that no film can be made from this brand kit here. For an app, a plan whose `url` is its App Store or Google Play listing, with no `brand`, uses the app's icon, which can close the film instead. Pictures for places without ph still come out, with the name where the logo goes.
 <!-- end -->
-- `No logo could be used (<reasons>), so the name stands in for it.` is a note of `make_launch_stills` for places without ph, which then ends done: tell the user.
+- `No logo could be used (<reasons>), so the name stands in for it.` is a note for places without ph: tell the user.
 - `"<url>" is not a command or an address.` from `make_launch_film`, `give the site's address, <for example its parameters>` from `plan_launch_film`, and `"<url>" is not an address or a film.json` from `make_launch_stills`: the host has no dot, like localhost, or is an IPv6 address.
 - `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user. So is `While launch-film read <page>, the browser asked for <address>, which <reason>: it was not reached.`, with `not reached either` for the rest: the words were read without it.
   So is one that says the connection for a file `was closed before the <kind> came`, with `lost the same way` for the rest.

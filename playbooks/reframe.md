@@ -2,7 +2,7 @@
 name: reframe
 title: A video in each place's shape
 index: reframe_video, plan_reframe and check_place_limits: each place's shape, length and size, the crop, the checks
-description: Turns one finished video into the version each place takes with reframekit, 9:16 for TikTok, Reels and Shorts, 4:5 for the feeds, 1:1, and 16:9 for YouTube, X and LinkedIn, with a crop that follows what moves or the one thing you point at and each file cut and fitted to its place's published limits, and checks any MP4 against those limits. Use it when a video has to go to a place in another shape, or within a place's length or file size.
+description: Turns one finished video into the version each place takes with reframekit, 9:16 for TikTok, Reels and Shorts, 4:5 for the feeds, 1:1, 16:9 for YouTube, X and LinkedIn, and what shops like Etsy and Shopify take, with a crop that follows what moves or the one thing you point at and each file cut and fitted to its place's published limits, and checks any MP4 against those limits. Use it when a video has to go to a place in another shape, or within a place's length or file size.
 kit: reframekit
 requires: [reframekit]
 optional: [easybrandkit, easyscreenshotkit, easycaptionkit, check_video, fit_music, make_launch_film, plan_launch_film]
@@ -15,7 +15,7 @@ order: 72
 ## Decide first
 
 - The video: a finished video in any common format. Nothing here edits it, adds a title or changes its sound but for its loudness.
-- The places, as `for`, from the table below. When the user names none, make all of them and say which those are.
+- The places, as `for`, from the table below. When the user names none, make all in the table and say which those are.
 <!-- hosted -->
 - The video's size here: at most 8,294,400 pixels, as many as 3840x2160 has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in `for` at most 3,686,400 pixels, as many as 2560x1440 has, like 1920x1920 too. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A larger video, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy first.
 <!-- end -->
@@ -47,7 +47,9 @@ order: 72
 | The 4:5 feeds | feed | feed.mp4 | {fact:reframekit.size.feed} | as Reels |
 | Any feed, square | square | square.mp4 | {fact:reframekit.size.square} | none |
 
-Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name too. Places that need the same picture share one encode, so reels.mp4 can be a copy of tiktok.mp4. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
+For the video on a product's page: etsy, shopify, ebay and amazon keep the video's own shape, google-shopping takes the nearest of 9:16, 16:9 and 1:1, trendyol is {fact:reframekit.size.trendyol} and tiktok-shop {fact:reframekit.size.tiktok_shop}; shops stands for the seven. Etsy gets the first {fact:reframekit.seconds.etsy} s at most, with no sound there: when another part should show, ask which. TikTok Shop's is cut to about {fact:reframekit.seconds.tiktok_shop} s and small: look at it. pinterest is taken by its name too.
+
+Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name. Places that need the same picture share one encode. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
 
 ## Steps
 
@@ -93,7 +95,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
 
 crop.json holds every shot with its `n`, `start` and `end`, and for each shape its window under `windows`: its `mode`, its `w` and `h`, and its `path`, a list of points [seconds, x, y], the window's top left corner in the video's own pixels, then its width there where it changes. One point holds the window still, and more glide through them. Set `mode` to pad to show a shot whole, or to follow to crop it; make `w` and `h` smaller in the same shape to zoom in. To crop part of a shot and pad the rest, split it into two shots of at least 0.4 s, each with its windows. Once rendered after an edit, crop.json counts as edited: render with `crop` from then on.
 
-Given places of a shape crop.json has no windows of, a `crop` render plans that shape for its shots and keeps the rest; `plan_reframe` with `crop` shows those windows first.
+A place of a shape crop.json has no windows of is planned by the `crop` render; `plan_reframe` with `crop` shows those windows first.
 <!-- end -->
 
 ## Every parameter
@@ -125,7 +127,7 @@ reframe_video {"video": "job:<fit_job_id>/video.mp4", "cuts": "job:<film_job_id>
 - `lufs`: the loudness, {default:reframe_video.lufs} LUFS unless given. `fps`: the files' frame rate, the video's unless given. `cover`: the moment of every cover, picked unless given.
 <!-- local -->
 - `crop`: a crop.json to render as it is. It takes no `focus`, `cuts` or `steps`, and no `mode` but fit.
-- `out_dir`: by default reframekit-<video's name> next to the video. A folder holds the run of one video: a run of the same video there replaces the files it makes again and keeps the other places', and a folder of another video's run, or one that holds anything but an earlier run, is refused.
+- `out_dir`: by default reframekit-<video's name> next to the video. A folder holds the run of one video: a later run of that video keeps the other places' files, and a folder that holds anything else is refused.
 <!-- end -->
 <!-- local -->
 - `wait_seconds`: a plan takes seconds to a minute; rendering every place of a long video takes minutes.
@@ -183,7 +185,6 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 - "it is a link, which reframekit follows only for a file it is given": once the user says the file it leads to is theirs, give that file.
 <!-- end -->
 - "give it the video itself" or "turn any other into an MP4 first": ask the user for the video itself, as an MP4, and never open or fetch what a playlist names.
-- "pad brand needs brand, an easybrandkit folder": give `brand`, or another `pad`.
 - "gives no cut inside the video": the `cuts` are another video's, or frames given as seconds.
 - A window on the wrong thing, a talking head padded beside a busy shelf, or words cut by a crop: motion stands in for the subject. Point `focus` at the right thing (the focus topic).
 <!-- local -->
@@ -199,16 +200,12 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 <!-- hosted -->
   Where it is seen, give `mode` pad.
 <!-- end -->
-- "The video is HDR": the files' colors look flat, which the plan's pictures do not show. Ask for the video in SDR.
 - A voice missing from the files: only the video's first sound track is kept, as FORMATS.md says.
 <!-- hosted -->
 - "for <size>: a file reframekit makes here may have at most 2560x1440 pixels (or 1440x2560)": ask for a smaller size. "for takes at most 12 places in one run. Ask for the others in another job.": split the places over two jobs.
 - "<param> is <size>: <tool> here takes a video of at most 3840x2160 pixels (or 2160x3840)" or "<tool> here takes a picture in 4:2:0 of 8 or 10 bits alone": ask the user for a smaller copy in H.264 or HEVC.
 - "<param> runs <time> at <size>, and reframe_video here makes the files asked for of about <time> of a video that size": even easy footage could not be made in the time the job had left; ask for fewer places or give `seconds`. For `plan_reframe`, give a shorter video.
 - "It ran longer than <time> and was stopped.": the footage took longer than easy footage, as grain does; ask for fewer places or `seconds`.
-<!-- end -->
-<!-- local -->
-- "reframekit needs ffmpeg and ffprobe": the troubleshooting topic.
 <!-- end -->
 
 ## Hand over
