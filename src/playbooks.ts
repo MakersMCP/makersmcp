@@ -69,16 +69,16 @@ const REQUIRED_KEYS = ['name', 'title', 'index', 'description', 'kit', 'order'];
 const EXAMPLE_JOBS: Array<[string, string]> = [['launch-film', 'a launch film'], ['music', 'music fitted to a video'], ['launch-kit', 'a launch kit']];
 
 /**
- * The head of makersmcp_playbook's description: what a topic holds, and that a job of more than
- * one step reads its topic, and waits for it, before any other call, since a client may send a
- * kit tool's call beside the playbook's and choose it without the topic.
+ * The head of makersmcp_playbook's description: what a topic holds, and that the first call of a job
+ * of more than one step comes after its topic, since a client may send a kit tool's call beside the
+ * playbook's and choose it without the topic.
  */
 function indexHead(offered: Topic[]): string {
   const jobs = EXAMPLE_JOBS.filter(([name]) => offered.some(topic => topic.name === name)).map(([, job]) => job);
   const like = jobs.length ? `, like ${inWords(jobs, 'or')}` : '';
   return "Returns MakersMCP's playbooks. Each covers one kind of job for the kits on this server: the order of calls, "
-    + `the arguments that matter, what to check and what to hand over. Before a job with more than one step${like}, `
-    + "or when unsure which tool fits a request, read its topic and wait for it before any other call: the topic can change the job's first call. "
+    + `the arguments that matter, what to check and what to hand over. Use it before a job with more than one step${like}, `
+    + "or when it is not clear which tool fits a request: a topic can change the job's first call, so that call comes after it. "
     + 'Each topic is complete for its job, and up to three can be read in one call. Topics:';
 }
 

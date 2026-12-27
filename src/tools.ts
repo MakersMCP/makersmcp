@@ -649,10 +649,10 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
     {
       title: 'Wait for a job',
       description: 'Waits for a job a makersmcp tool started and returns its result once it ends. It also returns a finished job\'s result again. '
-        + 'If it is still running, call this again with the same job_id. Never start the original tool again to check on a job: that starts a second one. '
+        + 'If the job is still running, the answer says so, and another call with the same job_id goes on waiting for it. The original tool called again starts a second job. '
         + 'A call that ended with no result may still have started a job: list_jobs shows it.',
       inputSchema: strictInput({ job_id: jobId, wait_seconds: waitSeconds(context) }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: 'Wait for a job', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ job_id, wait_seconds }, extra) => {
       const id = asked(job_id);
@@ -669,7 +669,7 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
         ? 'Stops a running job and the browser or ffmpeg it started. Its result lists the files it had saved by then, most often none.'
         : 'Stops a running job. It keeps no files.',
       inputSchema: strictInput({ job_id: jobId }, { nothing: 'Nothing was canceled.' }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: { title: 'Cancel a job', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ job_id }) => {
       const id = asked(job_id);
@@ -687,7 +687,7 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
         ? `Lists the jobs makersmcp started since it was launched, running or ended, with their folders. ${again} Jobs end when makersmcp ends, and a finished job's files stay in its folder.`
         : `Lists your recent jobs, running or ended, newest first. ${again}`,
       inputSchema: {},
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: 'List jobs', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => jobsResult(await backend.list()),
   );
@@ -701,7 +701,7 @@ export function registerCoreTools(server: McpServer, context: ToolContext): void
           + 'Settings like CHROME_PATH, FFMPEG_PATH and MAKERSMCP_OUT go in this server\'s entry in the MCP client\'s settings, and take effect when the client starts it again.'
         : 'Shows which kits are running and their versions, and how long files are kept. Use it when a tool is missing.',
       inputSchema: {},
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: 'Check the setup', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => ({
       content: [{ type: 'text', text: await backend.setupReport({ version: context.version, enabled: context.enabled }) }],
