@@ -2,7 +2,8 @@
 // copy may be, which come, what the words beside them say, and who gets none. picturekit, a fixture, saves what a test's folder holds.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -339,6 +340,32 @@ test('under confine no picture is read through a link or by a second name of a f
     assert.equal(view.status, 'done', view.failure);
     assert.deepEqual([names(view), view.left], [['look.png'], ['sheet.png']]);
     backend.close();
+  });
+});
+
+// So Node 22.12 to 22.16, 24.0 and 24.1 look at a file on Windows 11: no picture and no document of a kit was read there.
+test('under confine a picture is read where a look at it by its name gives no disk, and not where another file is at its name', async () => {
+  const { lstatSync } = fs;
+  await withFolder({}, async ({ baseDir }) => {
+    const from = path.join(baseDir, 'from');
+    mkdirSync(from, { recursive: true });
+    writeFileSync(path.join(from, 'look.png'), flat(60, 40));
+    for (const [change, got] of [[st => ({ dev: 0n, ino: st.ino }), [['look.png'], undefined]], [st => ({ dev: 0n, ino: st.ino + 1n }), [[], ['look.png']]]]) {
+      fs.lstatSync = (at, options, ...rest) => {
+        const stat = lstatSync(at, options, ...rest);
+        return stat && options?.bigint ? Object.assign(stat, change(stat)) : stat;
+      };
+      syncBuiltinESMExports();
+      try {
+        const { backend, run } = backendIn(baseDir, { confine: true });
+        const view = await run({ from });
+        assert.deepEqual([names(view), view.left], got, String(change));
+        backend.close();
+      } finally {
+        fs.lstatSync = lstatSync;
+        syncBuiltinESMExports();
+      }
+    }
   });
 });
 

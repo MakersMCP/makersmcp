@@ -256,7 +256,9 @@ export function listFiles(folder: string, since?: number, within?: string, befor
  * Whether the file opened, `opened`, is `file` as reached from `within` through folders
  * and no link: each step on the way a folder itself, and the file at the end that very
  * file, which still has one name. A folder on the way swapped for a link fails the first
- * check while it is one, and the second once it is swapped back.
+ * check while it is one, and the second once it is swapped back. A look by the name gives
+ * no disk (0) where Node 22.12 to 22.16, 24.0 and 24.1 run on Windows 11, and one at the
+ * open file does: there the file's number tells alone.
  */
 function reachedFrom(within: string, file: string, fd: number, opened: BigIntStats): boolean {
   if (!contains(within, file)) return false;
@@ -265,7 +267,7 @@ function reachedFrom(within: string, file: string, fd: number, opened: BigIntSta
   for (const [i, step] of steps.entries()) {
     at = path.join(at, step);
     const stat = lstatSync(at, { bigint: true });
-    if (i < steps.length - 1 ? !stat.isDirectory() : stat.dev !== opened.dev || stat.ino !== opened.ino) return false;
+    if (i < steps.length - 1 ? !stat.isDirectory() : stat.ino !== opened.ino || (stat.dev !== opened.dev && stat.dev !== 0n)) return false;
   }
   return fstatSync(fd, { bigint: true }).nlink === 1n;
 }
