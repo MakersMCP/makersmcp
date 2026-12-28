@@ -19,7 +19,7 @@ Each kit lives in its own repository and works on its own too, as a CLI and an a
 | Video | [reframekit](https://github.com/MakersMCP/reframekit): one finished video, or a part of it, in the shape, length and size each place takes, and a check of any file against a place's limits | `reframe_video`, `plan_reframe`, `check_place_limits` |
 | Video | [easycaptionkit](https://github.com/MakersMCP/easycaptionkit): captions burned into a video in the brand's fonts, clear of each app's buttons, with the subtitle files | `caption_video`, `make_subtitles`, `list_caption_styles` |
 | Sound | [musicfit](https://github.com/MakersMCP/musicfit): a music track cut to fit your video and laid under it | `fit_music`, `analyze_music` |
-| Sound | [voiceoverfit](https://github.com/MakersMCP/voiceoverfit): a voice fitted to a video, each line on its step or scene, cleaned and leveled, with captions from the script | `fit_voice`, `clean_voice`, `check_voice` |
+| Sound | [voiceoverfit](https://github.com/MakersMCP/voiceoverfit): a voice fitted to a video, each line on its step or scene, cleaned and leveled, with captions from the script; and a recording or a talking video cleaned, its long pauses, ums or the parts you name cut out | `fit_voice`, `clean_voice`, `check_voice` |
 | Sound | [easysfxkit](https://github.com/MakersMCP/easysfxkit): clicks, keys and whooshes on the moments of a video, from a demo's steps or the times you give | `add_sound_effects`, `plan_sound_effects` |
 
 More kits are on the way.

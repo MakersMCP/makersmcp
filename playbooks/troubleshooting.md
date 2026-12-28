@@ -129,7 +129,7 @@ Read the result first: its first line says what happened, and the text under it 
 <!-- with easycaptionkit -->
   easycaptionkit says "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe", and without a Chrome "easycaptionkit needs Chrome to draw the captions, and none was found".
 <!-- end -->
-- A line "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": that setting leads to a folder, like a whole Google Chrome.app, to no file, or to a command name that is not on PATH. makersmcp then starts no tool that reads a program from it: the call ends "<title>: not started" with that same line.
+- A line "<setting>: <value> is no program file, so the kits that read <setting> cannot run it. Point it at the program, or take it out.": that setting leads to a folder, like Google Chrome.app, to no file, or to a command name not on PATH. makersmcp then starts no tool that reads it: the call ends "<title>: not started" with that line.
 <!-- with launch-film, reframekit, easycaptionkit, voiceoverfit -->
 - ffprobe "not found beside ffmpeg or on PATH.": the kits that line names read videos with it, and makersmcp gives every kit the ffprobe that line names once there is one. Ask the user for an ffmpeg that comes with ffprobe, or to set FFPROBE_PATH to it.
 <!-- end -->
@@ -137,8 +137,8 @@ Read the result first: its first line says what happened, and the text under it 
   launch-film reads pictures with it too: without one, a check, a film and the launch pictures stop before any work, with "launch-film needs <ffmpeg or ffprobe>". A line "launch-film's ffmpeg: <path>" means LAUNCH_FILM_FFMPEG names another ffmpeg than FFMPEG_PATH, and launch-film runs that one, and "launch-film's ffprobe: <path>" that LAUNCH_FILM_FFPROBE names another ffprobe than FFPROBE_PATH.
 <!-- end -->
 - "It cannot be written to, so no kit can save there." or "It does not exist, and it cannot be made in <folder>.", after the folder: ask the user to set MAKERSMCP_OUT to a folder they can write to.
-- A kit "turned off by --kits" has no tools here. The user turns it on in the --kits list, or MAKERSMCP_KITS, of this server's entry.
-- When the client says makersmcp itself failed to start, its log has the reason, like "Unknown kit: <name>. The kits are <kits>, or all." for a wrong --kits list. makersmcp needs Node 22 or newer.
+- A kit "turned off by --kits" has no tools here. The user turns it on in --kits, or MAKERSMCP_KITS, of this server's entry.
+- When the client says makersmcp failed to start, its log has the reason, like "Unknown kit: <name>. The kits are <kits>, or all." for a wrong --kits list. makersmcp needs Node 22 or newer.
 <!-- end -->
 <!-- hosted -->
 ## The setup

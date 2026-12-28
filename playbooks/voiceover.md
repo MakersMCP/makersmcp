@@ -1,11 +1,11 @@
 ---
 name: voiceover
 title: A voiceover fitted to a video
-index: fit_voice, clean_voice and check_voice: a take on a demo's steps or a film's clips, cleaned, leveled, checked
+index: fit_voice, clean_voice and check_voice: a take on a demo's steps or a film's clips, cleaned, pauses cut, checked
 description: Fits a voiceover to a video with voiceoverfit: splits one take into the script's lines, cleans it, lays each line on its step or scene so it ends before the next one, sets the loudness, writes captions from the script and mixes the voice over the video's own sound. Also cleans one recording or a video's sound, and checks a voice track. Use it when the user wants narration on a demo or a launch film, a recording cleaned, or a voice track checked.
 kit: voiceoverfit
 requires: [voiceoverfit]
-optional: [easyscreenshotkit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film]
+optional: [easyscreenshotkit, easysfxkit, check_video, fit_music, make_launch_film, plan_launch_film, caption_video]
 order: 76
 ---
 # A voiceover fitted to a video
@@ -35,7 +35,7 @@ order: 76
 - The video: the one the cues file goes with, which comes with it; any other goes as `video`. An earlier fit's `cues.json` comes without its video: give `video` again as you gave it to that fit, or that fit's `mix.mp4` with `video_sound` drop for its picture alone. With a video the run also writes `mix.wav` and `mix.mp4`, and `voice.wav` is as long as the video; without one, as long as the cues file says, `length`, or half a second past the last line.
 <!-- end -->
 - A screen recording narrated in its own sound: give that sound, or the video itself, as `voice`, and the video as `video`; it is left out of the mix.
-- A take with an intro or outro jingle: ask for one without it, as a fit can give that a line.
+- A take with an intro or outro jingle: take it off with `clean_voice` and `cut` first, as a fit can give it a line.
 
 ## Steps
 
@@ -53,7 +53,7 @@ fit_voice {"voice": "audio/lines", "cues": "0,6.5,14,21", "script": "audio/scrip
 fit_voice {"voice": "https://example.com/take.mp3", "cues": "job:<job_id>/steps.json", "script": "Open the board.\nAdd a card.\n"}
 ```
 <!-- end -->
-2. Read `VOICE.md`: where each line landed, and in its warnings each line that does not fit and the time it needs. Only the user can give a shorter line or more time for its step: tell them which and by how much.
+2. Read `VOICE.md`: where each line landed, and in its warnings each line that does not fit and the time it needs. Only the user can give a shorter line or more time: tell them which and by how much.
 3. Show `wave.png`.
 <!-- with check_video -->
 4. Measure `mix.mp4` with `check_video`, `lufs` the loudness the fit was given, none where `VOICE.md` says `mix.wav` is under it on purpose, and the `allow` `VOICE.md` gives, which passes a black or still picture too.
@@ -72,7 +72,7 @@ check_video {"film": "job:<job_id>/mix.mp4", "lufs": -16}
 ## The mix and music
 
 - With a video, `mix.wav` is the voice over the video's own sound, which dips `duck` dB under each line (default {default:fit_voice.duck}), and `mix.mp4` is the video with that mix, its picture copied as it was.
-- `video_sound` drop leaves the video's own sound out and duck keeps it under the lines: by default kept, but left out when the voice is that sound. A warning that music or a steady sound lies under all of the voice means it went with the narration: ask the user before keeping it.
+- `video_sound` drop leaves the video's own sound out and duck keeps it under the lines: by default kept, but left out when the voice is that sound. A warning that music or a steady sound lies under all of the voice means it went with the narration: ask before keeping it.
 <!-- local -->
 - `music` gives a track for musicfit to fit to the video and duck under the voice, into `music/`, and `hit` places its drop. The video's own sound is then left out, unless `video_sound` is duck.
 <!-- end -->
@@ -90,7 +90,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "30", "voice": "j
 
 ## Clean a recording
 
-`clean_voice` cleans one recording with classic filters: rumble, hum, room noise, sharp esses, uneven words. It cuts pauses longer than `max_pause` seconds (default {default:clean_voice.max_pause}) down to that, and the room before the first word and after the last to a moment, and sets the loudness to `lufs` (default {default:clean_voice.lufs}) with the true peak under -1 dBTP. `length` fits the take to a length, playing up to `max_speed` faster (default {default:clean_voice.max_speed}), and cuts off what still does not fit. `words`, this take's JSON word times with its fillers, cuts each um and uh out of an English take. A soft music bed at either end is cut with the room; `max_pause` 0 keeps every pause and both ends.
+`clean_voice` cleans one recording with classic filters: rumble, hum, room noise, sharp esses, uneven words, and sets the loudness to `lufs` (default {default:clean_voice.lufs}) with the true peak under -1 dBTP. It cuts pauses longer than `max_pause` seconds down to that, the room at both ends to a moment, and the stretches `cut` names, like ["-0:04", "12:30-12:48"]. `words`, this take's JSON word times with its fillers, cuts each um and uh out of an English take. `length` fits the take to a length, playing up to `max_speed` faster (default {default:clean_voice.max_speed}), and cuts off what still does not fit.
 <!-- local -->
 ```call
 clean_voice {"voice": "audio/episode.wav", "max_pause": 0.8, "out_dir": "audio/clean"}
@@ -100,9 +100,14 @@ clean_voice {"voice": "audio/episode.wav", "max_pause": 0.8, "out_dir": "audio/c
 ```call
 clean_voice {"voice": "https://example.com/episode.wav", "max_pause": 0.8}
 ```
-A take of up to {fact:voiceoverfit.hosted_clean_max} seconds is cleaned here. `clean_voice` and `fit_voice` write `voice.wav` {fact:voiceoverfit.bits}-bit at {fact:voiceoverfit.sample_rate} Hz in {fact:voiceoverfit.channels} whatever the take, about 1 GB an hour, which counts toward the files the account keeps: a clean of about half an hour fills the 500 MB a Free account keeps, and a new job then waits until those files go.
+A take of up to {fact:voiceoverfit.hosted_clean_max} seconds is cleaned here. Every `voice.wav` is {fact:voiceoverfit.bits}-bit at {fact:voiceoverfit.sample_rate} Hz in {fact:voiceoverfit.channels}, about 1 GB an hour, which counts toward the files the account keeps: half an hour fills the 500 MB of a Free account, and a new job then waits until those files go.
 <!-- end -->
-Given a video, its sound is cleaned with no cut, into `clean.mp4`. Show `wave.png`.
+A video becomes `clean.mp4`, its sound cleaned and nothing cut, unless `max_pause`, `words` or `cut` is given: they cut picture and sound together. A talk to the camera takes a `max_pause` of 0.5 to 0.8, and 10 cuts its two ends alone. What a silent part of a screen recording shows goes too: ask first, and hold it with `keep`. Name `VOICE.md`'s longest cuts to the user with their times. Cut first, then add captions and sounds: earlier times, as in `steps.json`, no longer hold.
+<!-- with caption_video -->
+`clean-words.json` has the words that stay, for `caption_video` as `words`.
+<!-- end -->
+
+Show `wave.png`.
 
 ## Check a voice track
 
@@ -118,7 +123,7 @@ check_voice {"voice": "job:<job_id>/voice.wav", "lufs": -16}
 ```
 <!-- end -->
 - No pause of a fit's `voice.wav` as the fit wrote it, nor of a video's own sound, is held against them. A fit's `mix.wav` or `mix.mp4` with the video's sound under the voice is checked only for loudness, true peak and clipping: check `voice.wav` for the voice alone.
-- Each run `CHECK.md` or `VOICE.md` suggests is voiceoverfit's parameters as a JSON object, its paths given from the folder the run started in: `command` clean is `clean_voice` and check is `check_voice`, none or fit is `fit_voice`, and each other member is the parameter of the same name, with _ for each -, as `max-pause` for `max_pause`, `no-clean` true for `clean` false and `skip` for `skip`.
+- Each run `CHECK.md` or `VOICE.md` suggests is a JSON object, its paths given from the folder the run started in: `command` clean is `clean_voice` and check is `check_voice`, none or fit is `fit_voice`, and each other member is the parameter of its name, with _ for each -, as `max-pause` for `max_pause`, and `no-clean` true for `clean` false.
 <!-- local -->
   `out` is `out_dir`. Kits run in {base_dir}, so give its paths as they are.
 <!-- end -->
@@ -142,9 +147,9 @@ check_voice {"voice": "job:<job_id>/voice.wav", "lufs": -16}
 - `out_dir`: by default voiceoverfit-fit-<take's name> for `fit_voice` and voiceoverfit-clean-<name> for `clean_voice`, in {base_dir}, and check-<name> next to the track for `check_voice`. Two takes of one name, each voice.wav cleaned, and a check of `mix.wav` beside one of `mix.mp4` need one each.
 <!-- end -->
 <!-- hosted -->
-- A fit places up to {fact:voiceoverfit.fit_length_max} seconds of voice and a clean takes up to {fact:voiceoverfit.hosted_clean_max}; a check reads what a job's time allows. A longer take is cleaned or checked in parts, or on the user's own machine, where a clean takes up to {fact:voiceoverfit.clean_length_max} seconds. A raw DV file and an animated WebP are not read here: ask for an MP4 or a WAV.
+- A fit places up to {fact:voiceoverfit.fit_length_max} seconds of voice; a check reads what a job's time allows. On the user's own machine a clean takes up to {fact:voiceoverfit.clean_length_max} seconds. A raw DV file and an animated WebP are not read here.
 <!-- end -->
-- `wait_seconds`: fitting a long take to a long video takes minutes.
+- `wait_seconds`: a long take on a long video takes minutes.
 
 ## What it writes
 
@@ -153,7 +158,7 @@ The captions are timed from the script and the pauses, or `words`, not by recogn
 In a folder that is there, a run replaces or removes only an earlier voiceoverfit run's files as it wrote them, else it is refused; a `cues.json` given as `cues` may be replaced. One that fails or is canceled leaves the folder as it was.
 <!-- end -->
 <!-- hosted -->
-Each job has a folder of its own and lists links to its files. Pass a file on as job:<job_id>/<path>, like job:<job_id>/voice.wav.
+Pass a job's file on as job:<job_id>/<path>, like job:<job_id>/voice.wav.
 <!-- end -->
 
 ## When something goes wrong
@@ -163,7 +168,6 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "to split it": the take runs its lines together, or a room that changes level, or music with no rest, hides its pauses. Ask for one file per line, a take with a clear pause between lines, or the script and its word times as `words`.
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or one file per line.
 - "Give one file per": the line files and the cues differ in count; ask which belong.
-- "<param>: <kit> reads <kind> named <text> in <folder>, the folder kits run in, in place of the text <text>", for a JSON list given as `cues`: a file there has the list's name, and the kit would read that file in place of the list, so give ./ before the name to use it, or rename it to use the text.
 - "<kit> takes a file here only up to <n> MB", for `cues`: no cues file is larger than {fact:voiceoverfit.cues_mb} MB, so ask the user which file holds the cues.
 - "voiceoverfit keeps each open from the look that tells it to the end of the run": more line files than this machine lets a run keep open: ask the user to join them into one take or raise the client's limit of open files.
 - "which this run would write over", "is a file this run writes", "changed since voiceoverfit wrote", "no longer the voiceoverfit report", "no size and hash", "is not musicfit's" or "is a link to": the folder holds files that are not the run's to replace. Never move them; give another `out_dir`.
@@ -175,7 +179,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 <!-- hosted -->
 - "to split it": the take runs its lines together, or a room that changes level, or music with no rest, hides its pauses. Ask for a take with a clear pause between lines, or the script and its word times as `words`.
 - "is too short to hold speech: the split left it none": the split gave a line a sliver of the take. Give the script and its word times as `words`, or check that the words file is this take's.
-- "as its whitelist of formats leaves it out" or "as its whitelist of codecs leaves": this service does not read that file: ask the user for it as WAV, MP3, M4A, FLAC or MP4.
+- "as its whitelist of formats leaves it out" or "as its whitelist of codecs leaves": ask the user for the file as WAV, MP3, M4A, FLAC or MP4.
 - "VOICEOVERFIT_MAX_SECONDS allows": `clean_voice` here takes a take of up to {fact:voiceoverfit.hosted_clean_max} seconds; the user cuts a longer one into parts first.
 - "is a JSON document over <n> MB, too large to use here", for `cues`: a job here reads a cues file of up to 5 MB, and the user's own machine one of up to {fact:voiceoverfit.cues_mb} MB: ask the user which file holds the cues.
 <!-- with fit_music -->
@@ -190,7 +194,7 @@ Each job has a folder of its own and lists links to its files. Pass a file on as
 - "holds no voice": the take is silent, or nothing in it rises above its background; check it with the user. "that stands out": no word rises 10 dB over a loud steady sound; ask for a quieter take.
 - "do not follow the script closely enough", "does not speak them" or "none of the script's words is among those inside it": the words file or the script is another take's. Ask for this take's; a filler its words leave out, or a breath, in most pauses can have a take's own refused: clean without `words` then.
 - A note that the split may be off, or that a line starts or ends with a sound apart from its words: give the script, and its word times as `words` if still off, before shortening a line, and ask the user to listen there.
-- A note that softer words went down with a loud room, or that the room was read before the first word or after the last: ask the user to listen at the lines' ends, and whether the take starts or ends with near silence to trim off.
+- A note that softer words went down with a loud room, or that the room was read before the first word or after the last: ask the user to listen at the lines' ends. Near silence at an end goes with `cut`.
 - Classic filters take out steady noise only: reverb, other voices, music under the voice and clipping stay. Say so rather than promise a clean result.
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 

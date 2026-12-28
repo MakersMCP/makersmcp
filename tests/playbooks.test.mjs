@@ -5565,8 +5565,38 @@ test('the voiceover topic gives voice.wav\'s size as voiceoverfit writes it, and
   const minutes = (keptMB * 1048576) / perSecond / 60;
   assert.ok(Math.abs(minutes - 30) < 3, `${minutes} minutes`);
   const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover']);
-  assert.ok(hosted.includes(`\`clean_voice\` and \`fit_voice\` write \`voice.wav\` ${bits}-bit at ${rate} Hz in ${channels} whatever the take, about 1 GB an hour, which counts toward the files the account keeps: a clean of about half an hour fills the ${keptMB} MB a Free account keeps, and a new job then waits until those files go.`), hosted);
+  assert.ok(hosted.includes(`Every \`voice.wav\` is ${bits}-bit at ${rate} Hz in ${channels}, about 1 GB an hour, which counts toward the files the account keeps: half an hour fills the ${keptMB} MB of a Free account, and a new job then waits until those files go.`), hosted);
   for (const text of [hosted, await readTopics({}, ['voiceover'])]) assert.doesNotMatch(text, /gigabyte|mono take/);
+});
+
+// voiceoverfit 0.3.0 cuts a video too, picture and sound together, and only where a call asks for it by max_pause, words or cut: before
+// it, a video's sound was cleaned with no cut at all. A sentence that says the one or the other of the wrong version would have an agent
+// hand over a talk with parts missing, or say that it cannot be shortened. So the tool's descriptions, its parameters and the topic are
+// held to what the installed kit says of itself, and the words that stay to the file it writes them into.
+test('clean_voice and the voiceover topic say that a video is cut only where a call asks for it, picture and sound together, as voiceoverfit says it', async () => {
+  const definition = loadKitDefinitions().find(kit => kit.kit === 'voiceoverfit');
+  const { dir } = resolveKit(definition);
+  const help = readFileSync(path.join(dir, 'skills', 'voiceoverfit', 'scripts', 'voiceoverfit.js'), 'utf8').replace(/\s+/g, ' ');
+  for (const words of [
+    'A video is cut in time only where --max-pause, --words or --cut asks for it, picture and sound together',
+    '(default: 1; for a video none, so no pause of one is cut unless this is given)',
+    '--keep <stretches> stretches to leave whole, written as for --cut',
+  ]) assert.ok(help.includes(words), `voiceoverfit says it another way now: ${words}`);
+  assert.match(readFileSync(path.join(dir, 'skills', 'voiceoverfit', 'scripts', 'lib', 'voice-clean.js'), 'utf8'), /"clean-words\.json"/);
+  const tool = definition.tools.find(entry => entry.name === 'clean_voice');
+  for (const each of [tool.description, tool.hostedDescription]) {
+    assert.ok(each.includes('A video becomes clean.mp4, its sound cleaned and nothing cut, unless max_pause, words or cut is given: they cut picture and sound together.'), each);
+  }
+  assert.deepEqual(['max_pause', 'cut', 'keep', 'words'].map(name => tool.params[name].flag), ['--max-pause', '--cut', '--keep', '--words']);
+  assert.equal(tool.params.max_pause.default, '1 in a sound; in a video nothing is cut unless this is given');
+  assert.ok(tool.writes.includes('clean-words.json'));
+  for (const text of [await readTopics({}, ['voiceover']), await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover'])]) {
+    assert.ok(text.includes('A video becomes `clean.mp4`, its sound cleaned and nothing cut, unless `max_pause`, `words` or `cut` is given: they cut picture and sound together.'), text);
+    assert.ok(text.includes('What a silent part of a screen recording shows goes too: ask first, and hold it with `keep`.'), text);
+    assert.ok(text.includes('`clean-words.json` has the words that stay, for `caption_video` as `words`.'), text);
+  }
+  const readme = readFileSync(path.join(here, '..', 'README.md'), 'utf8');
+  assert.ok(readme.includes('and a recording or a talking video cleaned, its long pauses, ums or the parts you name cut out | `fit_voice`, `clean_voice`, `check_voice` |'));
 });
 
 // The hosted MakersMCP runs every tool of every kit, voiceoverfit's since makersmcp 0.2.6 went live there on 2026-12-14: the
@@ -5593,7 +5623,7 @@ test('the README says the hosted MakersMCP runs every kit\'s tools, fit_voice th
 test('the voiceover topic says the runs a report suggests give their paths from the folder the run was started in, the base folder here and the job\'s hosted', async t => {
   const local = await readTopics({}, ['voiceover']);
   const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['voiceover']);
-  const runs = '- Each run `CHECK.md` or `VOICE.md` suggests is voiceoverfit\'s parameters as a JSON object, its paths given from the folder the run started in:';
+  const runs = '- Each run `CHECK.md` or `VOICE.md` suggests is a JSON object, its paths given from the folder the run started in:';
   for (const text of [local, hosted]) assert.ok(text.split('\n').some(line => line.startsWith(runs)), text);
   assert.ok(local.includes('`out` is `out_dir`. Kits run in '), local);
   assert.ok(local.includes(', so give its paths as they are.'), local);
@@ -5831,7 +5861,8 @@ test('docs/kits.md quotes the sentences the refusals of a path, an address and a
 // way, as a number reaches the kit as the text the number gives, and where the kit takes a file only by a name with one ending
 // (fileEnding), that a file goes by such a name; rename the entry in both.
 // Hosted, a job's own folder holds in/, where these tools' inputs go and their kits write beside them, so no name there is a cuts
-// text and nothing there is the user's to rename: neither topic says it there.
+// text and nothing there is the user's to rename: neither topic says it there. fit_voice refuses a JSON list of cues so too, where a
+// file has the list for its name, which is rarer still: the refusal gives both ways out itself, and the voiceover topic leaves it.
 test('checks and reframe answer the refusal of a cuts text that names what the kit would read in the folder kits run in, in its own words, on this machine alone', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-test-'));
   try {
@@ -5856,7 +5887,9 @@ test('checks and reframe answer the refusal of a cuts text that names what the k
       .filter(each => Object.values(each.params).some(param => param.readsFirst !== undefined))
       .map(each => [each.playbook, each.name]);
     assert.deepEqual([...marked].sort(), [['checks', 'check_video'], ['reframe', 'plan_reframe'], ['reframe', 'reframe_video'], ['voiceover', 'fit_voice']]);
-    for (const [topic, name] of marked) {
+    assert.match(refusal('fit_voice'), /: give \.\/\[7\.5\] to use it, or rename it to use the text\.$/);
+    assert.doesNotMatch(await readTopics({}, ['voiceover']), /the folder kits run in/);
+    for (const [topic, name] of marked.filter(([topic]) => topic !== 'voiceover')) {
       const [param, value] = texts[name];
       const said = refusal(name);
       const lines = (await readTopics({}, [topic])).split('\n').filter(line => line.includes('the folder kits run in'));

@@ -392,6 +392,9 @@ const AT_BOUND = {
   ground: units => `#ffffff${' '.repeat(units - 7)}`,
   ink: units => `#111111${' '.repeat(units - 7)}`,
   sign: units => `@tidewell${' '.repeat(units - 9)}`,
+  // A stretch of a take, with the white space after its last time that voiceoverfit takes off.
+  cut: bytes => [`1:05-1:12${' '.repeat(bytes - 9)}`],
+  keep: bytes => [`0:30-0:45${' '.repeat(bytes - 9)}`],
   // The least easypresskit makes a kit of and tells the language of, and a release, with empty lines for the rest of a text's bytes; one of the page's own words,
   // a day and an hour, each with the white space at its ends taken off.
   press: bytes => `# One\n\nA light that opens with one screw.\n\n## Facts\n\n- Price: 89 euros${'\n'.repeat(bytes - 70)}`,
@@ -428,7 +431,7 @@ const BOUNDED = {
   musicfit: ['fit_music.length', 'fit_music.hit', 'fit_music.drop'],
   reframekit: ['reframe_video.for', 'reframe_video.focus', 'reframe_video.cuts', 'plan_reframe.for', 'plan_reframe.focus', 'plan_reframe.cuts', 'check_place_limits.for'],
   easycaptionkit: ['caption_video.for', 'caption_video.font', 'make_subtitles.for', 'make_subtitles.font'],
-  voiceoverfit: ['fit_voice.cues'],
+  voiceoverfit: ['fit_voice.cues', 'clean_voice.cut', 'clean_voice.keep'],
   easysfxkit: ['add_sound_effects.add', 'add_sound_effects.skip', 'add_sound_effects.kinds', 'plan_sound_effects.look', 'plan_sound_effects.add', 'plan_sound_effects.skip', 'plan_sound_effects.kinds'],
   easycarouselkit: ['make_carousel.outline', 'make_carousel.pictures', 'make_carousel.for', 'make_carousel.color', 'make_carousel.ground', 'make_carousel.ink', 'make_carousel.font', 'make_carousel.sign', 'make_carousel.lang'],
   easypresskit: ['make_press_kit.press', 'make_press_kit.release', 'make_press_kit.embargo', 'make_press_kit.files', 'make_press_kit.page', 'make_press_kit.lang', 'make_press_kit.labels', 'make_press_kit.as_of', 'check_press_page.url'],
@@ -504,8 +507,9 @@ for (const kit of kits) {
           }
         }
         if (param.mostItems !== undefined) {
-          // A page's path and a selector may be the same many times over; each point of a focus and each sound has a second of its own.
-          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click`, pictures: `photos-${i}`, files: `photos-${i}`, ...(name === 'labels' ? { labels: label(i) } : {}) })[name] ?? '.a';
+          // A page's path and a selector may be the same many times over; each point of a focus, each sound and each stretch of a take
+          // has a second of its own.
+          const one = i => ({ page: '/a', focus: `${i / 10} 280,180`, add: `${i / 10} click`, cut: `${2 * i}-${2 * i + 1}`, keep: `${2 * i}-${2 * i + 1}`, pictures: `photos-${i}`, files: `photos-${i}`, ...(name === 'labels' ? { labels: label(i) } : {}) })[name] ?? '.a';
           const items = count => Array.from({ length: count }, (_, i) => one(i));
           cases.push([`${param.mostItems} items`, items(param.mostItems), items(param.mostItems + 1), new RegExp(`^${name}: ${kit.kit} takes at most ${param.mostItems.toLocaleString('en-US')} items here, and was given ${(param.mostItems + 1).toLocaleString('en-US')}\\.$`)]);
         }
@@ -869,6 +873,20 @@ const JUDGE_CASES = {
     ['clean_voice', 'length', '1:30:00', true],
     ['clean_voice', 'length', '30f', false],
     ['clean_voice', 'length', '4:00:01', false],
+    // A stretch in each form of a time, to the end, from the start, several in one text, and with a text editor's dash; and what is
+    // none: a time alone, frames, a later time first, a dash alone, and a stretch another one is to keep.
+    ['clean_voice', 'cut', ['1:05-1:12', '65-72.5', '1:00:05-1:00:12'], true],
+    ['clean_voice', 'cut', ['12:30-', '-0:12'], true],
+    ['clean_voice', 'cut', ['1:05-1:12, 2:10-2:13.5'], true],
+    ['clean_voice', 'cut', ['1:05\u20131:12'], true],
+    ['clean_voice', 'cut', ['1:05'], false],
+    ['clean_voice', 'cut', ['375f-400f'], false],
+    ['clean_voice', 'cut', ['1:12-1:05'], false],
+    ['clean_voice', 'cut', ['-'], false],
+    ['clean_voice', 'cut', ['0:10-0:20'], true, { keep: ['0:20-0:30'] }],
+    ['clean_voice', 'cut', ['0:10-0:20'], false, { keep: ['0:15-0:30'] }],
+    ['clean_voice', 'keep', ['0:30-0:45'], true],
+    ['clean_voice', 'keep', ['0:30 to 0:45'], false],
     ['fit_voice', 'hit', '10', true, { music: 'music.wav', length: '30' }],
     ['fit_voice', 'hit', '10', false],
     ['fit_voice', 'hit', '29.6', false, { music: 'music.wav', length: '30' }],

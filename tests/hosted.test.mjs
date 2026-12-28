@@ -345,6 +345,7 @@ test('hosted, fit_voice, clean_voice and check_voice take files as links or a jo
       ['fit_voice', { voice: 'job:job0/take.wav', cues: '[0, 4.5, 9]', video: 'job:job0/demo.mp4' }],
       ['fit_voice', { voice: 'job:job0/take.wav', cues: 'job:job0/steps.json', clean: false, skip: ['denoise'] }],
       ['clean_voice', { voice: 'https://example.com/episode.wav', max_pause: 0.8 }],
+      ['clean_voice', { voice: 'https://example.com/talk.mp4', max_pause: 0.6, cut: ['-0:12', '1:05-1:12'], keep: ['3:10-3:40'], words: 'job:job0/words.json' }],
       ['check_voice', { voice: 'job:job0/voice.wav', lufs: -16 }],
     ];
     for (const [name, args] of taken) {
