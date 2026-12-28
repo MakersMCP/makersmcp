@@ -1096,7 +1096,7 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     }
     // Its times are read as text (args.ts partOfName), and a run of the whole file gives neither.
     const sides = Array.isArray(tool.out?.part) ? new Set(tool.out.part).size : 0;
-    if (tool.out?.part !== undefined && !(sides === tool.out.part.length && (runsOf ? sides === 2 : sides === 1 && tool.out.flag)
+    if (tool.out?.part !== undefined && !(sides && sides === tool.out.part.length && (runsOf ? sides === 2 : sides === 1 && tool.out.flag)
       && tool.out.part.every(name => typeof name === 'string' && Object.hasOwn(tool.params, name) && tool.params[name]!.type === 'string' && !tool.params[name]!.required))) {
       fail(`${tool.name}: out.part names two parameters, like from and to, strings that are not required, for a tool whose folder holds the runs of one file (out.runsOf), or one such, like words_from, for a tool with out.flag and no out.runsOf`);
     }

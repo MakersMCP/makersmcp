@@ -40,7 +40,7 @@ order: 74
 <!-- with reframekit -->
 - A video for places of other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to the same margins.
 <!-- end -->
-- A clip out of a longer video, like a talk: give `caption_video` the talk's words whole and `words_from`, the time of the talk the clip begins at, like "12:30". Words made from the clip itself, and the words.json of its captions, go in without it.
+- A clip out of a longer video, like a talk or a demo: give `caption_video`, and `make_subtitles` with the clip as its `video`, the words of the whole video and `words_from`, the time of it the clip begins at, like "12:30". Words made from the clip itself, and the words.json of its captions, go in without it.
 
 ## Steps
 
@@ -49,7 +49,7 @@ order: 74
 ```call
 caption_video {"video": "launch/demo/demo.mp4", "words": "launch/demo/steps.json", "for": ["tiktok", "reels", "shorts"], "fonts": "launch/fonts", "brand": "launch/brand"}
 ```
-   It saves in easycaptionkit-<video's name> next to the video unless given an `out_dir`, and keeps the earlier files there until a run ends well.
+   It saves in easycaptionkit-<video's name> next to the video unless given an `out_dir`; earlier files stay there until a run ends well.
 <!-- end -->
 <!-- hosted -->
 1. Caption the video, with the words as a link or a file an earlier job saved:
@@ -66,8 +66,8 @@ caption_video {"video": "job:<job_id>/demo.mp4", "words": "job:<job_id>/steps.js
 <!-- end -->
 4. When one covers something, caption again with `position` middle or top. A long word that is drawn smaller needs a lower `max_chars` or `size`.
 <!-- local -->
-5. To fix a misheard word, edit its text in the words.json of the result's folder and caption again with that words.json as `words`, the same video and the same folder. From then on, a run into that folder from the first words file is refused, so the fix is never lost.
-   CAPTIONS.md writes each run it suggests as easycaptionkit's parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.
+5. To fix a misheard word, edit its text in the words.json of the result's folder and caption again with that words.json as `words`, the same video and the same folder. Then a run into that folder from the first words file is refused, so the fix is never lost.
+   CAPTIONS.md writes each run it suggests as easycaptionkit's parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name, with _ for each hyphen, but `out`, which is `out_dir`, and the places of `for` a list.
 <!-- with check_video -->
    Its check of the video, as launch-film's parameters, is a `check_video` call.
 <!-- end -->
@@ -89,7 +89,7 @@ caption_video {"video": "job:<job_id>/demo.mp4", "words": "job:<job_id>/steps.js
 ```call
 make_subtitles {"words": "talk/transcript.json", "video": "talk/talk.mp4", "for": ["youtube"]}
 ```
-   It saves in easycaptionkit-subtitles-<words file's name> next to the words file.
+   It saves in easycaptionkit-subtitles-<words file's name> next to the words file, with the time of `words_from` after it, like -12m30s.
 <!-- end -->
 <!-- hosted -->
 ```call
@@ -144,6 +144,7 @@ A failed job gives its reason, and the folder is as it was:
 <!-- end -->
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
 - "Every word starts after the video ends": the words are a longer video's (give `words_from`), another video's or in milliseconds: ask for the right file.
+- "A part nobody speaks in has no captions" or "goes with the words of that longer one alone": `words_from` is not where this clip begins, or the words are the clip's own: ask the user, with the times the message gives.
 - "give it the video itself": the file only names other files or a stream, like an HLS playlist. Ask the user for the video itself, as an MP4, and never open or fetch what the file names.
 - "turn any other into an MP4 first": easycaptionkit reads no video of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as an MP4. For "it starts with an ID3v2 tag" ask for a copy without the tag.
 <!-- local -->
@@ -166,10 +167,10 @@ A failed job gives its reason, and the folder is as it was:
 <!-- end -->
 <!-- end -->
 <!-- local -->
-- "easycaptionkit needs Chrome", "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe": the troubleshooting topic. With no Chrome that starts, `libass` can draw the captions without it, from a font kit's WOFF2 files only with an ffmpeg whose FreeType reads them.
+- "easycaptionkit needs Chrome", "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe": the troubleshooting topic. With no Chrome that starts, `libass` can draw the captions without it.
 - "Chrome's profile could not be made in": the temp folder took no profile for the browser, as when it is full or cannot be written; have the user free room there or set TMPDIR in this server's entry, or call `caption_video` with `libass` true.
 - "the captions page did not load", with Chrome's own code or "within 30 s": Chrome did not take the page it draws the captions from; call `caption_video` with `libass` true, which draws them without Chrome.
-- "This ffmpeg's libass cannot use" or "libass cannot be given" with `libass` and `fonts`: that font file is one the font kit gives for the weight and style captions.ass sets letters in, and libass cannot use it or is not given it, so the run stopped before it drew, also where the file is for letters the captions do not hold, as the file for another script of a family split by unicode-range. Ask the user for another file of the font, such as a TTF or OTF file, or, where the file is WOFF2 and this ffmpeg's FreeType reads no WOFF2, for an ffmpeg whose FreeType does, in FFMPEG_PATH; where Chrome starts, call `caption_video` again without `libass`. "ffmpeg failed when asked whether libass can use the font files": tell the user how that ffmpeg ended.
+- "This ffmpeg's libass cannot use" or "libass cannot be given" with `libass` and `fonts`: libass cannot use that file of the font kit, or is not given it, which stops the run even where the captions hold none of its letters. Where Chrome starts, call `caption_video` again without `libass`. Else ask the user for a TTF or OTF file of the font, or, for a WOFF2 file, for an ffmpeg whose FreeType reads WOFF2, in FFMPEG_PATH. "ffmpeg failed when asked whether libass can use the font files": tell the user how that ffmpeg ended.
 <!-- end -->
 
 ## Hand over

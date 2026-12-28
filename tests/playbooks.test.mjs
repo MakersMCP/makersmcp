@@ -3890,7 +3890,7 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
   }
   // part names the two texts that say which part of that file a run is of, and goes with runsOf.
   for (const change of [
-    tool => { tool.out.part = ['from']; }, tool => { tool.out.part = ['from', 'from']; }, tool => { tool.out.part = ['from', 'until']; }, tool => { tool.out.part = 'from'; },
+    tool => { tool.out.part = ['from']; }, tool => { tool.out.part = ['from', 'from']; }, tool => { tool.out.part = ['from', 'until']; }, tool => { tool.out.part = 'from'; }, tool => { tool.out.part = null; },
     tool => { tool.out.part = ['from', 'steady']; }, tool => { tool.params.to.required = true; }, tool => { delete tool.out.runsOf; },
   ]) {
     const broken = structuredClone(reframe);
@@ -3901,7 +3901,7 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
   const captionkit = definitions.find(kit => kit.kit === 'easycaptionkit');
   assert.deepEqual(captionkit.tools.find(tool => tool.name === 'make_subtitles').out.part, ['words_from']);
   for (const change of [
-    tool => { tool.out.part = ['words']; }, tool => { tool.out.part = []; }, tool => { tool.out.part = ['words_from', 'words_from']; }, tool => { tool.out.part = ['words_from', 'font']; },
+    tool => { tool.out.part = null; }, tool => { tool.out.part = ['words']; }, tool => { tool.out.part = []; }, tool => { tool.out.part = ['words_from', 'words_from']; }, tool => { tool.out.part = ['words_from', 'font']; },
     tool => { tool.out.runsOf = 'words'; }, tool => { delete tool.out.flag; }, tool => { tool.params.words_from.required = true; },
   ]) {
     const broken = structuredClone(captionkit);
@@ -4324,7 +4324,7 @@ test('reframekit\'s folder rule, and the hosted sound and form of a job\'s files
   // reframekit's judge() stops only at a folder that is not empty and holds no earlier run of that video: one that holds such a
   // run and other files too is taken.
   const local = await readTopics({}, ['jobs-and-files']);
-  assert.match(local, /with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps the other places' files, and a folder that is not empty and holds no such run stops them\./);
+  assert.match(local, /with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps other places' files, and a folder with anything but such a run stops them\./);
   assert.doesNotMatch(local, /a folder that holds anything else stops them/);
   const hosted = { where: 'hosted', limits: { maxWaitSeconds: 50 } };
   // fit_music reads no sound of its video with video_sound drop, or when it is the very file of its track or voice (MakersMCP-Api soundLeftOut).
@@ -6882,11 +6882,11 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   assert.ok(read('reframekit', 'skills/reframekit/scripts/lib/reframe.js').includes('fps: options.fps ? rateText(outputRate(v, options.fps)) : null'), 'reframekit writes the rate of its next run another way now');
   assert.equal(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'reframe_video').params.fps.type, 'number');
   const captions = read('easycaptionkit', 'skills/easycaptionkit/scripts/lib/report.js');
-  assert.ok(captions.includes('p["max-chars"] = o.maxChars') && captions.includes('out: fromStart(out)') && captions.includes('if (o.places && o.places.length) p.for = o.places.join(",");'), 'easycaptionkit writes its runs another way now');
+  assert.ok(captions.includes('p["max-chars"] = o.maxChars') && captions.includes('{ "words-from": more.wordsFrom }') && captions.includes('out: fromStart(out)') && captions.includes('if (o.places && o.places.length) p.for = o.places.join(",");'), 'easycaptionkit writes its runs another way now');
   // The names apart are those whose flag stands for a parameter of another name, as a result writes those flags.
   const words = (kit, tool) => flagWords(definitions.find(entry => entry.kit === kit), definitions.find(entry => entry.kit === kit).tools.find(entry => entry.name === tool));
   assert.deepEqual(['--out', '--no-trim'].map(flag => words('reframekit', 'reframe_video').get(flag)), ['out_dir', 'trim false']);
-  assert.deepEqual(['--max-chars', '--out'].map(flag => words('easycaptionkit', 'make_subtitles').get(flag)), ['max_chars', 'out_dir']);
+  assert.deepEqual(['--max-chars', '--words-from', '--out'].map(flag => words('easycaptionkit', 'make_subtitles').get(flag)), ['max_chars', 'words_from', 'out_dir']);
   // plan_reframe's description names the parameters FORMATS.md gives, where it named a command.
   assert.ok(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'plan_reframe').description.includes('and FORMATS.md, which the result shows with the parameters that render the plan.'));
   // Each ratio the topic names, and two more, given as the number to the thousandth, renders at that ratio again, by reframekit's own outputRate and
@@ -6902,7 +6902,7 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   }
   const local = await readTopics({}, ['reframe', 'captions']);
   assert.ok(local.includes('It gives the run that renders again as reframekit\'s own parameters: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, `for` as a list and `fps` as a number, a ratio to the thousandth, like 29.97 for 30000/1001 or 23.976 for 24000/1001.'));
-  assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
+  assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name, with _ for each hyphen, but `out`, which is `out_dir`, and the places of `for` a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
 });
 
 // A run of a kit makes its files in a hidden folder and moves them in at its end. The versions package.json asks for look right before
