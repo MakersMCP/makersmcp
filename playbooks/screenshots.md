@@ -14,7 +14,12 @@ order: 50
 
 ## Decide first
 
+<!-- local -->
+- The site, as `url`. Only what anyone can open is reached: a page behind a login, but for a site of MAKERSMCP_SITE_LOGIN, or one that answers with a bot check gives none. The screens of an app installed on a phone are the user's to take, on the device or its simulator: say so before a store gets its website's pages. When the user names no address, ask for it.
+<!-- end -->
+<!-- hosted -->
 - The site, as `url`. Only what anyone can open is reached: a page behind a login, or a site that answers with a bot check, gives no screenshots. The screens of an app installed on a phone are the user's to take, on the device or its simulator: say so before a store gets its website's pages. When the user names no address, ask for it.
+<!-- end -->
 - The places, since each needs its own size (the table under Sizes) and a web app's install dialog `pwa`. Ask when the request does not say.
 <!-- with make_launch_film, plan_launch_film -->
 - `make_launch_stills` (the launch-film topic) draws what is no screenshot: Google Play's feature graphic, Chrome Web Store tiles, the App Store's header and search picture, an og:image.

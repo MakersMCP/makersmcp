@@ -469,6 +469,16 @@ function unlisted(context: ResultContext): string[] {
 }
 
 /**
+ * Whether a kit's own words say that a site answered 401 (each LOGIN_KITS kit's words for it), and not an address, or words in quotes
+ * like a page's title, that holds the same. A site answers so where a browser asks for a user name and a password, and as well with a
+ * login page of its own, which no word of a kit's tells apart.
+ */
+function wantsSignIn(failure: string): boolean {
+  const own = failure.replace(/\bhttps?:\/\/\S+/g, ' ').replace(/"[^"\n]*"/g, ' ');
+  return /\bnet::ERR_INVALID_AUTH_CREDENTIALS\b|\banswered 401\b|\banswered with an error, HTTP 401\b/.test(own);
+}
+
+/**
  * What a failed job of a kit on this machine says first where a setting of the user's own stopped it: which setting, and the way on,
  * as the kits' own words name neither. Those on a site stand by the words every kit that opens one has for it, and the one on files
  * by the name launch-film's refusals give (LAUNCH_FILM_CONFINE, which LocalBackend sets where MAKERSMCP_CONFINE keeps makersmcp to its
@@ -478,12 +488,13 @@ function settingSentences(view: JobView, { text, kit }: ResultContext): string[]
   if (text.where === 'hosted' || view.status !== 'failed' || !view.failure) return [];
   const said: string[] = [];
   if (view.failure.includes(`an address ${REFUSE_SETTING} refuses`)) {
-    said.push(`The user's own setting, ${REFUSE_SETTING} in this server's entry, keeps the kits from that address, however it is written: tell the user. For a site they run themselves they can take its range out of the list, both 127.0.0.0/8 and ::1/128 for one on this computer, and start the client again.`);
+    said.push(`The user's own setting, ${REFUSE_SETTING} in this server's entry, keeps the kits from that address, however it is written: tell the user. For a site they run themselves they can take its range out of the list and start the client again: both 127.0.0.0/8 and ::1/128 for one on this computer, which then opens at http://127.0.0.1 with its port, and the range it is in for one on another machine of their network.`);
   }
-  if (kit !== undefined && LOGIN_KITS.has(kit.kit) && /\bERR_INVALID_AUTH_CREDENTIALS\b|\banswered 401\b|\bHTTP 401\b/.test(view.failure)) {
-    said.push(`The site asks for a user name and a password. Never ask for them or write them into a call: the user writes its address with both, like https://name:password@staging.acme.com, into ${LOGIN_SETTING} in this server's entry and starts the client again, and then this call opens it as it is. When check_setup lists the site already, give its address with the scheme, host and port it has there, or have the user check the name and the password.`);
+  if (kit !== undefined && LOGIN_KITS.has(kit.kit) && wantsSignIn(view.failure)) {
+    said.push(`The site wants a sign-in. When a browser asks for a user name and a password there before any page shows, never ask for them or write them into a call: the user writes the site's address with both, like https://name:password@staging.acme.com, into ${LOGIN_SETTING} in this server's entry and starts the client again. When check_setup lists the site already, give its address with the scheme, host and port it has there, or have the user check the name and the password. No kit gets past a login page of the site's own: tell the user.`);
   }
-  if (view.failure.includes('LAUNCH_FILM_CONFINE')) {
+  // Of a list of other files launch-film says the setting too, which no other place for the list changes.
+  if (view.failure.split('\n').some(line => line.includes('LAUNCH_FILM_CONFINE') && !line.includes('whose files ffmpeg would open wherever they are'))) {
     said.push('While MAKERSMCP_CONFINE or LAUNCH_FILM_CONFINE is on, launch-film takes only files in the folder of the film.json or brand.json that names them. Copy one from elsewhere in makersmcp\'s folder into that folder and name it by its path from there; ask the user for any other.');
   }
   return said;

@@ -16,20 +16,19 @@ order: 55
 
 - A tour or steps. A tour fits a demo of a site: the home page, then the pages its menu puts forward, pricing last, each with a rest on its first screen and a scroll to a section or two. Steps fit a flow the user describes, a search typed in, or a view behind a click.
 - The length. No parameter sets it. In a tour a page that scrolls takes about {fact:easyscreenshotkit.tour.page_seconds} seconds and one that fits on the screen about {fact:easyscreenshotkit.tour.short_page_seconds}; four pages of real sites came to {fact:easyscreenshotkit.tour.four_pages_seconds} seconds. Set `pages` from the length asked for. A steps file lasts as long as its steps.
-- Only what anyone can open is reached: a step behind a login fails.
 <!-- local -->
-- A local or intranet site is recorded without files another port or private host serves: say so first.
-<!-- end -->
-<!-- local -->
-- A steps file needs an assistant that can write files. Without that, offer a tour, with `page` for the pages that must be in it.
+- Only what anyone can open is reached: a step behind a login fails, but for a site of MAKERSMCP_SITE_LOGIN.
+- A local or intranet site is recorded without files of another port or private host: say so first.
+- A steps file needs an assistant that can write files. Else offer a tour, its pages as `page`.
 <!-- end -->
 <!-- hosted -->
+- Only what anyone can open is reached: a step behind a login fails.
 - `steps` is an https link to a steps file, or job:<job_id>/demo.yaml of an earlier tour, used as it is. Nothing here uploads a file you wrote, so offer a tour with `page`, or ask the user to put the steps file at a link.
 <!-- end -->
 
 ## Steps
 
-1. Record a tour, or a steps file (below). A run takes two to four minutes and returns a `job_id` first: call `wait_for_job` with it until the job ends, never `record_demo_video` again, which starts a second recording.
+1. Record a tour, or a steps file (below). A run takes two to four minutes and returns a `job_id` first: call `wait_for_job` with it until it ends, never `record_demo_video` again, which starts a second recording.
 
 ```call
 record_demo_video {"url": "https://linear.app", "pages": 3}

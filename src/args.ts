@@ -1345,12 +1345,14 @@ function outsideBase(name: string, shown: string, baseDir: string): string {
 /**
  * The refusal of `file`, a path outside baseDir, where makersmcp's own settings keep it to that folder (confine 'user'): that a link
  * leads out where the path as it reads lies in baseDir, which setting keeps it there, and the ways on. A file is the user's to bring
- * in, as the limit is theirs, so no words tell the assistant to copy one past it. A service's refusal says no more than the reason
- * (outsideBase), as it brings each file itself.
+ * in, as the limit is theirs, so no words tell the assistant to copy one past it. A folder to save in that the call left to the kit
+ * (`gave` false) is moved by an out_dir. A service's refusal says no more than the reason (outsideBase), as it brings each file itself.
  */
-function outsideKept(name: string, shown: string, file: string, baseDir: string): string {
+function outsideKept(name: string, shown: string, file: string, baseDir: string, gave: boolean): string {
   const where = liesIn(path.resolve(baseDir), file) ? `leads through a link out of ${baseDir}` : `is outside ${baseDir}`;
-  const ways = name === 'out_dir' ? 'give a folder inside it, or leave out_dir out.' : 'ask the user to put the file there, or to choose another folder with MAKERSMCP_OUT.';
+  const ways = name !== 'out_dir'
+    ? 'ask the user to put the file there, or to choose another folder with MAKERSMCP_OUT.'
+    : gave ? 'give a folder inside it, or leave out_dir out.' : 'give out_dir another folder inside it.';
   return `${name}: ${shown} ${where}, the only folder this server reads from and saves in while MAKERSMCP_CONFINE is on: ${ways}`;
 }
 
@@ -1379,12 +1381,12 @@ function unknownWay(name: string, shown: string, file: string, baseDir: string):
   return `${name}: ${shown} goes through a folder the system does not let makersmcp look into, so makersmcp cannot tell whether it leads inside ${baseDir}, the only folder this server reads from: give a path with no such folder.`;
 }
 
-/** Whether lstat finds a link at `file`, false where nothing is there or no kit can open it (opensNothing), and undefined where the system does not say. */
+/** Whether lstat finds a link at `file`, false where nothing is there, as below a plain file, or no kit can open it (opensNothing), and undefined where the system does not say. */
 function linkAt(file: string): boolean | undefined {
   try {
     return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
   } catch (error) {
-    return opensNothing(error) ? false : undefined;
+    return codeOf(error) === 'ENOTDIR' || opensNothing(error) ? false : undefined;
   }
 }
 
@@ -1392,8 +1394,8 @@ function linkAt(file: string): boolean | undefined {
 function nothingIsAt(file: string): boolean {
   try {
     return lstatSync(file, { throwIfNoEntry: false }) === undefined;
-  } catch {
-    return false;
+  } catch (error) {
+    return codeOf(error) === 'ENOTDIR';
   }
 }
 
@@ -1439,7 +1441,7 @@ export function buildCommand(
   // Each value of the call is read once, here: every check below and the command read this copy alone (readCall).
   const call = readCall(tool, input);
   const { baseDir, linked } = context;
-  const outside = (name: string, shown: string, file: string): string => (context.confine === 'user' ? outsideKept(name, shown, file, baseDir) : outsideBase(name, shown, baseDir));
+  const outside = (name: string, shown: string, file: string): string => (context.confine === 'user' ? outsideKept(name, shown, file, baseDir, Boolean(call.out_dir)) : outsideBase(name, shown, baseDir));
   // baseDir's real path under confine, taken once in the call.
   let realBase: string | undefined;
   const base = () => (realBase ??= realPath(baseDir));
@@ -1895,7 +1897,9 @@ export function buildCommand(
       // each looked at once, though the film.json names that music many times or names other music of its folder.
       const besides = besideFiles(each, stated.get(each), param.beside, place);
       if (besides === undefined) throw new ArgumentError(unreadNamedWords(name, shownGivenPath(each, baseDir)));
-      for (const { file: beside, onDisk } of besides) {
+      for (const { file: beside, onDisk, above } of besides) {
+        // As with those beside a file the call gives: nothing there above the folder a person keeps makersmcp to is no file outside it.
+        if (above && context.confine === 'user' && nothingIsAt(beside)) continue;
         if (!looked.has(beside)) {
           looked.add(beside);
           held(name, beside);

@@ -19,7 +19,7 @@ export const LOGIN_SETTING = 'MAKERSMCP_SITE_LOGIN';
 export const LOGIN_KITS: ReadonlySet<string> = new Set(['easybrandkit', 'easyfontkit', 'easyscreenshotkit', 'launch-film']);
 
 /** What a value has to be. No text quotes one that does not parse, as it may hold a password all the same. */
-const LOGIN_FORM = 'It takes the address of a site with a user name and a password in it, like https://name:password@staging.acme.com, '
+const LOGIN_FORM = 'It takes the address of a site with a user name and a password in it and nothing after its host and port, like https://name:password@staging.acme.com, '
   + 'and more than one with spaces between them. In both, any character but a letter, a digit, . _ - and ~ is written as its % escape, like %40 for @ and %2F for /.';
 
 /** A site's host as a URL parser writes one: letters, digits, dots, hyphens and low lines, or an IPv6 address in brackets. The parser lets a comma or a quote stand in one. */

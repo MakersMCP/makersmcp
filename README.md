@@ -192,7 +192,7 @@ This repository's `mcp.json`, by which Hermes and other clients of the Agent Plu
 
 With `MAKERSMCP_CONFINE` on, every file a tool is given, every file such a file names and every folder a tool saves in has to be in the folder of `MAKERSMCP_OUT`, with links followed to where they lead. The files a film's plan or a brand kit names have to be in its own folder there. Any other path is refused, so put a file there first, or choose another folder.
 
-With these addresses refused, no kit opens a site on your own computer, by any address it has, or at a private address of your network, however the address is written and whatever name leads to it. To let the kits open a site you run on this computer, take both `127.0.0.0/8` and `::1/128` out of the list; for one on your network, take out the range it is in.
+With these addresses refused, no kit opens a site on your own computer, by any address it has, or at a private address of your network, however the address is written and whatever name leads to it. To let the kits open a site you run on this computer, take both `127.0.0.0/8` and `::1/128` out of the list, and it opens at `http://127.0.0.1` with its port; for one on another machine of your network, take out the range it is in.
 
 Never give your agent a password. For a site that asks for a user name and a password before it shows a page, as a staging site does, write both into `MAKERSMCP_SITE_LOGIN`, like `https://name:password@staging.acme.com`, and give your agent the address without them. makersmcp hands them to the kit that opens that site, and to no other site, and they stand in no result, no saved file and no command line.
 

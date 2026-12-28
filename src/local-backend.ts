@@ -95,10 +95,13 @@ function makeFolder(dir: string): void {
   mkdirSync(dir, { recursive: true });
 }
 
-/** Makes the folder the kits save in (makeFolder). Why it cannot be made is said in makersmcp's own words, never the system's raw ones. */
-function makeBase(baseDir: string): void {
+/**
+ * Makes the folder the kits save in (makeFolder), or `made`, the one above it, alone. Why it cannot be made is said in makersmcp's own
+ * words, never the system's raw ones.
+ */
+function makeBase(baseDir: string, made = baseDir): void {
   try {
-    makeFolder(baseDir);
+    makeFolder(made);
   } catch (error) {
     throw new NotStartedError(
       `Cannot make ${shownPath(baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
@@ -686,9 +689,10 @@ export class LocalBackend implements KitBackend {
     const length = folderLengthProblem(baseDir);
     if (length) throw new NotStartedError(`Files go to ${shownPath(baseDir)}. ${length}`);
 
-    // Kept to its folder by the user, makersmcp holds each path of the call to it by where the disk says it leads, so the folder is
-    // there first, with each folder above it. A service makes the folder of each job itself.
-    if (this.confine === 'user') makeBase(baseDir);
+    // Kept to its folder by the user, makersmcp holds each path of the call to it by where the disk says it leads, so each folder above
+    // it is there first. The folder itself is made with the first job, so a call that is refused leaves none. A service makes the folder
+    // of each job itself.
+    if (this.confine === 'user') makeBase(baseDir, path.dirname(baseDir));
 
     let command;
     try {

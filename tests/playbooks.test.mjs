@@ -6298,7 +6298,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     // page's manifest on another port.
     ['screenshots', 'When it ends "It can be checked only on your own machine, by giving the check there the manifest\'s own address, <address>", that manifest is on another port: tell the user, who can check it there.', false, true],
     ['screenshots', 'For a manifest file, "A screenshot on <origins> can be checked only on your own machine" says why: tell the user, who can check it there. With `pwa` true, `take_screenshots` notes "The site\'s manifest could not be checked" for a site whose page links its manifest on another port, then "It can be checked only on your own machine, by giving the check there the manifest\'s own address, <address>": tell the user the same.\n', false, true],
-    ['demo-video', '- A local or intranet site is recorded without files another port or private host serves: say so first.\n', true, false],
+    ['demo-video', '- A local or intranet site is recorded without files of another port or private host: say so first.\n', true, false],
     ['demo-video', "Each visit in a tour's `demo.yaml` is a whole address: for another site, record a tour of it.", true, true],
     ['demo-video', "- `visit`: a path like /pricing, read from the page it is on, or an address the kit opens, as one on port 80 or 443 of most public hosts or on `url`'s own scheme, host and port; any other stops the demo.", true, true],
     ['demo-video', 'End on a `wait` to hold the last screen.', true, true],
@@ -6349,7 +6349,7 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
     }
   }
   const words = (await readTopics({}, ['troubleshooting']));
-  assert.ok(words.includes('with ffprobe while a kit that needs it is on, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while set.'));
+  assert.ok(words.includes('with ffprobe while a kit needs it, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while set.'));
   // The flags the jobs-and-files line names are those of the kits' tools, as their kit files map them.
   const flags = new Map(loadKitDefinitions().flatMap(kit => [...flagWords(kit)]));
   assert.deepEqual(['--hide', '--page', '--timeout'].map(flag => flags.get(flag)), ['hide', 'page', 'timeout_seconds']);
@@ -7027,7 +7027,7 @@ test('no text says the folder of a failed run is as it was where the kit\'s reas
     }
   }
   const trouble = (await readTopics({}, ['troubleshooting'])).split('\n');
-  assert.ok(trouble.includes('- A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too, unless its reason names files that could not go back: tell the user where those are.'));
+  assert.ok(trouble.includes('- A run that fails or is canceled leaves its folder as it was, with an earlier run\'s good result, unless its reason names files that could not go back: tell the user where those are.'));
   // The captions topic says it right above its reasons, and easycaptionkit 0.2.2 can say otherwise. A hosted job's folder is new.
   for (const words of ['The new <files> are still in <folder>', 'The earlier <files> could not be put back and <are> in <folder>']) {
     assert.ok(knownError(words, corpusOf(code.kits.easycaptionkit, definitions)), `easycaptionkit does not say "${words}"`);

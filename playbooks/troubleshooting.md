@@ -28,12 +28,12 @@ Read the result first: its first line says what happened, and the text under it 
 
 <!-- local -->
 - "<param>: there is nothing at <path>": no file is there, and no running job saves in its folder. A relative path is read from {base_dir}: give the path the earlier result listed. An address needs its https://.
-- "<param>: the path holds <what> (<code>)": makersmcp's own lines write that character of a path as its escape, so the call started nothing. Give that parameter again without the character, in the form its description gives, and when the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it. For `out_dir`, give another folder or leave it out, as the refusal says.
+- "<param>: the path holds <what> (<code>)": makersmcp's own lines write that character of a path as its escape, so the call started nothing. Give that parameter again without the character, in the form its description gives, and when the name of the file or of a folder on its path holds it, ask the user to rename that one or copy the file to a path without it. For `out_dir`, do what the refusal says.
 - "<job_id> (<tool>) is still writing to <folder>", then "Wait for it with wait_for_job (job_id <job_id>), or give another out_dir.": wait for that job, or give this one another folder. The same call made again while its job runs ends "That is the job an identical call started <n> s ago: wait for it with wait_for_job (job_id <job_id>), and do not call <tool> again for it." instead. A call that cannot save anywhere else, or that gives a file of that job's folder, even one it may still write, ends "Wait for it with wait_for_job (job_id <job_id>), then call <tool> again." instead. With ", which holds <path>" or ", inside <path>" after it, this job's folder, or a file or folder it was given, is inside that job's folder or holds it: run them one after the other.
 <!-- with launch-film -->
   `render_launch_film`, `make_launch_stills` given a film.json, and a check of a film that job is writing, whatever its `out_dir`, get that second ending.
 <!-- end -->
-- "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs in that folder, so `out_dir` does not help; its --out is makersmcp's own option, set in the client's settings.
+- "Cannot make <folder>, the folder the kits save in: <reason>. Set --out or MAKERSMCP_OUT to a folder you can write to.": every kit runs there, so `out_dir` does not help; --out is makersmcp's own option, set in the client's settings.
 <!-- with launch-film -->
 - "<param>: the kit cannot read a link. Give the text itself, or a file.", for `cuts` of `check_video`: give the seconds as text, like 3.2,7.5, or a file on this machine.
 - "<param>: the kit takes <value> for a file, not for an address, and cannot download one." and "<param>: the kit takes <value> for an address, not for a file.", for `source` of `make_launch_stills`: it reads a value that ends in .json as a film.json on this machine, and any other value as a site's address.
@@ -60,7 +60,7 @@ Read the result first: its first line says what happened, and the text under it 
 ## Failed jobs
 
 <!-- local -->
-- A run that fails or is canceled leaves its folder as it was, a good result of an earlier run there too, unless its reason names files that could not go back: tell the user where those are.
+- A run that fails or is canceled leaves its folder as it was, with an earlier run's good result, unless its reason names files that could not go back: tell the user where those are.
 - "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more; if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.
 <!-- end -->
 <!-- hosted -->
@@ -86,7 +86,7 @@ Read the result first: its first line says what happened, and the text under it 
 <!-- local -->
 - A site that shows a bot check, a cookie wall or a login page instead of itself: a kit stops with "<address> answered with a bot check (<title>) instead of its page, so <what was not made>", or saves what the page showed. Tell the user, and ask for the logo, the colors or the screens. Never guess a brand.
 <!-- with easybrandkit, easyfontkit, easyscreenshotkit, make_launch_film, plan_launch_film -->
-- "401" or net::ERR_INVALID_AUTH_CREDENTIALS: the site asks for a user name and a password. Never ask for them or write them into a call: the user puts the address with both, like https://name:password@staging.acme.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again. Then give it without them, as check_setup lists it.
+- "401" or net::ERR_INVALID_AUTH_CREDENTIALS: the site wants a sign-in, and no kit gets past a login page of its own. When a browser asks for a user name and a password there, never ask for them or write them into a call: the user puts the address with both, like https://name:password@staging.acme.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again. Give it as check_setup lists it.
 <!-- end -->
 <!-- end -->
 <!-- hosted -->
@@ -105,7 +105,7 @@ Read the result first: its first line says what happened, and the text under it 
 <!-- local -->
 ## The setup
 
-`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit's version, state (on, "turned off by --kits", or not available and why), tools and needs, and the Chrome and the ffmpeg found for the kits, with ffprobe while a kit that needs it is on, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while set. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the client's settings, as its env, and take effect when the client starts makersmcp again. Every kit gets the programs those lines name. A setting names a program by its path or a command on PATH, like ffmpeg. Ask the user to change a setting; never guess a path.
+`check_setup` shows makersmcp's version and Node's, the folder files go to and whether it can be written, each kit's version, state (on, "turned off by --kits", or not available and why), tools and needs, the Chrome and the ffmpeg found for the kits, with ffprobe while a kit needs it, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while set. Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the client's settings, as its env, and take effect when the client starts makersmcp again. Every kit gets the programs those lines name. A setting names a program by its path or a command on PATH, like ffmpeg. Ask the user to change a setting; never guess a path.
 
 - Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found".
 <!-- with launch-film -->

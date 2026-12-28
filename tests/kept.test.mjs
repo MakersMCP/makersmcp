@@ -15,6 +15,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildCommand } from '../dist/args.js';
 import { addLogin, LOGIN_KITS, LOGIN_SETTING, loginsLine, siteLogins } from '../dist/logins.js';
 import { isInstalled } from '../dist/kits.js';
+import { nextSentences } from '../dist/results.js';
 import { createMcpServer, loadKitDefinitions, LocalBackend, resolveKit, resultFacts } from '../dist/server.js';
 import { findChrome, kitEnvironment } from '../dist/setup.js';
 import { png } from './png.mjs';
@@ -83,13 +84,14 @@ test('a value of MAKERSMCP_SITE_LOGIN gives each site its user name and password
   // An @ in a password with nothing behind the host can be read one way alone.
   assert.deepEqual(siteLogins(`https://${NAME}:lamp@harbor@staging.acme.com/`), [{ origin: 'https://staging.acme.com', username: NAME, password: 'lamp%40harbor' }]);
   // Each a slip a person makes: no user name, no scheme, a password with a blank in it, a comma or a semicolon between two sites or
-  // behind one, quotes, another scheme, and a password with an @ and a / after it, which parses as one of the site harbor.
+  // behind one, quotes, another scheme, a page with an @ in its address, and a password with an @ and a / after it, which parses as
+  // one of the site harbor.
   for (const wrong of ['https://staging.acme.com', `${LOGIN}@staging.acme.com`, `https://${NAME}:two words@staging.acme.com`, `https://${LOGIN}@a.example, https://b.example`,
     ...[',', ', ', ';', '; '].flatMap(between => [`https://${LOGIN}@a.example${between}https://${LOGIN}@b.example`, `https://${LOGIN}@a.example${between}`]),
-    `"https://${LOGIN}@a.example"`, `https://${LOGIN}@a.example"`, `ftp://${LOGIN}@a.example`, '${A} ${B}',
+    `"https://${LOGIN}@a.example"`, `https://${LOGIN}@a.example"`, `ftp://${LOGIN}@a.example`, '${A} ${B}', `https://${LOGIN}@a.example/@team`,
     ...['/', '?', '#'].map(after => `https://${NAME}:lamp@harbor${after}9@staging.acme.com`)]) {
     assert.throws(() => siteLogins(wrong), error => {
-      assert.match(error.message, /^MAKERSMCP_SITE_LOGIN does not parse, so no site is opened: have the user put it right in this server's entry\. It takes the address of a site with a user name and a password in it, like https:\/\/name:password@staging\.acme\.com, .* like %40 for @ and %2F for \/\.$/);
+      assert.match(error.message, /^MAKERSMCP_SITE_LOGIN does not parse, so no site is opened: have the user put it right in this server's entry\. It takes the address of a site with a user name and a password in it and nothing after its host and port, like https:\/\/name:password@staging\.acme\.com, .* like %40 for @ and %2F for \/\.$/);
       assert.ok(!holdsPassword(error.message) && !/two words|harbor/.test(error.message), wrong);
       return true;
     }, wrong);
@@ -165,6 +167,12 @@ fs.writeFileSync(${JSON.stringify(path.join(dir, 'started.json'))}, JSON.stringi
       if (confine === true) mkdirSync(baseDir, { recursive: true });
       const backend = new LocalBackend({ baseDir, kitPaths: { easyfontkit: kit }, env, confine });
       await withClient({ backend, kits: ['easyfontkit'] }, async call => {
+        if (confine === 'user') {
+          // A call that is refused makes no folder.
+          const refused = await call('make_font_kit', { url: 'https://staging.acme.com/docs', out_dir: path.join(dir, 'elsewhere') });
+          assert.match(text(refused), /: not started\n\nout_dir: .* is outside /);
+          assert.ok(!existsSync(baseDir));
+        }
         const answer = await call('make_font_kit', { url: 'https://staging.acme.com/docs' });
         assert.equal(resultFacts(answer)?.status, 'done', text(answer));
         const started = JSON.parse(readFileSync(path.join(dir, 'started.json'), 'utf8'));
@@ -209,13 +217,50 @@ test('check_setup names the sites of MAKERSMCP_SITE_LOGIN and never a name or a 
   });
 });
 
+/** What Next says first of a site that answers 401. */
+const SIGN_IN = "The site wants a sign-in. When a browser asks for a user name and a password there before any page shows, never ask for them or write them into a call: the user writes the site's address with both, like https://name:password@staging.acme.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again. When check_setup lists the site already, give its address with the scheme, host and port it has there, or have the user check the name and the password. No kit gets past a login page of the site's own: tell the user.";
+
+test('Next speaks of a sign-in for the words a kit has for one, and of a film\'s folder for a file outside it, not for the same words in an address, a page\'s title or what a step looked for', () => {
+  const first = (name, failure) => {
+    const kit = kits.find(({ tools }) => tools.some(tool => tool.name === name));
+    const view = { id: 'job_1', kit: kit.kit, tool: name, status: 'failed', failure, startedAt: 0, endedAt: 1 };
+    const on = { where: 'local', place: 'on this machine', baseDir: root, definitions: kits, enabled: new Set(kits.map(one => one.kit)), versions: new Map() };
+    return nextSentences(view, { text: on, topics: new Set(), kit, tool: toolOf(name) })[0] ?? '';
+  };
+  for (const [name, failure] of [
+    ['take_screenshots', 'Could not open https://staging.acme.com/: net::ERR_INVALID_AUTH_CREDENTIALS.'],
+    ['check_pwa_screenshots', 'Could not read https://staging.acme.com/manifest.json: answered 401.'],
+    ['make_brand_kit', 'https://staging.acme.com/ answered 401, so no kit was made.'],
+    ['make_brand_kit', 'https://acme.com/ led to https://staging.acme.com/, which answered 401, so no kit was made.'],
+    ['make_font_kit', 'https://staging.acme.com/ answered with an error, HTTP 401 Unauthorized, so no kit was made.'],
+    ['plan_launch_film', 'easybrandkit failed (exit 1): https://staging.acme.com/ answered 401, so no kit was made.'],
+  ]) assert.equal(first(name, failure), SIGN_IN, failure);
+  for (const [name, failure] of [
+    ['record_demo_video', 'step 1 (click): nothing on the page matches text=HTTP 401 page'],
+    ['take_screenshots', 'Could not open https://acme.com/errors/ERR_INVALID_AUTH_CREDENTIALS: the page answered 404.'],
+    ['make_brand_kit', 'https://acme.com/net::ERR_INVALID_AUTH_CREDENTIALS answered 404, so no kit was made.'],
+    ['make_font_kit', 'https://acme.com/ answered with a bot check ("Just a moment... it answered 401"), HTTP 403 Forbidden'],
+  ]) assert.notEqual(first(name, failure), SIGN_IN, failure);
+  const folder = /^While MAKERSMCP_CONFINE or LAUNCH_FILM_CONFINE is on, launch-film takes only files in the folder of the film\.json or brand\.json that names them\. /;
+  const outside = 'clips[0]: "../shots/home.png" is outside film.json\'s folder, and LAUNCH_FILM_CONFINE allows only files in it';
+  const list = 'clips[0]: home.png is an HLS playlist, whose files ffmpeg would open wherever they are, and LAUNCH_FILM_CONFINE allows only files in film.json\'s folder';
+  assert.match(first('render_launch_film', outside), folder);
+  assert.match(first('render_launch_film', `${list}\n${outside}`), folder);
+  assert.match(first('plan_launch_film', 'brand.json names files outside its folder, which LAUNCH_FILM_CONFINE does not allow: ../logo.svg'), folder);
+  // A list of other files is refused wherever it lies, so no copy of it helps.
+  assert.doesNotMatch(first('render_launch_film', list), folder);
+  assert.doesNotMatch(first('check_video', 'v.mp4 is an HLS playlist, whose files ffmpeg would open wherever they are, which LAUNCH_FILM_CONFINE does not allow: give the film itself'), folder);
+});
+
 test('a site that asks for a user name and a password is read with those of the setting, and no answer, saved file or temporary file holds them', { skip: findChrome() === undefined && 'needs Chrome' }, async () => {
   await withFolder(async dir => {
     const asked = [];
+    // Whether the site shows a login page of its own, for which a browser asks nothing.
+    let own = false;
     const site = createServer((request, response) => {
       const signed = request.headers.authorization === `Basic ${FORMS[2]}`;
       asked.push([request.url, signed]);
-      if (!signed) return response.writeHead(401, { 'www-authenticate': 'Basic realm="staging"', 'content-type': 'text/html' }).end('<title>401</title>');
+      if (!signed) return response.writeHead(401, { ...(own ? {} : { 'www-authenticate': 'Basic realm="staging"' }), 'content-type': 'text/html' }).end('<title>401</title><h1>Log in to continue</h1>');
       return response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
     });
     await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
@@ -237,12 +282,16 @@ test('a site that asks for a user name and a password is read with those of the 
       assert.ok(asked.some(([, signed]) => signed));
       const leaked = filesIn(dir).filter(file => holdsPassword(readFileSync(file)));
       assert.deepEqual(leaked, []);
-      // Without the setting the same page answers 401, as the troubleshooting topic quotes it, and Next begins with the setting.
+      // Without the setting the same page answers 401, as the troubleshooting topic quotes it, and Next begins with the setting. A
+      // site can answer so with a login page of its own too, which asks for no such name and password: Next says when the setting
+      // is the way.
       await withClient(at(undefined), async call => {
-        for (const [name, input] of [['make_font_kit', { url: `${address}/` }], ['make_brand_kit', { url: `${address}/` }], ['take_screenshots', { url: `${address}/` }], ['check_pwa_screenshots', { manifest: `${address}/manifest.json` }], ['plan_launch_film', { url: `${address}/` }]]) {
-          const answer = text(await call(name, input));
-          assert.match(answer, /answered 401|HTTP 401|ERR_INVALID_AUTH_CREDENTIALS/, name);
-          assert.match(answer, /\nNext: The site asks for a user name and a password\. Never ask for them or write them into a call: the user writes its address with both, like https:\/\/name:password@staging\.acme\.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again, and then this call opens it as it is\. When check_setup lists the site already, give its address with the scheme, host and port it has there, or have the user check the name and the password\. makersmcp_playbook /, name);
+        for (own of [false, true]) {
+          for (const [name, input] of [['make_font_kit', { url: `${address}/` }], ['make_brand_kit', { url: `${address}/` }], ['take_screenshots', { url: `${address}/` }], ['check_pwa_screenshots', { manifest: `${address}/manifest.json` }], ['plan_launch_film', { url: `${address}/` }]]) {
+            const answer = text(await call(name, input));
+            assert.match(answer, own ? /answered 401|HTTP 401/ : /answered 401|HTTP 401|ERR_INVALID_AUTH_CREDENTIALS/, name);
+            assert.ok(answer.includes(`\nNext: ${SIGN_IN} makersmcp_playbook `), `${name}: ${answer}`);
+          }
         }
       });
     } finally {
@@ -298,7 +347,7 @@ test('a site of the user\'s own is refused by mcp.json\'s list with the setting 
           const answer = text(await call(name, input));
           assert.match(answer, /an address MAKERSMCP_REFUSE_ADDRESSES refuses|nobody outside can open/, name);
           if (name === 'check_press_page') continue;
-          assert.match(answer, /\nNext: The user's own setting, MAKERSMCP_REFUSE_ADDRESSES in this server's entry, keeps the kits from that address, however it is written: tell the user\. For a site they run themselves they can take its range out of the list, both 127\.0\.0\.0\/8 and ::1\/128 for one on this computer, and start the client again\. makersmcp_playbook /, name);
+          assert.match(answer, /\nNext: The user's own setting, MAKERSMCP_REFUSE_ADDRESSES in this server's entry, keeps the kits from that address, however it is written: tell the user\. For a site they run themselves they can take its range out of the list and start the client again: both 127\.0\.0\.0\/8 and ::1\/128 for one on this computer, which then opens at http:\/\/127\.0\.0\.1 with its port, and the range it is in for one on another machine of their network\. makersmcp_playbook /, name);
           for (const range of taken) assert.ok(answer.includes(range), range);
         }
       });
@@ -428,7 +477,23 @@ test('kept to its folder, makersmcp holds what a kit reads in a folder or beside
     // voiceoverfit looks for the cues.json of a fit above a folder named music, as the kept folder is here. With none there it reads
     // nothing outside; with one there it would.
     for (const [name, input] of [['clean_voice', {}], ['check_voice', {}], ['fit_voice', { cues: '1,2' }]]) assert.equal(said(name, { voice: 'take.wav', ...input }), 'taken', name);
+    // So with a new take on an earlier fit's cues, whose video lies right in the kept folder: the kit looks above that one too.
+    mkdirSync(path.join(work, 'fit'));
+    writeFileSync(path.join(work, 'fit', 'cues.json'), JSON.stringify({ kind: 'fit', source: { videoAt: '../clip.mp4' } }));
+    assert.equal(said('fit_voice', { voice: 'take.wav', cues: 'fit/cues.json' }), 'taken');
+    // A brand folder with a plain file named brand in it has no brand/brand.json, and no link there either.
+    mkdirSync(path.join(work, 'plain'));
+    for (const name of ['plain/brand.json', 'plain/brand']) writeFileSync(path.join(work, name), '{}');
+    for (const [name, input] of captions) assert.equal(said(name, { ...input, brand: 'plain' }), 'taken', name);
+    // The kit's own folder for a result, a link that leads out: leaving out_dir out is no way on where the call left it out.
+    mkdirSync(path.join(dir, 'other'));
+    symlinkSync(path.join(dir, 'other'), path.join(work, 'easycaptionkit-clip'));
+    const captioned = path.join(work, 'easycaptionkit-clip');
+    const saves = `out_dir: ${captioned} leads through a link out of ${work}, the only folder this server reads from${KEPT}`;
+    assert.equal(said('caption_video', { video: 'clip.mp4', words: 'words.srt' }), `${saves}give out_dir another folder inside it.`);
+    assert.equal(said('caption_video', { video: 'clip.mp4', words: 'words.srt', out_dir: captioned }), `${saves}give a folder inside it, or leave out_dir out.`);
     writeFileSync(path.join(dir, 'cues.json'), '{}');
+    assert.equal(said('fit_voice', { voice: 'fit/take.wav', cues: 'fit/cues.json' }).split(',')[0], `voice: there is nothing at ${path.join(work, 'fit', 'take.wav')}`);
     for (const [name, input] of [['clean_voice', {}], ['check_voice', {}], ['fit_voice', { cues: '1,2' }]]) {
       assert.equal(said(name, { voice: 'take.wav', ...input }), `voice: ${path.join(dir, 'cues.json')} is outside ${work}, the only folder this server reads from${ADVICE}`, name);
     }
