@@ -38,7 +38,7 @@ order: 74
 - The color: the brand kit of `make_brand_kit`, given to `caption_video` as `brand`, lights the spoken word in its button, link or logo color.
 <!-- end -->
 <!-- with reframekit -->
-- A video for places of other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to the same margins.
+- A video for places of other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, so that its captions stand clear of the margins of all three.
 <!-- end -->
 - A clip out of a longer video, like a talk or a demo: give `caption_video`, and `make_subtitles` with the clip as its `video`, the words of the whole video and `words_from`, the time of it the clip begins at, like "12:30". Words made from the clip itself, and the words.json of its captions, go in without it.
 
