@@ -72,7 +72,7 @@ make_carousel {"outline": "# Find the leak\n\n# 31 litres\nis what a tap loses i
 ```
 <!-- end -->
 2. Read the first lines of the result: how many slides, whether a place takes fewer, the gaps in square brackets, then each slide with the kind it was read as. One of the wrong kind gets its kind written before its words.
-3. Look at `sheet.jpg`, or its copy where one follows the result, and at sheet-2.jpg and on where there are more than {fact:easycarouselkit.sheet_slides} slides ({fact:easycarouselkit.sheet_slides_upright} at 9:16): does each slide say one thing, is a word alone on a line, is a picture cut where it matters, is one much smaller in its words than the others (make two of it), does the logo belong to this product, and does the brand's name stand beside a logo that has it already (give that logo as `logo`: it gets none).
+3. Look at `sheet.jpg`, or its copy where one follows the result, and at sheet-2.jpg and on with more than {fact:easycarouselkit.sheet_slides} slides ({fact:easycarouselkit.sheet_slides_upright} at 9:16): does each slide say one thing, is a word alone on a line, is a picture cut where it matters, is one much smaller in its words than the others (make two of it), is the logo this product's, and a name beside it the brand's, no page's title, and not in the logo already (else give that logo as `logo`: it gets none).
 <!-- local -->
    When no copy of it follows the result, open the file, or give the user its path.
 <!-- end -->

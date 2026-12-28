@@ -49,7 +49,7 @@ order: 72
 
 For the video on a product's page: etsy, shopify, ebay and amazon keep the video's own shape, google-shopping takes the nearest of 9:16, 16:9 and 1:1, trendyol is {fact:reframekit.size.trendyol} and tiktok-shop {fact:reframekit.size.tiktok_shop}; shops stands for the seven. Etsy gets the first {fact:reframekit.seconds.etsy} s at most, with no sound there: `from` and `to` give another part. TikTok Shop's is cut to about {fact:reframekit.seconds.tiktok_shop} s and small: look at it. pinterest goes by its name too.
 
-X and LinkedIn get a video that is not wider than high in its own shape: for a wide file of one, give the size 1920x1080 in `for`. Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name, which is cut to no place's length and held to no place's limits: give `seconds` with it. Then check it by `check_place_limits` with the place in `for`. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
+X and LinkedIn get a video that is not wider than high in its own shape: for a wide file of one, give the size 1920x1080 in `for`. Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name, held to no place's length or limits: give `seconds` with it. Check it by `check_place_limits` with the place in `for`. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
 
 ## Steps
 
