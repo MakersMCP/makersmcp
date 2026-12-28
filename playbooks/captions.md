@@ -40,7 +40,7 @@ order: 74
 <!-- with reframekit -->
 - A video for places of other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to the same margins.
 <!-- end -->
-- A clip out of a longer video, like a talk: give `caption_video` the talk's words whole and `words_from`, the time of the talk the clip begins at, like "12:30". Words made from the clip itself go in without it.
+- A clip out of a longer video, like a talk: give `caption_video` the talk's words whole and `words_from`, the time of the talk the clip begins at, like "12:30". Words made from the clip itself, and the words.json of its captions, go in without it.
 
 ## Steps
 
@@ -100,7 +100,7 @@ captions.srt and captions.vtt take lines of up to {default:make_subtitles.max_ch
 
 ## Styles and margins
 
-`list_caption_styles` reads nothing and runs no browser: it gives the styles, the options and every place's margins in pixels, each with its source and the day it was read.
+`list_caption_styles` gives the styles, the options and every place's margins in pixels, each with its source and the day it was read.
 ```call
 list_caption_styles {}
 ```
@@ -143,7 +143,7 @@ A failed job gives its reason, and the folder is as it was unless that says othe
 A failed job gives its reason, and the folder is as it was:
 <!-- end -->
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
-- "Every word starts after the video ends": the words are another video's, or their times are in milliseconds. Ask for the right file.
+- "Every word starts after the video ends": the words are a longer video's (give `words_from`), another video's or in milliseconds: ask for the right file.
 - "give it the video itself": the file only names other files or a stream, like an HLS playlist. Ask the user for the video itself, as an MP4, and never open or fetch what the file names.
 - "turn any other into an MP4 first": easycaptionkit reads no video of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as an MP4. For "it starts with an ID3v2 tag" ask for a copy without the tag.
 <!-- local -->
