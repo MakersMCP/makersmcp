@@ -264,6 +264,12 @@ export interface OutDefinition {
    */
   part?: [string, string];
   /**
+   * The parameter that takes a plan of such a part, like crop for reframekit: a JSON file whose own keys are named as `part`'s
+   * parameters are and hold seconds, with the whole file's length at duration. The kit takes a side the call does not give from it, and
+   * so does the folder's name.
+   */
+  partOf?: string;
+  /**
    * The files a run writes in the folder, by name, like the demo's demo.mp4 and steps.json.
    * makersmcp does not start the kit when a file the call gives is one of them, since the kit
    * would write over it.
@@ -1090,6 +1096,10 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     if (tool.out?.part !== undefined && !(Array.isArray(tool.out.part) && tool.out.part.length === 2 && new Set(tool.out.part).size === 2 && runsOf
       && tool.out.part.every(name => typeof name === 'string' && Object.hasOwn(tool.params, name) && tool.params[name]!.type === 'string' && !tool.params[name]!.required))) {
       fail(`${tool.name}: out.part names two parameters, like from and to, strings that are not required, for a tool whose folder holds the runs of one file (out.runsOf)`);
+    }
+    const planOf = typeof tool.out?.partOf === 'string' && Object.hasOwn(tool.params, tool.out.partOf) ? tool.params[tool.out.partOf]! : undefined;
+    if (tool.out?.partOf !== undefined && (!planOf || planOf.type !== 'path' || planOf.required || tool.out.part === undefined)) {
+      fail(`${tool.name}: out.partOf names the parameter that takes a plan of a part, like crop, a path that is not required, beside out.part`);
     }
     if (tool.writes !== undefined && !(Array.isArray(tool.writes) && tool.writes.every(file => typeof file === 'string' && staysInside(file)))) {
       fail(`${tool.name}.writes lists the files it writes in its folder, like card.png or logo-*.png`);

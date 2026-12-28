@@ -4952,7 +4952,7 @@ test('the folder of a part of a video is named as reframekit names it itself, fo
   const installed = resolveKit(kit);
   const lib = createRequire(installed.script);
   const { defaultOut } = lib('./lib/folder.js');
-  const { askedPart } = lib('./lib/part.js');
+  const { askedPart, partWanted } = lib('./lib/part.js');
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-part-'));
   const folderOf = part => path.basename(buildCommand(tool, { video: 'talk.mp4', ...part }, { baseDir, installed: new Map([['reframekit', installed]]) }).folder);
   try {
@@ -4965,6 +4965,24 @@ test('the folder of a part of a video is named as reframekit names it itself, fo
     }
     for (const given of [{ from: 'soon' }, { from: '1:30s' }, { from: '../x', to: '20' }]) assert.equal(folderOf(given), 'reframekit-talk', JSON.stringify(given));
     assert.equal(path.basename(buildCommand(tool, { video: 'talk.mp4', from: '1:00', out_dir: 'clip' }, { baseDir, installed: new Map([['reframekit', installed]]) }).folder), 'clip');
+    // A side the call does not give is the plan's, as the kit takes it from there: a plan of a part rendered with its crop.json alone goes
+    // to that part's folder, so the video itself, and a second part, still find a folder of their own. A plan that goes on to the video's
+    // end, one of the whole video and one before 0.5.0 have no end or no part to name.
+    const duration = 3600;
+    for (const [planned, given, from, to] of [
+      [{ from: 750, to: 795 }, {}, null, null], [{ from: 750, to: 795 }, { from: '12:35' }, 755, null], [{ from: 750, to: 795 }, { to: '13:00' }, null, 780], [{ from: 750, to: 795 }, { from: '12:35', to: '13:00' }, 755, 780],
+      [{ from: 750.1234, to: 3600 }, {}, null, null], [{ from: 0, to: 20.5 }, {}, null, null], [{ to: 20.5 }, {}, null, null], [{}, {}, null, null], [{}, { from: '1:00' }, 60, null], [{ from: 0, to: 3600 }, {}, null, null],
+    ]) {
+      const raw = { reframekit: 1, duration, ...planned, shots: [{ from: 1, to: 2 }] };
+      writeFileSync(path.join(baseDir, 'crop.json'), JSON.stringify(raw));
+      assert.equal(folderOf({ ...given, crop: 'crop.json' }), defaultOut('talk.mp4', partWanted(askedPart({ from, to }), raw)), JSON.stringify([planned, given]));
+    }
+    // What is no plan names nothing, which the kit says itself, and neither does a video given from its very beginning.
+    for (const text of ['', '[1, 2]', '{"from": "12:30", "to": null}', '{"from": -5}', '{"from": 750']) {
+      writeFileSync(path.join(baseDir, 'crop.json'), text);
+      assert.equal(folderOf({ crop: 'crop.json' }), 'reframekit-talk', text);
+    }
+    assert.equal(folderOf({ from: '0' }), defaultOut('talk.mp4', partWanted(askedPart({ from: 0, to: null }))));
     // A check of such a folder keeps its whole name, as a folder has no ending to leave out: two clips' checks have a folder each.
     const check = kit.tools.find(entry => entry.name === 'check_place_limits');
     const checked = target => path.basename(buildCommand(check, { target }, { baseDir, installed: new Map([['reframekit', installed]]) }).folder);

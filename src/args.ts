@@ -4,10 +4,10 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flagMember, MOST_ITEMS, placed, takesItems, type BesideFile, type InstalledKit, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
+import { flagMember, MOST_ITEMS, placed, takesItems, type BesideFile, type InstalledKit, type OutDefinition, type ParamDefinition, type ReplacedFolder, type ToolDefinition } from './kits.js';
 import { MOST_PARAMS_LINE_BYTES } from './params-line.js';
 import { ADDRESS, inFull, nameEnd, ownNames } from './patterns.js';
-import { markerValues, stringsAt } from './places.js';
+import { markerValues, numbersAt, stringsAt } from './places.js';
 import { nameTooLong, nearestThere, pastDisk, PATH_LEAST, PATH_MOST, pathTooLong, type TooLong } from './names.js';
 import { codeSpan, PATH_ESCAPED, PATH_ESCAPED_ALL, shownGiven, shownPath } from './quoted.js';
 import { inWords } from './texts.js';
@@ -1718,7 +1718,7 @@ export function buildCommand(
   if (tool.out) {
     const wantedDir = typeof outDir === 'string' && outDir ? outDir : undefined;
     const whole = fill(tool.out.name, tool, values);
-    const named = whole === undefined ? undefined : whole + partOfName(tool.out.part, values);
+    const named = whole === undefined ? undefined : whole + partOfName(tool.out, values);
     const other = named === undefined && tool.out.otherwise !== undefined
       ? fill(tool.out.otherwise, tool, values)
       : undefined;
@@ -4614,19 +4614,48 @@ const TIME = /^(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d+)?)(s?)$/i;
 
 /**
  * What a folder's name ends with for the part of a file a run is of (OutDefinition.part), as reframekit names one itself:
- * -12m30s-13m15s, -0s-20.5s for a part that has no beginning given and -1m-end for one that has no end. Nothing where the call gives
- * neither, or a time that is none, which the kit refuses before it saves anything.
+ * -12m30s-13m15s, -0s-20.5s for a part that has no beginning given and -1m-end for one that has no end. A side the call does not give
+ * is that of the plan it gives (partOf), as the kit takes it from there. Nothing for the whole file, nor for a time that is none,
+ * which the kit refuses before it saves anything.
  */
-function partOfName(part: readonly [string, string] | undefined, values: Record<string, unknown>): string {
-  const given = (part ?? []).map(name => (values[name] === undefined ? undefined : String(values[name]).trim()));
-  if (given.every(value => value === undefined)) return '';
-  const names = given.map((value, i) => (value === undefined ? ['0s', 'end'][i] : timeInName(value)));
-  return names.some(name => name === undefined) ? '' : `-${names.join('-')}`;
+function partOfName({ part, partOf }: OutDefinition, values: Record<string, unknown>): string {
+  if (part === undefined) return '';
+  const given = part.map(name => (values[name] === undefined ? undefined : timeGiven(String(values[name]).trim()) ?? NaN));
+  const planned = partOf !== undefined && given.includes(undefined) ? partPlanned(values[partOf], part) : [];
+  const [from = 0, to = Infinity] = given.map((time, i) => time ?? planned[i]);
+  if (Number.isNaN(from + to) || (from === 0 && to === Infinity)) return '';
+  return `-${timeInName(from)}-${to === Infinity ? 'end' : timeInName(to)}`;
 }
-function timeInName(value: string): string | undefined {
+/** The seconds of a time given as text, to the millisecond a kit keeps, or undefined where it is no time. */
+function timeGiven(value: string): number | undefined {
   const [, hours, minutes, seconds, unit] = TIME.exec(value) ?? [];
   if (seconds === undefined || (minutes !== undefined && unit)) return undefined;
-  const time = Math.round((Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds)) * 1000) / 1000;
-  const [h, m, s] = [Math.floor(time / 3600), Math.floor((time % 3600) / 60), Math.round((time % 60) * 1000) / 1000];
+  return toMillisecond(Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds));
+}
+const toMillisecond = (seconds: number): number => Math.round(seconds * 1000) / 1000;
+function timeInName(time: number): string {
+  const [h, m, s] = [Math.floor(time / 3600), Math.floor((time % 3600) / 60), toMillisecond(time % 60)];
   return `${h ? `${h}h` : ''}${m ? `${m}m` : ''}${s || !(h || m) ? `${s}s` : ''}`;
+}
+
+/** The most bytes of a plan read for its part: a plan of an hour of video with 220 shots has 838 KB. */
+const MOST_PLAN_BYTES = 16 * 1024 * 1024;
+/**
+ * The part a plan was made for, by the two numbers its file holds under the names of `part`, as a crop.json says from and to: each
+ * undefined where it holds none, and the end where it is that of the whole file, the plan's duration. None for a file that cannot be
+ * read or is no plan, which the kit says itself, and for one past MOST_PLAN_BYTES.
+ */
+function partPlanned(file: unknown, part: readonly [string, string]): Array<number | undefined> {
+  if (typeof file !== 'string') return [];
+  let bytes: Buffer | null | undefined;
+  try {
+    bytes = readBounded(file, MOST_PLAN_BYTES);
+  } catch {
+    return [];
+  }
+  if (!bytes) return [];
+  const [from, to, duration = Infinity] = numbersAt(bytes, [...part, 'duration']);
+  const time = (seconds: number | undefined) => (seconds !== undefined && seconds >= 0 ? toMillisecond(seconds) : undefined);
+  // Two times closer than this are one to the kit, which keeps them to the millisecond.
+  return [time(from), to !== undefined && to < duration - 0.0015 ? time(to) : undefined];
 }

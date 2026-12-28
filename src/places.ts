@@ -197,6 +197,18 @@ export function markerValues(bytes: Buffer, lists: string[], most = Infinity): {
 }
 
 /**
+ * The number at each of `keys`, the file's own, like a plan's from, to and duration, read as markerValues reads a marker's version:
+ * undefined for a key that holds none, and for all of them when the bytes are no JSON.
+ */
+export function numbersAt(bytes: Buffer, keys: string[]): Array<number | undefined> {
+  const values = valuesAt(bytes, keys.map(key => ({ keys: [key], lists: [false, false], numbers: true })), false);
+  return keys.map((_, i) => {
+    const last = values?.[i]?.at(-1);
+    return typeof last === 'number' ? last : undefined;
+  });
+}
+
+/**
  * How valuesAt reads a place: its keys, in objects; for each step, 0 for the whole document up to keys.length for the place itself,
  * whether a list found there is taken item by item, each item looked in as the list was; and whether a number at the place counts
  * as found, beside a string.

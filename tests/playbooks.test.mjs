@@ -3860,7 +3860,7 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
         assert.match(captions, /- "holds words fixed by hand"/);
         // reframekit takes a folder that is empty or holds a run of the same video, by any of its tools, and the check its own report's.
         for (const name of ['reframe_video', 'plan_reframe']) {
-          assert.match(byName[name].inputSchema.properties.out_dir.description, / With from or to, the part's times follow, as in -12m30s-13m15s\..* The folder must be empty or hold an earlier run of this kit for the same video, from and to: any other folder stops it\.$/, name);
+          assert.match(byName[name].inputSchema.properties.out_dir.description, / With from or to, or a crop planned for a part, the part's times follow, as in -12m30s-13m15s\..* The folder must be empty or hold an earlier run of this kit for the same video, from and to: any other folder stops it\.$/, name);
         }
         assert.doesNotMatch(check.inputSchema.properties.out_dir.description, /must be empty/);
       }
@@ -3894,6 +3894,14 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
     const broken = structuredClone(reframe);
     change(broken.tools.find(entry => entry.name === 'reframe_video'));
     assert.throws(() => validateKitDefinition(broken), /reframe_video: out\.part names two parameters, like from and to/, String(change));
+  }
+  // partOf names the file that takes a plan of a part, and goes with part.
+  for (const change of [
+    tool => { tool.out.partOf = 'plan'; }, tool => { tool.out.partOf = 'cuts'; }, tool => { tool.out.partOf = 'video'; }, tool => { tool.out.partOf = ['crop']; }, tool => { delete tool.out.part; },
+  ]) {
+    const broken = structuredClone(reframe);
+    change(broken.tools.find(entry => entry.name === 'reframe_video'));
+    assert.throws(() => validateKitDefinition(broken), /reframe_video: out\.partOf names the parameter that takes a plan of a part, like crop/, String(change));
   }
   assert.doesNotThrow(() => validateKitDefinition(structuredClone(reframe)));
 });
