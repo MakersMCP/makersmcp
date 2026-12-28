@@ -131,13 +131,17 @@ mcp_servers:
   makersmcp:
     command: "npx"
     args: ["-y", "makersmcp@0.6.0"]
+    env:
+      MAKERSMCP_OUT: "~/makersmcp"
+      MAKERSMCP_CONFINE: "on"
+      MAKERSMCP_REFUSE_ADDRESSES: "0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,::/128,::1/128,fc00::/7,fe80::/10"
     timeout: 60
     connect_timeout: 180
 ```
 
 The first start downloads the kits, which on a slow line takes longer than Hermes waits by itself.
 
-Added as a plugin, makersmcp starts by this repository's `mcp.json`, which [keeps it to one folder and the public web](#keep-it-to-one-folder-and-the-public-web). An entry of your own named `makersmcp`, like the one above, goes before the plugin's, so its `env` is where you choose another folder or let the kits open a site you run yourself. It starts without the plugin's limits: copy the `env` of that section into it whole, and change only what you need. Write a site's sign-in into `~/.hermes/.env` as `MAKERSMCP_SITE_LOGIN`, or into the plugin's settings: the plugin hands it to makersmcp, and your own entry does with `MAKERSMCP_SITE_LOGIN: "${MAKERSMCP_SITE_LOGIN}"` in its `env`.
+The three settings in `env` [keep makersmcp to one folder and the public web](#keep-it-to-one-folder-and-the-public-web). Change them to choose another folder or to let the kits open a site you run yourself. Without them there are no such limits. Added as a plugin, makersmcp starts by this repository's `mcp.json`, which sets the same three, and an entry of your own named `makersmcp`, like the one above, goes before the plugin's. Write a site's sign-in into `~/.hermes/.env` as `MAKERSMCP_SITE_LOGIN`, or into the plugin's settings: the plugin hands it to makersmcp, and your own entry does with `MAKERSMCP_SITE_LOGIN: "${MAKERSMCP_SITE_LOGIN}"` in its `env`.
 
 ### Other clients
 

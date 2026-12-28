@@ -105,6 +105,9 @@ test('mcp.json, which a client that takes plugins in the Agent Plugins format re
   const section = readme.split('\n## Keep it to one folder and the public web\n')[1].split('\n## ')[0];
   assert.deepEqual(JSON.parse(`{${section.split('```json\n')[1].split('```')[0]}}`).env, kept);
   assert.equal(readme.split('](#keep-it-to-one-folder-and-the-public-web)').length - 1, 2, 'the sections on Hermes and on other clients lead there');
+  // Hermes' entry holds them itself, so whoever copies it has the plugin's limits without a look at another section.
+  const entry = readme.split('\n### Hermes\n')[1].split('```yaml\n')[1].split('```')[0];
+  assert.deepEqual(Object.fromEntries([...(entry.split('\n    env:\n')[1] ?? '').matchAll(/^ {6}([A-Z_]+): "([^"]*)"$/gm)].map(([, name, value]) => [name, value])), kept);
 });
 
 // A kit stops on a list it cannot read, and one that left out a form of a local address would open it.
