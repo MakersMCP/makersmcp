@@ -41,14 +41,14 @@ const PAGE = `<!doctype html><html lang="en"><head><title>Lanternfish</title><me
 <body style="font-family:sans-serif;background:#fff;color:#123"><header><a href="/"><svg class="logo" aria-label="Lanternfish" width="160" height="40" viewBox="0 0 160 40"><circle cx="20" cy="20" r="16" fill="#143ca0"/><rect x="48" y="12" width="104" height="16" fill="#143ca0"/></svg></a></header>
 <h1>Lanternfish keeps your notes in the light</h1><p>Write a note, find it later, on every machine you own.</p><p>Every note is saved on your own disk first and copied to the others when they are near.</p><p><a href="/pricing">See the pricing</a></p></body></html>`;
 
-/** A folder of its own for `run`, by its real path, with a home folder in it. */
+/** A folder of its own for `run`, by its real path, with a home folder in it. On a Mac a browser that was ended still writes into the temporary folder for a moment, so its removal is tried again. */
 async function withFolder(run) {
   const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kept-')));
   try {
     mkdirSync(path.join(dir, 'home'));
     return await run(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 
