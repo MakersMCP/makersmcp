@@ -2,7 +2,7 @@
 name: reframe
 title: A video in each place's shape
 index: reframe_video, plan_reframe and check_place_limits: each place's shape, length and size, the crop, the checks
-description: Turns one finished video, or a part of it, into the version each place takes with reframekit, 9:16 for TikTok, Reels and Shorts, 4:5 for the feeds, 1:1, 16:9 for YouTube, X and LinkedIn, and what shops like Etsy and Shopify take, with a crop that follows what moves or the one thing you point at and each file cut and fitted to its place's published limits, and checks any MP4 against those limits. Use it when a video has to go to a place in another shape, or within a place's length or file size.
+description: Turns one finished video, or a part of it, into the version each place takes with reframekit, 9:16 for TikTok, Reels and Shorts, 4:5 for the feeds, 1:1, 16:9 for YouTube, X and LinkedIn, the last two upright for an upright video, and what shops like Etsy and Shopify take, with a crop that follows what moves or the one thing you point at and each file cut and fitted to its place's published limits, and checks any MP4 against those limits. Use it when a video has to go to a place in another shape, or within a place's length or file size.
 kit: reframekit
 requires: [reframekit]
 optional: [easybrandkit, easyscreenshotkit, easycaptionkit, check_video, fit_music, make_launch_film, plan_launch_film]
@@ -15,7 +15,7 @@ order: 72
 ## Decide first
 
 - The video: a finished video in any common format. Nothing here joins parts, adds a title or changes its sound but for its loudness.
-- A clip out of a longer video, like 12:30 to 13:15 of a talk: give its times as `from` and `to`. Without a time from the user, find it on the sheet of a plan, or ask. Three clips are three calls.
+- A clip out of a longer video, like 12:30 to 13:15 of a talk: give its times as `from` and `to`. Without a time from the user, ask: nothing here hears what is said. For something seen in a video of many shots, the sheet of a plan gives each shot's seconds. Three clips are three calls.
 - The places, as `for`, from the table below. When the user names none, make all in the table and say which.
 <!-- hosted -->
 - The video's size here: at most as many pixels as 3840x2160 has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in `for` at most as many as 2560x1440 has. A larger video, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy first.
@@ -49,7 +49,7 @@ order: 72
 
 For the video on a product's page: etsy, shopify, ebay and amazon keep the video's own shape, google-shopping takes the nearest of 9:16, 16:9 and 1:1, trendyol is {fact:reframekit.size.trendyol} and tiktok-shop {fact:reframekit.size.tiktok_shop}; shops stands for the seven. Etsy gets the first {fact:reframekit.seconds.etsy} s at most, with no sound there: `from` and `to` give another part. TikTok Shop's is cut to about {fact:reframekit.seconds.tiktok_shop} s and small: look at it. pinterest goes by its name too.
 
-X and LinkedIn get a video that is not wider than high in its own shape: for a wide file of one, give the size 1920x1080 in `for`. Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
+X and LinkedIn get a video that is not wider than high in its own shape: for a wide file of one, give the size 1920x1080 in `for`. Each file comes with its cover, like tiktok-cover.jpg. A size like 1080x1350 makes a file of that name, which is cut to no place's length and held to no place's limits: give `seconds` with it. Then check it by `check_place_limits` with the place in `for`. TikTok gives some accounts 10 minutes and a verified YouTube account takes 12 hours: give `trim` false for those.
 
 ## Steps
 
@@ -84,7 +84,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
    It gives the run that renders again as reframekit's own parameters: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, `for` as a list and `fps` as a number, a ratio to the thousandth, like 29.97 for 30000/1001 or 23.976 for 24000/1001.
 <!-- end -->
 <!-- with easycaptionkit -->
-5. Captions go on after reframing (the captions topic): give `caption_video` one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
+5. Captions go on after reframing (the captions topic). The file of a part begins at 0, so the words of the whole video do not fit it. Give `caption_video` one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
 <!-- end -->
 <!-- with check_video -->
 6. `check_video` measures what this check does not: black, still and silent stretches, and the cuts against a track's beats.
@@ -123,10 +123,10 @@ reframe_video {"video": "job:<fit_job_id>/video.mp4", "cuts": "job:<film_job_id>
 - `out_dir`: by default reframekit-<video's name> next to the video, with a part's times after it, like reframekit-talk-12m30s-13m15s. A folder holds the run of one video or part: a later run of the same keeps the other places' files, and a folder that holds anything else is refused.
 <!-- end -->
 <!-- local -->
-- `wait_seconds`: a plan takes up to a minute, every place of a long video minutes.
+- `wait_seconds`: a plan takes up to a minute, of an hour's video several, and every place of a long video minutes. Of a part, its own length counts.
 <!-- end -->
 <!-- hosted -->
-- `wait_seconds`: a job here has a share of one machine. A plan of a minute of 1920x1080 video at 30 frames a second takes about 20 seconds, and each file from about 2 minutes for each minute of video, as easy footage takes it, to about 5 with grain, each twice as long at 60; of a part, its own length counts. Without `for` there are four files for a video up to 140 seconds long, five up to 3 minutes and six past that, since places of one size and length share a file; the seven shops make two to five up to 10 minutes. The file for tiktok-shop takes about half as long again as another, as it is encoded again to fit 5 MB, and so does ebay's of a long video with grain, to fit 150 MB. A job stops after {limit:job_minutes}. One that could not end in the time it has left even with easy footage fails before its kit starts, with what fits: ask for fewer places or a shorter part. Footage with grain or noise, as from a phone camera, can pass that check and still be stopped when the time runs out, with no files kept: for more than about half a minute of 1920x1080 video at 30 frames a second with four files, or two minutes with one, and half that at 60, offer fewer places or a shorter part first, or a run on the user's own machine.
+- `wait_seconds`: a job here has a share of one machine. A plan of a minute of 1920x1080 video at 30 frames a second takes about 20 seconds, and each file from about 2 minutes for each minute of video, as easy footage takes it, to about 5 with grain, each twice as long at 60; of a part, its own length counts. Without `for` there are four files for a video up to 140 seconds long, five up to 3 minutes and six past that, since places of one size and length share a file, and one more for an upright video of another shape than 9:16 or 4:5, as a phone's screen recording is; the seven shops make two to five up to 10 minutes. The file for tiktok-shop takes about half as long again as another, as it is encoded again to fit 5 MB, and so does ebay's of a long video with grain, to fit 150 MB. A job stops after {limit:job_minutes}. One that could not end in the time it has left even with easy footage fails before its kit starts, with what fits: ask for fewer places or a shorter part. Footage with grain or noise, as from a phone camera, can pass that check and still be stopped when the time runs out, with no files kept: for more than about half a minute of 1920x1080 video at 30 frames a second with four files, or two minutes with one, and half that at 60, offer fewer places or a shorter part first, or a run on the user's own machine.
 <!-- end -->
 
 ## The check
@@ -199,7 +199,7 @@ It writes CHECK.md, which the result shows, and check.json. A failed check is a 
 - "for <size>: a file reframekit makes here may have at most 2560x1440 pixels (or 1440x2560)": ask for a smaller size.
 - "<param> is <size>: <tool> here takes a video of at most 3840x2160 pixels (or 2160x3840)" or "<tool> here takes a picture in 4:2:0 of 8 or 10 bits alone": ask the user for a smaller copy in H.264 or HEVC.
 - "<param> runs <time> at <size>, and reframe_video here makes the files asked for of about <time> of a video that size": ask for fewer places or a shorter part.
-- "It ran longer than <time> and was stopped.": the footage took longer than easy footage, as grain does; ask for fewer places or a shorter part.
+- "It ran longer than <time> and was stopped.": the footage took longer than easy footage, as grain does; ask for fewer places or a shorter part. With `focus`, give a point inside the part: one before `from` is followed from its own second.
 <!-- end -->
 
 ## Hand over

@@ -43,12 +43,12 @@ Do not ask for colors, a shape, a font or how many slides: choose, and say what 
 | two `## `, each with lines, items or a picture under it | a comparison | {fact:easycarouselkit.half_lines} lines or items a half, or a picture with 1 line |
 
 - Lines count as you write them, however they wrap on the slide.
-- One thought a slide: a large line of 3 to 8 words, a line or two under it. What needs more is two slides.
+- One thought a slide: a large line of 3 to 8 words, a line or two under it, else two slides.
 - The first slide stands alone, as many see no other: it says what the reader gets. The last says what to do next, with one address or handle in a line of its own.
 - Do not number the slides: an outline whose slides begin with "Slide 1" or "1/7" is refused, as every word is drawn. Write another kind before the words, as `# text: 31 litres is a lot`: cover, text, list, number, quote, picture, compare or end, in English whatever the outline's language. A number on the first of several slides is read as a cover without it.
 - Two stars on both sides make words heavier, two waves strike them, `` `a command` `` and `<br>` are drawn as they should be.
 - Refused are links, tables, blocks of code, `###` and other HTML: write an address as plain words, a table as a list or a comparison of two, a `###` as a line.
-- A slide deck in Markdown with its slides parted by `---` goes in nearly as it is: a footer goes in `sign`, a list beside a picture becomes two slides. Without `---` two `## ` are a comparison.
+- A slide deck in Markdown with its slides parted by `---` goes in nearly as it is: give its footer as `sign`, and make two slides of a list beside a picture, as the kit refuses it. Without `---` two `## ` are a comparison.
 - In a word of 14 letters or more in a large line write `&shy;` where it may be broken, as in `Datenschutz&shy;grundverordnung`, but never in an address or between backticks.
 - Where the words are yours, show the user the outline and wait for a yes. The user's own words go in at once.
 
@@ -85,7 +85,7 @@ make_carousel {"outline": "# Find the leak\n\n# 31 litres\nis what a tap loses i
 
 - The outline names a picture by its file's name: `![A sensor under a sink](sensor.jpg)`. The words in the brackets are the alt text: what it shows, from the user where you cannot see it, and not a deck's `bg right:40%`.
 <!-- local -->
-- They are looked for in the folders of `pictures`, a list of folders or files looked through in its order, and without it beside the outline's file. A file stands for its whole folder too.
+- They are looked for in `pictures`, a list of folders or files taken in its order, and without it beside the outline's file. A file stands for its whole folder too.
 ```call
 make_carousel {"outline": "# Find the leak\n\n# It sits under the sink\n![A sensor under a sink](sensor.jpg)", "pictures": ["photos", "launch/photos"]}
 ```
@@ -97,7 +97,7 @@ make_carousel {"outline": "# Find the leak\n\n# It sits under the sink\n![A sens
 ```
 <!-- end -->
 <!-- with easyscreenshotkit -->
-- `take_screenshots` takes a site's pages. A whole page cannot be read on a phone.
+- `take_screenshots` takes a site's pages. A whole page is too small on a phone.
 <!-- local -->
   Cut out the part the slide speaks of, 600 to 900 pixels of the page wide, with the boxes in `SCREENSHOTS.md`.
 <!-- end -->
@@ -123,9 +123,9 @@ make_carousel {"outline": "# Few things, done well\ntidewell.example", "theme": 
 
 - `shape`: {bounds:make_carousel.shape}. `theme`: whenever the user says light or dark.
 - `color`, `ground`, `ink`, `logo`, `font`: only when the user asks, as the brand kit has them.
-- `sign`: a handle or an address for the foot of every slide, at most {fact:easycarouselkit.sign_letters} letters. "none" takes away that of an earlier carousel, but no handle in the outline's own words.
+- `sign`: a handle or an address for the foot of every slide, at most {fact:easycarouselkit.sign_letters} letters; no brand's name stands beside the logo then. "none" takes away that of an earlier carousel, but no handle in the outline's own words.
 - `lang`: give it whenever you know it.
-- `pdf`: `pictures` gives a PDF of pictures of the slides, for a font whose license lets no file carry it.
+- `pdf`: `pictures` makes its pages pictures, for a font whose license lets no file carry it.
 <!-- local -->
 - `out_dir`: a new or an empty folder. A run never writes into one that holds anything, so no carousel is ever replaced; without it each run takes the next free name.
 <!-- end -->

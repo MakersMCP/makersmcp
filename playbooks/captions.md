@@ -38,7 +38,14 @@ order: 74
 - The color: the brand kit of `make_brand_kit`, given to `caption_video` as `brand`, lights the spoken word in its button, link or logo color.
 <!-- end -->
 <!-- with reframekit -->
-- A video going to several places in other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts together, whose margins `check_place_limits` holds every 9:16 place to.
+- A video for places of other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to the same margins.
+- A clip cut out by `from` and `to` begins at 0, so words timed on the whole video, a demo's steps.json too, do not fit it.
+<!-- local -->
+  Write that part's words into an SRT, each time less the second of `from`.
+<!-- end -->
+<!-- hosted -->
+  Ask the user for that part's words alone, timed from its beginning, by link.
+<!-- end -->
 <!-- end -->
 
 ## Steps
@@ -116,7 +123,7 @@ Only ads have published margins, and apps move their buttons, so tell the user t
 - `video`: for `caption_video` the video to caption, and for `make_subtitles` the video read for its size and length.
 <!-- local -->
 - `libass`, for `caption_video`: ffmpeg's libass draws the captions where Chrome cannot start, as in a container without its sandbox; it needs an ffmpeg built with libass and draws no color emoji. To draw letters from `fonts` whose files are WOFF2, as a font kit's mostly are, it needs an ffmpeg whose FreeType reads WOFF2, which a static build of BtbN's FFmpeg-Builds does not.
-- `out_dir`: easycaptionkit-<video's name> next to the video for `caption_video`. A run replaces the files an earlier run wrote there and leaves anything else.
+- `out_dir`: a run replaces the files an earlier run wrote there and leaves anything else.
 <!-- end -->
 <!-- local -->
 - `wait_seconds`: a one minute video takes about half a minute; a long one several minutes.

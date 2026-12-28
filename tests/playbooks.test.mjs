@@ -4024,7 +4024,7 @@ test('hosted with only the longest wait given, as MakersMCP-Server gives its lim
   assert.equal(bounds.places.tiktok.seconds, 180);
   // The shops' files by reframekit's own table: one without a size of its own takes the video's shape, or the nearest it has, and a
   // file is cut where its place refuses a longer one, or from `cut` seconds on (trimFor in its render.js).
-  const { PLACES: kitPlaces, SHOPS, sized } = createRequire(path.join(resolveKit(loadKitDefinitions().find(kit => kit.kit === 'reframekit')).dir, 'package.json'))('./skills/reframekit/scripts/lib/places.js');
+  const { PLACES: kitPlaces, SHOPS, SOCIAL, sized } = createRequire(path.join(resolveKit(loadKitDefinitions().find(kit => kit.kit === 'reframekit')).dir, 'package.json'))('./skills/reframekit/scripts/lib/places.js');
   const shopFiles = (picture, seconds) => new Set(SHOPS.map(name => {
     const { width, height, limits: { seconds: most } } = sized(kitPlaces[name], picture);
     return `${width}x${height} ${most.max && (most.hard || seconds > most.cut) ? Math.min(seconds, most.max) : seconds}`;
@@ -4032,7 +4032,16 @@ test('hosted with only the longest wait given, as MakersMCP-Server gives its lim
   const shapes = [[1920, 1080], [1080, 1920], [1080, 1080], [1080, 1350], [2560, 1080], [1440, 1080], [600, 1300]].map(([width, height]) => ({ width, height }));
   const counts = shapes.flatMap(picture => [8, 14, 30, 60, 90, 239, 300, 600].map(seconds => shopFiles(picture, seconds)));
   assert.equal(SHOPS.length, 7);
-  assert.ok(reframe.includes(`Without \`for\` there are ${COUNT_WORDS[files(140)]} files for a video up to 140 seconds long, ${COUNT_WORDS[files(180)]} up to 3 minutes and ${COUNT_WORDS[files(181)]} past that, since places of one size and length share a file; the seven shops make ${COUNT_WORDS[Math.min(...counts)]} to ${COUNT_WORDS[Math.max(...counts)]} up to 10 minutes.`));
+  assert.ok(reframe.includes(`Without \`for\` there are ${COUNT_WORDS[files(140)]} files for a video up to 140 seconds long, ${COUNT_WORDS[files(180)]} up to 3 minutes and ${COUNT_WORDS[files(181)]} past that, since places of one size and length share a file, and one more for an upright video of another shape than 9:16 or 4:5, as a phone's screen recording is; the seven shops make ${COUNT_WORDS[Math.min(...counts)]} to ${COUNT_WORDS[Math.max(...counts)]} up to 10 minutes.`));
+  // X and LinkedIn keep an upright or a square video's shape, so one that no other place has takes a file of its own.
+  const socialFiles = (picture, seconds) => new Set(SOCIAL.map(name => {
+    const { width, height, limits: { seconds: most = {} } } = sized(kitPlaces[name], picture);
+    return `${width}x${height} ${most.max && (most.hard || seconds > most.cut) ? Math.min(seconds, most.max) : seconds}`;
+  })).size;
+  for (const seconds of [30, 140, 141, 180, 181, 600]) {
+    for (const [width, height] of [[1920, 1080], [1080, 1920], [1080, 1350], [1080, 1080]]) assert.equal(socialFiles({ width, height }, seconds), files(seconds), `${width}x${height}, ${seconds} s`);
+    for (const [width, height] of [[1170, 2532], [540, 1170], [1080, 1440]]) assert.equal(socialFiles({ width, height }, seconds), files(seconds) + 1, `${width}x${height}, ${seconds} s`);
+  }
   // TikTok Shop is the one place whose file limit a minute of video passes at the kit's usual quality.
   assert.equal(Math.min(...Object.values(kitPlaces).map(place => place.limits?.bytes?.max ?? Infinity)), kitPlaces['tiktok-shop'].limits.bytes.max);
   assert.match(reframe, /The file for tiktok-shop takes about half as long again as another, as it is encoded again to fit 5 MB, and so does ebay's of a long video with grain, to fit 150 MB\./);
@@ -7199,7 +7208,7 @@ test('the carousel topic says how a slide deck goes in, and which refusal means 
     for (const options of BOTH_SIDES) {
       const topic = await readTopics(options, ['carousel']);
       const [deckLine] = topic.match(/^- A slide deck in Markdown .*$/m) ?? assert.fail(topic);
-      for (const words of ['parted by `---`', 'a footer goes in `sign`', 'a list beside a picture becomes two slides', 'Without `---` two `## ` are a comparison.']) assert.ok(deckLine.includes(words), words);
+      for (const words of ['parted by `---`', 'give its footer as `sign`', 'make two slides of a list beside a picture, as the kit refuses it', 'Without `---` two `## ` are a comparison.']) assert.ok(deckLine.includes(words), words);
       const [refused] = topic.match(/^- Refused are .*$/m) ?? assert.fail(topic);
       for (const [word, source] of [['links', '# A\n[a](b)'], ['tables', '# A\n| a | b |\n|---|---|\n| 1 | 2 |'], ['blocks of code', '# A\n```\nx\n```'], ['`###`', '# A\n### x'], ['other HTML', '# A\n<b>x</b>']]) {
         assert.ok(refused.includes(word) && faults(source).length > 0, word);
