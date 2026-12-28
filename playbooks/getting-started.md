@@ -24,7 +24,10 @@ No tool here fits a track now: `analyze_music` only reads one, so its FIT.md lin
 <!-- end -->
 <!-- end -->
 
-Asked what can be made, answer from this list, start no job and ask which the user wants. No tool here makes an image, a video, a voice or music from a prompt, transcribes speech, uploads or posts: for these say so, and offer what they do.
+Asked what can be made, answer from this list, start no job and ask which the user wants. No tool here makes an image, a video, a voice or music from a prompt, joins clips, transcribes speech, uploads or posts: for these say so, and offer what they do.
+<!-- with check_video -->
+To see what a video holds, call `check_video`: its `sheet.png` has a frame of each shot, with its second.
+<!-- end -->
 
 Before a first job, ask in one question for what it needs and the request leaves out, like the site's address. Before a job of more than one step, read its topic with `makersmcp_playbook`.
 <!-- with make_launch_film, plan_launch_film -->

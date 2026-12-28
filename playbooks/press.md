@@ -231,16 +231,17 @@ make_press_kit {"press": "# Lanternfish One\n\nA bicycle light that opens with o
 
 ## When something goes wrong
 
-Nothing is made while one stands. All faults of the words come in one answer, each with its line in the text of `press`: mend them all, then call again. `check:` before a message is `url`.
+Nothing is made while one stands. All faults of the words come in one answer, each with its line in `press`: mend them all, call again. `check:` before a message is `url`.
 
 - "is no part the kit knows": write the English name before the heading, as the message says.
 - "the value of <label> says nothing": a value such as "TBA". Leave the line out.
 - "has no name; ask who said it or leave it out": a quote with nobody behind it.
 - "is not beside", "is neither beside": a picture's name is wrong, or `files` lacks it.
-- "is a HEIC photo", "is cut short or broken": ask for the file the message describes.
+- "is a HEIC photo", "is cut short or broken": ask for the file it says.
+- "leaves the page; write it with a space in it": ask how to part that long word.
 - "cannot be told for sure": give `lang`.
 - "the call has no embargo", "the call has none", "this call has no embargo": the words name an embargo, or an earlier kit waits for one. Give `embargo`, or ask whether it was lifted.
-- "takes too long to draw here", "which no browser draws": ask for the picture saved anew, a drawing simpler or as a PNG.
+- "takes too long to draw here", "which no browser draws": ask for it saved anew, or as a PNG.
 - "has no font file a page can have": leave `fonts` out.
 - "the zone is missing", "is no zone by the name of a place": ask for the place, never choose it.
 <!-- local -->
@@ -251,4 +252,4 @@ Nothing is made while one stands. All faults of the words come in one answer, ea
 - "Look in a browser whether the address is right": the page answered with an error.
 - "Some sites turn programs away": the page may be fine. Check it by hand, as the section on a page that is online says.
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
-- "nobody outside can open", or a last line naming MAKERSMCP_REFUSE_ADDRESSES: ask for the address the public has, or check the page by hand too.
+- "nobody outside can open", or a last line naming MAKERSMCP_REFUSE_ADDRESSES: ask for the public address, or check the page by hand.
