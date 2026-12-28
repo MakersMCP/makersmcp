@@ -15,7 +15,7 @@ order: 72
 ## Decide first
 
 - The video: a finished video in any common format. Nothing here joins parts, adds a title or changes its sound but for its loudness.
-- A clip out of a longer video, like 12:30 to 13:15 of a talk: give its times as `from` and `to`. Without a time from the user, ask: nothing here hears what is said. For something seen in a video of many shots, the sheet of a plan gives each shot's seconds. Three clips are three calls.
+- A clip out of a longer video, like 12:30 to 13:15 of a talk: give its times as `from` and `to`. Nothing here hears speech: ask for them, or read them in a transcript. For something seen in a video of many shots, the sheet of a plan gives each shot's seconds. Three clips are three calls.
 - The places, as `for`, from the table below. When the user names none, make all in the table and say which.
 <!-- hosted -->
 - The video's size here: at most as many pixels as 3840x2160 has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in `for` at most as many as 2560x1440 has. A larger video, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy first.
