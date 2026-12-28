@@ -15749,7 +15749,7 @@ test('a call that gives an argument by the name a kit gives it, as max-chars, no
         );
         assert.equal(
           await said('caption_video', { video: 'https://acme.com/v.mp4', words: 'https://acme.com/w.srt', out: 'x' }),
-          'MCP error -32602: Input validation error: Invalid arguments for tool caption_video: Unknown argument `out`. This tool takes `video`, `words`, `style`, `for`, `position`, `brand`, `fonts`, `font`, `highlight`, `lines`, `max_chars`, `size`, `box`, `wait_seconds`. Nothing was started. Each job here saves in a folder of its own, so no tool here takes `out_dir`.',
+          'MCP error -32602: Input validation error: Invalid arguments for tool caption_video: Unknown argument `out`. This tool takes `video`, `words`, `words_from`, `style`, `for`, `position`, `brand`, `fonts`, `font`, `highlight`, `lines`, `max_chars`, `size`, `box`, `wait_seconds`. Nothing was started. Each job here saves in a folder of its own, so no tool here takes `out_dir`.',
         );
       }
       // Every flag of every kit tool whose name is not its argument's, as the tool lists it here: the refusal names that argument.
