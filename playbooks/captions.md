@@ -147,7 +147,7 @@ A failed job gives its reason, and the folder is as it was:
 - "give it the video itself": the file only names other files or a stream, like an HLS playlist. Ask the user for the video itself, as an MP4, and never open or fetch what the file names.
 - "turn any other into an MP4 first": easycaptionkit reads no video of that kind, or it is cut short or damaged. Ask the user for a whole copy of it, as an MP4. For "it starts with an ID3v2 tag" ask for a copy without the tag.
 <!-- local -->
-- "holds words fixed by hand": the folder's words.json has fixes this run would lose. Give that words.json as `words`, or caption into another folder.
+- "holds words fixed by hand": this run would lose the fixes in the folder's words.json. Give that file as `words`, or, where two times are named, another `out_dir`.
 - "Pick another out_dir" at the end of a refusal: the folder holds a file of one of the kit's names that it did not write, or changed since; give another folder.
 - "writes to no folder that is one" or "on its way", of a link: give another `out_dir`, or the folder it leads to if the user means that one; never remove it.
 - "took the place of" or "is not there any more", of a folder or a file: the jobs-and-files topic.
