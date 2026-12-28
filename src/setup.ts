@@ -96,7 +96,7 @@ const FFPROBE_READ: Record<string, string[]> = {
  * besides their own rule, the address they are given included, and stop before any work that
  * opens an address while it does not parse. check_setup shows it while it is set.
  */
-const REFUSE_SETTING = 'MAKERSMCP_REFUSE_ADDRESSES';
+export const REFUSE_SETTING = 'MAKERSMCP_REFUSE_ADDRESSES';
 /**
  * The kits that read it, each with the file beside its script that reads it and the function there
  * that says why a value does not parse: easyscreenshotkit's refusalsProblem() gives the words or "",
@@ -125,22 +125,36 @@ function holds(entry: string, address: string): boolean {
   }
 }
 
+/** The entries of a value of MAKERSMCP_REFUSE_ADDRESSES, as its user wrote them. */
+const refusedEntries = (value: string): string[] => value.split(',').map(entry => entry.trim()).filter(entry => entry !== '');
+
+/** Whether a list of refused addresses holds 127.0.0.1, so it is there to keep the kits off this computer. */
+const refusesThisComputer = (entries: readonly string[]): boolean => entries.some(entry => holds(entry, '127.0.0.1'));
+
 /**
- * MAKERSMCP_REFUSE_ADDRESSES as the kits get it: a list that refuses 127.0.0.1 or ::1 is one to keep them off this computer, so each
- * other address the computer has goes with it, as a public one, which IPv6 gives most computers, reaches the same programs. They are
- * read with each job, as they change with the network and, by IPv6, from day to day. Away from the address a kit is given, it
- * refuses them by its own rule.
+ * MAKERSMCP_REFUSE_ADDRESSES as the kits get it: a list that refuses 127.0.0.1 is one to keep them off this computer, so every other
+ * address the computer has goes with it: the rest of 127.0.0.0/8, ::1 and those it has on its networks, as a public one, which IPv6
+ * gives most computers, reaches the same programs. They are read with each job, as they change with the network and, by IPv6, from
+ * day to day. A list that names ::1 and not 127.0.0.1, as one its user took 127.0.0.0/8 out of to have their own site opened, goes
+ * as it is. Away from the address a kit is given, it refuses them all by its own rule.
  */
 export function withOwnAddresses(value: string): string {
-  const entries = value.split(',').map(entry => entry.trim()).filter(entry => entry !== '');
-  if (!entries.some(entry => holds(entry, '127.0.0.1') || holds(entry, '::1'))) return value;
-  let own: string[] = [];
+  const entries = refusedEntries(value);
+  if (!refusesThisComputer(entries)) return value;
+  // An address or a range goes in unless one entry holds it from end to end.
+  const add = (range: string, ...ends: string[]) => {
+    if (!entries.some(entry => ends.every(end => holds(entry, end)))) entries.push(range);
+  };
+  add('127.0.0.0/8', '127.0.0.0', '127.255.255.255');
+  add('::1', '::1');
   try {
-    own = Object.values(os.networkInterfaces()).flatMap(found => (found ?? []).map(({ address }) => address)).filter(address => isIP(address) !== 0 && !address.includes('%'));
+    for (const { address } of Object.values(os.networkInterfaces()).flatMap(found => found ?? [])) {
+      if (isIP(address) !== 0 && !address.includes('%')) add(address, address);
+    }
   } catch {
     // A system that does not let a program read them, as Android does not.
   }
-  return [...entries, ...new Set(own.filter(address => !entries.some(entry => holds(entry, address))))].join(',');
+  return entries.join(',');
 }
 
 /** The addresses of a long MAKERSMCP_REFUSE_ADDRESSES that check_setup writes out, before the count of the rest. */
@@ -253,8 +267,11 @@ export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = P
   const out: Env = { ...env };
   // The sites' passwords stay with makersmcp, which gives a kit the one of the site it opens (logins.ts): neither a kit nor a browser
   // or an ffmpeg it starts gets the setting.
-  delete out[LOGIN_SETTING];
-  if (out[REFUSE_SETTING]) out[REFUSE_SETTING] = withOwnAddresses(out[REFUSE_SETTING]);
+  // Windows takes a variable by its name in any letter case, so every spelling of the two counts.
+  for (const [name, value] of Object.entries(out)) {
+    if (name.toUpperCase() === LOGIN_SETTING) delete out[name];
+    if (name.toUpperCase() === REFUSE_SETTING && value) out[name] = withOwnAddresses(value);
+  }
   const give = (names: string[], set: string | undefined, found: string | undefined) => {
     for (const name of names) {
       const own = programOf(out[name], env, cwd);
@@ -480,7 +497,7 @@ function refusalReaders(kits: Array<InstalledKit | MissingKit>): Array<{ kit: st
  * writes a path: a client's settings and a project's MCP config give the value, not a call.
  */
 function refusalsLine(value: string | undefined, kits: Array<InstalledKit | MissingKit>): string | undefined {
-  const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
+  const entries = refusedEntries(value ?? '');
   if (!entries.length) return undefined;
   const readers = refusalReaders(kits);
   if (!readers.length) {
@@ -493,7 +510,8 @@ function refusalsLine(value: string | undefined, kits: Array<InstalledKit | Miss
   const problem = readers[0]!.problem(value!);
   if (problem) return `${shownPath(problem)} Until then, ${names} ${one ? 'stops' : 'stop'} on it before any work that opens an address.`;
   const more = entries.length > REFUSE_SHOWN ? ` and ${entries.length - REFUSE_SHOWN} more` : '';
-  return `${REFUSE_SETTING}: ${shownPath(entries.slice(0, REFUSE_SHOWN).join(','))}${more}. ${names} ${one ? 'refuses' : 'refuse'} these addresses besides ${one ? 'its' : 'their'} own rule, the address ${one ? 'it is' : 'they are'} given included.`;
+  const own = refusesThisComputer(entries) ? ', and with it every other address of this computer' : '';
+  return `${REFUSE_SETTING}: ${shownPath(entries.slice(0, REFUSE_SHOWN).join(','))}${more}${own}. ${names} ${one ? 'refuses' : 'refuse'} these addresses besides ${one ? 'its' : 'their'} own rule, the address ${one ? 'it is' : 'they are'} given included.`;
 }
 
 /**

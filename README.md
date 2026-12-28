@@ -137,11 +137,11 @@ mcp_servers:
 
 The first start downloads the kits, which on a slow line takes longer than Hermes waits by itself.
 
-Added as a plugin, makersmcp starts by this repository's `mcp.json`, which [keeps it to one folder and the public web](#keep-it-to-one-folder-and-the-public-web). An entry of your own named `makersmcp`, like the one above, goes before the plugin's, so its `env` is where you choose another folder or let the kits open a site you run yourself. Write a site's sign-in into `~/.hermes/.env` as `MAKERSMCP_SITE_LOGIN`, or into the plugin's settings: the plugin hands it to makersmcp, and your own entry does with `MAKERSMCP_SITE_LOGIN: "${MAKERSMCP_SITE_LOGIN}"` in its `env`.
+Added as a plugin, makersmcp starts by this repository's `mcp.json`, which [keeps it to one folder and the public web](#keep-it-to-one-folder-and-the-public-web). An entry of your own named `makersmcp`, like the one above, goes before the plugin's, so its `env` is where you choose another folder or let the kits open a site you run yourself. It starts without the plugin's limits: copy the `env` of that section into it whole, and change only what you need. Write a site's sign-in into `~/.hermes/.env` as `MAKERSMCP_SITE_LOGIN`, or into the plugin's settings: the plugin hands it to makersmcp, and your own entry does with `MAKERSMCP_SITE_LOGIN: "${MAKERSMCP_SITE_LOGIN}"` in its `env`.
 
 ### Other clients
 
-Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.6.0`. One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`. It also [keeps makersmcp to that folder and the public web](#keep-it-to-one-folder-and-the-public-web); to have it read files elsewhere or open a site you run yourself, add makersmcp by an entry of your own instead.
+Any MCP client that runs stdio servers can start it with `npx -y makersmcp@0.6.0`. One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`. It also [keeps makersmcp to that folder and the public web](#keep-it-to-one-folder-and-the-public-web). To have it read files elsewhere, open a site you run yourself or sign in to one that asks for a password, add makersmcp by an entry of your own instead. Such an entry starts without these limits, so copy that section's `env` into it whole and change only what you need.
 
 ### Run it from source
 
@@ -178,7 +178,7 @@ A long job, like rendering a film, keeps going after the tool returns. The tool 
 
 ## Keep it to one folder and the public web
 
-On your own machine makersmcp reads any file your agent gives it and opens any site your agent names, one you run yourself at `http://127.0.0.1:3000` too, as a coding agent needs both. These settings in the server's `env` narrow that, and the plugin's `mcp.json` sets all three:
+On your own machine makersmcp reads any file your agent gives it and opens any site your agent names, one you run yourself at `http://127.0.0.1:3000` too, as a coding agent needs both. These settings in the server's `env` narrow that:
 
 ```json
 "env": {
@@ -188,9 +188,11 @@ On your own machine makersmcp reads any file your agent gives it and opens any s
 }
 ```
 
-With `MAKERSMCP_CONFINE` on, every file a tool is given, every file such a file names and every folder a tool saves in has to be in the folder of `MAKERSMCP_OUT`, with links followed to where they lead. The files a film's plan or a brand kit names have to be in its own folder there. Any other path is refused, so your agent copies a file there first, or you choose another folder.
+This repository's `mcp.json`, by which Hermes and other clients of the Agent Plugins format start makersmcp as a plugin, sets all three. The Claude Code and Codex plugins set none: to narrow makersmcp there, add it by an entry of your own with them.
 
-With these addresses refused, no kit opens a site on your own computer, by any address it has, or at a private address of your network, however the address is written and whatever name leads to it. To let the kits open a site you run on this computer, take `127.0.0.0/8` out of the list; for one on your network, take out the range it is in.
+With `MAKERSMCP_CONFINE` on, every file a tool is given, every file such a file names and every folder a tool saves in has to be in the folder of `MAKERSMCP_OUT`, with links followed to where they lead. The files a film's plan or a brand kit names have to be in its own folder there. Any other path is refused, so put a file there first, or choose another folder.
+
+With these addresses refused, no kit opens a site on your own computer, by any address it has, or at a private address of your network, however the address is written and whatever name leads to it. To let the kits open a site you run on this computer, take both `127.0.0.0/8` and `::1/128` out of the list; for one on your network, take out the range it is in.
 
 Never give your agent a password. For a site that asks for a user name and a password before it shows a page, as a staging site does, write both into `MAKERSMCP_SITE_LOGIN`, like `https://name:password@staging.acme.com`, and give your agent the address without them. makersmcp hands them to the kit that opens that site, and to no other site, and they stand in no result, no saved file and no command line.
 
@@ -211,8 +213,8 @@ These are for makersmcp on your own machine.
 | `--out <dir>` | `MAKERSMCP_OUT` | where the folders go, made with the first job; `~` is your home folder |
 | `--confine` | `MAKERSMCP_CONFINE` | `on` reads files in the folder of `--out` and saves them there, and refuses every path outside it; left out or `off`, a tool takes any file or folder |
 | `--kit-path <kit>=<dir>` | `MAKERSMCP_KIT_PATHS` | runs a kit's checkout instead of the package that comes with makersmcp; `~` is your home folder |
-| | `MAKERSMCP_REFUSE_ADDRESSES` | IP addresses and CIDR ranges, separated by commas, like `192.0.2.7,198.51.100.0/24`, that easybrandkit, easyfontkit, easypresskit, easyscreenshotkit and launch-film each refuse, the address given included, besides their own rule, which away from the address given opens only ports 80 and 443 of the public internet; a value that does not parse, or a range that holds every IPv4 address in an IPv6 form, like `2002::/16`, stops them before any work that opens an address, and `--check` shows the addresses or why it does not parse. A list that holds `127.0.0.1` or `::1` refuses every other address of this computer too |
-| | `MAKERSMCP_SITE_LOGIN` | the address of a site that asks for a user name and a password, with both in it, like `https://name:password@staging.acme.com`, and more than one with spaces between them; easybrandkit, easyfontkit, easyscreenshotkit and launch-film open an address of the same scheme, host and port with them when a call gives it without. A character of either that an address does not take is written as its % escape. `--check` names the sites alone, and a value that does not parse stops every call that opens an address with one of those kits |
+| | `MAKERSMCP_REFUSE_ADDRESSES` | IP addresses and CIDR ranges, separated by commas, like `192.0.2.7,198.51.100.0/24`, that easybrandkit, easyfontkit, easypresskit, easyscreenshotkit and launch-film each refuse, the address given included, besides their own rule, which away from the address given opens only ports 80 and 443 of the public internet; a value that does not parse, or a range that holds every IPv4 address in an IPv6 form, like `2002::/16`, stops them before any work that opens an address, and `--check` shows the addresses or why it does not parse. A list that holds `127.0.0.1` refuses every other address of this computer too |
+| | `MAKERSMCP_SITE_LOGIN` | the address of a site that asks for a user name and a password, with both in it, like `https://name:password@staging.acme.com`, and more than one with spaces between them; easybrandkit, easyfontkit, easyscreenshotkit and launch-film open an address of the same scheme, host and port with them when a call gives it without. In both, any character but a letter, a digit, `.`, `_`, `-` and `~` is written as its % escape, like `%40` for @. `--check` names the sites alone, and a value that does not parse stops every call that opens an address with one of those kits |
 | `--no-pictures` | `MAKERSMCP_PICTURES` | `off` answers in words alone, without the small copies of a job's pictures, and `on` sends them to every app; left out, every app gets them but Cline and ChatGPT, whose models are not known to see them. The flag wins |
 | `--check` | | prints the kits, the Chrome and the ffmpeg found for them (and ffprobe while a kit that reads videos with it is on), the folder, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while they are set, and exits |
 

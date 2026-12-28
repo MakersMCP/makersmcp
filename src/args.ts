@@ -111,7 +111,7 @@ export interface CommandContext {
   installed: Map<string, InstalledKit>;
   /**
    * Refuse every file and folder outside baseDir: true for a service that brings a job's inputs into it, 'user' for makersmcp on
-   * somebody's own machine, kept to its folder by its settings, whose refusals say how the call goes on (KEPT_TO_FOLDER).
+   * somebody's own machine, kept to its folder by its settings, whose refusals say how the call goes on (outsideKept).
    */
   confine?: boolean | 'user';
   /**
@@ -1343,10 +1343,16 @@ function outsideBase(name: string, shown: string, baseDir: string): string {
 }
 
 /**
- * What the refusal of a path outside baseDir goes on with where makersmcp's own settings keep it to that folder (confine 'user'):
- * which setting does, and the two ways on. A service's says no more than the reason, as it brings each file itself.
+ * The refusal of `file`, a path outside baseDir, where makersmcp's own settings keep it to that folder (confine 'user'): that a link
+ * leads out where the path as it reads lies in baseDir, which setting keeps it there, and the ways on. A file is the user's to bring
+ * in, as the limit is theirs, so no words tell the assistant to copy one past it. A service's refusal says no more than the reason
+ * (outsideBase), as it brings each file itself.
  */
-const KEPT_TO_FOLDER = ' and saves in while MAKERSMCP_CONFINE is on: copy a file from elsewhere into it, or ask the user to choose another folder with MAKERSMCP_OUT.';
+function outsideKept(name: string, shown: string, file: string, baseDir: string): string {
+  const where = liesIn(path.resolve(baseDir), file) ? `leads through a link out of ${baseDir}` : `is outside ${baseDir}`;
+  const ways = name === 'out_dir' ? 'give a folder inside it, or leave out_dir out.' : 'ask the user to put the file there, or to choose another folder with MAKERSMCP_OUT.';
+  return `${name}: ${shown} ${where}, the only folder this server reads from and saves in while MAKERSMCP_CONFINE is on: ${ways}`;
+}
 
 /**
  * The two paths by which a look under confine tells a path in baseDir and a folder above it (LinkHold): baseDir as the host gives it,
@@ -1379,6 +1385,15 @@ function linkAt(file: string): boolean | undefined {
     return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
   } catch (error) {
     return opensNothing(error) ? false : undefined;
+  }
+}
+
+/** Whether lstat finds nothing at `file`; false where the system does not say. */
+function nothingIsAt(file: string): boolean {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false;
   }
 }
 
@@ -1424,7 +1439,7 @@ export function buildCommand(
   // Each value of the call is read once, here: every check below and the command read this copy alone (readCall).
   const call = readCall(tool, input);
   const { baseDir, linked } = context;
-  const kept = context.confine === 'user' ? KEPT_TO_FOLDER : '';
+  const outside = (name: string, shown: string, file: string): string => (context.confine === 'user' ? outsideKept(name, shown, file, baseDir) : outsideBase(name, shown, baseDir));
   // baseDir's real path under confine, taken once in the call.
   let realBase: string | undefined;
   const base = () => (realBase ??= realPath(baseDir));
@@ -1432,7 +1447,7 @@ export function buildCommand(
     const full = resolvedPath(baseDir, value, linked);
     const inside = context.confine ? isInside(baseDir, full, base()) : true;
     if (inside === undefined) throw new ArgumentError(unknownWay(name, shownGiven(value), full, baseDir));
-    if (!inside) throw new ArgumentError(outsideBase(name, shownGiven(value), baseDir) + kept);
+    if (!inside) throw new ArgumentError(outside(name, shownGiven(value), full));
     return full;
   };
   // Under confine a file the kit reads that the call does not give itself, one a file it gives names, one in a folder given
@@ -1480,7 +1495,7 @@ export function buildCommand(
       folderWalk.set(folder, (at = real === null ? null : { walk: walked.stop === undefined ? walked.walk : undefined, real }));
     }
     const refused = (inside: boolean | undefined) => new ArgumentError(
-      inside === undefined ? unknownWay(name, shownGivenPath(file, baseDir), file, baseDir) : outsideBase(name, shownGivenPath(file, baseDir), baseDir) + kept,
+      inside === undefined ? unknownWay(name, shownGivenPath(file, baseDir), file, baseDir) : outside(name, shownGivenPath(file, baseDir), file),
     );
     if (at === null) throw refused(undefined);
     link ??= linkAt(file);
@@ -1640,7 +1655,10 @@ export function buildCommand(
     // (BesideFile.regularOnly), is not refused for what it is, as the kit would pass over it.
     const besides = besideFiles(value, stats, param.beside);
     if (besides === undefined) throw new ArgumentError(unreadHowWords(name));
-    for (const { file, onDisk } of besides) {
+    for (const { file, onDisk, above } of besides) {
+      // The folder a person keeps makersmcp to may itself have the name a kit looks one folder up from (BesideFile.folder), as one
+      // named music has: with nothing there the kit reads nothing outside. A service's folder is held whether anything is there or not.
+      if (above && context.confine === 'user' && nothingIsAt(file)) continue;
       held(name, file);
       if (onDisk) refuseNotOnDisk(name, file, baseDir);
       nextTo.push(file);
@@ -1789,6 +1807,11 @@ export function buildCommand(
       const tooLong = nameTooLong(wanted, baseDir);
       if (tooLong) throw new ArgumentError(outTooLongWords(tool, tooLong, instead(tooLong.shorter)));
       folder = wantedDir !== undefined ? resolve('out_dir', wantedDir) : first;
+      // The folders beside the one makersmcp is kept to are outside, and a kit that looks into its folder's neighbours (out.readsBeside)
+      // would read them. A service's jobs take no out_dir.
+      if (tool.out.readsBeside && context.confine === 'user' && wantedDir !== undefined && realPath(folder) === base()) {
+        throw new ArgumentError(`out_dir: ${shownGiven(wantedDir)} is all of ${baseDir}, the folder makersmcp is kept to while MAKERSMCP_CONFINE is on, and ${kitOf(tool, context.installed)} also looks into the folders beside the one it saves in: give a folder inside it, or leave out_dir out.`);
+      }
       if (next) {
         const own = folder;
         folder = freeFolder(own, context.taken);
@@ -2390,24 +2413,25 @@ function namedIn(file: string, param: ParamDefinition, confined = false): Array<
  * The files the kit reads next to `file` by a parameter's `beside` (BesideFile), each a path in the
  * folder `file` is in: those for `place` of the parameter's `reads`, or with no place, those for the
  * file given, each with whether it is to be looked at as a file on a disk (refuseNotOnDisk), which one
- * the kit reads only as a regular file, passing over anything else, is not (BesideFile.regularOnly).
+ * the kit reads only as a regular file, passing over anything else, is not (BesideFile.regularOnly),
+ * and `above` for one a folder up.
  * Only a regular file has them, so a folder given, or a file named that is not there, has none, but for a
  * folder given with the name of an entry's `folder`, as the kit reads that entry for the files in it too:
  * `stats` is what stat gave for `file` (refuseNotOnDisk), undefined when it is not there.
  * Undefined when an `end` runs V8's stack out on the file's name, as makersmcp then cannot tell which
  * file the kit reads next to it, which the caller refuses.
  */
-function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[] | undefined, place?: string): Array<{ file: string; onDisk: boolean }> | undefined {
+function besideFiles(file: string, stats: Stats | undefined, beside: BesideFile[] | undefined, place?: string): Array<{ file: string; onDisk: boolean; above?: boolean }> | undefined {
   const entries = (beside ?? []).filter(entry => entry.of === place);
   const isFile = stats?.isFile() === true;
   if (!entries.length || (!isFile && !stats?.isDirectory())) return [];
   const folder = isFile ? path.dirname(file) : file;
   const own = path.basename(file);
-  const files: Array<{ file: string; onDisk: boolean }> = [];
+  const files: Array<{ file: string; onDisk: boolean; above?: boolean }> = [];
   for (const entry of entries) {
     if (entry.folder !== undefined) {
       // A name one folder up, which the kit reads only next to a folder of this name (BesideFile.folder).
-      if (path.basename(folder) === entry.folder) files.push({ file: path.join(folder, entry.name), onDisk: entry.regularOnly !== true });
+      if (path.basename(folder) === entry.folder) files.push({ file: path.join(folder, entry.name), onDisk: entry.regularOnly !== true, above: true });
       continue;
     }
     if (!isFile) continue;

@@ -3059,7 +3059,7 @@ test('locally, the film tools say a host name needs a dot, so localhost on its o
     assert.ok(byName.make_launch_film.description.includes(`${sentence}.`), byName.make_launch_film.description);
     assert.ok(byName.make_launch_stills.inputSchema.properties.source.description.includes(`${sentence}, and so is an IPv6 address, like [::1].`));
     for (const name of ['make_launch_film', 'plan_launch_film']) {
-      assert.ok(byName[name].inputSchema.properties.url.description.endsWith('and so is a host without a dot, like localhost, or an IPv6 address, like [::1].'), name);
+      assert.ok(byName[name].inputSchema.properties.url.description.includes('and so is a host without a dot, like localhost, or an IPv6 address, like [::1]. The address of a site that asks for a user name and a password goes without them: '), name);
     }
     for (const tool of session.tools) assert.doesNotMatch(JSON.stringify(tool), /so localhost is refused/, tool.name);
   } finally {
@@ -6181,7 +6181,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   // The setting's own last lines say "holds": locally the user fixes the setting in this server's entry, and hosted the service's
   // setting is wrong, so no address the user gives helps.
   assert.ok(knownError('<setting> holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
-  assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server\'s entry.\n'));
+  assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the user\'s own setting refuses that address, and Next says what they can change; with "holds", have the user fix it in this server\'s entry.\n'));
   assert.ok(read.hosted.includes('With "holds", the service\'s own setting is wrong, which only the service can fix: tell the user.\n'));
   assert.ok(read.hosted.includes("- A last line that says the browser was not started, did not answer, ended, refused, closed the check's connection or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
   // A local site whose own page another port fills shows the kit no content every time, as the kit refuses that port: run
@@ -6238,7 +6238,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     says(pwa[side].check_failed, 'and what it lists under "Not checked:" with why: the check did not read those', `check_pwa_screenshots.${side}.check_failed`);
     says(pwa[side].check_failed, 'For faults it lists to fix, take_screenshots with pwa true makes screenshots that meet these rules', `check_pwa_screenshots.${side}.check_failed`);
   }
-  says(demo.next.failed, 'tell the user that this machine never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out, or record that site as url.', 'record_demo_video.next.failed');
+  says(demo.next.failed, 'check one "on a host whose name could not be looked up" with the user, and leave any other visit out, or record that site as url.', 'record_demo_video.next.failed');
   says(demo.hostedNext.failed, 'tell the user that the service never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out.', 'record_demo_video.hostedNext.failed');
   says(demo.hostedNext.failed, 'is not opened as url either: tell the user the service does not open that site.', 'record_demo_video.hostedNext.failed');
   // The report asks for the manifest's own address where the check read a screenshot on another port not, and since 0.2.1 one outside a
@@ -6271,9 +6271,9 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     if (before === undefined) delete process.env.MAKERSMCP_REFUSE_ADDRESSES;
     else process.env.MAKERSMCP_REFUSE_ADDRESSES = before;
   }
-  says(shots.next.failed, 'A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never opens, in any spelling: tell the user.', 'take_screenshots.next.failed');
+  // On the user's own machine the setting is theirs to change, which a result says itself where one stood in the way (tests/kept.test.mjs).
+  for (const { name, next } of [shots, demo, pwa]) assert.doesNotMatch(next.failed.join(' '), /MAKERSMCP_REFUSE_ADDRESSES/, name);
   says(shots.hostedNext.failed, 'A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one the service never opens, in any spelling: tell the user.', 'take_screenshots.hostedNext.failed');
-  says(pwa.next.failed, 'A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never reads, in any spelling: tell the user.', 'check_pwa_screenshots.next.failed');
   says(pwa.hostedNext.failed, 'A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one the service never reads, in any spelling: tell the user.', 'check_pwa_screenshots.hostedNext.failed');
 
   // The topics, on each side: [topic, words, on this machine, hosted].
@@ -6608,7 +6608,7 @@ test('fonts answers each last line and note easyfontkit 0.2.2 gives for an addre
   // The setting's own last lines say "holds": locally the user fixes the setting in this server's entry, and hosted the service's
   // setting is wrong, so no address the user gives helps.
   assert.ok(knownError('<setting> holds <value>, which is neither an IP address nor a range such as 10.0.0.0/8, so nothing was read.', corpus));
-  assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server\'s entry.\n'));
+  assert.ok(read.local.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the user\'s own setting refuses that address, and Next says what they can change; with "holds", have the user fix it in this server\'s entry.\n'));
   assert.ok(read.hosted.includes('- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the server refuses that address for every page; ask the user for the site\'s own public address. With "holds", the service\'s own setting is wrong, which only the service can fix: tell the user.\n'));
   assert.ok(read.hosted.includes("- A last line that says the browser did not start, did not answer, closed the check's connection or could not reach the kit's proxy: run once more, with a longer `timeout_seconds` when the run's time ran out; tell the user if it fails again.\n"));
   // A local site under development whose page takes its fonts from another port, as from Vite's dev server, comes without them.

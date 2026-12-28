@@ -92,7 +92,7 @@ Each error as the result shows it, then the fix.
 - "<url> is on a host whose name could not be looked up": check the address with the user.
 <!-- local -->
 - "answers with an address on the public internet": the kit opens no such name, even as `url`, until a line of the hosts file gives that name the address meant alone: tell the user.
-- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server's entry.
+- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the user's own setting refuses that address, and Next says what they can change; with "holds", have the user fix it in this server's entry.
 - "easyfontkit's proxy": a Chrome policy or the CHROME_PATH program changes the browser; have the user lift it or point CHROME_PATH at the browser itself. With "closed the connection of the check's request", run again; tell the user if it comes again.
 - "could not connect to the proxy", "could not start the proxy", "could not check that the browser's WebRTC" or "network interfaces could not be read": the kit cannot run its checks here; tell the user why.
 <!-- end -->

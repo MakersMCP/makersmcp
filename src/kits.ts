@@ -278,6 +278,12 @@ export interface OutDefinition {
    */
   runFiles?: string[];
   /**
+   * True for a kit that also looks into the folders beside the one it saves in, as easypresskit does for the earlier kits of the same
+   * thing (lib/beside.js): where the user keeps makersmcp to its folder, an out_dir that is all of that folder is refused, as its
+   * neighbours are outside.
+   */
+  readsBeside?: boolean;
+  /**
    * The most bytes of UTF-8 the kit takes in the path of the folder it is handed with `flag`, like 3553, which leaves room for
    * what a run makes there within the 4095 bytes a path may have on Linux. makersmcp hands the folder as a whole path, from
    * out_dir or `name` in baseDir, and refuses a longer one before anything starts. No schema gives it, as the whole path rests on
@@ -1059,6 +1065,9 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     if (tool.out?.runFiles !== undefined && !(Array.isArray(tool.out.runFiles) && tool.out.runFiles.length
       && tool.out.runFiles.every(file => typeof file === 'string' && staysInside(file) && !/[\\/]/.test(file)))) {
       fail(`${tool.name}: out.runFiles names the files a run writes in its folder, like demo.mp4`);
+    }
+    if (tool.out?.readsBeside !== undefined && (typeof tool.out.readsBeside !== 'boolean' || !tool.out.flag)) {
+      fail(`${tool.name}: out.readsBeside is true or false, for a tool whose folder the agent gives with out.flag`);
     }
     if (tool.out?.ownOnly !== undefined && (typeof tool.out.ownOnly !== 'boolean' || !tool.out.flag)) {
       fail(`${tool.name}: out.ownOnly is true or false, for a tool whose folder the agent gives with out.flag`);

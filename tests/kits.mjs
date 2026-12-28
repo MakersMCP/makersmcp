@@ -3054,8 +3054,8 @@ test('a file a parameter\'s beside names next to a file given or named that read
 // file, and both pass over such a refusal as over a file that is not there: so check_video's film and render_launch_film's film
 // mark those files regularOnly, held here to launch-film's code as installed, and launch-film's own readTimeline gives no clips for
 // a film whose timeline is a fifo, at once, where makersmcp refused the call. Of the other kits' beside files only voiceoverfit's two
-// reports and easysfxkit's steps.json are marked so (the test of what the kit files name beside a file holds their code), and the
-// rest stay refused.
+// reports, easysfxkit's steps.json and the fonts.json beside a fonts.css in easycaptionkit are marked so (the test of what the kit
+// files name beside a file holds their code), and the rest stay refused.
 test('launch-film passes over a timeline beside a film and a cues.json beside a track that are no regular file, so makersmcp does not refuse them', { skip: process.platform === 'win32' && 'Windows makes no fifo' }, () => {
   const kit = kits.find(entry => entry.kit === 'launch-film');
   const installed = resolveKit(kit, kitPaths);
@@ -3074,7 +3074,7 @@ test('launch-film passes over a timeline beside a film and a cues.json beside a 
     'check_video.film': [{ end: '\\.[mM][pP]4', name: '.timeline.json', regularOnly: true }],
   });
   const others = kits.filter(entry => entry !== kit).flatMap(entry => entry.tools.flatMap(tool => Object.values(tool.params).flatMap(param => (param.beside ?? []).map(({ name, regularOnly }) => `${entry.kit} ${name} ${regularOnly}`))));
-  assert.deepEqual([...new Set(others)].sort(), ['easysfxkit steps.json true', 'reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit ../cues.json true', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
+  assert.deepEqual([...new Set(others)].sort(), ['easycaptionkit fonts.json true', 'easysfxkit steps.json true', 'reframekit .timeline.json undefined', 'reframekit steps.json undefined', 'voiceoverfit ../cues.json true', 'voiceoverfit .mp4 undefined', 'voiceoverfit clean.json true', 'voiceoverfit cues.json true']);
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-kit-'));
   try {
     const film = path.join(baseDir, 'film.mp4');
@@ -3274,6 +3274,22 @@ test('the files the kit files name beside a file and in a folder given are read 
     assert.deepEqual(tool(name).params.brand.inFolder, ['brand.json', '_brand.yml']);
   }
   assert.deepEqual(tool('check_place_limits').params.target.inFolder, ['formats.json']);
+  // easycaptionkit takes one file of a brand folder, the first of three that is there, and of a font folder its fonts.css. The fonts.json
+  // next to that, or next to a fonts.css given, says how each family is licensed, and one that is no regular file is passed over.
+  const [caption, look] = ['caption.js', 'look.js'].map(file => read('easycaptionkit', `skills/easycaptionkit/scripts/lib/${file}`));
+  for (const [text, line] of [
+    [caption, 'if (role === "brand") return folder ? ["brand.json", "_brand.yml", "brand/brand.json"].map((name) => path.join(given, name)) : [given];'],
+    [caption, 'const css = folder ? path.join(given, "fonts.css") : given;'],
+    [caption, 'return [css, path.join(path.dirname(css), "fonts.json")];'],
+    [look, 'file = ["brand.json", "_brand.yml", "brand/brand.json"].map((name) => path.join(given, name)).find((f) => fs.existsSync(f));'],
+    [look, '  try {\n    kit = JSON.parse(readSmall(path.join(dir, "fonts.json"), "a fonts.json", "the folder easyfontkit made"));\n  } catch {\n    kit = null;\n  }'],
+    [look, '  const odd = notAFile(file);\n  if (odd) throw Object.assign('],
+  ]) assert.ok(text.includes(line), line);
+  for (const name of ['caption_video', 'make_subtitles']) {
+    const { brand, fonts } = tool(name).params;
+    assert.deepEqual([brand.inFolder, brand.beside], [['brand.json', '_brand.yml', 'brand/brand.json'], undefined], name);
+    assert.deepEqual([fonts.inFolder, fonts.beside], [['fonts.css', 'fonts.json'], [{ name: 'fonts.json', regularOnly: true }]], name);
+  }
   // easysfxkit reads the steps.json beside a video where the call gives no moments, only where it is a regular file, and otherwise goes
   // on as if none were there. A call that gives moments reads no other, and no file a list names is opened.
   const place = read('easysfxkit', 'skills/easysfxkit/scripts/lib/place.js');

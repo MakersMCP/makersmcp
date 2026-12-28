@@ -95,6 +95,17 @@ function makeFolder(dir: string): void {
   mkdirSync(dir, { recursive: true });
 }
 
+/** Makes the folder the kits save in (makeFolder). Why it cannot be made is said in makersmcp's own words, never the system's raw ones. */
+function makeBase(baseDir: string): void {
+  try {
+    makeFolder(baseDir);
+  } catch (error) {
+    throw new NotStartedError(
+      `Cannot make ${shownPath(baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
+    );
+  }
+}
+
 /** What a folder reader could not read of what a kit saved: how many entries, and the first, with why, and whether that was the way its links lead (resolved). */
 export interface Unread {
   count: number;
@@ -675,6 +686,10 @@ export class LocalBackend implements KitBackend {
     const length = folderLengthProblem(baseDir);
     if (length) throw new NotStartedError(`Files go to ${shownPath(baseDir)}. ${length}`);
 
+    // Kept to its folder by the user, makersmcp holds each path of the call to it by where the disk says it leads, so the folder is
+    // there first, with each folder above it. A service makes the folder of each job itself.
+    if (this.confine === 'user') makeBase(baseDir);
+
     let command;
     try {
       // A kit the tool runs that cannot run here stops the call in buildCommand, with the reason resolveKit gives (usedKitWords).
@@ -732,15 +747,8 @@ export class LocalBackend implements KitBackend {
     const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.given), baseDir);
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
-    // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet. Why it cannot be made is said in
-    // makersmcp's own words, never the system's raw ones.
-    try {
-      makeFolder(baseDir);
-    } catch (error) {
-      throw new NotStartedError(
-        `Cannot make ${shownPath(baseDir)}, the folder the kits save in: ${cannotMake(error)}. Set --out or MAKERSMCP_OUT to a folder you can write to.`,
-      );
-    }
+    // Every kit runs in baseDir, and on a first run, like ~/makersmcp, it is not there yet.
+    makeBase(baseDir);
 
     const within = this.confine ? baseDir : undefined;
     // What the folder holds before the kit starts, so the job lists only the files it saves or changes.

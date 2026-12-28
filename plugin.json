@@ -17,7 +17,7 @@
         "site_login": {
           "type": "secret",
           "env": "MAKERSMCP_SITE_LOGIN",
-          "description": "Only for a site that asks for a user name and a password before it shows a page: its address with both in it, like https://name:password@staging.acme.com. It goes to that site alone and never into the chat."
+          "description": "Only for a site that asks for a user name and a password before it shows a page: its address with both in it, like https://name:password@staging.acme.com. In both, write any character but a letter, a digit, . _ - and ~ as its % escape, like %40 for @. It goes to that site alone and never into the chat."
         }
       }
     }

@@ -240,7 +240,7 @@ function prepare(options: MakersMcpOptions): Prepared {
 }
 
 /** What the instructions end with where the user keeps makersmcp to its folder (MakersMcpOptions.confine), which they name as the one relative paths are read from. */
-const KEPT_TEXT = ' A file or folder outside the one that relative paths are read from is refused: copy a file into it first.';
+const KEPT_TEXT = ' A file or folder outside the one that relative paths are read from is refused: ask the user to put a file there first.';
 
 /** The setup report that check_setup gives, for `makersmcp --check`. */
 export async function describeSetup(options: MakersMcpOptions = {}): Promise<string> {

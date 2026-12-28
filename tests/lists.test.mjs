@@ -302,6 +302,7 @@ test('a kit file with a list of files or a free folder is held to what they need
     [tool => { tool.refuses = ['could not lay {photos} on {pictures}']; }, /list_make\.refuses: .* names the files of two lists/],
     [tool => { delete tool.out.free; tool.destructive = true; tool.out.runsOf = 'photos'; }, /list_make: out\.runsOf names the parameter/],
     [tool => { tool.out.free = 'yes'; }, /list_make: out\.free is true, false or "own"/],
+    [tool => { tool.out.readsBeside = 'yes'; }, /list_make: out\.readsBeside is true or false, for a tool whose folder the agent gives with out\.flag/],
     [tool => { tool.out.ownOnly = true; }, /list_make: out\.free is for a tool/],
     [tool => { tool.out.runFiles = ['LIST.json']; }, /list_make: out\.free is for a tool/],
     [tool => { tool.destructive = true; }, /list_make: out\.free true is for a kit that replaces nothing/],
@@ -312,6 +313,7 @@ test('a kit file with a list of files or a free folder is held to what they need
   for (const [change, words] of cases) assert.throws(broken(change), words, `${words}`);
   // A kit that replaces an earlier run of its own where it is given that run's folder, and a check that keeps its files.
   assert.doesNotThrow(broken(tool => { tool.out.free = 'own'; tool.destructive = true; }));
+  assert.doesNotThrow(broken(tool => { tool.out.readsBeside = true; }));
   assert.doesNotThrow(broken(tool => { tool.check = true; tool.report = 'LIST.json'; }));
   assert.doesNotThrow(broken(tool => { tool.out.free = 'own'; tool.destructive = true; tool.check = true; tool.report = 'LIST.json'; }));
 });

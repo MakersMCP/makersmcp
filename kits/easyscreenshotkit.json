@@ -69,7 +69,6 @@
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
           "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
           "A url refused as \"on a host whose name answers with an address on the public internet\" is not opened whatever its other answer: tell the user, and take it only once the machine answers that name with the address meant alone.",
-          "A url at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never opens, in any spelling: tell the user.",
           "A url refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a run with that address as url, made only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
           "The kit names an address a site led to by its first 200 characters, so before you give one that long as url, ask the user for it whole.",
           "Unless its reason says otherwise, a run that fails leaves {folder} as it was, earlier screenshots there too."
@@ -135,7 +134,7 @@
         "failed": [
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
           "A step that failed is named with its number: check its target against the page, write words as text=<words>, or wait for it first.",
-          "A step or url refused as \"Could not open <url>: it is <reason>.\" names an address the kit does not open: check one \"on a host whose name could not be looked up\" with the user, tell the user that this machine never opens an address MAKERSMCP_REFUSE_ADDRESSES refuses, and leave any other visit out, or record that site as url.",
+          "A step or url refused as \"Could not open <url>: it is <reason>.\" names an address the kit does not open: check one \"on a host whose name could not be looked up\" with the user, and leave any other visit out, or record that site as url.",
           "One refused as \"on a host whose name answers with an address on the public internet\" is not opened as url either, whatever its other answer: tell the user, and record it only once the machine answers that name with the address meant alone.",
           "A url \"was asked for but not taken\" with its reason, and \"No demo was recorded.\": tell the user why, as for one that \"moved on to <address> once it had loaded\", whose page sends its visitors to an address that does not answer.",
           "A url refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names, as its www name or its https, or another site or program of the user's machine or network, as a sign-in server on another port: tell the user where it leads, and offer a demo with that address as url, recorded only once the user says it is the same site; a sign-in page there means the site's screens are behind a login, which the kit does not reach.",
@@ -189,7 +188,6 @@
           "makersmcp_playbook {topic} lists this tool's errors and their fixes.",
           "With \"does not use the proxy\", check the address with the user; when it is right and the machine reaches the web only through that proxy, tell the user the kit needs direct access to the web.",
           "A manifest or site refused as \"on a host whose name answers with an address on the public internet\" is not read whatever its other answer: tell the user, and check it only once the machine answers that name with the address meant alone.",
-          "A manifest or site at an address MAKERSMCP_REFUSE_ADDRESSES refuses is one this machine never reads, in any spelling: tell the user.",
           "A site or manifest refused with \"it leads to <address>, which is\" and a reason ending \"and not on the host and port given\" sends its visitors on to that address, which can be the same site at another of its names or another site or program of the user's machine or network: tell the user where it leads, and offer a check of that address, made only once the user says it is the same site.",
           "The check names an address a site led to by its first 200 characters, so before you give one that long as manifest, ask the user for it whole."
         ]

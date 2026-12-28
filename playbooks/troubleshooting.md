@@ -86,7 +86,7 @@ Read the result first: its first line says what happened, and the text under it 
 <!-- local -->
 - A site that shows a bot check, a cookie wall or a login page instead of itself: a kit stops with "<address> answered with a bot check (<title>) instead of its page, so <what was not made>", or saves what the page showed. Tell the user, and ask for the logo, the colors or the screens. Never guess a brand.
 <!-- with easybrandkit, easyfontkit, easyscreenshotkit, make_launch_film, plan_launch_film -->
-- "401" or net::ERR_INVALID_AUTH_CREDENTIALS: the site asks for a user name and a password. Never ask for them or write them into a call: the user puts the address with both, like https://name:password@staging.acme.com, into MAKERSMCP_SITE_LOGIN in this server's entry. Then give it without them.
+- "401" or net::ERR_INVALID_AUTH_CREDENTIALS: the site asks for a user name and a password. Never ask for them or write them into a call: the user puts the address with both, like https://name:password@staging.acme.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again. Then give it without them, as check_setup lists it.
 <!-- end -->
 <!-- end -->
 <!-- hosted -->

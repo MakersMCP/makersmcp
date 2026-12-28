@@ -8,6 +8,7 @@ import { NotStartedError, type AvailableKit, type JobView, type KitBackend } fro
 import { BOUND_ISSUE, strictInput } from './input.js';
 import { ADDRESS, HOSTED_FILE_SOURCE, hostedAddressOrFile, hostedText } from './patterns.js';
 import { MOST_ITEMS, takesItems, type ParamDefinition, type ToolDefinition } from './kits.js';
+import { LOGIN_KITS, LOGIN_SETTING } from './logins.js';
 import { PLAYBOOK_TOOL, textKey } from './playbooks.js';
 import { codeSpan, shownPath, spanText } from './quoted.js';
 import { callKey, type CallOutcome, type RepeatTiming, type StartLedger, type StartOutcome, type StartRecord } from './repeats.js';
@@ -134,7 +135,11 @@ function mostItemsOf(tool: ToolDefinition, param: ParamDefinition): number | und
   return param.mostItems ?? (tool.stdin !== undefined ? MOST_ITEMS : undefined);
 }
 
-function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition, context: ToolContext): z.ZodType {
+/** What an address on this machine says of a site's sign-in, before a call: a kit that opens one gets it from the user's setting (logins.ts). */
+const LOGIN_HELP = ` The address of a site that asks for a user name and a password goes without them: the kit gets both from ${LOGIN_SETTING}, which the user sets in this server's entry.`;
+
+/** `login` ends the description of a parameter that takes an address, where the kit opens it (LOGIN_HELP). */
+function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition, context: ToolContext, login: string): z.ZodType {
   const hosted = context.backend.where === 'hosted';
   let schema: z.ZodType;
   // A hosted text of its own replaces the usual words about links.
@@ -142,6 +147,7 @@ function paramSchema(tool: ToolDefinition, name: string, param: ParamDefinition,
   const linkHelp = (help: string) => {
     if (!param.hostedDescription) description += help;
   };
+  if (param.type === 'url' || param.type === 'url_or_path') description += login;
   const number = takesNumber(param);
   switch (param.type) {
     case 'url':
@@ -398,7 +404,7 @@ function listedPartsOf(context: ToolContext, kit: AvailableKit, tool: ToolDefini
   for (const [name, param] of Object.entries(tool.params)) {
     // A local parameter, like keep, means nothing where each job's work files are swept away.
     if (hosted && param.where === 'local') continue;
-    shape[name] = paramSchema(tool, name, param, context);
+    shape[name] = paramSchema(tool, name, param, context, !hosted && LOGIN_KITS.has(kit.definition.kit) ? LOGIN_HELP : '');
   }
   if (tool.out?.flag && !hosted) {
     shape['out_dir'] = z.string().min(1).optional().describe(outDirHelp(tool, context.baseDir));

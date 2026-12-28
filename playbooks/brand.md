@@ -147,7 +147,7 @@ plan_launch_film {"url": "https://linear.app", "brand": "job:<job_id>/brand.json
 <!-- end -->
 - "tried in its place": check the address, or try again if the tab stopped answering.
 <!-- local -->
-- A last line naming MAKERSMCP_REFUSE_ADDRESSES: this machine refuses that address: ask for another address of the site; with "holds", have the user fix the setting in this server's entry.
+- A last line naming MAKERSMCP_REFUSE_ADDRESSES: the user's own setting refuses that address, and Next says what they can change; with "holds", have the user fix it in this server's entry.
 - "easybrandkit's proxy", "though its profile asks it not to" or "say whether it preloads pages" with no word of the run's time: a Chrome policy or the CHROME_PATH program changes the browser; have the user lift it or point CHROME_PATH at the browser itself. With "closed the connection of the check's request", run again; tell the user if it comes again.
 - "The browser refused the kit's": set CHROME_PATH to Google Chrome; "did not answer the kit's", "did not say whether it preloads pages" or "ended before it took the kit's": run again with a longer `timeout_seconds`.
 - "could not connect to the proxy", "could not start the proxy", "could not check that the browser's WebRTC" or "network interfaces could not be read": the kit cannot run its checks here; tell the user why. Another "was not started:" names a temp folder: do what it says, or have the user set another TMPDIR.

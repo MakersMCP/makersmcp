@@ -3,9 +3,11 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { GivenFile } from './args.js';
 import type { JobDoc, JobFile, JobPicture, JobView } from './backend.js';
 import { docEntry, docNames, type KitDefinition, type NextLines, type ToolDefinition } from './kits.js';
+import { LOGIN_KITS, LOGIN_SETTING } from './logins.js';
 import { cleanJpeg, JPEG_MOST } from './picture-worker.js';
 import { PICTURES_MOST, slashed, TOGETHER_MOST } from './pictures.js';
 import { codeSpan, fenced, fenceHead, fenceTail, inFence, inSpan, longerBackticks, shownPath, spanText } from './quoted.js';
+import { REFUSE_SETTING } from './setup.js';
 import { fillText, flagWords, inParameterWords, inWords, listedTools, TextError, unlistedTools, type Placeholder, type TextContext } from './texts.js';
 
 /** The most files a result's text lists on this machine, the tool's own first: the folder it names has them all. */
@@ -467,6 +469,27 @@ function unlisted(context: ResultContext): string[] {
 }
 
 /**
+ * What a failed job of a kit on this machine says first where a setting of the user's own stopped it: which setting, and the way on,
+ * as the kits' own words name neither. Those on a site stand by the words every kit that opens one has for it, and the one on files
+ * by the name launch-film's refusals give (LAUNCH_FILM_CONFINE, which LocalBackend sets where MAKERSMCP_CONFINE keeps makersmcp to its
+ * folder). A hosted service's settings are its own, so none of them stands there.
+ */
+function settingSentences(view: JobView, { text, kit }: ResultContext): string[] {
+  if (text.where === 'hosted' || view.status !== 'failed' || !view.failure) return [];
+  const said: string[] = [];
+  if (view.failure.includes(`an address ${REFUSE_SETTING} refuses`)) {
+    said.push(`The user's own setting, ${REFUSE_SETTING} in this server's entry, keeps the kits from that address, however it is written: tell the user. For a site they run themselves they can take its range out of the list, both 127.0.0.0/8 and ::1/128 for one on this computer, and start the client again.`);
+  }
+  if (kit !== undefined && LOGIN_KITS.has(kit.kit) && /\bERR_INVALID_AUTH_CREDENTIALS\b|\banswered 401\b|\bHTTP 401\b/.test(view.failure)) {
+    said.push(`The site asks for a user name and a password. Never ask for them or write them into a call: the user writes its address with both, like https://name:password@staging.acme.com, into ${LOGIN_SETTING} in this server's entry and starts the client again, and then this call opens it as it is. When check_setup lists the site already, give its address with the scheme, host and port it has there, or have the user check the name and the password.`);
+  }
+  if (view.failure.includes('LAUNCH_FILM_CONFINE')) {
+    said.push('While MAKERSMCP_CONFINE or LAUNCH_FILM_CONFINE is on, launch-film takes only files in the folder of the film.json or brand.json that names them. Copy one from elsewhere in makersmcp\'s folder into that folder and name it by its path from there; ask the user for any other.');
+  }
+  return said;
+}
+
+/**
  * The sentences of a job's Next line, from its tool's next (or hostedNext on a hosted
  * server) for the job's state. A sentence that names a file the job did not list, a folder
  * on a hosted server, a topic the server does not offer or a tool it does not list is left
@@ -478,7 +501,8 @@ function unlisted(context: ResultContext): string[] {
  * where the picture is for an app that dropped it, as no server hears of that; {unshown:<name>} is the picture's path here and
  * its name hosted, in an answer that holds no copy of it, and with "all" they speak of all of a tool's pictures. A refused job,
  * whose kit stopped before it touched its folder, has the refused lines, or else the playbook line: never the failed ones,
- * which may say what a run that got further deleted. A hosted job of a tool that writes files, done with none listed, as one
+ * which may say what a run that got further deleted. A failed job here begins with what a setting of the user's own has to do
+ * with it (settingSentences). A hosted job of a tool that writes files, done with none listed, as one
  * past the time its files are kept or one that stored none, has FILES_GONE_NEXT alone.
  */
 export function nextSentences(view: JobView, context: ResultContext): string[] {
@@ -495,7 +519,7 @@ export function nextSentences(view: JobView, context: ResultContext): string[] {
   const fallback = tool.playbook !== undefined && !offered && context.topics.has(FALLBACK_TOPIC) ? FALLBACK_TOPIC : undefined;
   const topic = offered ? tool.playbook : own ? undefined : fallback;
   const sentences = own ?? ((state === 'failed' || state === 'refused') && topic ? [FAILED_NEXT] : []);
-  const kept: string[] = [];
+  const kept: string[] = settingSentences(view, context);
   for (const sentence of sentences) {
     let missing = false;
     const gone = () => {

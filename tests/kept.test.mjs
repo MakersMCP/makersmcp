@@ -3,7 +3,7 @@
 // holds. A service confines each job to a folder it made itself (LocalBackend's confine true), whose words tests/server.test.mjs holds.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -74,19 +74,26 @@ const filesIn = folder => readdirSync(folder, { withFileTypes: true }).flatMap(e
 
 test('a value of MAKERSMCP_SITE_LOGIN gives each site its user name and password, and nothing where it names none', () => {
   assert.deepEqual(siteLogins(` https://${LOGIN}@staging.acme.com/any/path?a=1  http://key@127.0.0.1:3000\nhttps://:only@b.example `), [
-    { origin: 'https://staging.acme.com', host: 'staging.acme.com', username: NAME, password: encodeURIComponent(PASSWORD) },
-    { origin: 'http://127.0.0.1:3000', host: '127.0.0.1:3000', username: 'key', password: '' },
-    { origin: 'https://b.example', host: 'b.example', username: '', password: 'only' },
+    { origin: 'https://staging.acme.com', username: NAME, password: encodeURIComponent(PASSWORD) },
+    { origin: 'http://127.0.0.1:3000', username: 'key', password: '' },
+    { origin: 'https://b.example', username: '', password: 'only' },
   ]);
   // mcp.json hands the user's variable on, which a client of the Agent Plugins format leaves as it is written where it knows none.
   for (const none of [undefined, '', '  ', '${MAKERSMCP_SITE_LOGIN}', ' ${env:MAKERSMCP_SITE_LOGIN} ']) assert.deepEqual(siteLogins(none), [], String(none));
-  // Each a slip a person makes: no user name, no scheme, a password with a blank in it, a comma between two sites, another scheme.
-  for (const wrong of ['https://staging.acme.com', `${LOGIN}@staging.acme.com`, `https://${NAME}:two words@staging.acme.com`, `https://${LOGIN}@a.example, https://b.example`, `ftp://${LOGIN}@a.example`, '${A} ${B}']) {
+  // An @ in a password with nothing behind the host can be read one way alone.
+  assert.deepEqual(siteLogins(`https://${NAME}:lamp@harbor@staging.acme.com/`), [{ origin: 'https://staging.acme.com', username: NAME, password: 'lamp%40harbor' }]);
+  // Each a slip a person makes: no user name, no scheme, a password with a blank in it, a comma or a semicolon between two sites or
+  // behind one, quotes, another scheme, and a password with an @ and a / after it, which parses as one of the site harbor.
+  for (const wrong of ['https://staging.acme.com', `${LOGIN}@staging.acme.com`, `https://${NAME}:two words@staging.acme.com`, `https://${LOGIN}@a.example, https://b.example`,
+    ...[',', ', ', ';', '; '].flatMap(between => [`https://${LOGIN}@a.example${between}https://${LOGIN}@b.example`, `https://${LOGIN}@a.example${between}`]),
+    `"https://${LOGIN}@a.example"`, `https://${LOGIN}@a.example"`, `ftp://${LOGIN}@a.example`, '${A} ${B}',
+    ...['/', '?', '#'].map(after => `https://${NAME}:lamp@harbor${after}9@staging.acme.com`)]) {
     assert.throws(() => siteLogins(wrong), error => {
-      assert.match(error.message, /^MAKERSMCP_SITE_LOGIN does not parse, so no site is opened: have the user put it right in this server's entry\. It takes the address of a site with a user name and a password in it, like https:\/\/name:password@staging\.acme\.com, /);
-      assert.ok(!holdsPassword(error.message) && !error.message.includes('two words'), wrong);
+      assert.match(error.message, /^MAKERSMCP_SITE_LOGIN does not parse, so no site is opened: have the user put it right in this server's entry\. It takes the address of a site with a user name and a password in it, like https:\/\/name:password@staging\.acme\.com, .* like %40 for @ and %2F for \/\.$/);
+      assert.ok(!holdsPassword(error.message) && !/two words|harbor/.test(error.message), wrong);
       return true;
     }, wrong);
+    assert.doesNotMatch(loginsLine(wrong, new Set(['easyfontkit'])), /harbor|a\.example/, wrong);
   }
 });
 
@@ -137,6 +144,9 @@ test('the kits that take a site\'s user name and password are those whose tools 
 
 test('no kit, and so no browser or ffmpeg it starts, gets MAKERSMCP_SITE_LOGIN, and launch-film is held to a document\'s own folder where the user keeps makersmcp to one', async () => {
   assert.equal(LOGIN_SETTING in kitEnvironment({ PATH: process.env.PATH, [LOGIN_SETTING]: `https://${LOGIN}@staging.acme.com` }), false);
+  // Windows takes a variable by its name in any letter case, and a copy of its environment keeps the letters it was set with.
+  assert.ok(!holdsPassword(JSON.stringify(kitEnvironment({ PATH: process.env.PATH, Makersmcp_Site_Login: `https://${LOGIN}@staging.acme.com` }))));
+  assert.match(kitEnvironment({ PATH: process.env.PATH, Makersmcp_Refuse_Addresses: '127.0.0.1' }).Makersmcp_Refuse_Addresses, /^127\.0\.0\.1,127\.0\.0\.0\/8,::1/);
   await withFolder(async dir => {
     // A stand-in for easyfontkit that writes down what it was started with.
     const kit = path.join(dir, 'kit');
@@ -150,7 +160,10 @@ fs.writeFileSync(${JSON.stringify(path.join(dir, 'started.json'))}, JSON.stringi
 `);
     const env = { PATH: process.env.PATH, HOME: path.join(dir, 'home'), TMPDIR: dir, [LOGIN_SETTING]: `https://${LOGIN}@staging.acme.com` };
     for (const confine of [false, 'user', true]) {
-      const backend = new LocalBackend({ baseDir: path.join(dir, `work-${confine}`), kitPaths: { easyfontkit: kit }, env, confine });
+      // A folder neither level of which is there yet, as on a first run; a service makes the folder of each job itself.
+      const baseDir = path.join(dir, `new-${confine}`, 'makersmcp');
+      if (confine === true) mkdirSync(baseDir, { recursive: true });
+      const backend = new LocalBackend({ baseDir, kitPaths: { easyfontkit: kit }, env, confine });
       await withClient({ backend, kits: ['easyfontkit'] }, async call => {
         const answer = await call('make_font_kit', { url: 'https://staging.acme.com/docs' });
         assert.equal(resultFacts(answer)?.status, 'done', text(answer));
@@ -169,8 +182,8 @@ test('check_setup names the sites of MAKERSMCP_SITE_LOGIN and never a name or a 
   const all = new Set(kits.map(kit => kit.kit));
   const readers = 'easybrandkit, easyfontkit, easyscreenshotkit and launch-film';
   const two = `https://${LOGIN}@staging.acme.com http://${LOGIN}@127.0.0.1:3000 https://${LOGIN}@staging.acme.com/again`;
-  assert.equal(loginsLine(two, all), `MAKERSMCP_SITE_LOGIN: a user name and a password for staging.acme.com and 127.0.0.1:3000. ${readers} open an address there with them when a call gives it without.`);
-  assert.equal(loginsLine(two, new Set(['easyfontkit', 'musicfit'])), 'MAKERSMCP_SITE_LOGIN: a user name and a password for staging.acme.com and 127.0.0.1:3000. easyfontkit opens an address there with them when a call gives it without.');
+  assert.equal(loginsLine(two, all), `MAKERSMCP_SITE_LOGIN: a user name and a password for https://staging.acme.com and http://127.0.0.1:3000. ${readers} open an address there, of the same scheme, host and port, with them when a call gives it without.`);
+  assert.equal(loginsLine(two, new Set(['easyfontkit', 'musicfit'])), 'MAKERSMCP_SITE_LOGIN: a user name and a password for https://staging.acme.com and http://127.0.0.1:3000. easyfontkit opens an address there, of the same scheme, host and port, with them when a call gives it without.');
   for (const value of [two, `${LOGIN}@staging.acme.com`]) assert.equal(loginsLine(value, new Set(['musicfit', 'easypresskit'])), 'MAKERSMCP_SITE_LOGIN is set, and no kit that is on here opens a site with it.');
   for (const none of [undefined, '', '${MAKERSMCP_SITE_LOGIN}']) assert.equal(loginsLine(none, all), undefined);
   const wrong = `${LOGIN}@staging.acme.com`;
@@ -224,8 +237,14 @@ test('a site that asks for a user name and a password is read with those of the 
       assert.ok(asked.some(([, signed]) => signed));
       const leaked = filesIn(dir).filter(file => holdsPassword(readFileSync(file)));
       assert.deepEqual(leaked, []);
-      // Without the setting the same page answers 401, as the troubleshooting topic quotes it.
-      await withClient(at(undefined), async call => assert.match(text(await call('make_font_kit', { url: `${address}/` })), /401|ERR_INVALID_AUTH_CREDENTIALS/));
+      // Without the setting the same page answers 401, as the troubleshooting topic quotes it, and Next begins with the setting.
+      await withClient(at(undefined), async call => {
+        for (const [name, input] of [['make_font_kit', { url: `${address}/` }], ['make_brand_kit', { url: `${address}/` }], ['take_screenshots', { url: `${address}/` }], ['check_pwa_screenshots', { manifest: `${address}/manifest.json` }], ['plan_launch_film', { url: `${address}/` }]]) {
+          const answer = text(await call(name, input));
+          assert.match(answer, /answered 401|HTTP 401|ERR_INVALID_AUTH_CREDENTIALS/, name);
+          assert.match(answer, /\nNext: The site asks for a user name and a password\. Never ask for them or write them into a call: the user writes its address with both, like https:\/\/name:password@staging\.acme\.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again, and then this call opens it as it is\. When check_setup lists the site already, give its address with the scheme, host and port it has there, or have the user check the name and the password\. makersmcp_playbook /, name);
+        }
+      });
     } finally {
       site.closeAllConnections();
       site.close();
@@ -233,7 +252,7 @@ test('a site that asks for a user name and a password is read with those of the 
   });
 });
 
-test('a list of refused addresses that holds this computer\'s 127.0.0.1 or ::1 reaches the kits with the computer\'s other addresses, a public one among them, and any other list as it is', async t => {
+test('a list of refused addresses that holds 127.0.0.1 reaches the kits with every other address of this computer, a public one among them, and any other list as it is', async t => {
   const given = value => kitEnvironment({ PATH: process.env.PATH, MAKERSMCP_REFUSE_ADDRESSES: value }).MAKERSMCP_REFUSE_ADDRESSES;
   t.mock.method(os, 'networkInterfaces', () => ({
     lo: [{ address: '127.0.0.1' }, { address: '::1' }],
@@ -242,21 +261,85 @@ test('a list of refused addresses that holds this computer\'s 127.0.0.1 or ::1 r
     utun0: [{ address: '198.18.0.1' }, { address: 'fe80::2%utun0' }],
   }));
   assert.equal(given(' 127.0.0.0/8, 192.168.0.0/16'), '127.0.0.0/8,192.168.0.0/16,::1,2001:db8:7::20,fe80::1,198.18.0.1');
-  assert.equal(given('::1'), '::1,127.0.0.1,192.168.1.20,2001:db8:7::20,fe80::1,198.18.0.1');
+  assert.equal(given('127.0.0.1'), '127.0.0.1,127.0.0.0/8,::1,192.168.1.20,2001:db8:7::20,fe80::1,198.18.0.1');
+  assert.equal(given('0.0.0.0/0,::/0'), '0.0.0.0/0,::/0');
   // No list on this computer's own addresses, and one that does not parse, which the kit names as the user wrote it.
-  for (const value of ['10.0.0.0/8 , 2001:db8::/32', '', 'not-an-address', '127.0.0.1/99', '127.0.0.1%lo']) assert.equal(given(value), value);
+  for (const value of ['10.0.0.0/8 , 2001:db8::/32', '::1', '127.0.0.2', '', 'not-an-address', '127.0.0.1/99', '127.0.0.1%lo']) assert.equal(given(value), value);
   assert.match(given('127.0.0.1,not-an-address'), /^127\.0\.0\.1,not-an-address,/);
-  // check_setup shows the list as the user gave it.
-  await withClient({ backend: new LocalBackend({ baseDir: os.tmpdir(), env: { PATH: process.env.PATH, MAKERSMCP_REFUSE_ADDRESSES: '127.0.0.1' } }) }, async call => {
-    assert.match(text(await call('check_setup')), /\nMAKERSMCP_REFUSE_ADDRESSES: 127\.0\.0\.1\. /);
-  });
+  // check_setup shows the list as the user gave it, and says what goes with it.
+  for (const [value, said] of [['127.0.0.1', '127.0.0.1, and with it every other address of this computer. '], ['10.0.0.0/8,::1', '10.0.0.0/8,::1. ']]) {
+    await withClient({ backend: new LocalBackend({ baseDir: os.tmpdir(), env: { PATH: process.env.PATH, MAKERSMCP_REFUSE_ADDRESSES: value } }) }, async call => {
+      const setup = text(await call('check_setup'));
+      assert.ok(setup.includes(`\nMAKERSMCP_REFUSE_ADDRESSES: ${said}`), setup);
+    });
+  }
   t.mock.method(os, 'networkInterfaces', () => {
     throw new Error('not allowed');
   });
-  assert.equal(given('127.0.0.1'), '127.0.0.1');
+  assert.equal(given('127.0.0.1'), '127.0.0.1,127.0.0.0/8,::1');
 });
 
-const ADVICE = ' and saves in while MAKERSMCP_CONFINE is on: copy a file from elsewhere into it, or ask the user to choose another folder with MAKERSMCP_OUT.';
+test('a site of the user\'s own is refused by mcp.json\'s list with the setting named and what to take out of it, and opens once they have', { skip: findChrome() === undefined && 'needs Chrome' }, async () => {
+  const list = JSON.parse(readFileSync(path.join(root, 'mcp.json'), 'utf8')).mcpServers.makersmcp.env.MAKERSMCP_REFUSE_ADDRESSES;
+  // As the README has it, and as one who takes out the first of the two alone has it.
+  const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+  const [, ...taken] = /To let the kits open a site you run on this computer, take both `([^`]+)` and `([^`]+)` out of the list/.exec(readme);
+  const without = gone => list.split(',').filter(entry => !gone.includes(entry)).join(',');
+  assert.equal(list.split(',').length - without(taken).split(',').length, 2);
+  await withFolder(async dir => {
+    const site = createServer((request, response) => response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE));
+    await new Promise(resolve => site.listen(0, resolve));
+    const { port } = site.address();
+    const at = (name, value) => ({ backend: new LocalBackend({ baseDir: path.join(dir, name), env: { ...process.env, TMPDIR: dir, HOME: path.join(dir, 'home'), MAKERSMCP_REFUSE_ADDRESSES: value } }) });
+    const url = `http://127.0.0.1:${port}/`;
+    try {
+      await withClient(at('refused', list), async call => {
+        for (const [name, input] of [['make_font_kit', { url }], ['make_brand_kit', { url }], ['take_screenshots', { url }], ['check_pwa_screenshots', { manifest: `${url}manifest.json` }], ['plan_launch_film', { url }], ['check_press_page', { url }]]) {
+          const answer = text(await call(name, input));
+          assert.match(answer, /an address MAKERSMCP_REFUSE_ADDRESSES refuses|nobody outside can open/, name);
+          if (name === 'check_press_page') continue;
+          assert.match(answer, /\nNext: The user's own setting, MAKERSMCP_REFUSE_ADDRESSES in this server's entry, keeps the kits from that address, however it is written: tell the user\. For a site they run themselves they can take its range out of the list, both 127\.0\.0\.0\/8 and ::1\/128 for one on this computer, and start the client again\. makersmcp_playbook /, name);
+          for (const range of taken) assert.ok(answer.includes(range), range);
+        }
+      });
+      for (const [name, gone] of [['both', taken], ['first', taken.slice(0, 1)]]) {
+        await withClient(at(name, without(gone)), async call => {
+          const answer = await call('make_font_kit', { url });
+          assert.equal(resultFacts(answer)?.status, 'done', text(answer));
+        });
+      }
+    } finally {
+      site.closeAllConnections();
+      site.close();
+    }
+  });
+});
+
+test('every address a kit opens with a sign-in says before the call that it goes without one, on the user\'s own machine alone', async () => {
+  const words = " The address of a site that asks for a user name and a password goes without them: the kit gets both from MAKERSMCP_SITE_LOGIN, which the user sets in this server's entry.";
+  await withClient({}, async (call, client) => {
+    const { tools } = await client.listTools();
+    for (const kit of kits) {
+      for (const tool of kit.tools) {
+        const listed = tools.find(({ name }) => name === tool.name);
+        for (const [name, { type }] of Object.entries(tool.params)) {
+          if (listed?.inputSchema.properties[name] === undefined) continue;
+          const opens = LOGIN_KITS.has(kit.kit) && (type === 'url' || type === 'url_or_path');
+          assert.equal(listed.inputSchema.properties[name].description?.endsWith(words) ?? false, opens, `${tool.name}.${name}`);
+        }
+      }
+    }
+  });
+  const hosted = { where: 'hosted', place: 'on example.com', available: list => list.map(definition => ({ definition, version: '9.9.9' })), close() {} };
+  await withClient({ backend: hosted }, async (call, client) => {
+    const { tools } = await client.listTools();
+    assert.ok(tools.length > 20);
+    assert.doesNotMatch(JSON.stringify(tools), /MAKERSMCP_SITE_LOGIN/);
+  });
+});
+
+const KEPT = ' and saves in while MAKERSMCP_CONFINE is on: ';
+const ADVICE = `${KEPT}ask the user to put the file there, or to choose another folder with MAKERSMCP_OUT.`;
 
 test('kept to its folder, makersmcp refuses a file or a folder elsewhere with the ways on, by a list, a link and a file another file names too, and takes one inside', { skip: links }, async () => {
   await withFolder(async dir => {
@@ -279,13 +362,26 @@ test('kept to its folder, makersmcp refuses a file or a folder elsewhere with th
         return error.message;
       }
     };
-    const outside = (param, shown) => `${param}: ${shown} is outside ${work}, the only folder this server reads from${ADVICE}`;
+    const outside = (param, shown) => `${param}: ${shown} is outside ${work}, the only folder this server reads from${param === 'out_dir' ? `${KEPT}give a folder inside it, or leave out_dir out.` : ADVICE}`;
+    // One whose path lies in the folder is told by its link, as "outside" alone would read as wrong.
+    const through = (param, shown) => outside(param, shown).replace(' is outside ', ' leads through a link out of ');
     assert.equal(said('analyze_music', { track: path.join(dir, 'take.wav') }), outside('track', path.join(dir, 'take.wav')));
     assert.equal(said('analyze_music', { track: '../../take.wav' }), outside('track', '../../take.wav'));
-    assert.equal(said('analyze_music', { track: 'linked.wav' }), outside('track', 'linked.wav'));
-    assert.equal(said('analyze_music', { track: 'up/take.wav' }), outside('track', 'up/take.wav'));
+    assert.equal(said('analyze_music', { track: 'linked.wav' }), through('track', 'linked.wav'));
+    assert.equal(said('analyze_music', { track: 'up/take.wav' }), through('track', 'up/take.wav'));
     assert.equal(said('analyze_music', { track: 'take.wav', out_dir: path.join(dir, 'elsewhere') }), outside('out_dir', path.join(dir, 'elsewhere')));
-    assert.equal(said('analyze_music', { track: 'take.wav', out_dir: 'up/elsewhere' }), outside('out_dir', 'up/elsewhere'));
+    assert.equal(said('analyze_music', { track: 'take.wav', out_dir: 'up/elsewhere' }), through('out_dir', 'up/elsewhere'));
+    // easypresskit looks for earlier kits in the folders beside the one it saves in, which are outside where that is all of the folder,
+    // by any path to it; no other kit looks there.
+    symlinkSync(work, path.join(work, 'self'));
+    writeFileSync(path.join(work, 'press.md'), '# Tern\n');
+    for (const folder of ['.', work, 'film/..', 'self']) {
+      assert.equal(said('make_press_kit', { press: 'press.md', out_dir: folder }), `out_dir: ${folder} is all of ${work}, the folder makersmcp is kept to while MAKERSMCP_CONFINE is on, and easypresskit also looks into the folders beside the one it saves in: give a folder inside it, or leave out_dir out.`);
+      for (const none of [true, false]) assert.equal(said('make_press_kit', { press: 'press.md', out_dir: folder }, { confine: none }), 'taken', `${folder} ${none}`);
+      assert.equal(said('analyze_music', { track: 'take.wav', out_dir: folder }), 'taken', folder);
+    }
+    for (const input of [{}, { out_dir: 'press' }]) assert.equal(said('make_press_kit', { press: 'press.md', ...input }), 'taken');
+    assert.deepEqual(kits.flatMap(kit => kit.tools).filter(tool => tool.out?.readsBeside).map(tool => tool.name), ['make_press_kit']);
     film(path.join(dir, 'take.wav'));
     assert.equal(said('render_launch_film', { film: 'film/film.json' }), outside('film', path.join(dir, 'take.wav')));
     const outline = { outline: 'one\n---\ntwo', for: ['linkedin'], pictures: [path.join(dir, 'shot.png')] };
@@ -302,6 +398,102 @@ test('kept to its folder, makersmcp refuses a file or a folder elsewhere with th
     const picked = path.basename(build('analyze_music', { track: 'take.wav' }).folder);
     symlinkSync(path.join(work, 'other'), path.join(work, picked));
     if (toolOf('analyze_music').out.free === undefined) assert.match(said('analyze_music', { track: 'take.wav' }), /is a link: give out_dir another folder/);
+  });
+});
+
+test('kept to its folder, makersmcp holds what a kit reads in a folder or beside a file it is given, and passes by a place above the folder where nothing is', { skip: links }, async () => {
+  await withFolder(async dir => {
+    const work = path.join(dir, 'music');
+    for (const folder of ['brand', 'brand/brand', 'fonts', 'yml']) mkdirSync(path.join(work, folder), { recursive: true });
+    for (const name of ['clip.mp4', 'words.srt', 'take.wav', 'fonts/fonts.css', 'brand/brand.json']) writeFileSync(path.join(work, name), 'x');
+    writeFileSync(path.join(dir, 'private'), '{}');
+    const elsewhere = name => symlinkSync(path.join(dir, 'private'), path.join(work, name));
+    const said = (name, input) => {
+      try {
+        buildCommand(toolOf(name), input, { baseDir: work, installed, confine: 'user' });
+        return 'taken';
+      } catch (error) {
+        return error.message;
+      }
+    };
+    const captions = [['caption_video', { video: 'clip.mp4', words: 'words.srt' }], ['make_subtitles', { words: 'words.srt' }]];
+    for (const [name, input] of captions) assert.equal(said(name, { ...input, brand: 'brand', fonts: 'fonts/fonts.css' }), 'taken', name);
+    for (const name of ['yml/_brand.yml', 'fonts/fonts.json', 'brand/brand/brand.json']) elsewhere(name);
+    const through = (param, name) => `${param}: ${path.join(work, name)} leads through a link out of ${work}, the only folder this server reads from${ADVICE}`;
+    for (const [name, input] of captions) {
+      assert.equal(said(name, { ...input, brand: 'yml' }), through('brand', 'yml/_brand.yml'), name);
+      assert.equal(said(name, { ...input, brand: 'brand' }), through('brand', 'brand/brand/brand.json'), name);
+      for (const fonts of ['fonts', 'fonts/fonts.css']) assert.equal(said(name, { ...input, fonts }), through('fonts', 'fonts/fonts.json'), name);
+    }
+    // voiceoverfit looks for the cues.json of a fit above a folder named music, as the kept folder is here. With none there it reads
+    // nothing outside; with one there it would.
+    for (const [name, input] of [['clean_voice', {}], ['check_voice', {}], ['fit_voice', { cues: '1,2' }]]) assert.equal(said(name, { voice: 'take.wav', ...input }), 'taken', name);
+    writeFileSync(path.join(dir, 'cues.json'), '{}');
+    for (const [name, input] of [['clean_voice', {}], ['check_voice', {}], ['fit_voice', { cues: '1,2' }]]) {
+      assert.equal(said(name, { voice: 'take.wav', ...input }), `voice: ${path.join(dir, 'cues.json')} is outside ${work}, the only folder this server reads from${ADVICE}`, name);
+    }
+    // A service's folder is held as it was, whether anything is above it or not.
+    rmSync(path.join(dir, 'cues.json'));
+    assert.throws(() => buildCommand(toolOf('clean_voice'), { voice: 'take.wav' }, { baseDir: work, installed, confine: true }), { message: `voice: ${path.join(dir, 'cues.json')} is outside ${work}, the only folder this server reads from` });
+  });
+});
+
+test('a film.json makersmcp may not read stops the call where it is kept to its folder, as it cannot tell what the file names', { skip: process.platform === 'win32' && 'Windows has no such mode' }, async t => {
+  await withFolder(async dir => {
+    const film = path.join(dir, 'film.json');
+    writeFileSync(film, '{"clips":[]}');
+    chmodSync(film, 0);
+    try {
+      readFileSync(film);
+      return t.skip('this process reads a file at mode 0, as root usually does');
+    } catch {
+      // It may not, as a user's own program.
+    }
+    const build = confine => buildCommand(toolOf('render_launch_film'), { film: 'film.json' }, { baseDir: dir, installed, confine });
+    for (const confine of ['user', true]) assert.throws(() => build(confine), { message: `film: the system does not let makersmcp read ${film}, so makersmcp cannot tell whether the files it names are inside ${dir}, the only folder this server reads from.` });
+    assert.doesNotThrow(() => build(false));
+  });
+});
+
+test('a result lists and shows nothing of a folder a run swapped for a link that leads out of the kept folder', { skip: links }, async () => {
+  await withFolder(async dir => {
+    const kit = path.join(dir, 'kit');
+    const elsewhere = path.join(dir, 'elsewhere');
+    for (const folder of [kit, elsewhere]) mkdirSync(folder);
+    writeFileSync(path.join(elsewhere, 'FONTS.md'), '# Harbor letters\n');
+    writeFileSync(path.join(kit, 'package.json'), JSON.stringify({ name: 'standin', version: '99.0.0', bin: { standin: 'standin.js' } }));
+    writeFileSync(path.join(kit, 'standin.js'), `const fs = require("fs");
+const { out } = JSON.parse(fs.readFileSync(0, "utf8"));
+fs.utimesSync(${JSON.stringify(path.join(elsewhere, 'FONTS.md'))}, new Date(), new Date());
+fs.symlinkSync(${JSON.stringify(elsewhere)}, out);
+`);
+    for (const confine of ['user', false]) {
+      const backend = new LocalBackend({ baseDir: path.join(dir, `work-${confine}`), kitPaths: { easyfontkit: kit }, env: { PATH: process.env.PATH, HOME: path.join(dir, 'home'), TMPDIR: dir }, confine });
+      await withClient({ backend, kits: ['easyfontkit'] }, async call => {
+        const answer = text(await call('make_font_kit', { url: 'https://acme.com/' }));
+        assert.equal(/Harbor letters/.test(answer), confine === false, answer);
+        assert.equal(/FONTS\.md \(/.test(answer), confine === false, answer);
+      });
+    }
+  });
+});
+
+test('a film that names a file of another folder in the kept one is told which folder launch-film takes files from, and check_setup of a service says nothing of the setting', { skip: findChrome() === undefined && 'needs Chrome' }, async () => {
+  await withFolder(async dir => {
+    for (const folder of ['film', 'shots']) mkdirSync(path.join(dir, folder));
+    writeFileSync(path.join(dir, 'shots', 'home.png'), png(640, 400, () => [20, 60, 160]));
+    writeFileSync(path.join(dir, 'film', 'brand.json'), JSON.stringify({ url: 'https://lanternfish.example/', name: 'Lanternfish', logos: [], colors: [{ hex: '#143ca0', role: 'primary' }], fonts: [], screenshots: [] }));
+    writeFileSync(path.join(dir, 'film', 'film.json'), JSON.stringify({ look: 'launch', brand: 'brand.json', clips: [{ kind: 'screen', image: '../shots/home.png' }] }));
+    const next = /\nNext: While MAKERSMCP_CONFINE or LAUNCH_FILM_CONFINE is on, launch-film takes only files in the folder of the film\.json or brand\.json that names them\. Copy one from elsewhere in makersmcp's folder into that folder and name it by its path from there; ask the user for any other\. /;
+    await withClient({ outDir: dir, confine: true }, async call => {
+      const answer = text(await call('render_launch_film', { film: 'film/film.json' }));
+      assert.match(answer, /LAUNCH_FILM_CONFINE/);
+      assert.match(answer, next);
+      assert.match(text(await call('check_setup')), /No file outside it is read or written/);
+    });
+    await withClient({ backend: new LocalBackend({ baseDir: dir, confine: true }) }, async call => {
+      assert.doesNotMatch(text(await call('check_setup')), /No file outside it/);
+    });
   });
 });
 
@@ -365,7 +557,7 @@ test('--confine and MAKERSMCP_CONFINE=on keep makersmcp to the folder of --out a
       try {
         const instructions = client.getInstructions();
         assert.ok(instructions.includes(` relative paths are read from ${work}. `), label);
-        assert.equal(instructions.endsWith(' A file or folder outside the one that relative paths are read from is refused: copy a file into it first.'), kept, label);
+        assert.equal(instructions.endsWith(' A file or folder outside the one that relative paths are read from is refused: ask the user to put a file there first.'), kept, label);
         // A client cuts long instructions, so all of them stay under 1,500 characters with a folder of a usual length.
         const long = instructions.length - work.length + '/home/someone/makersmcp'.length;
         assert.ok(long < 1500, String(long));

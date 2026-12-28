@@ -20,7 +20,10 @@ export const LOGIN_KITS: ReadonlySet<string> = new Set(['easybrandkit', 'easyfon
 
 /** What a value has to be. No text quotes one that does not parse, as it may hold a password all the same. */
 const LOGIN_FORM = 'It takes the address of a site with a user name and a password in it, like https://name:password@staging.acme.com, '
-  + 'and more than one with spaces between them, each character of either that an address does not take there written as its % escape.';
+  + 'and more than one with spaces between them. In both, any character but a letter, a digit, . _ - and ~ is written as its % escape, like %40 for @ and %2F for /.';
+
+/** A site's host as a URL parser writes one: letters, digits, dots, hyphens and low lines, or an IPv6 address in brackets. The parser lets a comma or a quote stand in one. */
+const HOST = /^(?:\[[0-9a-f:.]+\]|[a-z0-9._-]+)$/;
 
 /** A value of MAKERSMCP_SITE_LOGIN that does not parse, which stops each call that would open an address. */
 export class LoginError extends Error {
@@ -32,8 +35,6 @@ export class LoginError extends Error {
 export interface SiteLogin {
   /** The site: its scheme, host and port, as a URL parser writes them. */
   origin: string;
-  /** Its host and port, for check_setup's line. */
-  host: string;
   /** Both as an address holds them, with their % escapes. */
   username: string;
   password: string;
@@ -54,7 +55,10 @@ export function siteLogins(value: string | undefined): SiteLogin[] {
       throw new LoginError();
     }
     if (!/^https?:$/.test(url.protocol) || (!url.username && !url.password)) throw new LoginError();
-    return { origin: url.origin, host: url.host, username: url.username, password: url.password };
+    // A password that holds an @ and a / after it as they are, or two sites with a comma between them, parse as another site, with a
+    // part of the password for its host: check_setup would name that host to the assistant, and the site meant would get nothing.
+    if (!HOST.test(url.hostname) || `${url.pathname}${url.search}${url.hash}`.includes('@')) throw new LoginError();
+    return { origin: url.origin, username: url.username, password: url.password };
   });
 }
 
@@ -90,6 +94,6 @@ export function loginsLine(value: string | undefined, kits: ReadonlySet<string>)
   if (logins !== undefined && !logins.length) return undefined;
   if (!readers.length) return `${LOGIN_SETTING} is set, and no kit that is on here opens a site with it.`;
   if (logins === undefined) return `${LOGIN_SETTING} does not parse, and ${open} no site until it does. ${LOGIN_FORM}`;
-  const hosts = inWords([...new Set(logins.map(({ host }) => host))].map(host => shownPath(host)));
-  return `${LOGIN_SETTING}: a user name and a password for ${hosts}. ${open} an address there with them when a call gives it without.`;
+  const sites = inWords([...new Set(logins.map(({ origin }) => origin))].map(origin => shownPath(origin)));
+  return `${LOGIN_SETTING}: a user name and a password for ${sites}. ${open} an address there, of the same scheme, host and port, with them when a call gives it without.`;
 }
