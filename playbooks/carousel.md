@@ -18,7 +18,7 @@ Ask in one question for what the request leaves out:
 
 - What the slides are about, with the facts. Never make up a number, a name, a quote or a customer; other lines may be yours, and you say which are. Write what is missing in square brackets, as `[price]`: it is drawn so, and the result names it.
 - The places, as `for`; where the user names none, leave it out. Every place shows 4:5 whole but TikTok, which puts bars on it: make 9:16 for TikTok in a run of its own. Bluesky takes {fact:easycarouselkit.place_slides.bluesky} slides in one post, Instagram, X and Threads {fact:easycarouselkit.place_slides.instagram}: more are drawn, and the result says so.
-- Whose look it is. Without `brand` the slides are black and white in a system font (The colors).
+- Whose look it is. Without `brand` the slides are black and white in a system font (The colors). From a brand guide that is a PDF give colors and font by hand, and ask for the logo's file.
 <!-- with easybrandkit -->
   For a user with a site, call `make_brand_kit` first: it gives the colors, the names of the fonts and the logo (the brand topic).
 <!-- end -->
@@ -48,8 +48,8 @@ Do not ask for colors, a shape, a font or how many slides: choose, and say what 
 - Do not number the slides: an outline whose slides begin with "Slide 1" or "1/7" is refused, as every word is drawn. Write another kind before the words, as `# text: 31 litres is a lot`: cover, text, list, number, quote, picture, compare or end, in English whatever the outline's language. A number on the first of several slides is read as a cover without it.
 - Two stars on both sides make words heavier, two waves strike them, `` `a command` `` and `<br>` are drawn as they should be.
 - Refused are links, tables, blocks of code, `###` and other HTML: write an address as plain words, a table as a list or a comparison of two, a `###` as a line.
-- A slide deck in Markdown whose slides are parted by `---` goes in nearly as it is: a `## ` alone on its slide is the large line there. Its settings are passed over: a footer goes in `sign`. Change first what is refused, a picture's address into its file's name, and a list beside a picture into two slides. Without `---` two `## ` are a comparison.
-- In a word of 14 letters or more in a large line write `&shy;` where it may be broken, as in `Datenschutz&shy;grundverordnung`, so that the line can be larger, but never in an address or between backticks.
+- A slide deck in Markdown with its slides parted by `---` goes in nearly as it is: a footer goes in `sign`, a list beside a picture becomes two slides. Without `---` two `## ` are a comparison.
+- In a word of 14 letters or more in a large line write `&shy;` where it may be broken, as in `Datenschutz&shy;grundverordnung`, but never in an address or between backticks.
 - Where the words are yours, show the user the outline and wait for a yes. The user's own words go in at once.
 
 ## Steps
@@ -72,14 +72,14 @@ make_carousel {"outline": "# Find the leak\n\n# 31 litres\nis what a tap loses i
 ```
 <!-- end -->
 2. Read the first lines of the result: how many slides, whether a place takes fewer, the gaps in square brackets, then each slide with the kind it was read as. One of the wrong kind gets its kind written before its words.
-3. Look at `sheet.jpg`, or its copy where one follows the result, and at sheet-2.jpg and on where there are more than {fact:easycarouselkit.sheet_slides} slides ({fact:easycarouselkit.sheet_slides_upright} at 9:16): does each slide say one thing, is a word alone on a line, is a picture cut where it matters, is one much smaller in its words than the others (make two of it), does the logo belong to this product.
+3. Look at `sheet.jpg`, or its copy where one follows the result, and at sheet-2.jpg and on where there are more than {fact:easycarouselkit.sheet_slides} slides ({fact:easycarouselkit.sheet_slides_upright} at 9:16): does each slide say one thing, is a word alone on a line, is a picture cut where it matters, is one much smaller in its words than the others (make two of it), does the logo belong to this product, and does the brand's name stand beside a logo that has it already (give that logo as `logo`: it gets none).
 <!-- local -->
-   When no copy of it follows the result, open the file, or give the user its path and what to look for.
+   When no copy of it follows the result, open the file, or give the user its path.
 <!-- end -->
 <!-- hosted -->
    When no copy of it follows the result, give the user its link and what to look for.
 <!-- end -->
-4. Hand over the slides with what `CAROUSEL.md` says for each place, the gaps, and every note that names a missing font, a commercial font license or a small picture. LinkedIn shows slides from `carousel.pdf` alone. Keep source/ back: it is for changes and may hold font files the license lets nobody pass on.
+4. Hand over the slides with what `CAROUSEL.md` says for each place, the gaps, and every note that names a missing font, a commercial font license or a small picture. LinkedIn shows slides from `carousel.pdf` alone, a card as its picture. Keep source/ back: it is for changes and may hold font files the license lets nobody pass on.
 
 ## Pictures
 
@@ -183,7 +183,7 @@ All faults of form come in one answer, each with its slide and its line, and not
 
 ## What it cannot do
 
-No animation, video, charts, tables or code blocks, no words on top of a picture, no landscape shape, no templates to choose from. It does not post, and it does not check whether the user may use a picture, a font or a quote.
+No animation, video, charts, tables or code blocks, no words on top of a picture, no landscape shape, no templates to choose from. It does not post, nor check whether the user may use a picture, a font or a quote.
 <!-- with make_launch_film, plan_launch_film -->
 For a link's preview or a store's tiles, use `make_launch_stills` (the launch-film topic).
 <!-- end -->

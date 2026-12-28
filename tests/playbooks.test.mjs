@@ -7191,7 +7191,7 @@ test('the carousel topic says how a slide deck goes in, and which refusal means 
     for (const options of BOTH_SIDES) {
       const topic = await readTopics(options, ['carousel']);
       const [deckLine] = topic.match(/^- A slide deck in Markdown .*$/m) ?? assert.fail(topic);
-      for (const words of ['parted by `---`', 'a `## ` alone on its slide is the large line there', 'a footer goes in `sign`', 'Without `---` two `## ` are a comparison.', "a picture's address into its file's name", 'a list beside a picture into two slides']) assert.ok(deckLine.includes(words), words);
+      for (const words of ['parted by `---`', 'a footer goes in `sign`', 'a list beside a picture becomes two slides', 'Without `---` two `## ` are a comparison.']) assert.ok(deckLine.includes(words), words);
       const [refused] = topic.match(/^- Refused are .*$/m) ?? assert.fail(topic);
       for (const [word, source] of [['links', '# A\n[a](b)'], ['tables', '# A\n| a | b |\n|---|---|\n| 1 | 2 |'], ['blocks of code', '# A\n```\nx\n```'], ['`###`', '# A\n### x'], ['other HTML', '# A\n<b>x</b>']]) {
         assert.ok(refused.includes(word) && faults(source).length > 0, word);
