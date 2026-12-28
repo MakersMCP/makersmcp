@@ -4615,16 +4615,16 @@ const TIME = /^(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d+)?)(s?)$/i;
 /**
  * What a folder's name ends with for the part of a file a run is of (OutDefinition.part), as reframekit names one itself:
  * -12m30s-13m15s, -0s-20.5s for a part that has no beginning given and -1m-end for one that has no end. A side the call does not give
- * is that of the plan it gives (partOf), as the kit takes it from there. Nothing for the whole file, nor for a time that is none,
- * which the kit refuses before it saves anything.
+ * is that of the plan it gives (partOf), as the kit takes it from there. A `part` of one parameter says where it begins alone:
+ * -12m30s. Nothing for the whole file, nor for a time that is none, which the kit refuses before it saves anything.
  */
 function partOfName({ part, partOf }: OutDefinition, values: Record<string, unknown>): string {
   if (part === undefined) return '';
   const given = part.map(name => (values[name] === undefined ? undefined : timeGiven(String(values[name]).trim()) ?? NaN));
-  const planned = partOf !== undefined && given.includes(undefined) ? partPlanned(values[partOf], part) : [];
+  const planned = part.length === 2 && partOf !== undefined && given.includes(undefined) ? partPlanned(values[partOf], part) : [];
   const [from = 0, to = Infinity] = given.map((time, i) => time ?? planned[i]);
   if (Number.isNaN(from + to) || (from === 0 && to === Infinity)) return '';
-  return `-${timeInName(from)}-${to === Infinity ? 'end' : timeInName(to)}`;
+  return `-${timeInName(from)}${part.length === 1 ? '' : `-${to === Infinity ? 'end' : timeInName(to)}`}`;
 }
 /** The seconds of a time given as text, to the millisecond a kit keeps, or undefined where it is no time. */
 function timeGiven(value: string): number | undefined {

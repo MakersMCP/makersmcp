@@ -84,7 +84,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
    It gives the run that renders again as reframekit's own parameters: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, `for` as a list and `fps` as a number, a ratio to the thousandth, like 29.97 for 30000/1001 or 23.976 for 24000/1001.
 <!-- end -->
 <!-- with easycaptionkit -->
-5. Captions go on after reframing (the captions topic). The file of a part begins at 0, so the words of the whole video do not fit it. Give `caption_video` one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
+5. Captions go on after reframing (the captions topic). For a part give `caption_video` the whole video's words, with the part's beginning as `words_from`. Give it one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to Meta's margins for Reels. Then check the captioned file with `check_place_limits` and its captions.ass as `captions`.
 <!-- end -->
 <!-- with check_video -->
 6. `check_video` measures what this check does not: black, still and silent stretches, and the cuts against a track's beats.

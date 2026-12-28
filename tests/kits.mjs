@@ -5481,6 +5481,16 @@ test('the reframe and caption tools run through makersmcp: a plan and a render i
     assert.equal(lateWords.view.status, 'failed', lateWords.words);
     assert.match(lateWords.words, /Every word starts after the video ends/);
     assert.deepEqual(filesIn(captions), subtitled);
+    // The words of a whole talk for two clips of it: each clip has a folder of its own, named for the time it begins at, and what is
+    // said there from its own beginning on.
+    for (const [from, folder, said] of [['0:02', 'easycaptionkit-subtitles-words-2s', '00:00:00,500 Acme tells you which one needs water'],
+      ['1:00.2', 'easycaptionkit-subtitles-late-1m0.2s', '00:00:00,000 Too late']]) {
+      const clip = await call('make_subtitles', { words: folder.includes('late') ? 'late.srt' : 'words.srt', video: 'clip.mp4', words_from: from });
+      assert.equal(clip.view.status, 'done', clip.words);
+      assert.equal(clip.view.folder, path.join(outDir, folder));
+      assert.equal(readFileSync(path.join(outDir, folder, 'captions.srt'), 'utf8').trim().replace(/^1\n(\S+) --> \S+\n/, '$1 '), said);
+    }
+    assert.deepEqual(filesIn(captions), subtitled);
 
     // The styles and the margins come in what the kit printed, under the Next line.
     const styles = await call('list_caption_styles', {});

@@ -260,9 +260,11 @@ export interface OutDefinition {
   /**
    * The two parameters that name the part of that file a run is of, its beginning and its end, like from and to for reframekit,
    * which takes no folder that holds the runs of another part. Where a call gives one of them and no out_dir, the folder's name
-   * ends with them as the kit's own does, like reframekit-talk-12m30s-13m15s, so each part of a video has a folder.
+   * ends with them as the kit's own does, like reframekit-talk-12m30s-13m15s, so each part of a video has a folder. Or the one
+   * parameter that says where a part begins, like words_from for the subtitles of a clip, for a tool with no runsOf: its folder is
+   * named after the whole file, so the run of another clip would replace this one's, and the name ends with that time alone.
    */
-  part?: [string, string];
+  part?: [string, string] | [string];
   /**
    * The parameter that takes a plan of such a part, like crop for reframekit: a JSON file whose own keys are named as `part`'s
    * parameters are and hold seconds, with the whole file's length at duration. The kit takes a side the call does not give from it, and
@@ -1093,13 +1095,14 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
       fail(`${tool.name}: out.runsOf names the parameter whose file the folder's runs are of, like video, a required path, for a tool whose folder the agent gives with out.flag, that is not ownOnly and is no check`);
     }
     // Its times are read as text (args.ts partOfName), and a run of the whole file gives neither.
-    if (tool.out?.part !== undefined && !(Array.isArray(tool.out.part) && tool.out.part.length === 2 && new Set(tool.out.part).size === 2 && runsOf
+    const sides = Array.isArray(tool.out?.part) ? new Set(tool.out.part).size : 0;
+    if (tool.out?.part !== undefined && !(sides === tool.out.part.length && (runsOf ? sides === 2 : sides === 1 && tool.out.flag)
       && tool.out.part.every(name => typeof name === 'string' && Object.hasOwn(tool.params, name) && tool.params[name]!.type === 'string' && !tool.params[name]!.required))) {
-      fail(`${tool.name}: out.part names two parameters, like from and to, strings that are not required, for a tool whose folder holds the runs of one file (out.runsOf)`);
+      fail(`${tool.name}: out.part names two parameters, like from and to, strings that are not required, for a tool whose folder holds the runs of one file (out.runsOf), or one such, like words_from, for a tool with out.flag and no out.runsOf`);
     }
     const planOf = typeof tool.out?.partOf === 'string' && Object.hasOwn(tool.params, tool.out.partOf) ? tool.params[tool.out.partOf]! : undefined;
-    if (tool.out?.partOf !== undefined && (!planOf || planOf.type !== 'path' || planOf.required || tool.out.part === undefined)) {
-      fail(`${tool.name}: out.partOf names the parameter that takes a plan of a part, like crop, a path that is not required, beside out.part`);
+    if (tool.out?.partOf !== undefined && (!planOf || planOf.type !== 'path' || planOf.required || sides !== 2)) {
+      fail(`${tool.name}: out.partOf names the parameter that takes a plan of a part, like crop, a path that is not required, beside out.part and its two parameters`);
     }
     if (tool.writes !== undefined && !(Array.isArray(tool.writes) && tool.writes.every(file => typeof file === 'string' && staysInside(file)))) {
       fail(`${tool.name}.writes lists the files it writes in its folder, like card.png or logo-*.png`);

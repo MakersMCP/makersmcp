@@ -3863,6 +3863,8 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
           assert.match(byName[name].inputSchema.properties.out_dir.description, / With from or to, or a crop planned for a part, the part's times follow, as in -12m30s-13m15s\..* The folder must be empty or hold an earlier run of this kit for the same video, from and to: any other folder stops it\.$/, name);
         }
         assert.doesNotMatch(check.inputSchema.properties.out_dir.description, /must be empty/);
+        // The subtitles of a clip are named after the words of the whole video, and for where the clip begins.
+        assert.match(byName.make_subtitles.inputSchema.properties.out_dir.description, / With words_from that time follows, as in -12m30s\. A run replaces /);
       }
     } finally {
       await session.close();
@@ -3895,6 +3897,18 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
     change(broken.tools.find(entry => entry.name === 'reframe_video'));
     assert.throws(() => validateKitDefinition(broken), /reframe_video: out\.part names two parameters, like from and to/, String(change));
   }
+  // A list of one names where a part begins alone, for a tool whose folder is not told of a part by its kit: without runsOf.
+  const captionkit = definitions.find(kit => kit.kit === 'easycaptionkit');
+  assert.deepEqual(captionkit.tools.find(tool => tool.name === 'make_subtitles').out.part, ['words_from']);
+  for (const change of [
+    tool => { tool.out.part = ['words']; }, tool => { tool.out.part = []; }, tool => { tool.out.part = ['words_from', 'words_from']; }, tool => { tool.out.part = ['words_from', 'font']; },
+    tool => { tool.out.runsOf = 'words'; }, tool => { delete tool.out.flag; }, tool => { tool.params.words_from.required = true; },
+  ]) {
+    const broken = structuredClone(captionkit);
+    change(broken.tools.find(entry => entry.name === 'make_subtitles'));
+    assert.throws(() => validateKitDefinition(broken), /make_subtitles: out\.part names .* or one such, like words_from, for a tool with out\.flag and no out\.runsOf/, String(change));
+  }
+  assert.doesNotThrow(() => validateKitDefinition(structuredClone(captionkit)));
   // partOf names the file that takes a plan of a part, and goes with part.
   for (const change of [
     tool => { tool.out.partOf = 'plan'; }, tool => { tool.out.partOf = 'cuts'; }, tool => { tool.out.partOf = 'video'; }, tool => { tool.out.partOf = ['crop']; }, tool => { delete tool.out.part; },

@@ -39,14 +39,8 @@ order: 74
 <!-- end -->
 <!-- with reframekit -->
 - A video for places of other shapes: reframe it first with `reframe_video` (the reframe topic), then caption one file of each shape with its places in `for`, the 9:16 one with tiktok, reels and shorts, as `check_place_limits` holds all three to the same margins.
-- A clip cut out by `from` and `to` begins at 0, so words timed on the whole video, a demo's steps.json too, do not fit it.
-<!-- local -->
-  Write that part's words into an SRT, each time less the second of `from`.
 <!-- end -->
-<!-- hosted -->
-  Ask the user for that part's words alone, timed from its beginning, by link.
-<!-- end -->
-<!-- end -->
+- A clip out of a longer video, like a talk: give `caption_video` the talk's words whole and `words_from`, the time of the talk the clip begins at, like "12:30". Words made from the clip itself go in without it.
 
 ## Steps
 

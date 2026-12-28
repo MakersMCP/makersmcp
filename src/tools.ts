@@ -275,7 +275,8 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
   const next = out.free ? `, or ${templateInWords(out.name)}-2 and on where that is there` : '';
   let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${next}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
   // A part of a video gets a folder of its own, named for it (out.part).
-  if (out.part) help += ` With ${inWords(out.part, 'or')}${out.partOf ? `, or a ${out.partOf} planned for a part` : ''}, the part's times follow, as in -12m30s-13m15s.`;
+  if (out.part?.length === 1) help += ` With ${out.part[0]} that time follows, as in -12m30s.`;
+  else if (out.part) help += ` With ${inWords(out.part, 'or')}${out.partOf ? `, or a ${out.partOf} planned for a part` : ''}, the part's times follow, as in -12m30s-13m15s.`;
   // The screenshot kit tells its screenshots and its demos apart, so the earlier run is this tool's.
   if (out.free === 'own') {
     help += ' A folder given must be new, empty or an earlier run of this tool, which the new one replaces once it has ended well.';
