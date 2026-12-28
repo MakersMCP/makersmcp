@@ -797,6 +797,15 @@ const JUDGE_CASES = {
     ['reframe_video', 'seconds', '43200.0004', true],
     ['plan_reframe', 'seconds', '12:00:00.0004', true],
     ['reframe_video', 'seconds', '43200.0005', false],
+    // The part of a video, in seconds or as a player shows its times; `to` is where it ends, half a second after `from` at least.
+    ['reframe_video', 'from', '12:30', true],
+    ['reframe_video', 'from', 750, true],
+    ['reframe_video', 'from', 'the goal', false],
+    ['plan_reframe', 'to', '1:02:05.5', true, { from: '1:02:00' }],
+    ['plan_reframe', 'to', '45', false, { from: '12:30' }],
+    ['reframe_video', 'to', '25.5', true, { from: '25' }],
+    ['reframe_video', 'to', '25.4', false, { from: '25' }],
+    ['reframe_video', 'to', '0', false],
     ['reframe_video', 'cover', '720:00.0004', true],
     ['reframe_video', 'cover', '12.5', true],
     ['reframe_video', 'cover', '13:00:00', false],
@@ -4891,6 +4900,83 @@ test('on the user\'s own machine a track, a voice, a video or an out_dir whose p
 // reframekit needs an ffmpeg built with --enable-gpl, with libx264 and cropdetect, as Ubuntu's is.
 const ffmpegLists = hasFfmpeg ? ['-filters', '-encoders'].map(flag => spawnSync('ffmpeg', ['-hide_banner', flag], { encoding: 'utf8' }).stdout ?? '').join('\n') : '';
 const gplFfmpeg = /\bcropdetect\b/.test(ffmpegLists) && /\blibx264\b/.test(ffmpegLists);
+
+// A folder of reframekit's holds the runs of one part of a video, and makersmcp hands it the folder, so a second clip of the same
+// video, which had the folder of the first, was refused by the kit (0.5.0 of it, before makersmcp named a part's folder).
+test('two clips out of one video are two folders beside it, each named for its part, from one plan of the whole video whose times they keep, and the plan of a part and its render are one folder', { skip: !gplFfmpeg && 'no ffmpeg with x264' }, async () => {
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-clips-'));
+  const server = createMcpServer({ kits: ['reframekit'], outDir, kitPaths });
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const call = async (name, args) => {
+    const result = await ended(client, { name, arguments: { video: 'talk.mp4', for: ['tiktok'], ...args } });
+    const view = resultFacts(result) ?? {};
+    assert.equal(view.status, 'done', text(result));
+    return view;
+  };
+  const plan = folder => JSON.parse(readFileSync(path.join(outDir, folder, 'crop.json'), 'utf8'));
+  try {
+    // Ten seconds of color bars before which a dark box goes from the left to the right.
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x8090a0:size=640x360:rate=30:duration=10', '-f', 'lavfi', '-i', 'color=c=0x202020:size=40x60:rate=30:duration=10',
+      '-filter_complex', "[0:v][1:v]overlay=x='100+40*t':y=150[v]", '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(outDir, 'talk.mp4')]);
+    assert.equal(made.status, 0, String(made.stderr));
+    assert.equal((await call('plan_reframe', {})).folder, path.join(outDir, 'reframekit-talk'));
+    const crop = 'reframekit-talk/crop.json';
+    for (const [part, folder, from, to] of [[{ from: 1, to: '0:03' }, 'reframekit-talk-1s-3s', 1, 3], [{ from: '0:07.5' }, 'reframekit-talk-7.5s-end', 7.5, 10]]) {
+      const view = await call('reframe_video', { crop, ...part });
+      assert.equal(view.folder, path.join(outDir, folder));
+      assert.ok(view.files.some(file => file.path === 'tiktok.mp4'), folder);
+      const clip = plan(folder);
+      assert.deepEqual([clip.from, clip.to, clip.shots[0].start, clip.shots.at(-1).end], [from, to, from, to], folder);
+      const { format } = JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', path.join(outDir, folder, 'tiktok.mp4')], { encoding: 'utf8' }).stdout);
+      assert.ok(Math.abs(format.duration - (to - from)) < 0.05, `${folder}: ${format.duration}`);
+    }
+    assert.equal(plan('reframekit-talk').from, undefined);
+    // A part planned by itself: its render from that plan goes to the folder of the plan.
+    const part = { from: '4', to: 6 };
+    assert.equal((await call('plan_reframe', part)).folder, path.join(outDir, 'reframekit-talk-4s-6s'));
+    assert.equal((await call('reframe_video', { ...part, crop: 'reframekit-talk-4s-6s/crop.json' })).folder, path.join(outDir, 'reframekit-talk-4s-6s'));
+  } finally {
+    await client.close();
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+// The name is the kit's own (its folder.js defaultOut and part.js partName), so a person who runs the kit and makersmcp share a
+// part's folder; a time the kit cannot read names none, as the kit refuses it before it saves anything.
+test('the folder of a part of a video is named as reframekit names it itself, for every way to write its times', () => {
+  const kit = loadKitDefinitions().find(entry => entry.kit === 'reframekit');
+  const tool = kit.tools.find(entry => entry.name === 'reframe_video');
+  const installed = resolveKit(kit);
+  const lib = createRequire(installed.script);
+  const { defaultOut } = lib('./lib/folder.js');
+  const { askedPart } = lib('./lib/part.js');
+  const baseDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-part-'));
+  const folderOf = part => path.basename(buildCommand(tool, { video: 'talk.mp4', ...part }, { baseDir, installed: new Map([['reframekit', installed]]) }).folder);
+  try {
+    writeFileSync(path.join(baseDir, 'talk.mp4'), '');
+    for (const [given, from, to] of [
+      [{ from: '12:30', to: '13:15' }, 750, 795], [{ from: 750, to: '795s' }, 750, 795], [{ to: ' 20.5 ' }, null, 20.5], [{ from: '1:00' }, 60, null], [{ from: '1:02:05.5', to: '2:00:05' }, 3725.5, 7205],
+      [{ from: '0', to: '7200' }, 0, 7200], [{ from: 59.9996 }, 60, null], [{ from: '0.1234', to: '1.0006' }, 0.123, 1.001], [{}, null, null],
+    ]) {
+      assert.equal(folderOf(given), defaultOut('talk.mp4', askedPart({ from, to })), JSON.stringify(given));
+    }
+    for (const given of [{ from: 'soon' }, { from: '1:30s' }, { from: '../x', to: '20' }]) assert.equal(folderOf(given), 'reframekit-talk', JSON.stringify(given));
+    assert.equal(path.basename(buildCommand(tool, { video: 'talk.mp4', from: '1:00', out_dir: 'clip' }, { baseDir, installed: new Map([['reframekit', installed]]) }).folder), 'clip');
+    // A check of such a folder keeps its whole name, as a folder has no ending to leave out: two clips' checks have a folder each.
+    const check = kit.tools.find(entry => entry.name === 'check_place_limits');
+    const checked = target => path.basename(buildCommand(check, { target }, { baseDir, installed: new Map([['reframekit', installed]]) }).folder);
+    for (const name of ['reframekit-talk-12s-27.5s', 'reframekit-talk-12s-27.8s', 'reframekit-talk-1m-end']) {
+      mkdirSync(path.join(baseDir, name));
+      assert.equal(checked(name), `reframekit-check-${name}`);
+    }
+    assert.equal(checked('talk.mp4'), 'reframekit-check-talk');
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+});
 
 test('focus goes through makersmcp as texts: a plan numbers what moves, a second one stays on the point given with its close and steady, a render from its crop.json and one with the same points hold the same windows, and a point the kit does not take is refused before anything starts', { skip: !gplFfmpeg && 'needs an ffmpeg built with --enable-gpl, with libx264 and cropdetect' }, async () => {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-focus-'));

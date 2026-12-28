@@ -15564,7 +15564,7 @@ test('a text a kit counts in UTF-16 code units, cues of more than 1 MiB and a fo
     mkdirSync(below, { recursive: true });
     writeFileSync(path.join(below, 'v.mp4'), '');
     for (const confine of [false, true]) {
-      assert.throws(() => buildCommand(tool('reframe_video'), { video: path.join(below, 'v.mp4'), to: ['1:1'] }, { baseDir: root, installed, confine }), {
+      assert.throws(() => buildCommand(tool('reframe_video'), { video: path.join(below, 'v.mp4'), for: ['square'] }, { baseDir: root, installed, confine }), {
         message: `${confine ? 'video' : 'out_dir'}: reframekit takes at most 3,553 bytes in the path of the folder it saves in, and the folder reframe_video saves in here has 3,554 as a whole path: give ${confine ? 'a file' : 'out_dir a folder'} with a shorter path.`,
       });
     }

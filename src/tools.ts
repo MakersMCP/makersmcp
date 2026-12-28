@@ -274,6 +274,8 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
   // makersmcp gives a run of such a kit the next free name (out.free), so without out_dir it replaces nothing.
   const next = out.free ? `, or ${templateInWords(out.name)}-2 and on where that is there` : '';
   let help = `Folder to save into, absolute or relative to ${baseDir === undefined ? BASE_DIR_IN_WORDS : shownPath(baseDir)}. Default: ${templateInWords(out.name)}${next}${parts.length ? `, where ${inWords(parts)}` : ''}.`;
+  // A part of a video gets a folder of its own, named for it (out.part).
+  if (out.part) help += ` With ${inWords(out.part, 'or')}, the part's times follow, as in -12m30s-13m15s.`;
   // The screenshot kit tells its screenshots and its demos apart, so the earlier run is this tool's.
   if (out.free === 'own') {
     help += ' A folder given must be new, empty or an earlier run of this tool, which the new one replaces once it has ended well.';
@@ -287,7 +289,10 @@ function outDirHelp(tool: ToolDefinition, baseDir: string | undefined): string {
     // A check writes only its report; the other kits replace their earlier files once they have new ones.
     help += ' A run replaces the files an earlier run of this kit left there, so give each version its own out_dir.';
     // A kit whose folder holds the runs of one input, of any of its tools, like reframekit's of one video, takes no other folder.
-    if (out.runsOf) help += ` The folder must be empty or hold an earlier run of this kit for the same ${out.runsOf}: any other folder stops it.`;
+    if (out.runsOf) {
+      const of = [out.runsOf, ...(out.part ?? [])];
+      help += ` The folder must be empty or hold an earlier run of this kit for the same ${inWords(of)}: any other folder stops it.`;
+    }
   }
   if (out.otherwise) help += ` Given a file instead of an address, the kit saves in ${inPlainWords(out.otherwise)} and takes no other out_dir.`;
   for (const [name, kind] of Object.entries(out.replaces ?? {})) {

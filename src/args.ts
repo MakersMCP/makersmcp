@@ -1717,7 +1717,8 @@ export function buildCommand(
   let skipped: SkippedFolder | undefined;
   if (tool.out) {
     const wantedDir = typeof outDir === 'string' && outDir ? outDir : undefined;
-    const named = fill(tool.out.name, tool, values);
+    const whole = fill(tool.out.name, tool, values);
+    const named = whole === undefined ? undefined : whole + partOfName(tool.out.part, values);
     const other = named === undefined && tool.out.otherwise !== undefined
       ? fill(tool.out.otherwise, tool, values)
       : undefined;
@@ -4601,8 +4602,31 @@ function fill(template: string, tool: ToolDefinition, values: Record<string, unk
       return '';
     }
     if (fn === 'dir') return path.dirname(value);
-    if (fn === 'stem') return path.basename(value, path.extname(value)).replace(PATH_ESCAPED_ALL, '_');
+    // A folder's name has no ending to leave out: a check of reframekit-talk-12s-27.5s is named after all of it.
+    if (fn === 'stem') return path.basename(value, isFolder(value) ? '' : path.extname(value)).replace(PATH_ESCAPED_ALL, '_');
     return value;
   });
   return ok ? filled : undefined;
+}
+
+/** A time as a kit reads one: seconds like 30 or 30.5s, or a player's time like 1:05 or 1:02:05.5. */
+const TIME = /^(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d+)?)(s?)$/i;
+
+/**
+ * What a folder's name ends with for the part of a file a run is of (OutDefinition.part), as reframekit names one itself:
+ * -12m30s-13m15s, -0s-20.5s for a part that has no beginning given and -1m-end for one that has no end. Nothing where the call gives
+ * neither, or a time that is none, which the kit refuses before it saves anything.
+ */
+function partOfName(part: readonly [string, string] | undefined, values: Record<string, unknown>): string {
+  const given = (part ?? []).map(name => (values[name] === undefined ? undefined : String(values[name]).trim()));
+  if (given.every(value => value === undefined)) return '';
+  const names = given.map((value, i) => (value === undefined ? ['0s', 'end'][i] : timeInName(value)));
+  return names.some(name => name === undefined) ? '' : `-${names.join('-')}`;
+}
+function timeInName(value: string): string | undefined {
+  const [, hours, minutes, seconds, unit] = TIME.exec(value) ?? [];
+  if (seconds === undefined || (minutes !== undefined && unit)) return undefined;
+  const time = Math.round((Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds)) * 1000) / 1000;
+  const [h, m, s] = [Math.floor(time / 3600), Math.floor((time % 3600) / 60), Math.round((time % 60) * 1000) / 1000];
+  return `${h ? `${h}h` : ''}${m ? `${m}m` : ''}${s || !(h || m) ? `${s}s` : ''}`;
 }

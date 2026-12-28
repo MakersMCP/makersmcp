@@ -258,6 +258,12 @@ export interface OutDefinition {
    */
   runsOf?: string;
   /**
+   * The two parameters that name the part of that file a run is of, its beginning and its end, like from and to for reframekit,
+   * which takes no folder that holds the runs of another part. Where a call gives one of them and no out_dir, the folder's name
+   * ends with them as the kit's own does, like reframekit-talk-12m30s-13m15s, so each part of a video has a folder.
+   */
+  part?: [string, string];
+  /**
    * The files a run writes in the folder, by name, like the demo's demo.mp4 and steps.json.
    * makersmcp does not start the kit when a file the call gives is one of them, since the kit
    * would write over it.
@@ -1079,6 +1085,11 @@ export function validateKitDefinition(definition: KitDefinition, where = definit
     const runsOf = typeof tool.out?.runsOf === 'string' && Object.hasOwn(tool.params, tool.out.runsOf) ? tool.params[tool.out.runsOf]! : undefined;
     if (tool.out?.runsOf !== undefined && (!runsOf || !runsOf.required || runsOf.type !== 'path' || !tool.out.flag || tool.out.ownOnly || tool.check)) {
       fail(`${tool.name}: out.runsOf names the parameter whose file the folder's runs are of, like video, a required path, for a tool whose folder the agent gives with out.flag, that is not ownOnly and is no check`);
+    }
+    // Its times are read as text (args.ts partOfName), and a run of the whole file gives neither.
+    if (tool.out?.part !== undefined && !(Array.isArray(tool.out.part) && tool.out.part.length === 2 && new Set(tool.out.part).size === 2 && runsOf
+      && tool.out.part.every(name => typeof name === 'string' && Object.hasOwn(tool.params, name) && tool.params[name]!.type === 'string' && !tool.params[name]!.required))) {
+      fail(`${tool.name}: out.part names two parameters, like from and to, strings that are not required, for a tool whose folder holds the runs of one file (out.runsOf)`);
     }
     if (tool.writes !== undefined && !(Array.isArray(tool.writes) && tool.writes.every(file => typeof file === 'string' && staysInside(file)))) {
       fail(`${tool.name}.writes lists the files it writes in its folder, like card.png or logo-*.png`);

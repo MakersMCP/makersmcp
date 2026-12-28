@@ -63,7 +63,7 @@ reframe_video {"video": "match.mp4", "for": ["tiktok"], "crop": "reframekit-matc
 ```call
 reframe_video {"video": "job:<job_id>/match.mp4", "for": ["tiktok"], "focus": ["3 670,511", "10 643,290"]}
 ```
-   Following takes time from the job, in the plan and again in the render: about a second for each second of a 1920x1080 video in every shot that has a point, four times that at 3840x2160, and about 3 seconds for each point. When a shot is many minutes long, ask the user for the part that matters or for a smaller copy.
+   Following takes time from the job, in the plan and again in the render: about a second for each second of a 1920x1080 video in every shot that has a point, four times that at 3840x2160, and about 3 seconds for each point. When a shot is many minutes long, give the part that matters as `from` and `to`, with its first point inside it: one before `from` is followed from its own second.
 <!-- end -->
 
 ## A point
@@ -83,7 +83,7 @@ reframe_video {"video": "job:<job_id>/match.mp4", "for": ["tiktok"], "focus": ["
 - To zoom in, start wide and go to the place: `0 640,360 hold wide` and then `3.3 0,719 hold near` on a 1280x720 video is on the bottom left corner at 3.3 seconds, and starts to move up to 1.3 seconds before. For a zoom that starts at second 3, give the place at 4.3; the result says from when the window glides. After a cut the place needs a point again.
 - Only a shape like the video's own starts on the whole picture: to zoom without a change of shape, give the video's size in `for`, like ["1280x720"]. In 9:16 the start is the middle third.
 <!-- local -->
-  To show a shot whole there first, split it in two in crop.json (the reframe topic): the first part with `mode` pad, the second with its window, whose `path` begins with a point at that part's own start. The picture jumps from one to the other, as at a cut.
+  To show a shot whole there first, split it in two in crop.json, as Moving a window says below: the first part with `mode` pad, the second with its window, whose `path` begins with a point at that part's own start. The picture jumps from one to the other, as at a cut.
 <!-- end -->
 
 ## How near, how calm
@@ -91,6 +91,16 @@ reframe_video {"video": "job:<job_id>/match.mp4", "for": ["tiktok"], "focus": ["
 - `close`: medium (default), where the thing fills about a third of the window, near, about 60%, wide, the largest window of the shape, or the window's height in lines of the video, like 480. It is for every point that has none of its own. For a `hold` point without a size, medium is 60% of the largest window and near 35%. No window is drawn more than 4 times as large as filmed, so for a small thing near can be the same window as medium. In 9:16 the widest window of a 16:9 video is still only the middle third of it, so do not promise the whole picture there.
 - `steady`: how calmly the windows move, in seconds ({default:plan_reframe.steady} unless given). 1.5 is calmer.
 - `look`, for `plan_reframe` alone: up to {fact:reframekit.looks_max} seconds to draw in place of one of each shot.
+
+<!-- local -->
+## Moving a window
+
+crop.json holds every shot with its `n`, `start` and `end`, and for each shape its window under `windows`: its `mode`, its `w` and `h`, and its `path`, a list of points [seconds, x, y], the window's top left corner in the video's own pixels, then its width there where it changes. One point holds the window still, and more glide through them. Set `mode` to pad to show a shot whole, or to follow to crop it; make `w` and `h` smaller in the same shape to zoom in. To crop part of a shot and pad the rest, split it into two shots of at least 0.4 s, each with its windows. Once rendered after an edit, crop.json counts as edited: render with `crop` from then on.
+
+A place of a shape crop.json has no windows of is planned by the `crop` render; `plan_reframe` with `crop` shows those windows first.
+
+For several clips out of one video, plan the whole video once, move its windows, then render each clip with that crop.json as `crop` and its own `from` and `to`: each gets a folder of its own.
+<!-- end -->
 
 ## What the result says
 

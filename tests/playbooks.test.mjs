@@ -3860,7 +3860,7 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
         assert.match(captions, /- "holds words fixed by hand"/);
         // reframekit takes a folder that is empty or holds a run of the same video, by any of its tools, and the check its own report's.
         for (const name of ['reframe_video', 'plan_reframe']) {
-          assert.match(byName[name].inputSchema.properties.out_dir.description, / The folder must be empty or hold an earlier run of this kit for the same video: any other folder stops it\.$/, name);
+          assert.match(byName[name].inputSchema.properties.out_dir.description, / With from or to, the part's times follow, as in -12m30s-13m15s\..* The folder must be empty or hold an earlier run of this kit for the same video, from and to: any other folder stops it\.$/, name);
         }
         assert.doesNotMatch(check.inputSchema.properties.out_dir.description, /must be empty/);
       }
@@ -3885,6 +3885,15 @@ test('reframekit\'s texts: a render of an edited crop.json keeps the run\'s othe
     const broken = structuredClone(reframe);
     change(broken.tools.find(entry => entry.name === name));
     assert.throws(() => validateKitDefinition(broken), new RegExp(`${name}: out\\.runsOf names the parameter whose file the folder's runs are of, like video`), String(change));
+  }
+  // part names the two texts that say which part of that file a run is of, and goes with runsOf.
+  for (const change of [
+    tool => { tool.out.part = ['from']; }, tool => { tool.out.part = ['from', 'from']; }, tool => { tool.out.part = ['from', 'until']; }, tool => { tool.out.part = 'from'; },
+    tool => { tool.out.part = ['from', 'steady']; }, tool => { tool.params.to.required = true; }, tool => { delete tool.out.runsOf; },
+  ]) {
+    const broken = structuredClone(reframe);
+    change(broken.tools.find(entry => entry.name === 'reframe_video'));
+    assert.throws(() => validateKitDefinition(broken), /reframe_video: out\.part names two parameters, like from and to/, String(change));
   }
   assert.doesNotThrow(() => validateKitDefinition(structuredClone(reframe)));
 });
@@ -4015,15 +4024,15 @@ test('hosted with only the longest wait given, as MakersMCP-Server gives its lim
   const shapes = [[1920, 1080], [1080, 1920], [1080, 1080], [1080, 1350], [2560, 1080], [1440, 1080], [600, 1300]].map(([width, height]) => ({ width, height }));
   const counts = shapes.flatMap(picture => [8, 14, 30, 60, 90, 239, 300, 600].map(seconds => shopFiles(picture, seconds)));
   assert.equal(SHOPS.length, 7);
-  assert.ok(reframe.includes(`Without \`for\` there are ${COUNT_WORDS[files(140)]} files for a video up to 140 seconds long, ${COUNT_WORDS[files(180)]} up to 3 minutes and ${COUNT_WORDS[files(181)]} past that, since places of one size and length share a file; the seven shops make ${COUNT_WORDS[Math.min(...counts)]} to ${COUNT_WORDS[Math.max(...counts)]} up to 10 minutes, and fewer places fewer.`));
+  assert.ok(reframe.includes(`Without \`for\` there are ${COUNT_WORDS[files(140)]} files for a video up to 140 seconds long, ${COUNT_WORDS[files(180)]} up to 3 minutes and ${COUNT_WORDS[files(181)]} past that, since places of one size and length share a file; the seven shops make ${COUNT_WORDS[Math.min(...counts)]} to ${COUNT_WORDS[Math.max(...counts)]} up to 10 minutes.`));
   // TikTok Shop is the one place whose file limit a minute of video passes at the kit's usual quality.
   assert.equal(Math.min(...Object.values(kitPlaces).map(place => place.limits?.bytes?.max ?? Infinity)), kitPlaces['tiktok-shop'].limits.bytes.max);
-  assert.match(reframe, /The file for tiktok-shop takes about half as long again as another, since it is encoded again to fit 5 MB\./);
+  assert.match(reframe, /The file for tiktok-shop takes about half as long again as another, as it is encoded again to fit 5 MB, and so does ebay's of a long video with grain, to fit 150 MB\./);
   // A plan's time rounded to ten seconds, and a file's for each minute of video from the API's easy time to its grain time.
-  assert.ok(reframe.includes(`A plan of a minute of 1920x1080 video at ${bounds.fps} frames a second takes about ${Math.round((plan.fixed + 60 * plan.perSecond) / 10) * 10} seconds, and each file from about ${Math.round(file.readPerSecond + file.perSecond)} minutes for each minute of video, as easy footage takes it, to about ${file.grain} with grain, each twice as long at ${double}.`));
-  assert.match(reframe, /A job stops after a set time\. A video that could not be made in the time its job has left even as easy footage fails before its kit starts, with what fits: for `reframe_video` ask for fewer places or give `seconds`, and for `plan_reframe`, which reads the whole video, give a shorter one\. Footage with grain or noise, as from a phone camera, takes two to three times as long, so it can pass that check and still be stopped when the time runs out/);
+  assert.ok(reframe.includes(`A plan of a minute of 1920x1080 video at ${bounds.fps} frames a second takes about ${Math.round((plan.fixed + 60 * plan.perSecond) / 10) * 10} seconds, and each file from about ${Math.round(file.readPerSecond + file.perSecond)} minutes for each minute of video, as easy footage takes it, to about ${file.grain} with grain, each twice as long at ${double}; of a part, its own length counts.`));
+  assert.match(reframe, /A job stops after a set time\. One that could not end in the time it has left even with easy footage fails before its kit starts, with what fits: ask for fewer places or a shorter part\. Footage with grain or noise, as from a phone camera, can pass that check and still be stopped when the time runs out/);
   assert.doesNotMatch(captions, /for a video of more than a few minutes/);
-  assert.ok(reframe.includes(`with no files kept: for more than about ${said(reframeEvery)} of 1920x1080 video at ${bounds.fps} frames a second with ${COUNT_WORDS[files(30)]} files, or ${said(reframeOne)} with one, and half that at ${double}, which is what fits the shortest jobs here, offer fewer places or \`seconds\` first, or a run on the user's own machine.`));
+  assert.ok(reframe.includes(`with no files kept: for more than about ${said(reframeEvery)} of 1920x1080 video at ${bounds.fps} frames a second with ${COUNT_WORDS[files(30)]} files, or ${said(reframeOne)} with one, and half that at ${double}, offer fewer places or a shorter part first, or a run on the user's own machine.`));
   assert.doesNotMatch(reframe, /for more than a minute of video with every place/);
   const trouble = await readTopics(bare, ['troubleshooting']);
   assert.match(trouble, /A video that passed that check can still be stopped at the job's time limit, as footage with grain takes two to three times as long as easy footage\./);
@@ -4131,7 +4140,7 @@ test('the bounds the hosted texts give are those MakersMCP-Api refuses by, as te
   const forBound = bound(/^for <size>: a file reframekit makes here may have at most (\d+x\d+) pixels \(or \d+x\d+\)/);
   const captionBound = bound(/caption_video here takes a video of at most (\d+x\d+) pixels \(or \d+x\d+\)/);
   const reframeBound = bound(/<tool> here takes a video of at most (\d+x\d+) pixels \(or \d+x\d+\)/);
-  const [forSize, caption, reframe] = [forBound, captionBound, reframeBound].map(asPixels);
+  const [forSize, caption] = [forBound, captionBound].map(asPixels);
   const sound = bound(/^<param>: its sound runs <time>, and <tool> here reads at most (\d+ minutes) of sound in a job/);
   // The square example the texts give has no more pixels than the bound, and a side past the size's: the case the old words got wrong.
   for (const size of [forBound, captionBound]) assert.ok(pixels('1920x1920') <= pixels(size) && 1920 > Math.min(...size.split('x').map(Number)), size);
@@ -4157,10 +4166,10 @@ test('the bounds the hosted texts give are those MakersMCP-Api refuses by, as te
     const captions = await read('captions');
     assert.ok(captions.includes(`The video's size here: ${caption}, like 1920x1920 too, in 4:2:0 at 8 or 10 bits`));
     const reframeTopic = await read('reframe');
-    assert.ok(reframeTopic.includes(`The video's size here: ${reframe}, in 4:2:0 at 8 or 10 bits`));
-    assert.ok(reframeTopic.includes(`a size given in \`for\` ${forSize}, like 1920x1920 too`));
+    // The reframe topic, near its 12,000 characters, gives the sizes alone, as counts of pixels too, and leaves the rest to troubleshooting.
+    assert.ok(reframeTopic.includes(`The video's size here: at most as many pixels as ${reframeBound} has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in \`for\` at most as many as ${forBound} has.`));
     for (const [name, topic] of [['captions', captions], ['reframe', reframeTopic], ['troubleshooting', await read('troubleshooting')]]) {
-      assert.ok(topic.includes(shown), name);
+      if (name !== 'reframe') assert.ok(topic.includes(shown), name);
       // The API's own sentences are quoted with their words; a bound the topic states itself is a count of pixels.
       assert.doesNotMatch(topic, /size here: at most \d+x\d+ pixels/, name);
     }
@@ -4284,7 +4293,7 @@ test('reframekit\'s folder rule, and the hosted sound and form of a job\'s files
   // reframekit's judge() stops only at a folder that is not empty and holds no earlier run of that video: one that holds such a
   // run and other files too is taken.
   const local = await readTopics({}, ['jobs-and-files']);
-  assert.match(local, /a run there replaces the files it makes again and keeps the other places' files, and a folder that is not empty and holds no earlier run of that video stops them\./);
+  assert.match(local, /with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps the other places' files, and a folder that is not empty and holds no such run stops them\./);
   assert.doesNotMatch(local, /a folder that holds anything else stops them/);
   const hosted = { where: 'hosted', limits: { maxWaitSeconds: 50 } };
   // fit_music reads no sound of its video with video_sound drop, or when it is the very file of its track or voice (MakersMCP-Api soundLeftOut).
@@ -6849,18 +6858,19 @@ test('the reframe and captions topics give the arguments for the parameters FORM
   assert.deepEqual(['--max-chars', '--out'].map(flag => words('easycaptionkit', 'make_subtitles').get(flag)), ['max_chars', 'out_dir']);
   // plan_reframe's description names the parameters FORMATS.md gives, where it named a command.
   assert.ok(definitions.find(kit => kit.kit === 'reframekit').tools.find(tool => tool.name === 'plan_reframe').description.includes('and FORMATS.md, which the result shows with the parameters that render the plan.'));
-  // Each ratio the topic names, given as the number it says, renders at that ratio again, by reframekit's own outputRate and
+  // Each ratio the topic names, and two more, given as the number to the thousandth, renders at that ratio again, by reframekit's own outputRate and
   // rateText: the number is the ratio's to the thousandth, and the three NTSC rates, 23.976, 29.97 and 59.94, are among them.
   const { outputRate, rateText } = createRequire(path.join(resolveKit(definitions.find(entry => entry.kit === 'reframekit')).dir, 'package.json'))('./skills/reframekit/scripts/lib/render.js');
   const reframeTopic = await readTopics({}, ['reframe']);
-  const ratios = [...reframeTopic.matchAll(/(\d+(?:\.\d+)?) for (\d+)\/(\d+)/g)].map(([, number, num, den]) => [Number(number), Number(num), Number(den)]);
-  assert.deepEqual(ratios.map(([, num, den]) => `${num}/${den}`), ['30000/1001', '24000/1001', '60000/1001', '25/2']);
+  const named = [...reframeTopic.matchAll(/(\d+(?:\.\d+)?) for (\d+)\/(\d+)/g)].map(([, number, num, den]) => [Number(number), Number(num), Number(den)]);
+  assert.deepEqual(named.map(([, num, den]) => `${num}/${den}`), ['30000/1001', '24000/1001']);
+  const ratios = [...named, [59.94, 60000, 1001], [12.5, 25, 2]];
   for (const [number, num, den] of ratios) {
     assert.equal(number, Math.round((num / den) * 1000) / 1000, `${number} for ${num}/${den}`);
     assert.equal(rateText(outputRate(null, number)), `${num}/${den}`, `${number} for ${num}/${den}`);
   }
   const local = await readTopics({}, ['reframe', 'captions']);
-  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters, for a person who runs the kit: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, the places of `for` as a list and `fps` as a number, a ratio as the number it makes to the thousandth, like 29.97 for 30000/1001, 23.976 for 24000/1001, 59.94 for 60000/1001 or 12.5 for 25/2, which renders at that same rate.'));
+  assert.ok(local.includes('It gives the run that renders again as reframekit\'s own parameters: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, `for` as a list and `fps` as a number, a ratio to the thousandth, like 29.97 for 30000/1001 or 23.976 for 24000/1001.'));
   assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name but `max-chars`, which is `max_chars`, and `out`, which is `out_dir`, the places of `for` as a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
 });
 

@@ -112,7 +112,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with reframekit -->
 <!-- local -->
-- `reframe_video` and `plan_reframe` save in reframekit-<video's name> next to the video, which holds the runs of that one video: a run there replaces the files it makes again and keeps the other places' files, and a folder that is not empty and holds no earlier run of that video stops them. `check_place_limits` saves in reframekit-check-<name> next to what it checks.
+- `reframe_video` and `plan_reframe` save in reframekit-<video's name> next to the video, with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps the other places' files, and a folder that is not empty and holds no such run stops them. `check_place_limits` saves in reframekit-check-<name> next to what it checks.
 <!-- end -->
 <!-- end -->
 <!-- with easycaptionkit -->

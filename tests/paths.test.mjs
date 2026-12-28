@@ -438,11 +438,11 @@ test('a default folder with a name its disk does not take, made from a file\'s n
     // A folder beside the file is asked of the disk that file is on.
     for (const [name, words] of [[fits, pastDisk(257)], ['\u65e5'.repeat(81), undefined]]) {
       fs.writeFileSync(path.join(root, `${name}.mp4`), '');
-      const reframe = () => out('reframe_video', { video: `${name}.mp4`, to: ['1:1'] });
+      const reframe = () => out('reframe_video', { video: `${name}.mp4`, for: ['square'] });
       if (words === undefined) assert.equal(reframe(), path.join(root, `reframekit-${name}`));
       else {
         assert.throws(reframe, said('reframe_video', words));
-        assert.throws(() => out('reframe_video', { video: `${name}.mp4`, to: ['1:1'] }, true), saidConfined('reframe_video', words, 'video', 'a file with a shorter name'));
+        assert.throws(() => out('reframe_video', { video: `${name}.mp4`, for: ['square'] }, true), saidConfined('reframe_video', words, 'video', 'a file with a shorter name'));
       }
     }
     // A host is letters, digits, dots and hyphens alone, one byte each, so the folder's name is held by its form: 255 of them start.
