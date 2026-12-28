@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 
 const read = file => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
@@ -71,20 +72,55 @@ test('plugin/ holds the plugin the marketplace gives and nothing else', () => {
 // no folder and gets from npm, whichever folder the client starts it in. No cwd does as much: Cursor fills neither ${PLUGIN_ROOT}
 // nor ${PLUGIN_DATA}, VS Code the first alone, and a cwd left as it is written stops npx before it starts. What the kits make
 // would land in the plugin's folder, out of the user's sight, so the entry has them save in ~/makersmcp: the client hands the ~ on
-// as it stands, and makersmcp reads it as the home folder. tests/plugin.test.mjs runs mcp.json so, in both folders.
-test('mcp.json, which a client that takes plugins in the Agent Plugins format reads, asks npx for makersmcp by an alias, gives no folder a client would fill in and has the kits save in ~/makersmcp, and the configs of the other clients give neither', () => {
+// as it stands, and makersmcp reads it as the home folder. Such a client starts it with no question to the user on what it may
+// reach, so the entry also keeps makersmcp to that folder (MAKERSMCP_CONFINE) and off every address of this computer and of a
+// private network (LOCAL), and takes a site's user name and password from the user's own variable, which a client that knows none
+// leaves as it is written and makersmcp then reads as none. tests/plugin.test.mjs runs mcp.json so, in both folders.
+const LOCAL = [
+  // This computer, by any address of it that begins with 0 or 127.
+  '0.0.0.0/8', '127.0.0.0/8', '::/128', '::1/128',
+  // Private networks, a carrier's or a VPN's behind one address (100.64.0.0/10), and the links a computer gives itself an address on.
+  '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', 'fc00::/7', 'fe80::/10',
+];
+const refuses = entry => entry.env.MAKERSMCP_REFUSE_ADDRESSES.split(',').sort();
+test('mcp.json, which a client that takes plugins in the Agent Plugins format reads, asks npx for makersmcp by an alias, gives no folder a client would fill in, has the kits save in ~/makersmcp and keeps them to it and the public web, and the configs of the other clients give none of it', () => {
+  assert.deepEqual(refuses(read('mcp.json').mcpServers.makersmcp), [...LOCAL].sort());
   assert.deepEqual(read('mcp.json'), {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
     mcpServers: {
-      makersmcp: { type: 'stdio', command: 'npx', args: ['-y', `makersmcp-server@npm:makersmcp@${version}`], env: { MAKERSMCP_OUT: '~/makersmcp' } },
+      makersmcp: { type: 'stdio', command: 'npx', args: ['-y', `makersmcp-server@npm:makersmcp@${version}`], env: { MAKERSMCP_OUT: '~/makersmcp', MAKERSMCP_CONFINE: 'on', MAKERSMCP_REFUSE_ADDRESSES: read('mcp.json').mcpServers.makersmcp.env.MAKERSMCP_REFUSE_ADDRESSES, MAKERSMCP_SITE_LOGIN: '${MAKERSMCP_SITE_LOGIN}' } },
     },
   });
+  // Hermes asks for the sign-in in the plugin's own settings, as a secret, and hands it on under the name mcp.json takes it by.
+  const { site_login: login, ...others } = read('plugin.json').extensions['com.nousresearch.hermes'].config_schema;
+  assert.deepEqual([login.type, login.env, Object.keys(others)], ['secret', 'MAKERSMCP_SITE_LOGIN', []]);
   // .mcp.json is Claude Code's and Codex's, and gemini-extension.json Gemini CLI's: neither is of that format.
   for (const file of ['.mcp.json', 'gemini-extension.json']) {
     assert.deepEqual(read(file).mcpServers, { makersmcp: { command: 'npx', args: ['-y', `makersmcp@${version}`] } }, file);
   }
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.ok(readme.includes(' One that takes plugins in the Agent Plugins format can add this repository, whose `mcp.json` runs the same server and has its files go to `~/makersmcp`.'), 'the README says where a plugin\'s files go');
+  // The README gives the same settings for an entry of one's own, but the sign-in, which it writes about below them.
+  const { MAKERSMCP_SITE_LOGIN, ...kept } = read('mcp.json').mcpServers.makersmcp.env;
+  const section = readme.split('\n## Keep it to one folder and the public web\n')[1].split('\n## ')[0];
+  assert.deepEqual(JSON.parse(`{${section.split('```json\n')[1].split('```')[0]}}`).env, kept);
+  assert.equal(readme.split('](#keep-it-to-one-folder-and-the-public-web)').length - 1, 2, 'the sections on Hermes and on other clients lead there');
+});
+
+// A kit stops on a list it cannot read, and one that left out a form of a local address would open it.
+test('the kits that open an address take the list of mcp.json, which holds each address of this computer and of a private network, in each of its forms, and none of the public internet', () => {
+  const list = read('mcp.json').mcpServers.makersmcp.env.MAKERSMCP_REFUSE_ADDRESSES;
+  const require = createRequire(import.meta.url);
+  for (const file of ['easybrandkit/skills/easybrandkit/scripts/lib/address.js', 'easyfontkit/skills/easyfontkit/scripts/lib/rule.js', 'easypresskit/skills/easypresskit/scripts/lib/address.js', 'launch-film/src/address.js']) {
+    const refused = require(file).refusedAddresses(list);
+    assert.equal(refused.size, LOCAL.length, file);
+    for (const local of ['127.0.0.1', '127.0.0.53', '127.255.255.254', '0.0.0.0', '::1', '::', '::ffff:127.0.0.1', '::ffff:7f00:1', '10.0.0.1', '10.255.255.255', '172.16.0.1', '172.31.255.254', '192.168.1.1', '100.64.0.1', '100.127.255.254', '169.254.169.254', '::ffff:192.168.1.1', '64:ff9b::a00:1', 'fd00::1', 'fe80::1']) {
+      assert.notEqual(refused.match(local), '', `${file} opens ${local}`);
+    }
+    // 198.18.0.0/15 is where a proxy in fake-ip mode has every site answer, so a list with it would refuse them all.
+    for (const open of ['1.1.1.1', '93.184.215.14', '100.63.255.255', '100.128.0.1', '172.15.255.255', '172.32.0.1', '169.253.0.1', '198.18.0.7', '2606:4700::1111', '2001:4860:4860::8888']) assert.equal(refused.match(open), '', `${file} refuses ${open}`);
+  }
+  assert.equal(require('easyscreenshotkit/skills/easyscreenshotkit/scripts/lib/address.js').refusalsProblem(list), '');
 });
 
 // The policy every kit's repository has, said of makersmcp, with the address makersmcp.com gives beside the button, which GitHub

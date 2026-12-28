@@ -17,6 +17,7 @@ import {
 } from './backend.js';
 import { FolderBusyError, JobManager, launcherProblem, within, type Job } from './jobs.js';
 import { docFile, docNames, isInstalled, resolveKit, type DocEntry, type InstalledKit, type KitDefinition, type MissingKit, type PictureEntry, type ToolDefinition } from './kits.js';
+import { addLogin, LOGIN_KITS, LOGIN_SETTING, LoginError, siteLogins } from './logins.js';
 import { folderLengthProblem, kitEnvironment, PROGRAM_PLACES, settingProblems, settingsRead, setupReport } from './setup.js';
 import { nearestThere, PATH_MOST } from './names.js';
 import { askedPictures, COPIES_MS, makeCopies, noneShown, pictureEntries, picturesRoom, READ_MOST, type AskedPicture, type Shown } from './pictures.js';
@@ -537,11 +538,13 @@ export interface LocalBackendOptions {
    */
   env?: NodeJS.ProcessEnv;
   /**
-   * Refuse every file and folder outside baseDir, like an out_dir or a file elsewhere.
-   * For a service that brings each job's inputs into the job's own baseDir. A job then
-   * also returns only docs and files a kit left inside baseDir (listFiles, readDocs).
+   * Refuse every file and folder outside baseDir, like an out_dir or a file elsewhere: true
+   * for a service that brings each job's inputs into the job's own baseDir, 'user' where the
+   * user of this machine keeps makersmcp to one folder (--confine), whose refusals then say how
+   * the call goes on. A job then also returns only docs and files a kit left inside baseDir
+   * (listFiles, readDocs).
    */
-  confine?: boolean;
+  confine?: boolean | 'user';
   /**
    * A command that starts each kit's supervisor in place of node, for a service whose
    * kits run as another user, like ['sudo', '-n', '-u', '<kit user>', '--', '<wrapper>', 'run']
@@ -585,7 +588,7 @@ export class LocalBackend implements KitBackend {
   readonly jobs = new JobManager();
   private readonly kitPaths?: Record<string, string>;
   private readonly env?: NodeJS.ProcessEnv;
-  private readonly confine: boolean;
+  private readonly confine: boolean | 'user';
   private readonly launcher?: string[];
   /** What each judgement of a call may take (kitRefusal): makersmcp's own bounds, but where a test gives others. */
   private readonly judgement: JudgementOptions = {};
@@ -603,7 +606,7 @@ export class LocalBackend implements KitBackend {
     this.given = path.resolve(expandHome(options.baseDir));
     this.kitPaths = options.kitPaths;
     this.env = options.env;
-    this.confine = options.confine === true;
+    this.confine = options.confine ?? false;
     this.baseDir = this.folder();
     if (options.launcher !== undefined) {
       const problem = launcherProblem(options.launcher);
@@ -616,11 +619,11 @@ export class LocalBackend implements KitBackend {
    * The folder the kits save in by its real path (folderPath), read again for each job, as the folder, or the disk a link leads to,
    * may come later: a kit writes to no folder through a link that leads out of a folder one of its files is in, as a project can bring
    * one, and cannot tell ~/makersmcp, a person's own link to another disk, from such a link where the call's video is in the home
-   * folder. Under confine it is as the service gives it, as every file a kit gets is in it, so no link above it leads out of a folder
-   * one of them is in, and the service holds the results against that path.
+   * folder. A service's (confine true) is as the service gives it, as every file a kit gets is in it, so no link above it leads out of a
+   * folder one of them is in, and the service holds the results against that path.
    */
   private folder(): string {
-    return this.confine ? this.given : folderPath(this.given);
+    return this.confine === true ? this.given : folderPath(this.given);
   }
 
   available(definitions: KitDefinition[]): Array<AvailableKit | UnavailableKit> {
@@ -682,6 +685,8 @@ export class LocalBackend implements KitBackend {
       command = buildCommand(tool, input, {
         baseDir, ...(baseDir !== this.given ? { linked: this.given } : {}), installed: this.installed, confine: this.confine, held,
         taken: folder => this.takenFolder(folder, this.confine ? baseDir : undefined),
+        // Read anew for each call that opens an address, as MAKERSMCP_REFUSE_ADDRESSES is by the kits (logins.ts).
+        ...(LOGIN_KITS.has(installed.definition.kit) ? { login: (address: string) => addLogin(address, siteLogins((this.env ?? process.env)[LOGIN_SETTING])) } : {}),
       });
     } catch (error) {
       // A file that is not there yet, or no longer, in a running job's folder: that job may still
@@ -689,7 +694,7 @@ export class LocalBackend implements KitBackend {
       // demo clears its demo.yaml. The call waits for that job, as for a file of it that is there.
       const busy = error instanceof MissingFileError ? this.jobs.writing(error.file, this.confine ? baseDir : undefined) : undefined;
       if (busy) throw busyRefusal(new FolderBusyError(busy, (error as MissingFileError).file, true), tool, false);
-      if (error instanceof ArgumentError) throw new NotStartedError(error.message);
+      if (error instanceof ArgumentError || error instanceof LoginError) throw new NotStartedError(error.message);
       throw error;
     }
 
@@ -721,6 +726,9 @@ export class LocalBackend implements KitBackend {
     // only after they cleared their folder: the tool does not start, with check_setup's line for it.
     // The kits start in baseDir, from whose drive Windows reads a program setting from a drive's root (src/program.ts).
     const env = kitEnvironment(this.env ?? process.env, PROGRAM_PLACES, baseDir);
+    // A brand.json names files as a film.json does, a brand's logos, which no parameter's reads tells makersmcp of. launch-film
+    // holds what either names to that document's own folder itself while this is set. A service sets it for its kits on its own.
+    if (this.confine === 'user') env['LAUNCH_FILM_CONFINE'] = '1';
     const problems = settingProblems(env, toolSettings(installed.definition, tool, this.installed, command.given), baseDir);
     if (problems.length) throw new NotStartedError(problems.join(' '));
 
@@ -796,7 +804,7 @@ export class LocalBackend implements KitBackend {
   }
 
   setupReport({ version, enabled }: SetupOptions): string {
-    return setupReport({ version, baseDir: this.folder(), kits: this.kits, enabled, ...(this.env ? { env: this.env } : {}) });
+    return setupReport({ version, baseDir: this.folder(), kits: this.kits, enabled, kept: this.confine === 'user', ...(this.env ? { env: this.env } : {}) });
   }
 
   close(): void {

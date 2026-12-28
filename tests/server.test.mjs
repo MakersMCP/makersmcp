@@ -3467,16 +3467,16 @@ test('the text a parameter takes as it is, a link and a value that names no file
   for (const mark of ['\u200d', '\u200c', '\u00ad']) assert.equal(unprintablePath(tool('analyze_music'), { track: `in/ho${mark}use.wav`, out_dir: `out${mark}` }), undefined);
 });
 
-test('check_setup\'s description, --help and the README say ffprobe shows only while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set, as check_setup prints them', async () => {
+test('check_setup\'s description, --help and the README say ffprobe shows only while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while they are set, as check_setup prints them', async () => {
   const words = '(and ffprobe while a kit that reads videos with it is on)';
   const flat = textOf => textOf.replace(/\s+/g, ' ');
   const help = spawnSync(process.execPath, [path.join(here, '..', 'dist', 'index.js'), '--help'], { encoding: 'utf8' });
   assert.equal(help.status, 0, help.stderr);
-  assert.ok(flat(help.stdout).includes(`--check print the kits, the Chrome and the ffmpeg found for them ${words}, the folder and MAKERSMCP_REFUSE_ADDRESSES while it is set, and exit`), help.stdout);
+  assert.ok(flat(help.stdout).includes(`--check print the kits, the Chrome and the ffmpeg found for them ${words}, the folder, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while they are set, and exit`), help.stdout);
   const readme = flat(readFileSync(path.join(here, '..', 'README.md'), 'utf8'));
   assert.equal(readme.split(`the Chrome and the ffmpeg found for them ${words}`).length - 1, 2, 'the --check sentence and the settings table');
-  assert.ok(readme.includes(`the Chrome and the ffmpeg found for them ${words}, the folder it saves to and MAKERSMCP_REFUSE_ADDRESSES while it is set.`), 'the --check sentence');
-  assert.ok(readme.includes(`| \`--check\` | | prints the kits, the Chrome and the ffmpeg found for them ${words}, the folder and MAKERSMCP_REFUSE_ADDRESSES while it is set, and exits |`), 'the settings table');
+  assert.ok(readme.includes(`the Chrome and the ffmpeg found for them ${words}, the folder it saves to, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while they are set.`), 'the --check sentence');
+  assert.ok(readme.includes(`| \`--check\` | | prints the kits, the Chrome and the ffmpeg found for them ${words}, the folder, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while they are set, and exits |`), 'the settings table');
   assert.doesNotMatch(readme, /Chrome, ffmpeg, ffprobe and the folder/);
   await withClient({}, async client => {
     const { tools } = await client.listTools();

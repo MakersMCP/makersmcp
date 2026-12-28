@@ -16,6 +16,8 @@ Options:
   --out <dir>          where kits save (or MAKERSMCP_OUT; default: the folder
                        makersmcp starts in, or ~/makersmcp); made with the
                        first job when it is not there
+  --confine            read and save files in that folder alone, and refuse
+                       every other path (or MAKERSMCP_CONFINE=on)
   --kit-path <k=dir>   use a kit's checkout instead of its package, like
                        musicfit=../musicfit (repeat it, or MAKERSMCP_KIT_PATHS
                        with commas)
@@ -24,8 +26,8 @@ Options:
                        on, but for an app known not to show them to its model)
   --check              print the kits, the Chrome and the ffmpeg found for them
                        (and ffprobe while a kit that reads videos with it is on),
-                       the folder and MAKERSMCP_REFUSE_ADDRESSES while it is set,
-                       and exit
+                       the folder, and MAKERSMCP_REFUSE_ADDRESSES and the sites of
+                       MAKERSMCP_SITE_LOGIN while they are set, and exit
   -h, --help           show this help
   -v, --version        show the version
 
@@ -44,6 +46,7 @@ try {
       out: { type: 'string' },
       'kit-path': { type: 'string', multiple: true },
       'no-pictures': { type: 'boolean' },
+      confine: { type: 'boolean' },
       check: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
@@ -82,11 +85,19 @@ if (!['', 'on', 'off'].includes(pictures)) {
   process.exit(2);
 }
 
+// Neither here: a word that is no answer would leave files outside the folder open to a user who asked for them to be kept out.
+const confine = (process.env['MAKERSMCP_CONFINE'] ?? '').trim().toLowerCase();
+if (!['', 'on', 'off'].includes(confine)) {
+  console.error('MAKERSMCP_CONFINE is on or off, or left out');
+  process.exit(2);
+}
+
 const options: MakersMcpOptions = {
   kits: list(parsed.kits ?? process.env['MAKERSMCP_KITS']),
   // A leading ~ is the home folder: a client's JSON settings have no shell to expand it.
   outDir: parsed.out ?? (process.env['MAKERSMCP_OUT'] || undefined),
   kitPaths,
+  confine: parsed.confine === true || confine === 'on',
   ...(parsed['no-pictures'] || pictures === 'off' ? { pictures: false } : pictures === 'on' ? { pictures: true } : {}),
 };
 

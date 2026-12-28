@@ -113,9 +113,10 @@ const PATIENCE = { timeout: 300_000 };
 
 for (const [place, at] of [['the plugin\'s own folder, a checkout with no dist/', 'checkout'], ['the folder the user has open', 'open']]) test(`a client that takes plugins in the Agent Plugins format starts makersmcp by mcp.json in ${place}, and the kits save in ~/makersmcp, made with the first job`, { skip }, async () => {
   await withPlugin(async ({ entry, start, asked, home, checkout, open }) => {
-    // Nothing a client would have to fill in, and no folder it would have to make.
+    // Nothing a client would have to fill in but the user's own variable for a site's sign-in, which this one leaves as it is
+    // written, as the format has it, and no folder it would have to make.
     assert.deepEqual(Object.keys(entry).sort(), ['args', 'command', 'env', 'type']);
-    assert.doesNotMatch(JSON.stringify(entry), /\$\{/);
+    assert.deepEqual(JSON.stringify(entry).match(/\$\{[^}]*\}?/g), ['${MAKERSMCP_SITE_LOGIN}']);
     const { command, args, cwd, env } = start(entry, { checkout, open }[at]);
     const client = new Client({ name: 'plugin-test', version: '1.0.0' });
     let stderr = '';
@@ -130,6 +131,12 @@ for (const [place, at] of [['the plugin\'s own folder, a checkout with no dist/'
       const out = path.join(home, 'makersmcp');
       const setup = text(await client.callTool({ name: 'check_setup', arguments: {} }, undefined, PATIENCE));
       assert.ok(setup.includes(`Files go to ${out} (`), setup);
+      // Kept to that folder and off the local addresses, with no site's sign-in: the variable as it is written is none.
+      assert.ok(setup.includes(' No file outside it is read or written (--confine or MAKERSMCP_CONFINE).'), setup);
+      assert.ok(setup.includes('\nMAKERSMCP_REFUSE_ADDRESSES: ') && !setup.includes('MAKERSMCP_SITE_LOGIN'), setup);
+      const outside = path.join(checkout, 'package.json');
+      const refused = text(await client.callTool({ name: 'check_pwa_screenshots', arguments: { manifest: outside } }, undefined, PATIENCE));
+      assert.ok(refused.includes(`manifest: ${outside} is outside ${out}, the only folder this server reads from`), refused);
       assert.ok(!existsSync(out), 'nothing made before the first job');
       const result = await client.callTool({ name: 'make_brand_kit', arguments: { url: 'https://example.com' } }, undefined, PATIENCE);
       assert.equal(resultFacts(result)?.status, 'done', text(result));

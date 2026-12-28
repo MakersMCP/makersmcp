@@ -1,9 +1,11 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { BlockList, isIP } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { expandHome } from './args.js';
 import { isInstalled, type InstalledKit, type MissingKit } from './kits.js';
+import { LOGIN_SETTING, loginsLine } from './logins.js';
 import { NAME_MOST, nameTooLong, nearestThere, pastDisk, PATH_MOST } from './names.js';
 import { findProgram, forgetPrograms, programPath, wholePath } from './program.js';
 import { shownPath } from './quoted.js';
@@ -108,6 +110,39 @@ const REFUSE_READERS: ReadonlyArray<{ kit: string; file: string[]; read: string 
   { kit: 'launch-film', file: ['..', 'src', 'address.js'], read: 'refusedAddresses' },
   { kit: 'easypresskit', file: ['lib', 'address.js'], read: 'refusedAddresses' },
 ];
+/** Whether an entry of MAKERSMCP_REFUSE_ADDRESSES, an IP address or a CIDR range, holds this one. */
+function holds(entry: string, address: string): boolean {
+  const [from, bits] = entry.split('/') as [string, string | undefined];
+  const family = isIP(from) === 6 ? 'ipv6' : 'ipv4';
+  if (isIP(from) !== isIP(address)) return false;
+  try {
+    const list = new BlockList();
+    list.addSubnet(from, bits === undefined ? (family === 'ipv6' ? 128 : 32) : Number(bits), family);
+    return list.check(address, family);
+  } catch {
+    // No range, which the kit says in its own words.
+    return false;
+  }
+}
+
+/**
+ * MAKERSMCP_REFUSE_ADDRESSES as the kits get it: a list that refuses 127.0.0.1 or ::1 is one to keep them off this computer, so each
+ * other address the computer has goes with it, as a public one, which IPv6 gives most computers, reaches the same programs. They are
+ * read with each job, as they change with the network and, by IPv6, from day to day. Away from the address a kit is given, it
+ * refuses them by its own rule.
+ */
+export function withOwnAddresses(value: string): string {
+  const entries = value.split(',').map(entry => entry.trim()).filter(entry => entry !== '');
+  if (!entries.some(entry => holds(entry, '127.0.0.1') || holds(entry, '::1'))) return value;
+  let own: string[] = [];
+  try {
+    own = Object.values(os.networkInterfaces()).flatMap(found => (found ?? []).map(({ address }) => address)).filter(address => isIP(address) !== 0 && !address.includes('%'));
+  } catch {
+    // A system that does not let a program read them, as Android does not.
+  }
+  return [...entries, ...new Set(own.filter(address => !entries.some(entry => holds(entry, address))))].join(',');
+}
+
 /** The addresses of a long MAKERSMCP_REFUSE_ADDRESSES that check_setup writes out, before the count of the rest. */
 const REFUSE_SHOWN = 10;
 
@@ -216,6 +251,10 @@ export function kitEnvironment(env: Env = process.env, places: ProgramPlaces = P
   // browser removed or replaced meanwhile is found where it is now, and a job already begun keeps the paths it was given.
   forgetPrograms();
   const out: Env = { ...env };
+  // The sites' passwords stay with makersmcp, which gives a kit the one of the site it opens (logins.ts): neither a kit nor a browser
+  // or an ffmpeg it starts gets the setting.
+  delete out[LOGIN_SETTING];
+  if (out[REFUSE_SETTING]) out[REFUSE_SETTING] = withOwnAddresses(out[REFUSE_SETTING]);
   const give = (names: string[], set: string | undefined, found: string | undefined) => {
     for (const name of names) {
       const own = programOf(out[name], env, cwd);
@@ -459,8 +498,9 @@ function refusalsLine(value: string | undefined, kits: Array<InstalledKit | Miss
 
 /**
  * The setup in words: kits, their state, the browser, ffmpeg and, while a kit that reads
- * videos with it is on (FFPROBE_READ), ffprobe, the folder and, while it is set,
- * MAKERSMCP_REFUSE_ADDRESSES (refusalsLine). `env` is the environment the kits run with, this
+ * videos with it is on (FFPROBE_READ), ffprobe, the folder, with `kept` that makersmcp reads and
+ * saves files in it alone (--confine), and, while each is set, MAKERSMCP_REFUSE_ADDRESSES
+ * (refusalsLine) and the sites of MAKERSMCP_SITE_LOGIN (loginsLine). `env` is the environment the kits run with, this
  * process's by default, so each line names the program the kits run, and a setting that names
  * no program file, which the kits that read it cannot run, gets a line of its own. The ffmpeg
  * line stays "ffmpeg: <path>" alone, which a service's check reads. Every path and value of the
@@ -474,6 +514,7 @@ export function setupReport(options: {
   baseDir: string;
   kits: Array<InstalledKit | MissingKit>;
   enabled: Set<string>;
+  kept?: boolean;
   env?: Env;
   places?: ProgramPlaces;
 }): string {
@@ -489,7 +530,7 @@ export function setupReport(options: {
   const lines = [
     `## makersmcp ${options.version}`,
     '',
-    `Node ${process.versions.node}. Files go to ${shownPath(options.baseDir)} (set it with --out or MAKERSMCP_OUT).${problem ? ` ${problem}` : ''}`,
+    `Node ${process.versions.node}. Files go to ${shownPath(options.baseDir)} (set it with --out or MAKERSMCP_OUT).${options.kept ? ' No file outside it is read or written (--confine or MAKERSMCP_CONFINE).' : ''}${problem ? ` ${problem}` : ''}`,
     '',
     'Kits:',
   ];
@@ -546,7 +587,10 @@ export function setupReport(options: {
     );
   }
   // Of the kits that are on: one turned off by --kits runs nothing here, so it refuses nothing.
-  const refusals = refusalsLine(env[REFUSE_SETTING], options.kits.filter(kit => options.enabled.has(kit.definition.kit)));
+  const refusals = refusalsLine((options.env ?? process.env)[REFUSE_SETTING], options.kits.filter(kit => options.enabled.has(kit.definition.kit)));
   if (refusals) lines.push('', refusals);
+  // Read from the settings as given, as no kit gets this one (kitEnvironment).
+  const logins = loginsLine((options.env ?? process.env)[LOGIN_SETTING], options.enabled);
+  if (logins) lines.push('', logins);
   return lines.join('\n');
 }

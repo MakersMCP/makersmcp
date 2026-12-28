@@ -109,13 +109,21 @@ export interface CommandContext {
   linked?: string;
   /** The kits that are installed, for `uses`. */
   installed: Map<string, InstalledKit>;
-  /** Refuse every file and folder outside baseDir, for a service that brings a job's inputs into it. */
-  confine?: boolean;
+  /**
+   * Refuse every file and folder outside baseDir: true for a service that brings a job's inputs into it, 'user' for makersmcp on
+   * somebody's own machine, kept to its folder by its settings, whose refusals say how the call goes on (KEPT_TO_FOLDER).
+   */
+  confine?: boolean | 'user';
   /**
    * Why a kit that is not among `installed` cannot run here, as resolveKit gives it, like the version its kit file's paramsSince
    * needs, or undefined for one that is no kit here: for the words that refuse a tool that runs it (usedKitWords).
    */
   held?: (kit: string) => string | undefined;
+  /**
+   * An address as the kit gets it on its stdin, with the user name and the password the user's own setting gives for its site
+   * (logins.ts), for a kit that takes both. The call's values, which name the folders and stand in refusals, keep the address given.
+   */
+  login?: (address: string) => string;
   /**
    * Whether a folder a run would make is taken though nothing may be there yet, as a running job or another call that is about to
    * start saves in it or in a folder inside it, for a tool that takes the next free name (out.free).
@@ -1335,6 +1343,12 @@ function outsideBase(name: string, shown: string, baseDir: string): string {
 }
 
 /**
+ * What the refusal of a path outside baseDir goes on with where makersmcp's own settings keep it to that folder (confine 'user'):
+ * which setting does, and the two ways on. A service's says no more than the reason, as it brings each file itself.
+ */
+const KEPT_TO_FOLDER = ' and saves in while MAKERSMCP_CONFINE is on: copy a file from elsewhere into it, or ask the user to choose another folder with MAKERSMCP_OUT.';
+
+/**
  * The two paths by which a look under confine tells a path in baseDir and a folder above it (LinkHold): baseDir as the host gives it,
  * and `real`, its real path. A look takes each link by reading its target, so it meets what is in baseDir by the real path, whatever
  * links the host puts above it, and a link between those two paths, met on the way from one to the other, is read with lstat alone.
@@ -1410,6 +1424,7 @@ export function buildCommand(
   // Each value of the call is read once, here: every check below and the command read this copy alone (readCall).
   const call = readCall(tool, input);
   const { baseDir, linked } = context;
+  const kept = context.confine === 'user' ? KEPT_TO_FOLDER : '';
   // baseDir's real path under confine, taken once in the call.
   let realBase: string | undefined;
   const base = () => (realBase ??= realPath(baseDir));
@@ -1417,7 +1432,7 @@ export function buildCommand(
     const full = resolvedPath(baseDir, value, linked);
     const inside = context.confine ? isInside(baseDir, full, base()) : true;
     if (inside === undefined) throw new ArgumentError(unknownWay(name, shownGiven(value), full, baseDir));
-    if (!inside) throw new ArgumentError(outsideBase(name, shownGiven(value), baseDir));
+    if (!inside) throw new ArgumentError(outsideBase(name, shownGiven(value), baseDir) + kept);
     return full;
   };
   // Under confine a file the kit reads that the call does not give itself, one a file it gives names, one in a folder given
@@ -1465,7 +1480,7 @@ export function buildCommand(
       folderWalk.set(folder, (at = real === null ? null : { walk: walked.stop === undefined ? walked.walk : undefined, real }));
     }
     const refused = (inside: boolean | undefined) => new ArgumentError(
-      inside === undefined ? unknownWay(name, shownGivenPath(file, baseDir), file, baseDir) : outsideBase(name, shownGivenPath(file, baseDir), baseDir),
+      inside === undefined ? unknownWay(name, shownGivenPath(file, baseDir), file, baseDir) : outsideBase(name, shownGivenPath(file, baseDir), baseDir) + kept,
     );
     if (at === null) throw refused(undefined);
     link ??= linkAt(file);
@@ -1659,9 +1674,17 @@ export function buildCommand(
   // line: the object holds what the command line would, each value as its flag would get it, under the member its flag names
   // without its dashes, a switch as true and a repeat's items as a list, so no value from outside stands on any command line.
   const object: Record<string, unknown> | undefined = tool.stdin ? Object.create(null) as Record<string, unknown> : undefined;
+  // An address goes to the kit with the user name and the password the user's own setting gives for its site, where the call gives
+  // neither (CommandContext.login): in that object alone, never on a command line, and never into `values`, which the folders are
+  // named after and refusals are written from.
+  const asGiven = (name: string): string => {
+    const text = String(values[name]);
+    const { type } = tool.params[name]!;
+    return object && context.login !== undefined && (type === 'url' || type === 'url_or_path') && isUrl(text) ? context.login(text) : text;
+  };
   const filled = (text: string) => {
     const match = /^\{(\w+)\}$/.exec(text);
-    return match ? String(values[match[1]!]) : text;
+    return match ? asGiven(match[1]!) : text;
   };
   const args = object ? [] : (tool.args ?? []).map(filled);
   if (object) {
@@ -1702,7 +1725,7 @@ export function buildCommand(
         for (const item of items) args.push(param.flag, item);
       }
     } else if (object) {
-      object[member] = jsonNumber(param, call[name]) ?? String(value);
+      object[member] = jsonNumber(param, call[name]) ?? asGiven(name);
     } else {
       args.push(param.flag, String(value));
     }
@@ -1777,7 +1800,7 @@ export function buildCommand(
         chosen = true;
       }
       if (wantedDir === undefined) held(asked, folder);
-      if (wantedDir === undefined && !context.confine && isLink(folder)) throw new ArgumentError(outLinkWords(tool, folder, baseDir));
+      if (wantedDir === undefined && context.confine !== true && isLink(folder)) throw new ArgumentError(outLinkWords(tool, folder, baseDir));
       // A path longer than the system takes, and a name of a folder still to be made that its disk does not take, which the kit
       // would meet once its job had started, are asked of them here, once the folder is held to baseDir.
       const past = pastDisk(folder, baseDir);
@@ -1819,7 +1842,7 @@ export function buildCommand(
     const name = placeWords(key, at);
     let named: Array<[string, string]>;
     try {
-      named = namedIn(file, param, context.confine);
+      named = namedIn(file, param, context.confine !== undefined && context.confine !== false);
     } catch (error) {
       if (error instanceof PastSizeError) throw new ArgumentError(`${name}: ${shownGivenPath(file, baseDir)} ${PAST_SIZE}`);
       if (error instanceof UnreadError) {
@@ -2091,7 +2114,7 @@ function holdsNothing(folder: string): boolean {
  * same names, wherever the link leads, in a folder nobody named. The kit cannot tell, as makersmcp hands it the folder as one given.
  * An out_dir is the person's own choice, and what the kit says of a link there holds, and a link on the way to the folder is one the
  * call or the folder files go to is given by. Under confine a link that leads out of baseDir is refused as any path outside it is
- * (held), and one that leads inside is taken.
+ * (held), and for a service one that leads inside is taken.
  */
 function outLinkWords(tool: ToolDefinition, folder: string, baseDir: string): string {
   return `out_dir: the folder ${tool.name} saves in here, ${shownGivenPath(folder, baseDir)}, is a link: give out_dir another folder, or the one the link leads to if the user means that one.`;

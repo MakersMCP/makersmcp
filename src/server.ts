@@ -94,6 +94,8 @@ export interface MakersMcpOptions {
   outDir?: string;
   /** A kit's folder to use instead of its installed package, like { musicfit: '../musicfit' }; ~ is the home folder. For the local backend. */
   kitPaths?: Record<string, string>;
+  /** Read and save files in outDir alone: a file or a folder elsewhere is refused. For the local backend. */
+  confine?: boolean;
   /**
    * Kit definitions to use instead of the ones in kits/. A kit of kits/ given with fewer
    * tools, as a service passes one whose machines cannot run some of its tools, keeps the
@@ -227,7 +229,7 @@ function prepare(options: MakersMcpOptions): Prepared {
   }
 
   const backend = options.backend
-    ?? new LocalBackend({ baseDir: options.outDir ?? defaultOutDir(), kitPaths: options.kitPaths });
+    ?? new LocalBackend({ baseDir: options.outDir ?? defaultOutDir(), kitPaths: options.kitPaths, ...(options.confine ? { confine: 'user' as const } : {}) });
   // The backend gets the kits as given: a service's check_setup lists their tools.
   const available = backend.available(given).filter(isAvailable);
   const wanted = all ? undefined : new Set(asked);
@@ -236,6 +238,9 @@ function prepare(options: MakersMcpOptions): Prepared {
     .flatMap(kit => kit.definition.tools.map(tool => tool.name).filter(name => !kit.tools || kit.tools.includes(name))));
   return { backend, definitions, available, enabled, listed };
 }
+
+/** What the instructions end with where the user keeps makersmcp to its folder (MakersMcpOptions.confine), which they name as the one relative paths are read from. */
+const KEPT_TEXT = ' A file or folder outside the one that relative paths are read from is refused: copy a file into it first.';
 
 /** The setup report that check_setup gives, for `makersmcp --check`. */
 export async function describeSetup(options: MakersMcpOptions = {}): Promise<string> {
@@ -300,7 +305,7 @@ export function createMcpServer(options: MakersMcpOptions = {}): McpServer {
     {
       // Rendered from playbooks/_instructions.md for this side and the kits that are on. The
       // hosted text must not promise more than each parameter's own text says it takes.
-      instructions: instructionsText(playbooks, context.text),
+      instructions: instructionsText(playbooks, context.text) + (options.confine && options.backend === undefined ? KEPT_TEXT : ''),
       // A list or repeat parameter has no limit of its own, so without this one call of a few
       // megabytes could hand millions of items to the argument checks.
       maxToolInputElements: options.maxToolInputElements ?? MAX_TOOL_INPUT_ELEMENTS,

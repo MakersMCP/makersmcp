@@ -6196,7 +6196,7 @@ test('brand answers each last line and note easybrandkit 0.4.3 gives for an addr
   for (const side of ['local', 'hosted']) assert.doesNotMatch(read[side], /without cookie bars and chat bubbles/, side);
   // Through a launch film on this machine, a kit read from a local site comes without what another port or name serves it.
   const film = await readTopics({}, ['launch-film']);
-  assert.match(film, /^ {2}A logo, styles, scripts or data from another port or name of this machine are left out of its kit /m);
+  assert.match(film, /^ {2}A logo, styles, scripts or data from another port or name here are left out of its kit /m);
 });
 
 // easyscreenshotkit 0.1.4 opens, away from the address given, only ports 80 and 443 of the public internet, sends every request
@@ -6316,7 +6316,7 @@ test('take_screenshots, record_demo_video and check_pwa_screenshots, their Next 
     ['troubleshooting', 'A first line that says "failed the check": a check ran and did not pass, a normal result: read its report, fix what it lists and tell the user what it could not check.', true, true],
     ['troubleshooting', '- easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.\n', true, false],
     // A kit that could not be started: what each code of the spawn means, on each side.
-    ['troubleshooting', '- "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more, and if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.\n', true, false],
+    ['troubleshooting', '- "spawn <program> <code> (<words>)": the kit could not be started, and nothing ran. EMFILE, ENFILE, EAGAIN or ENOMEM: this machine is short of open files, processes or memory; let running jobs end (`list_jobs`), then call once more; if it comes back, the user frees memory or raises the limit of open files or processes and restarts the client. E2BIG: an argument is longer than the system takes, and the same call fails again; give a shorter value, or the text in a file. ENOTDIR: the folder the kits start in is a file; set --out or MAKERSMCP_OUT to a folder. ENOENT: the program is gone, as after Node was updated while the client ran; restart the client.\n', true, false],
     ['troubleshooting', '- "spawn <program> <code> (<words>)": the service could not start the kit, and nothing ran. With E2BIG an argument is longer than the system takes: give a shorter value, or the text at a link. With any other code try again in a while, and tell the user if it comes back.\n', false, true],
   ]) {
     assert.deepEqual([topics[`${name} local`].includes(words), topics[`${name} hosted`].includes(words)], [local, hosted], `${name}: ${words}`);
@@ -6337,7 +6337,7 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
   for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
     const read = await readTopics(options, ['jobs-and-files', 'troubleshooting']);
     assert.deepEqual([shown, timeout, hidePage].map(words => read.includes(words)), [true, true, true], options.where ?? 'local');
-    assert.ok(read.includes('A result writes them as the parameters they stand for, but not in a doc that quotes the site, and a file a kit wrote may still hold them.'), options.where ?? 'local');
+    assert.ok(read.includes('A result writes them as their parameters, but not in a doc that quotes the site, and a file a kit wrote may still hold them.'), options.where ?? 'local');
     // The tools that show a doc that quotes the site and may name a flag of the kit's are easybrandkit's, easyfontkit's,
     // easyscreenshotkit's and launch-film's, as easypresskit names its parameters by their own names (keepsWords), and --hide and --page
     // are easyscreenshotkit's alone.
@@ -6349,7 +6349,7 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
     }
   }
   const words = (await readTopics({}, ['troubleshooting']));
-  assert.ok(words.includes('with ffprobe while a kit that reads videos with it is on, and MAKERSMCP_REFUSE_ADDRESSES while it is set.'));
+  assert.ok(words.includes('with ffprobe while a kit that needs it is on, and MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN while set.'));
   // The flags the jobs-and-files line names are those of the kits' tools, as their kit files map them.
   const flags = new Map(loadKitDefinitions().flatMap(kit => [...flagWords(kit)]));
   assert.deepEqual(['--hide', '--page', '--timeout'].map(flag => flags.get(flag)), ['hide', 'page', 'timeout_seconds']);
@@ -6408,7 +6408,7 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
   const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['launch-film']);
   for (const [words, onLocal, onHosted] of [
     ['A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1].\n', true, true],
-    ["  A logo, styles, scripts or data from another port or name of this machine are left out of its kit and `words.json`, and a kit with no logo has no logo close: have the user serve it all on one port and name.\n", true, false],
+    ["  A logo, styles, scripts or data from another port or name here are left out of its kit and `words.json`, and a kit with no logo has no logo close: have the user serve all on one port and name.\n", true, false],
     ['from `make_launch_stills`: the host has no dot, like localhost, or is an IPv6 address.\n', true, true],
     ["- `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user. So is `While launch-film read <page>, the browser asked for <address>, which <reason>: it was not reached.`, with `not reached either` for the rest: the words were read without it.\n", true, true],
     ["- `url` is the product's website, or its App Store listing at apps.apple.com or itunes.apple.com or its Google Play listing,", true, true],
@@ -6994,7 +6994,7 @@ test('the local voiceover topic leads from the refusal of an ffprobe or an ffmpe
   const line = (await readTopics({}, ['voiceover'])).split('\n').find(each => each.includes('"voiceoverfit needs ffprobe"'));
   assert.ok(doubleQuoted(line).map(quotedPattern).some(quote => quote.test(said)), line);
   assert.match(line, /: the troubleshooting topic\.$/);
-  assert.match(await readTopics({}, ['troubleshooting']), /Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the MCP client's settings, as its env, and take effect when the client starts makersmcp again\./);
+  assert.match(await readTopics({}, ['troubleshooting']), /Settings like CHROME_PATH, FFMPEG_PATH, FFPROBE_PATH and MAKERSMCP_OUT go in this server's entry in the client's settings, as its env, and take effect when the client starts makersmcp again\./);
 });
 
 // A run moves the files it replaces aside and its own in at its end, and puts everything back where that fails. Where a file cannot go

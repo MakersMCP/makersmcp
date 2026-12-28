@@ -5835,7 +5835,7 @@ test('check_setup shows MAKERSMCP_REFUSE_ADDRESSES while it is set, the addresse
     await client.connect(clientTransport);
     try {
       const { tools } = await client.listTools();
-      assert.match(tools.find(tool => tool.name === 'check_setup').description, /any setting that leads to no program, MAKERSMCP_REFUSE_ADDRESSES when it is set, and where files are saved\./);
+      assert.match(tools.find(tool => tool.name === 'check_setup').description, /any setting that leads to no program, MAKERSMCP_REFUSE_ADDRESSES and the sites of MAKERSMCP_SITE_LOGIN when they are set, and where files are saved\./);
       const setup = text(await client.callTool({ name: 'check_setup', arguments: {} }));
       assert.ok(setup.endsWith(`\n\n${stops(refusalsProblem('not-an-address'))}`), setup);
     } finally {
