@@ -47,7 +47,7 @@ A whole launch is the launch-kit topic.
    Here a person's jobs run one at a time, in the order they were started, and a start past {limit:jobs_at_once} running or waiting is refused.
 <!-- end -->
 
-A page or a track takes up to a minute or two, screenshots and videos longer.
+A page or a track takes a minute or two, screenshots and videos longer.
 <!-- hosted -->
 Here a call returns within {limit:max_wait}, and a job runs on when the connection closes.
 <!-- end -->

@@ -249,7 +249,9 @@ const READERS = [
     const [kind, name] = key.split('.');
     const place = reframekitPlaces(dir).PLACES[name.replaceAll('_', '-')];
     assert.ok(place, `places.js has no place ${name}`);
-    return kind === 'size' ? size(place.width, place.height) : place.limits.seconds?.max;
+    if (kind === 'seconds') return place.limits.seconds?.max;
+    // An App Store preview is as one of its two sizes, upright first.
+    return place.width ? size(place.width, place.height) : size(...place.limits.exact.sizes[0]);
   }],
   ['reframekit', /^places_max$/, ({ dir }) => reframekitPlaces(dir).MAX_PLACES],
   ['reframekit', /^side_min$/, ({ read }) => stated(read('skills/reframekit/scripts/lib/places.js'), /width < (\d+) \|\| height < \d+ \|\| width > \d+/, 'places.js')],

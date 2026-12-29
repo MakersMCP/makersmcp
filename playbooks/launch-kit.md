@@ -16,7 +16,7 @@ A launch kit is the set of files a launch takes, all made from the product's own
 ## Decide first
 
 - The site: the product's own address with https://, like https://linear.app. An App Store or Google Play listing works as the film's address too; a social profile is refused.
-- The places it is for, from the place map below. When the user names none, make the film and the pictures for every place, and say which those are.
+- The places it is for, from the place map below. When the user names none, make the film and the pictures for every place, and say which.
 - The film's shape: 16:9, 9:16 for phones, or both, which is two plans.
 - The music: the film's own, or the user's track fitted under the rendered film.
 <!-- with voiceoverfit -->
@@ -28,7 +28,10 @@ A launch kit is the set of files a launch takes, all made from the product's own
 <!-- with easypresskit -->
 - A press kit for writers: it needs what only the user knows, such as the press contact, the price and who took each photo. Ask for all of it now, as the press topic says.
 <!-- end -->
-- No tool here makes a 9:16 picture or an App Store preview video, and none uploads or posts anything. Say so when a place needs one.
+- No tool here makes a 9:16 picture, and none uploads or posts anything. Say so when a place needs one.
+<!-- with reframekit -->
+- An App Store preview comes from the user's recording of the app, by `reframe_video`.
+<!-- end -->
 
 When the user leaves these open, choose, go on, and list the choices in the hand over.
 
@@ -250,7 +253,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "24", "hit": "18.
 6. A track of the user's cannot be fitted here. Hand over the film with its own music, or the film planned with `music` false and the length the track must have.
 <!-- end -->
 <!-- with reframekit -->
-7. For the 4:5 feeds, a square post, X or LinkedIn, make each place's version of the 16:9 film with `reframe_video`, and show its sheet.png: a 9:16 plan suits TikTok, Reels and Shorts better than a crop (the reframe topic).
+7. For the 4:5 feeds, a square post, X or LinkedIn, make each place's version of the 16:9 film with `reframe_video` (the reframe topic), and show its sheet.png: TikTok, Reels and Shorts want a 9:16 plan.
 <!-- local -->
 ```call
 reframe_video {"video": "launch/film-16x9/film.mp4", "for": ["feed", "square", "x", "linkedin"]}
@@ -314,7 +317,7 @@ The film's cuts fall on the bars of its look's own music: launch at {fact:launch
 
 ## Hand over
 
-List every file by place: the file, its size, and what it is for. Say what you chose where the user left it open, like the places and the film's shape. Then say what was checked, with each verdict, and what is left to the user: laying a track under a film when that was not done, uploading to each place, and any place no tool here makes for.
+List every file by place: the file, its size, and what it is for. Say what you chose where the user left it open, like the places and the film's shape. Then say what was checked, with each verdict, and what is left to the user, like a track under a film, uploading, and any place no tool here makes for.
 <!-- hosted -->
 Give each file its own link from its result, with the time it stops working: no link opens a folder. A link past its time works no more: name that file as gone and offer to make it again.
 <!-- end -->
