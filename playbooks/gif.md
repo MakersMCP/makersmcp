@@ -36,10 +36,10 @@ plan_gif {"video": "https://example.com/recording.mov", "from": "0:55", "to": "1
 ```
 <!-- end -->
 <!-- local -->
-   Look at sheet.png, up to 24 moments, each with its second, and at look.png, the picture with a ruler in the recording's pixels and a dashed frame round what changes. When you see no picture, give the user its path with what to look for.
+   Look at sheet.png, up to 24 moments, each with its second, and at look.png, the picture with a ruler in the recording's pixels, and a dashed frame round what changes where that is a part of it. When you see no picture, give the user its path with what to look for.
 <!-- end -->
 <!-- hosted -->
-   Look at the copies of sheet.png, up to 24 moments, each with its second, and of look.png, the picture with a ruler in the recording's pixels and a dashed frame round what changes, where they follow the result. Give the user the links, with what to look for in one you saw no copy of.
+   Look at the copies of sheet.png, up to 24 moments, each with its second, and of look.png, the picture with a ruler in the recording's pixels, and a dashed frame round what changes where that is a part of it, as far as they follow the result. Give the user the links, with what to look for in one you saw no copy of.
 <!-- end -->
    look-2.png and on have more shots, and `look` draws the seconds you name, like "58,63.5". The result names the stretches in which the recording waits.
 2. Choose what it shows. A README shows a picture about 850 pixels wide, so a whole desktop window with its side panels ends up with letters too small to read:
@@ -67,14 +67,14 @@ make_gif {"video": "https://example.com/recording.mov", "from": "0:55", "to": "1
 
 ## What else it takes
 
-- `waits`: the most seconds a wait stays, a stretch where nothing changes, or no more than a caret, a spinner or a number that counts. 1 leaves one second of each and all the rest at its own speed. Give it when the user wants the GIF short, or when waits take a good part of it, and say so: the demo then looks quicker than it was. It makes the GIF no sharper, as a wait weighs next to nothing.
-- `skip`: stretches of the recording to leave out, by its own seconds, like "19-22.5" or "1:05-1:20,1:31-1:34". Lines that scroll by, as those a build prints, are no wait and can weigh more than all the rest: FORMATS.md names a short stretch that takes most of the size. Look at it on sheet.png, leave out only what the demo does not need, and say so.
+- `waits`: the most seconds a wait stays, a stretch where nothing changes, or no more than a caret, a spinner or a number that counts. 1 leaves one second of each, all the rest at its own speed, and the recording's last picture. Give it when the user wants the GIF short, or when waits take a good part of it, and say so: the demo then looks quicker than it was. It makes the GIF no sharper, as a wait weighs next to nothing.
+- `skip`: stretches of the recording to leave out, by its own seconds, like "19-22.5" or "1:05-1:20,1:31-1:34". Lines that scroll by, as those a build prints, are no wait and can weigh more than all the rest. FORMATS.md of a finished GIF names a short stretch that takes most of the size. A plan does not, so look for such lines on its sheet.png. Leave out only what the demo does not need, and say so.
 - `seconds`: at most this long, cut at a change of screen where one is near. Without it a GIF ends at about a minute; `trim` false keeps all of a part of up to three.
 - `fps`: the most frames a second, for a very calm or a very quick recording. Left out, the size decides: a long part of a busy screen gets fewer frames, and letters go before smoothness.
 
 ## When something goes wrong
 
-- "makes no GIF of": even small and slow this part weighs more than `mb`. Give a shorter part, `waits` 1, a smaller `area` or more `mb`, and tell the user which.
+- "makes no GIF of": even small and slow this part weighs more than `mb`. Give a shorter part, a smaller `area` or more `mb`, and tell the user which. `waits` does not help: a wait weighs next to nothing.
 - "reaches past the picture", of an `area`: read its edges off the ruler of a plan again. They are the recording's own pixels, not the ones of a small copy of the picture.
 - "keeps one of up to": `trim` false takes at most three minutes. Give a shorter part.
 - "spawn <program> <code> (<words>)": the troubleshooting topic.
