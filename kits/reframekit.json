@@ -153,6 +153,96 @@
       }
     },
     {
+      "name": "make_gif",
+      "title": "A GIF for a README",
+      "makes": ["README GIFs"],
+      "makesFrom": "media",
+      "asks": "a screen recording or a part of it as a GIF for a README or an issue, under a size in MB",
+      "playbook": "gif",
+      "description": "Turns a screen recording, or its part between from and to, into one GIF that goes round, as wide, as sharp and as smooth as mb allows: it tries widths and frame rates by itself and holds the file to that size. A README shows a picture about 850 pixels wide, so area can show a part of a window, for letters that can be read there, waits shortens the stretches in which nothing happens, and skip leaves out others. Writes readme.gif, sheet.png, pictures of the GIF with their seconds, look.png, the fullest of them, as large as a README shows it, and FORMATS.md, which the result shows, with the line for the README. It ends at about a minute. A GIF has no sound and 256 colors in all: a screen does well with them, while a film or a camera's picture shows bands and weighs far more. plan_gif shows the recording's moments and its picture with a ruler first, to choose the part and the area by.",
+      "stdin": { "video": "{video}", "for": "readme" },
+      "out": { "flag": "--out", "most": 3553, "name": "{dir:video}/reframekit-gif-{stem:video}", "runsOf": "video", "part": ["from", "to"] },
+      "destructive": true,
+      "params": {
+        "video": { "type": "path", "required": true, "description": "The recording, in any common format, like a .mov from a Mac, a phone's screen recording or demo.mp4 from a demo." },
+        "from": { "type": "string", "flag": "--from", "description": "With to, show this part of the recording alone: the time it begins at, as a player shows it, like \"0:55\", or in seconds. Without to it goes to the recording's end, or for about a minute." },
+        "to": { "type": "string", "flag": "--to", "description": "The time the part ends at, like \"1:20\", not how long it lasts. Without from it begins with the recording." },
+        "mb": { "type": "number", "flag": "--mb", "min": 0.5, "max": 10, "default": 5, "description": "The most megabytes it may weigh, like 3 (default {default:make_gif.mb}). GitHub takes a picture of up to 10 MB in an issue, a pull request or a comment." },
+        "area": { "type": "string", "flag": "--area", "description": "The part of the picture it shows, in the recording's own pixels: its left and top edge, then its size, like \"700,60 2080x1580\" (default: all of the picture). The ruler of plan_gif's look.png gives them. An edge goes beside a button or a panel, not through one." },
+        "waits": { "type": "number", "flag": "--waits", "min": 0.3, "max": 30, "description": "The most seconds a wait stays in the GIF, a stretch where nothing changes, or no more than a caret, a spinner or a number that counts, like 1 (default: all of each). The rest keeps its own speed." },
+        "skip": { "type": "string", "flag": "--skip", "description": "Stretches of the recording to leave out, by its own seconds, like \"19-22.5\" or \"1:05-1:20,1:31-1:34\". FORMATS.md names a short one that takes most of the size, as lines that scroll by do." },
+        "seconds": { "type": "string", "flag": "--seconds", "description": "Keep at most this long, cut at a change of screen where one is near: seconds like \"15\"." },
+        "trim": { "type": "boolean", "flag": "--no-trim", "when": false, "default": true, "description": "Set to false to keep all of a part of up to three minutes, in place of about its first minute." },
+        "fps": { "type": "number", "flag": "--fps", "min": 5, "max": 50, "description": "The most frames a second it may have (default: the recording's own, up to 25)." }
+      },
+      "docs": ["FORMATS.md"],
+      "writes": ["readme.gif", "look.png", "sheet.png", "formats.json", "FORMATS.md"],
+      "pictures": [
+        { "file": "look.png", "of": "video" },
+        { "file": "sheet.png", "of": "video" }
+      ],
+      "next": {
+        "done": [
+          "Look at {shown:look.png}, the fullest picture of the GIF, as large as a README shows it: where its letters cannot be read, call make_gif again with a smaller area, a shorter part or more mb.",
+          "Look at {unshown:look.png}, the fullest picture of the GIF, as large as a README shows it, or give the user its path: where its letters cannot be read, call make_gif again with a smaller area, a shorter part or more mb.",
+          "Look at {shown:sheet.png}, pictures of the GIF in their order, and check that it begins, ends and shows what the user asked for.",
+          "Look at {unshown:sheet.png}, pictures of the GIF in their order, or give the user its path, and check that it begins, ends and shows what the user asked for.",
+          "Give the user {file:readme.gif} and the line for the README that FORMATS.md below has, and tell them its width, its frames a second, its size in MB and what was left out of the picture or of the time."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Look at {shown:look.png}, the fullest picture of the GIF, as large as a README shows it: where its letters cannot be read, call make_gif again with a smaller area, a shorter part or more mb.",
+          "Give the user the {unshown:look.png} link from the list below, the fullest picture of the GIF, as large as a README shows it, and ask whether its letters can be read: where they cannot, call make_gif again with a smaller area, a shorter part or more mb.",
+          "Look at {shown:sheet.png}, pictures of the GIF in their order, and check that it begins, ends and shows what the user asked for.",
+          "Give them the {unshown:sheet.png} link too, pictures of the GIF in their order, to check that it begins, ends and shows what they asked for.",
+          "Give the user the {name:readme.gif} link from the list below and the line for the README that FORMATS.md below has. The link stops, so the GIF goes into their repository as a file, never into the README as that link. Say its width, its frames a second, its size in MB and what was left out of the picture or of the time."
+        ]
+      }
+    },
+    {
+      "name": "plan_gif",
+      "title": "Look at a recording for a GIF",
+      "asks": "to look at a recording before a GIF is made of it",
+      "playbook": "gif",
+      "description": "Looks at a screen recording, or its part between from and to, before make_gif makes a GIF of it, and makes none itself. Writes sheet.png, up to 24 moments of it, each with its second, to choose from and to by. Its picture with a ruler in the recording's pixels and a dashed frame round what changes, to choose area by, is look.png, with more shots in look-2.png and on. With area given, look.png has a solid frame round that part, which shows what its edges cut. The result names the stretches in which the recording waits, and how much shorter the GIF is with waits 1. The GIF of an earlier run stays where it is.",
+      "stdin": { "video": "{video}", "for": "readme", "plan": true },
+      "out": { "flag": "--out", "most": 3553, "name": "{dir:video}/reframekit-gif-{stem:video}", "runsOf": "video", "part": ["from", "to"] },
+      "destructive": true,
+      "params": {
+        "video": { "type": "path", "required": true, "description": "The recording, in any common format, like a .mov from a Mac, a phone's screen recording or demo.mp4 from a demo." },
+        "from": { "type": "string", "flag": "--from", "description": "With to, look at this part of the recording alone: the time it begins at, as a player shows it, like \"0:55\", or in seconds. Without to it goes to the recording's end." },
+        "to": { "type": "string", "flag": "--to", "description": "The time the part ends at, like \"1:20\", not how long it lasts. Without from it begins with the recording." },
+        "area": { "type": "string", "flag": "--area", "description": "The part of the picture it shows, in the recording's own pixels: its left and top edge, then its size, like \"700,60 2080x1580\" (default: all of the picture). look.png then frames it." },
+        "look": { "type": "string", "flag": "--look", "description": "Up to {fact:reframekit.looks_max} seconds whose frames look.png draws, like \"58,63.5\" (default: one of each of the three longest shots)." }
+      },
+      "docs": ["FORMATS.md"],
+      "writes": ["sheet.png", "look.png", "look-*.png", "formats.json", "FORMATS.md"],
+      "pictures": [
+        { "file": "sheet.png", "of": "video" },
+        { "file": "look.png", "of": "video" },
+        { "file": "look-*.png", "of": "video", "most": 2 }
+      ],
+      "next": {
+        "done": [
+          "Look at {shown:sheet.png}, moments of the recording, each with its second, and choose from and to by them where the user named no part.",
+          "Look at {unshown:sheet.png}, moments of the recording, each with its second, or give the user its path, and choose from and to by them where the user named no part.",
+          "Look at {shown:look.png}: where something has to be read, or the window holds panels the demo is not about, read area off its ruler, the left and top edge and then the size, each edge beside a button or a panel and never through one.",
+          "Look at {unshown:look.png}, or give the user its path: where something has to be read, or the window holds panels the demo is not about, read area off its ruler, the left and top edge and then the size, each edge beside a button or a panel and never through one.",
+          "Then call make_gif with the same video and part, that area, and as mb the size the user named."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Look at {shown:sheet.png}, moments of the recording, each with its second, and choose from and to by them where the user named no part.",
+          "Give the user the {unshown:sheet.png} link from the list below, moments of the recording, each with its second, and ask from which to which the GIF goes where they named no part.",
+          "Look at {shown:look.png}: where something has to be read, or the window holds panels the demo is not about, read area off its ruler, the left and top edge and then the size, each edge beside a button or a panel and never through one.",
+          "Give them the {unshown:look.png} link too, its picture with a ruler, and ask which part of it has to be read: that is area, its left and top edge and then its size.",
+          "Then call make_gif with the same video and part, that area, and as mb the size the user named."
+        ]
+      }
+    },
+    {
       "name": "check_place_limits",
       "title": "Check videos against each place's limits",
       "makes": ["checks"],

@@ -1101,7 +1101,7 @@ async function lint({ definitions, dir, corpus, budgets = {}, extraNames = new S
   const problems = [];
   const add = (where, message) => problems.push(`${where}: ${message}`);
   const {
-    topicMin = 3000, topicMax = 12000, startedMax = 6500, threeMax = 45000, indexMax = 2500, instructionsMax = 1500, rulesBy = 400,
+    topicMin = 3000, topicMax = 12000, startedMax = 6700, threeMax = 45000, indexMax = 2600, instructionsMax = 1500, rulesBy = 400,
     descriptionMin = 400, descriptionMax = 1200,
   } = budgets;
   let playbooks;
@@ -3201,7 +3201,7 @@ test('each side\'s instructions are held whole: where the kits run, the rules, w
     'A tool still working returns a job_id: call wait_for_job with it, never the same tool again, which starts a second job.',
     'A call that ended with no result may have started one: call list_jobs before trying again.',
     'The kits make brand kits, fonts with their licenses, press page checks, screenshots, demo videos, launch films and launch pictures from a site; captions in the video, subtitle files, sound effects, checks, '
-      + 'fitted music, a version for each place, fitted voiceovers and cleaned voices from a video or a recording; and carousel slides and press kits from words and pictures.',
+      + 'fitted music, a version for each place, README GIFs, fitted voiceovers and cleaned voices from a video or a recording; and carousel slides and press kits from words and pictures.',
   ];
   const sides = {
     local: [{ where: 'local' }, [
@@ -5638,7 +5638,7 @@ test('the voiceover topic says the runs a report suggests give their paths from 
   }
   const report = readFileSync(path.join(installed.dir, 'skills', 'voiceoverfit', 'scripts', 'lib', 'report.js'), 'utf8');
   for (const line of [
-    '  const start = process.cwd();',
+    '  const start = realOf(process.cwd());',
     '  const shown = (rel) => (!rel ? "." : up(rel) ? rel : `.${path.sep}${rel}`);',
     '  if (realOf(full) === start) return ".";',
     'The paths in it are given from the folder this run was started in, so start it from that folder.',
@@ -6393,7 +6393,7 @@ test('jobs-and-files and troubleshooting say that a doc that quotes the site is 
 test('every topic a failed job points to sends "spawn <program> <code> (<words>)" on to troubleshooting, on both sides', async () => {
   const definitions = loadKitDefinitions();
   const topics = [...new Set(definitions.flatMap(kit => kit.tools.map(tool => tool.playbook)).filter(Boolean))];
-  assert.deepEqual(topics.sort(), ['brand', 'captions', 'carousel', 'checks', 'demo-video', 'fonts', 'launch-film', 'music', 'press', 'reframe', 'screenshots', 'sound-effects', 'voiceover']);
+  assert.deepEqual(topics.sort(), ['brand', 'captions', 'carousel', 'checks', 'demo-video', 'fonts', 'gif', 'launch-film', 'music', 'press', 'reframe', 'screenshots', 'sound-effects', 'voiceover']);
   for (const options of [{}, { where: 'hosted', limits: LIMITS }]) {
     for (const topic of topics) {
       const read = await readTopics(options, [topic]);

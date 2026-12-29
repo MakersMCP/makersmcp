@@ -10,7 +10,7 @@ order: 80
 ---
 # Jobs, waits and files
 
-Every kit tool call starts one job, which runs the kit and ends done, failed or canceled. A check ends done too, and the first line of its result says whether it passed. `wait_for_job`, `list_jobs` and `cancel_job` work on every job, whichever tool started it.
+Every kit tool call starts one job, which runs the kit and ends done, failed or canceled. A check ends done too, and the first line of its result says whether it passed. `wait_for_job`, `list_jobs` and `cancel_job` work on every job, of any tool.
 
 ## Waiting for a job
 
@@ -42,7 +42,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 
 ## Listing, cancelling and running several jobs
 
-- `list_jobs` gives one line a job, newest first: its id, tool, how it ended, seconds, how many files it saved, its folder and, while it runs, its last step.
+- `list_jobs` gives a line a job, newest first: id, tool, how it ended, seconds, number of files, folder and, while it runs, its last step.
 <!-- local -->
 - `list_jobs` shows the jobs this makersmcp started: those still running, and the last 50 that ended. Jobs end when makersmcp ends, and their ids too: `wait_for_job` then answers "No job <job_id>", but their files stay in their folders.
 - `cancel_job` stops a running job with its browser or ffmpeg, and lists the files it had saved by then, most often none. A kit killed before it could tidy up can leave a hidden folder in its folder, which a later run there removes.
@@ -112,7 +112,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with reframekit -->
 <!-- local -->
-- `reframe_video` and `plan_reframe` save in reframekit-<video's name> next to the video, with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps other places' files, and a folder with anything but such a run stops them. `check_place_limits` saves in reframekit-check-<name> next to what it checks.
+- `reframe_video` and `plan_reframe` save in reframekit-<video's name> next to the video, with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps other places' files, and a folder with anything but such a run stops them. `check_place_limits` saves in reframekit-check-<name> next to what it checks, `plan_gif` and `make_gif` in reframekit-gif-<video's name>.
 <!-- end -->
 <!-- end -->
 <!-- with easycaptionkit -->
@@ -122,7 +122,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with voiceoverfit -->
 <!-- local -->
-- `fit_voice` saves in voiceoverfit-fit-<take's name> and `clean_voice` in voiceoverfit-clean-<name>, in {base_dir}, and `check_voice` in check-<name> next to the track. A run replaces only what an earlier voiceoverfit run wrote in its folder, and is refused there when one of those files changed since, as the size and hash its report keeps tell; an earlier fit's cues.json given as `cues` may be replaced.
+- `fit_voice` saves in voiceoverfit-fit-<take's name> and `clean_voice` in voiceoverfit-clean-<name>, in {base_dir}, and `check_voice` in check-<name> next to the track. A run replaces only what an earlier voiceoverfit run wrote in its folder, and is refused there when one of those files changed since; an earlier fit's cues.json given as `cues` may be replaced.
 <!-- end -->
 <!-- end -->
 <!-- with easysfxkit -->
@@ -216,7 +216,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 - A video goes to `video` of `fit_music`, which lays the track under it.
 <!-- end -->
 <!-- with reframekit -->
-- A finished video goes to `video` of `reframe_video`, which finds a launch film's timeline or a demo's steps file beside it under its name.
+- A finished video goes to `video` of `make_gif` or `reframe_video`, which finds a launch film's timeline or a demo's steps file beside it under its name.
 <!-- local -->
   A folder it made, or one file of it, goes to `target` of `check_place_limits`.
 <!-- end -->

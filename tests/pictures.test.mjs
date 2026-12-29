@@ -672,7 +672,7 @@ test('without a copy each kit\'s Next line is the one 0.2.13 had, but for plan_s
     }
   }
   assert.ok(compared >= 18, `${compared}`);
-  assert.deepEqual(later, ['make_carousel', 'make_press_kit']);
+  assert.deepEqual(later, ['make_carousel', 'make_press_kit', 'make_gif', 'plan_gif']);
 });
 
 test('docs/kits.md: its example of a tool with a list of files, a free folder and a picture is one a kit file may hold', () => {

@@ -84,7 +84,7 @@ Read the result first: its first line says what happened, and the text under it 
 - A kit that asks to be given the film, the track, the video or the recording itself: the file it got only names other files or a stream. Ask the user for the recording, and never open or fetch what it names.
 <!-- end -->
 <!-- local -->
-- A site that shows a bot check, a cookie wall or a login page instead of itself: a kit stops with "<address> answered with a bot check (<title>) instead of its page, so <what was not made>", or saves what the page showed. Tell the user, and ask for the logo, the colors or the screens. Never guess a brand.
+- A site that shows a bot check, a cookie wall or a login page instead of itself: a kit stops with "<address> answered with a bot check (<title>) instead of its page, so <what was not made>", or saves what the page showed. Tell the user, and ask for the logo, colors or screens. Never guess a brand.
 <!-- with easybrandkit, easyfontkit, easyscreenshotkit, make_launch_film, plan_launch_film -->
 - "401" or net::ERR_INVALID_AUTH_CREDENTIALS: the site wants a sign-in, and no kit gets past a login page of its own. When a browser asks for a user name and a password there, never ask for them or write them into a call: the user puts the address with both, like https://name:password@staging.acme.com, into MAKERSMCP_SITE_LOGIN in this server's entry and starts the client again. Give it as check_setup lists it.
 <!-- end -->
@@ -109,7 +109,7 @@ Read the result first: its first line says what happened, and the text under it 
 
 - Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found".
 <!-- with launch-film -->
-  launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another browser, which a line "launch-film's Chrome: <path>" then shows.
+  launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another, as a line "launch-film's Chrome: <path>" then shows.
 <!-- end -->
 - "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found.
 <!-- with easycarouselkit -->
@@ -134,7 +134,7 @@ Read the result first: its first line says what happened, and the text under it 
 - ffprobe "not found beside ffmpeg or on PATH.": the kits that line names read videos with it, and makersmcp gives every kit the ffprobe that line names once there is one. Ask the user for an ffmpeg that comes with ffprobe, or to set FFPROBE_PATH to it.
 <!-- end -->
 <!-- with launch-film -->
-  launch-film reads pictures with it too: without one, a check, a film and the launch pictures stop before any work, with "launch-film needs <ffmpeg or ffprobe>". A line "launch-film's ffmpeg: <path>" means LAUNCH_FILM_FFMPEG names another ffmpeg than FFMPEG_PATH, and launch-film runs that one, and "launch-film's ffprobe: <path>" that LAUNCH_FILM_FFPROBE names another ffprobe than FFPROBE_PATH.
+  launch-film reads pictures with it too: without one, a check, a film and the launch pictures stop before any work, with "launch-film needs <ffmpeg or ffprobe>". A line "launch-film's ffmpeg: <path>" means launch-film runs the ffmpeg LAUNCH_FILM_FFMPEG names, not FFMPEG_PATH's, and "launch-film's ffprobe: <path>" the same of LAUNCH_FILM_FFPROBE and FFPROBE_PATH.
 <!-- end -->
 - "It cannot be written to, so no kit can save there." or "It does not exist, and it cannot be made in <folder>.", after the folder: ask the user to set MAKERSMCP_OUT to a folder they can write to.
 - A kit "turned off by --kits" has no tools here. The user turns it on in --kits, or MAKERSMCP_KITS, of this server's entry.
@@ -184,7 +184,7 @@ A kit's messages can name its command line flags. A result writes them as their 
 - `fit_music` and `analyze_music`: the music topic.
 <!-- end -->
 <!-- with reframekit -->
-- `reframe_video`, `plan_reframe` and `check_place_limits`: the reframe topic.
+- `reframe_video`, `plan_reframe` and `check_place_limits`: the reframe topic. `plan_gif` and `make_gif`: the gif topic.
 <!-- end -->
 <!-- with easycaptionkit -->
 - `caption_video`, `make_subtitles` and `list_caption_styles`: the captions topic.
