@@ -102,7 +102,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "32", "hit": "27.
 Without `video`, one ffmpeg command does it when you can run commands, with the paths the results gave:
 
 ```sh
-ffmpeg -i <video> -i <fit folder>/fitted.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k <video's folder>/with-music.mp4
+ffmpeg -i <video> -i <fit folder>/fitted.wav -map 0:v -map 1:a -c:v copy -c:a aac -aac_coder twoloop -b:a 192k <video's folder>/with-music.mp4
 ```
 
 The track then replaces the video's sound. With a `voice`, give `mix.wav` instead.
