@@ -15,7 +15,7 @@ order: 55
 ## Decide first
 
 - A tour or steps. A tour fits a demo of a site: the home page, then the pages its menu puts forward, pricing last, each with a rest on its first screen and a scroll to a section or two. Steps fit a flow the user describes, a search typed in, or a view behind a click.
-- The length. No parameter sets it. In a tour a page that scrolls takes about {fact:easyscreenshotkit.tour.page_seconds} seconds and one that fits on the screen about {fact:easyscreenshotkit.tour.short_page_seconds}; four pages of real sites came to {fact:easyscreenshotkit.tour.four_pages_seconds} seconds. Set `pages` from the length asked for. A steps file lasts as long as its steps.
+- The length. No parameter sets it. In a tour a page that scrolls takes about {fact:easyscreenshotkit.tour.page_seconds} seconds and one that fits on the screen about {fact:easyscreenshotkit.tour.short_page_seconds}; four pages of real sites came to {fact:easyscreenshotkit.tour.four_pages_seconds} seconds. Set `pages` from the length asked for.
 <!-- local -->
 - Only what anyone can open is reached: a step behind a login fails, but for a site of MAKERSMCP_SITE_LOGIN.
 - A local or intranet site is recorded without files of another port or private host: say so first.
@@ -116,7 +116,7 @@ End on a `wait` to hold the last screen.
 ## What it writes
 
 - `demo.mp4`: {fact:easyscreenshotkit.demo.size}, H.264, at `fps`; the page plays at {fact:easyscreenshotkit.demo.window} in a window with an address bar, on the backdrop.
-- `demo.gif`, the same video smaller, and `poster.png`, the first page at rest, for a cover.
+- `demo.gif`, the same for a README, aimed at {fact:easyscreenshotkit.demo.gif_max_mb} MB, so a long demo's is small, and `poster.png`, the first page at rest, for a cover.
 - `steps.json`: `video` with its `fps`, `frames` and `duration`; `pages`, each with its `start` and `end`, a view by its #route a page of its own; and `steps`, each with its `action`, `label`, `note`, `start` and `end` in seconds, `startFrame` and `endFrame`. A click, and a `type` with `into`, also has `at`, the point in the video's pixels, `pressedAt`, the second it pressed, and `pressedFrame`.
 - `demo.yaml`, after a tour only: the tour as a steps file. A run from a steps file never touches it.
 - `steps.json`, the notes and a step's words name an address a site led to by its first 200 characters; `demo.yaml` keeps a visit whole.
@@ -142,7 +142,7 @@ End on a `wait` to hold the last screen.
 <!-- end -->
 <!-- with reframekit -->
 - `reframe_video` finds `steps.json` beside `demo.mp4` and follows its pages and clicks in 9:16, 4:5 or 1:1 (the reframe topic).
-- `make_gif` makes a GIF of a part of it with readable letters (the gif topic).
+- `make_gif` makes a GIF of a part of it, or one of another size (the gif topic).
 <!-- end -->
 <!-- with easysfxkit -->
 - `add_sound_effects` finds `steps.json` beside `demo.mp4`: clicks sound, typing once told when (the sound-effects topic).

@@ -16,7 +16,7 @@ order: 56
 
 - The recording: a video in any common format, of an app, a site, a terminal or a phone. Nothing here records the user's screen: ask for the file.
 <!-- with easyscreenshotkit -->
-  Of a public site `record_demo_video` records a tour, with a demo.gif of all of it (the demo-video topic). Give its demo.mp4 to `make_gif` when the user wants a part of it, letters that can be read, or another size.
+  Of a public site `record_demo_video` records a tour, with a demo.gif of all of it (the demo-video topic). Give its demo.mp4 to `make_gif` when the user wants a part of it or another size: in the demo.gif of a long tour the letters are small.
 <!-- end -->
 - The size, as `mb`: what the user named, {bounds:make_gif.mb}, else {default:make_gif.mb}. GitHub takes a picture of up to 10 MB in an issue, a pull request or a comment, and a page of many MB opens slowly, so take no more than the user needs.
 - The part, as `from` and `to`. With none named, plan and choose the 10 to 30 seconds that show what the thing does. All of a recording goes in where it is shorter than about a minute.

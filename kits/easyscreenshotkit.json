@@ -22,7 +22,7 @@
     "full_page_max": 15000,
     "slow_timeout": 600,
     "pwa": { "wide": "1920x1080", "narrow": "1080x1920", "max": 8, "side_min": 320, "side_max": 3840, "ratio_max": 2.3, "phone_max": 5, "description_chars": 300 },
-    "demo": { "size": "1920x1080", "window": "1600x900", "gif_max_mb": 8, "time_left": 60 },
+    "demo": { "size": "1920x1080", "window": "1600x900", "gif_max_mb": 5, "time_left": 60 },
     "steps": { "max": 200, "type_max": 500, "wait_max": 60, "timeout": 15, "timeout_max": 120, "pause_max": 30, "duration_min": 0.2, "duration_max": 20, "zoom_max": 3, "find_seconds": 8 },
     "tour": { "page_seconds": "4 to 8", "short_page_seconds": 2, "four_pages_seconds": "22 to 26", "pick_seconds": 240 }
   },
@@ -113,7 +113,7 @@
         "hide": { "type": "repeat", "most": 4096, "mostItems": 1000, "flag": "--hide", "description": "CSS selectors of more elements to hide, on top of any under hide in steps." },
         "reduced_motion": { "type": "boolean", "flag": "--reduced-motion", "default": false, "description": "Ask the site for its reduced-motion version." },
         "clean": { "type": "boolean", "flag": "--no-clean", "when": false, "default": true, "description": "Set to false to keep the banners and bubbles; hide still hides what it names. Otherwise everything fixed on the screen is hidden but a bar along its top and one down a side, so a step that clicks in an app's bottom tab bar needs this false." },
-        "gif": { "type": "boolean", "flag": "--no-gif", "when": false, "default": true, "description": "Set to false to skip demo.gif, which is made smaller until it is {fact:easyscreenshotkit.demo.gif_max_mb} MB at most." },
+        "gif": { "type": "boolean", "flag": "--no-gif", "when": false, "default": true, "description": "Set to false to skip demo.gif, which is as wide and as smooth as {fact:easyscreenshotkit.demo.gif_max_mb} MB take." },
         "timeout_seconds": { "type": "integer", "flag": "--timeout", "min": 60, "max": 1800, "default": 900, "description": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone, and a step starts while {fact:easyscreenshotkit.demo.time_left} seconds are left, or a quarter of a shorter run's time.", "hostedDescription": "Give up after this many seconds (default {default:record_demo_video.timeout_seconds}). A job here stops after {limit:job_minutes} whatever this says, so more does not help. A tour looks for more pages only while more than {fact:easyscreenshotkit.tour.pick_seconds} seconds are left, so a short one records the home page, url and each page alone." }
       },
       "docs": [{ "file": "steps.json", "site": true }],

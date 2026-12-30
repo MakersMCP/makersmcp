@@ -165,7 +165,7 @@ const READERS = [
     assert.ok(defaults, 'options.js no longer has DEMO_DEFAULTS: see where easyscreenshotkit keeps the demo\'s defaults now');
     return stated(defaults[1], /fps: (\d+), theme/, 'options.js DEMO_DEFAULTS');
   }],
-  ['easyscreenshotkit', /(?:^|[._])gif_max_mb$/, ({ read }) => stated(read('skills/easyscreenshotkit/scripts/lib/ffmpeg.js'), /budget = (\d+) \* 1024 \* 1024/, 'ffmpeg.js')],
+  ['easyscreenshotkit', /(?:^|[._])gif_max_mb$/, ({ read }) => stated(read('skills/easyscreenshotkit/scripts/lib/ffmpeg.js'), /^const GIF_MOST = (\d+)_000_000;$/m, 'ffmpeg.js')],
   ['easyscreenshotkit', /^full_page_max$/, ({ read }) => {
     const match = /const MAX_HEIGHT = ([\d_]+);/.exec(read('skills/easyscreenshotkit/scripts/lib/shots.js'));
     assert.ok(match, 'shots.js no longer has MAX_HEIGHT');
