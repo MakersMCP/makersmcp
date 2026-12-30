@@ -10,7 +10,7 @@ order: 74
 ---
 # Captions on a video
 
-`caption_video` burns captions into a video: Chrome draws them in the site's own fonts, and ffmpeg lays them over the video in one encode, its sound copied. They sit inside the space every place named leaves free of its buttons. `make_subtitles` writes the subtitle files alone and changes no video. `list_caption_styles` lists the styles and each place's margins.
+`caption_video` burns captions into a video: Chrome draws them in the site's own fonts, and ffmpeg lays them over the video in one encode. They sit inside the space every place named leaves free of its buttons. `make_subtitles` writes the subtitle files alone and changes no video. `list_caption_styles` lists the styles and each place's margins.
 
 ## Decide first
 
@@ -25,7 +25,7 @@ order: 74
 <!-- end -->
   - a plain JSON list of entries with `text`, `start` and `end`, or the words.json of an earlier run.
   An ASS file is no words file. Without words, say so and ask for a file; never write times by guess.
-  Spoken words light up only where the file times each word: from one with times for whole lines alone, as an SRT or whisper.cpp's plain JSON is, the captions are drawn as line whatever `style` asks for, and a note says so. For a lit word ask for a JSON with word times.
+  Spoken words light up only where the file times each word: from one with times for whole lines alone, as an SRT or whisper.cpp's plain JSON is, the captions are drawn as line whatever `style` says. For a lit word ask for a JSON with word times.
 - The places, as `for`: tiktok, reels, shorts, youtube, x, linkedin or square. One file is safe on every place named. Left out, the places come from the video's shape.
 <!-- hosted -->
 - The video's size here: at most 3,686,400 pixels, as many as 2560x1440 has, like 1920x1920 too, in 4:2:0 at 8 or 10 bits, as phones and cameras record it. A video whose pixels are wider than they are tall counts at the size it is shown, like HDV's 1440x1080 as 1920x1080. A larger one, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy of that size first.
@@ -96,7 +96,7 @@ make_subtitles {"words": "talk/transcript.json", "video": "talk/talk.mp4", "for"
 make_subtitles {"words": "https://example.com/transcript.json", "video": "https://example.com/talk.mp4", "for": ["youtube"]}
 ```
 <!-- end -->
-captions.srt and captions.vtt take lines of up to {default:make_subtitles.max_chars} characters unless `max_chars` gives another number, and captions.ass cuts its lines to what fits across its frame, so it can have more captions than they do.
+captions.srt and captions.vtt take lines of up to {default:make_subtitles.max_chars} characters unless `max_chars` gives another number, and captions.ass cuts its lines to its frame, so it can have more captions.
 
 ## Styles and margins
 
@@ -114,7 +114,8 @@ Only ads have published margins, and apps move their buttons, so tell the user t
 - `highlight`: the spoken word's color, like #ffd23f, in the karaoke and word styles. A dark one lights the word on a patch of it.
 - `lines` ({bounds:caption_video.lines}, {default:caption_video.lines} by default; the word style shows one), `max_chars` ({bounds:caption_video.max_chars}) and `size`, the letters in percent of a phone's width or the frame's short side ({bounds:caption_video.size}, {default:caption_video.size} by default).
 - `box`: a dark box behind the words instead of an outline.
-- `video`: for `caption_video` the video to caption, and for `make_subtitles` the video read for its size and length.
+- `video`: the video to caption, and for `make_subtitles` one read for its size and length.
+- `sound_tracks`, like "2": others of the video's sound tracks than those a player plays together.
 <!-- local -->
 - `libass`, for `caption_video`: ffmpeg's libass draws the captions where Chrome cannot start, as in a container without its sandbox; it needs an ffmpeg built with libass and draws no color emoji. To draw letters from `fonts` whose files are WOFF2, as a font kit's mostly are, it needs an ffmpeg whose FreeType reads WOFF2, which a static build of BtbN's FFmpeg-Builds does not.
 - `out_dir`: a run replaces the files an earlier run wrote there and leaves anything else.
@@ -128,7 +129,7 @@ Only ads have published margins, and apps move their buttons, so tell the user t
 
 ## What it writes
 
-`caption_video` writes captioned.mp4, every frame of the video at its own time, or at a steady rate where it has too few frames for the captions, with its sound copied; captions.srt, captions.vtt and captions.ass; words.json, the words as read; captions.json, every caption with its time; sheet.png; safe-zones.png; and CAPTIONS.md, which comes back in the result.
+`caption_video` writes captioned.mp4, every frame of the video at its own time, or at a steady rate where it has too few frames for the captions, with its sound copied, several tracks as one; captions.srt, captions.vtt and captions.ass; words.json, the words as read; captions.json, every caption with its time; sheet.png; safe-zones.png; and CAPTIONS.md, which comes back in the result.
 <!-- with make_launch_film, plan_launch_film -->
 For a launch film, it copies the film's timeline beside the result as captioned.timeline.json.
 <!-- end -->
@@ -170,7 +171,7 @@ A failed job gives its reason, and the folder is as it was:
 - "easycaptionkit needs Chrome", "easycaptionkit needs ffmpeg" or "easycaptionkit needs ffprobe": the troubleshooting topic. With no Chrome that starts, `libass` can draw the captions without it.
 - "Chrome's profile could not be made in": the temp folder took no profile for the browser, as when it is full or cannot be written; have the user free room there or set TMPDIR in this server's entry, or call `caption_video` with `libass` true.
 - "the captions page did not load", with Chrome's own code or "within 30 s": Chrome did not take the page it draws the captions from; call `caption_video` with `libass` true, which draws them without Chrome.
-- "This ffmpeg's libass cannot use" or "libass cannot be given" with `libass` and `fonts`: libass cannot use that file of the font kit, or is not given it, which stops the run even where the captions hold none of its letters. Where Chrome starts, call `caption_video` again without `libass`. Else ask the user for a TTF or OTF file of the font, or, for a WOFF2 file, for an ffmpeg whose FreeType reads WOFF2, in FFMPEG_PATH. "ffmpeg failed when asked whether libass can use the font files": tell the user how that ffmpeg ended.
+- "This ffmpeg's libass cannot use" or "libass cannot be given" with `libass` and `fonts`: libass cannot use that file of the font kit, or is not given it, even where the captions hold none of its letters. Where Chrome starts, call `caption_video` again without `libass`. Else ask the user for a TTF or OTF file of the font, or, for a WOFF2 file, for an ffmpeg whose FreeType reads WOFF2, in FFMPEG_PATH. "ffmpeg failed when asked whether libass can use the font files": tell the user how that ffmpeg ended.
 <!-- end -->
 
 ## Hand over

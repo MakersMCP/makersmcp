@@ -49,6 +49,7 @@
         "seconds": { "type": "string", "flag": "--seconds", "description": "Keep at most this long in each place's video, cut at a shot change: seconds like \"30\", or \"1:30\"." },
         "trim": { "type": "boolean", "flag": "--no-trim", "when": false, "default": true, "description": "Set to false never to cut a file to its place's length, for an account a place allows more, like TikTok's 10 minutes; FORMATS.md then says the file is over." },
         "lufs": { "type": "number", "flag": "--lufs", "min": -40, "max": -5, "default": -14, "description": "The loudness of every file in LUFS (default {default:reframe_video.lufs})." },
+        "sound_tracks": { "type": "string", "flag": "--sound-tracks", "description": "Which of the video's sound tracks the new videos have, where it has more than one, by their numbers from 1: \"2\", or \"1,2\" for two as one (default: those a player plays together). FORMATS.md names the ones they have." },
         "fps": { "type": "number", "flag": "--fps", "min": 10, "max": 60, "description": "The files' frame rate, like 30 or 29.97 (default: the video's own, within what the places take)." },
         "cover": { "type": "string", "flag": "--cover", "description": "The moment each place's cover shows, in seconds like \"4.5\" or as \"0:04.5\" (default: picked, and 5 seconds into an App Store preview)." }
       },
@@ -113,6 +114,7 @@
         "seconds": { "type": "string", "flag": "--seconds", "description": "Keep at most this long in each place's video, cut at a shot change: seconds like \"30\", or \"1:30\". The render command the plan gives carries it." },
         "trim": { "type": "boolean", "flag": "--no-trim", "when": false, "default": true, "description": "Set to false never to cut a file to its place's length. The render command the plan gives carries it." },
         "lufs": { "type": "number", "flag": "--lufs", "min": -40, "max": -5, "default": -14, "description": "The loudness the files will have in LUFS (default {default:plan_reframe.lufs}), for the render command the plan gives." },
+        "sound_tracks": { "type": "string", "flag": "--sound-tracks", "description": "Which of the video's sound tracks the new videos will have, where it has more than one, by their numbers from 1: \"2\", or \"1,2\" for two as one (default: those a player plays together). The render command the plan gives carries it." },
         "fps": { "type": "number", "flag": "--fps", "min": 10, "max": 60, "description": "The files' frame rate (default: the video's own), for the render command the plan gives." },
         "cover": { "type": "string", "flag": "--cover", "description": "The moment each place's cover shows, in seconds like \"4.5\" (default: picked, and 5 seconds into an App Store preview)." }
       },

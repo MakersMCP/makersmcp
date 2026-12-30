@@ -16,10 +16,10 @@ order: 70
 
 - The video's length to a frame, its frame rate and the moment for the drop.
 - The track: any common sound file, a video's sound too. No tool here makes music: when the user has none, say so and ask for one. An instrumental a little longer than the video fits best: seams follow bars and can cut a sung line, and the tempo and pitch never change.
-- The video's own sound, when the track goes under it as `video`: `video_sound` keep for sound effects, voice for speech, drop for music of its own. A video with more than a faint room tone is refused until it is given, so ask the user what it is when it is not known.
+- The video's own sound, when the track goes under it as `video`: `video_sound` keep for sound effects, voice for speech, drop for music of its own. Without it a video with more than a faint room tone is refused: ask the user what it is when not known.
 - Never call a track cleared for use: musicfit does not check rights.
 <!-- with make_launch_film, plan_launch_film -->
-- A launch film that is to carry the user's track is planned with `music` false, after reading the track's tempo (A launch film's tempo, below), so its own sound is its effects: lay the track under its film.mp4 with `video_sound` keep.
+- A launch film for the user's track is planned with `music` false, after reading the track's tempo (A launch film's tempo, below), so its own sound is its effects: lay the track under its film.mp4 with `video_sound` keep.
 <!-- local -->
   Or name the fitted track in the music field of its film.json, by a path from film.json's folder like "music/fitted.wav", and render the film again with `render_launch_film`, which mixes it with the film's effects.
 <!-- end -->
@@ -97,7 +97,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "32", "hit": "27.
 
 ## Laying it under the video
 
-`video` lays it: video.mp4 has the video's picture, copied, with the track under it at `lufs`, and the video's own sound as `video_sound` says. The video has to be `length` long, to a frame.
+`video` lays it: video.mp4 has the video's picture, copied, with the track under it at `lufs`, and the video's own sound as `video_sound` says. `sound_tracks`, like "2", takes others of its sound tracks than those a player plays together. The video has to be `length` long, to a frame.
 <!-- local -->
 Without `video`, one ffmpeg command does it when you can run commands, with the paths the results gave:
 
@@ -135,7 +135,7 @@ check_video {"film": "job:<fit_job_id>/video.mp4", "expect": "{fact:launch-film.
 <!-- with make_launch_film, plan_launch_film -->
 ## A launch film's tempo
 
-A launch film's clips last whole bars of its look's own music, so its cuts follow the look's tempo: launch {fact:launch-film.look_bpm.launch}, aurora {fact:launch-film.look_bpm.aurora}, gridline {fact:launch-film.look_bpm.gridline}, pop {fact:launch-film.look_bpm.pop} and journal {fact:launch-film.look_bpm.journal} BPM. Nothing here changes it. With the drop on the logo close, a track at that tempo, or half or double it, lands every cut on a beat; at any other tempo, a near one too, some cuts fall between beats. So before a plan, read the track and tell the user which look matches its tempo, if one does, since the look also sets the film's style (`launch_film_guide` with topic looks). Give `plan_launch_film` that `look` once they agree.
+A launch film's clips last whole bars of its look's own music, so its cuts follow the look's tempo: launch {fact:launch-film.look_bpm.launch}, aurora {fact:launch-film.look_bpm.aurora}, gridline {fact:launch-film.look_bpm.gridline}, pop {fact:launch-film.look_bpm.pop} and journal {fact:launch-film.look_bpm.journal} BPM. Nothing here changes it. With the drop on the logo close, a track at that tempo, or half or double it, lands every cut on a beat; at any other, a near one too, some fall between beats. So before a plan, read the track and tell the user which look matches its tempo, since the look also sets the film's style (`launch_film_guide` with topic looks). Give `plan_launch_film` that `look` once they agree.
 <!-- with check_video -->
 For a film already made, say which cuts `check_video` found off the beat.
 <!-- end -->
@@ -150,7 +150,7 @@ For a film already made, say which cuts `check_video` found off the beat.
 <!-- with voiceoverfit -->
 - `voice`, a recording on the video's timeline from its first frame, like the voice.wav of `fit_voice`. The music dips by `duck` dB (default {default:fit_music.duck}) wherever it speaks; `mix.wav` is the voice over the ducked music at `lufs`, and `fitted.wav` the ducked music alone. With `video_sound` keep, `duck` is also the most the music dips under one of the video's own sounds.
 <!-- end -->
-- `lufs` (default {default:fit_music.lufs}), set with one gain. A limiter keeps the true peak at {fact:musicfit.true_peak} dBTP or under, so a peaky track can come out quieter, as `FIT.md` says.
+- `lufs` (default {default:fit_music.lufs}), set with one gain. A limiter keeps the true peak at {fact:musicfit.true_peak} dBTP or under, so a peaky track can come out quieter.
 - `end`: auto ends on the track's own last hit when it has one and there is room after the hit, else with a fade; natural or fade asks for one. `fade` is in seconds, rounded to whole beats, a bar by default.
 - `bpm` and `meter` ("3" or "4"), to correct a tempo or a bar that `FIT.md` warns about.
 - `length` from {fact:musicfit.length_min} to {fact:musicfit.length_max} seconds, and `hit` at least {fact:musicfit.hit_tail} s before its end, one a run. Without `hit` the track starts as it starts.

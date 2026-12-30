@@ -4862,7 +4862,7 @@ test('music gives each reason musicfit gives for a file it cannot read a line on
     ['video', 'throw new Error(`${name} reads as a still picture, not a video`)'],
     ['video', '`Cannot read ${file}: it is cut short or damaged, so ffmpeg finds no frames in it`'],
     ['video', '`Cannot read ${file}: it is cut short or damaged (ffmpeg could read ${frames} ${frames === 1 ? "frame" : "frames"}, ${seconds.toFixed(2)} s'],
-    ['fit', '`The voice runs ${timeline ? pastEnd(over) : `${over.toFixed(2)} s`} past the end and was cut there.`'],
+    ['fit', '`The voice runs ${timeline || several(theirs.sounds) ? pastEnd(over) : `${over.toFixed(2)} s`} past the end and was cut there.`'],
   ]) assert.ok(source(name).includes(words), `${name}.js no longer says ${words}`);
   // What the installed musicfit says of a file that holds `bytes`, told by them alone before ffmpeg opens it.
   const root = mkdtempSync(path.join(os.tmpdir(), 'makersmcp-music-'));
@@ -6934,7 +6934,7 @@ test('the reframe and captions topics give the arguments for the parameters FORM
     assert.equal(rateText(outputRate(null, number)), `${num}/${den}`, `${number} for ${num}/${den}`);
   }
   const local = await readTopics({}, ['reframe', 'captions']);
-  assert.ok(local.includes('It gives the run that renders again as reframekit\'s own parameters: here that is a `reframe_video` call, each member the argument of its name but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, `for` as a list and `fps` as a number, a ratio to the thousandth, like 29.97 for 30000/1001 or 23.976 for 24000/1001.'));
+  assert.ok(local.includes('It gives the run that renders again as reframekit\'s parameters: here a `reframe_video` call, each member the argument of its name, with _ for each hyphen, but `out`, which is `out_dir`, and `"no-trim": true`, which is `trim` false, `for` as a list and `fps` as a number, a ratio to the thousandth, like 29.97 for 30000/1001 or 23.976 for 24000/1001.'));
   assert.ok(local.includes('CAPTIONS.md writes each run it suggests as easycaptionkit\'s parameters, for a person who runs the kit: here each is a call, `make_subtitles` for `"command": "subtitles"` and `caption_video` where it gives no command, each member the argument of its name, with _ for each hyphen, but `out`, which is `out_dir`, and the places of `for` a list.\n   Its check of the video, as launch-film\'s parameters, is a `check_video` call.'));
 });
 
@@ -7114,7 +7114,7 @@ test('the sound-effects topic and tools say which of the kit\'s own members diff
       if (member !== name || (param.type === 'list' && !takesList(member)) || stdin[member] === true) differ.add(name);
     }
   }
-  assert.deepEqual([...differ].sort(), ['keys_level', 'look']);
+  assert.deepEqual([...differ].sort(), ['keys_level', 'look', 'sound_tracks']);
   // The kit's cards: one that sounds and typing without times, not a silent scroll or click.
   const moment = (n, more) => ({ n, kind: 'click', time: n, end: n, play: false, why: 'kind', keys: null, ...more });
   assert.deepEqual(lib('sheet').carded([moment(1), moment(2, { play: true, why: null }), moment(3, { kind: 'keys', why: 'typing', keys: [], end: 4 }), moment(5, { kind: 'scroll' })]).map(({ n }) => n), [2, 3]);
@@ -7123,7 +7123,7 @@ test('the sound-effects topic and tools say which of the kit\'s own members diff
     const topic = await readTopics(options, ['sound-effects']);
     const has = words => assert.ok(topic.includes(words), `${side}: ${words}`);
     const [sentence] = topic.match(/^.*differ here: .*$/m) ?? assert.fail(side);
-    assert.match(sentence, /\bTwo differ here\b/);
+    assert.match(sentence, /\bThree differ here\b/);
     for (const name of differ) assert.ok(sentence.includes(`\`${name}\``), `${side}: ${name} in ${sentence}`);
     has(`The result lists up to ${lib('look').TELLS} times at which much more of the picture changes than just before, each with its share.`);
     has('A click may change less than 1% of the picture, and a press can lie up to 0.3 s before the change');

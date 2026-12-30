@@ -154,7 +154,7 @@ add_sound_effects {"video": "https://example.com/screen.mp4", "moments": "job:<j
 Give `video` the one the effects were laid on, never the video.mp4 a run made.
 <!-- end -->
 
-The result and `SOUNDS.md` offer such a call as easysfxkit's own parameters. Two differ here: `look` true alone is `plan_sound_effects` without `look`, and `keys-level` is `keys_level`.
+The result and `SOUNDS.md` offer such a call as easysfxkit's own parameters. Three differ here: `look` true alone is `plan_sound_effects` without `look`, `keys-level` is `keys_level` and `sound-tracks` is `sound_tracks`.
 <!-- local -->
 Its `out` is `out_dir`. After a plan leave `out_dir` out, as each tool has a folder of its own.
 <!-- end -->
@@ -167,6 +167,7 @@ Its paths are those of the job's own folder and its `out` is no parameter here: 
 - `kinds`: which moments of the list sound: clicks, keys, scrolls, slides, cuts, popups, or none alone, for what `add` brings only.
 - `mouse` tap gives every click the sound of a finger, for a phone's screen, and `keyboard` mechanical every key that of a mechanical keyboard. The list keeps both, but a new click in `add` is a mouse's unless the call gives `mouse` tap again.
 - `level` and `keys_level`, for `add_sound_effects` alone: all effects, or the keys on top of that, louder or quieter, {bounds:add_sound_effects.level} dB. No list keeps them, so give them again with each change.
+- `sound_tracks`, for `add_sound_effects` alone, like "2": others of the video's sound tracks than those a player plays together, which the new video has as one.
 - `anyway`, for `add_sound_effects` alone: see the questions below.
 <!-- local -->
 - `out_dir`: by default easysfxkit-<video's name> next to the video, and easysfxkit-<video's name>.look for a plan.

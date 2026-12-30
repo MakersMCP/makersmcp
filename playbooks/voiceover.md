@@ -29,10 +29,10 @@ order: 76
 <!-- end -->
 - The script: one line per cue, as text with a line break after each line, a single line too, or a Markdown or text file. A line that starts with [3] goes on cue 3. Headings and blank lines are no lines.
 <!-- local -->
-- The video: the one the cues file goes with, beside it, or for an earlier fit's `cues.json` where that fit had it, while it is still that file; any other goes as `video`. A video a document names is taken only as a regular file of its own beside it, with one name and no link. With a video the run also writes `mix.wav` and `mix.mp4`, and `voice.wav` is as long as the video; without one, as long as the cues file says, `length`, or half a second past the last line.
+- The video: the one the cues file goes with, beside it, or for an earlier fit's `cues.json` where that fit had it, while it is still that file; any other goes as `video`. A video a document names is taken only as a regular file of its own beside it, with one name and no link. `voice.wav` is as long as the video, or without one as the cues file says, `length`, or half a second past the last line.
 <!-- end -->
 <!-- hosted -->
-- The video: the one the cues file goes with, which comes with it; any other goes as `video`. An earlier fit's `cues.json` comes without its video: give `video` again as you gave it to that fit, or that fit's `mix.mp4` with `video_sound` drop for its picture alone. With a video the run also writes `mix.wav` and `mix.mp4`, and `voice.wav` is as long as the video; without one, as long as the cues file says, `length`, or half a second past the last line.
+- The video: the one the cues file goes with, which comes with it; any other goes as `video`. An earlier fit's `cues.json` comes without its video: give `video` again as you gave it to that fit, or that fit's `mix.mp4` with `video_sound` drop for its picture alone. `voice.wav` is as long as the video, or without one as the cues file says, `length`, or half a second past the last line.
 <!-- end -->
 - A screen recording narrated in its own sound: give that sound, or the video itself, as `voice`, and the video as `video`; it is left out of the mix.
 - A take with an intro or outro jingle: take it off with `clean_voice` and `cut` first, as a fit can give it a line.
@@ -71,8 +71,8 @@ check_video {"film": "job:<job_id>/mix.mp4", "lufs": -16}
 
 ## The mix and music
 
-- With a video, `mix.wav` is the voice over the video's own sound, which dips `duck` dB under each line (default {default:fit_voice.duck}), and `mix.mp4` is the video with that mix, its picture copied as it was.
-- `video_sound` drop leaves the video's own sound out and duck keeps it under the lines: by default kept, but left out when the voice is that sound. A warning that music or a steady sound lies under all of the voice means it went with the narration: ask before keeping it.
+- With a video, `mix.wav` is the voice over the video's own sound, which dips `duck` dB under each line (default {default:fit_voice.duck}), and `mix.mp4` the video with that mix, its picture copied.
+- `video_sound` drop leaves the video's own sound out, duck keeps it under the lines: the default, but for a voice that comes from it. `sound_tracks`, like "2", takes others of its sound tracks than those a player plays together. A warning that music or a steady sound lies under all of the voice means it went with the narration: ask before keeping it.
 <!-- local -->
 - `music` gives a track for musicfit to fit to the video and duck under the voice, into `music/`, and `hit` places its drop. The video's own sound is then left out, unless `video_sound` is duck.
 <!-- end -->
