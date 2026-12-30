@@ -67,7 +67,7 @@ make_gif {"video": "https://example.com/recording.mov", "from": "0:55", "to": "1
 
 ## What else it takes
 
-- `waits`: the most seconds a wait stays, a stretch where nothing changes, or no more than a caret, a spinner or a number that counts. 1 leaves one second of each, all the rest at its own speed, and the recording's last picture. Give it when the user wants the GIF short, or when waits take a good part of it, and say so: the demo then looks quicker than it was. It makes the GIF no sharper, as a wait weighs next to nothing.
+- `waits`: the most seconds a wait stays, a stretch where nothing changes, or no more than a caret, a spinner or a number that counts by itself. 1 leaves one second of each, all the rest at its own speed, and the recording's last picture. Give it when the user wants the GIF short, or when waits take a good part of it, and say so: the demo then looks quicker than it was. It makes the GIF no sharper, as a wait weighs next to nothing.
 - `skip`: stretches of the recording to leave out, by its own seconds, like "19-22.5" or "1:05-1:20,1:31-1:34". Lines that scroll by, as those a build prints, are no wait and can weigh more than all the rest. FORMATS.md of a finished GIF names a short stretch that takes most of the size. A plan does not, so look for such lines on its sheet.png. Leave out only what the demo does not need, and say so.
 - `seconds`: at most this long, cut at a change of screen where one is near. Without it a GIF ends at about a minute; `trim` false keeps all of a part of up to three.
 - `fps`: the most frames a second, for a very calm or a very quick recording. Left out, the size decides: a long part of a busy screen gets fewer frames, and letters go before smoothness.
