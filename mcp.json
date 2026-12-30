@@ -4,7 +4,7 @@
     "makersmcp": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "makersmcp-server@npm:makersmcp@0.8.0"],
+      "args": ["-y", "makersmcp-server@npm:makersmcp@0.9.0"],
       "env": {
         "MAKERSMCP_OUT": "~/makersmcp",
         "MAKERSMCP_CONFINE": "on",
