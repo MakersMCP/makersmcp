@@ -18,7 +18,7 @@ order: 56
 <!-- with easyscreenshotkit -->
   Of a public site `record_demo_video` records a tour, with a demo.gif of all of it (the demo-video topic). Give its demo.mp4 to `make_gif` when the user wants a part of it or another size: in the demo.gif of a long tour the letters are small.
 <!-- end -->
-- The size, as `mb`: what the user named, {bounds:make_gif.mb}, else {default:make_gif.mb}. GitHub takes a picture of up to 10 MB in an issue, a pull request or a comment, and a page of many MB opens slowly, so take no more than the user needs.
+- The size, as `mb`: what the user named, {bounds:make_gif.mb}, else {default:make_gif.mb}. GitHub takes a picture of up to 10 MB in an issue, a pull request or a comment, and a page of many MB opens slowly, so take no more than the user needs. An issue takes a video too, sharper in the same size: `compress_video` (the compress topic).
 - The part, as `from` and `to`. With none named, plan and choose the 10 to 30 seconds that show what the thing does. All of a recording goes in where it is shorter than about a minute.
 - What it is of. A GIF has 256 colors in all and no sound: a screen does well with them, while a film or a camera's picture shows bands in skies and shadows and weighs far more. Say so before the job, and give such a video few seconds.
 

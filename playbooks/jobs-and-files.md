@@ -44,7 +44,7 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 
 - `list_jobs` gives a line a job, newest first: id, tool, how it ended, seconds, number of files, folder and, while it runs, its last step.
 <!-- local -->
-- `list_jobs` shows the jobs this makersmcp started: those still running, and the last 50 that ended. Jobs end when makersmcp ends, and their ids too: `wait_for_job` then answers "No job <job_id>", but their files stay in their folders.
+- `list_jobs` shows the jobs this makersmcp started: those running, and the last 50 that ended. Jobs end when makersmcp ends, their ids too: `wait_for_job` then answers "No job <job_id>", but their files stay.
 - `cancel_job` stops a running job with its browser or ffmpeg, and lists the files it had saved by then, most often none. A kit killed before it could tidy up can leave a hidden folder in its folder, which a later run there removes.
 - "took the place of", "came in its place", "came in the place of", "was moved or removed" or "is not there any more", of a run's folder or file: another program or person writes there. The run moved and removed nothing there. Tell the user, leave what is there now to them, and run again with an `out_dir` where nobody else writes.
 - Jobs run side by side. Two jobs never write into one folder, nor one into a folder inside the other's, since each would list the other's files as its own: the second is refused with "<job_id> (<tool>) is still writing to <folder>" and "Wait for it with wait_for_job (job_id <job_id>), or give another out_dir." The same call made again while its job runs is told to wait for that job. A call that gives a file from a running job's folder is refused too, wherever it saves, since that job may still change the file, or write one that is not there yet. Such a call, and one that cannot save anywhere else, gets "Wait for it with wait_for_job (job_id <job_id>), then call <tool> again." instead.
@@ -107,12 +107,12 @@ A start makersmcp.com could not confirm says so: "makersmcp.com could not be rea
 <!-- end -->
 <!-- with musicfit -->
 <!-- local -->
-- `fit_music` saves in musicfit-<track's name> and `analyze_music` in musicfit-<track's name>.analysis.
+- `fit_music` saves in musicfit-<track's name> and `analyze_music` in musicfit-<name>.analysis.
 <!-- end -->
 <!-- end -->
 <!-- with reframekit -->
 <!-- local -->
-- `reframe_video` and `plan_reframe` save in reframekit-<video's name> next to the video, with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps other places' files, and a folder with anything but such a run stops them. `check_place_limits` saves in reframekit-check-<name> next to what it checks, `plan_gif` and `make_gif` in reframekit-gif-<video's name>.
+- `reframe_video` and `plan_reframe` save in reframekit-<video's name> next to the video, with a part's times after it: a later run of the same video and part replaces the files it makes again and keeps other places' files, and a folder with anything but such a run stops them. `check_place_limits` saves in reframekit-check-<name> next to what it checks, `plan_gif`, `make_gif` in reframekit-gif-<name>, `compress_video` in reframekit-whole-<name>.
 <!-- end -->
 <!-- end -->
 <!-- with easycaptionkit -->

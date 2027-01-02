@@ -855,6 +855,16 @@ const JUDGE_CASES = {
     ['make_gif', 'seconds', '15', true],
     ['plan_gif', 'look', '58,63.5', true],
     ['plan_gif', 'look', 'the search', false],
+    // A size in MB, and the part and the moment that go with it.
+    ['compress_video', 'mb', 10, true],
+    ['compress_video', 'resolution', '720p', true],
+    ['compress_video', 'resolution', '4k', false],
+    ['reframe_video', 'mb', 25, true],
+    ['compress_video', 'to', '1:20', true, { from: '0:55' }],
+    ['compress_video', 'to', '45', false, { from: '12:30' }],
+    ['compress_video', 'cover', '1:12', true],
+    ['compress_video', 'sound_tracks', '1,2', true],
+    ['compress_video', 'sound_tracks', 'the microphone', false],
   ],
   easycaptionkit: [
     ['caption_video', 'font', ' "Open Sans" ', true],
@@ -4837,6 +4847,7 @@ const READS_MEDIA = [
   ['plan_reframe', 'video', { for: ['square'] }, 'and reframekit reads video files: give it the video itself'],
   ['make_gif', 'video', {}, 'and reframekit reads video files: give it the video itself'],
   ['plan_gif', 'video', {}, 'and reframekit reads video files: give it the video itself'],
+  ['compress_video', 'video', {}, 'and reframekit reads video files: give it the video itself'],
   ['check_place_limits', 'target', { for: ['square'] }, 'and reframekit reads video files: give it the video itself'],
   ['analyze_music', 'track', {}, 'and musicfit reads sound and video files: give it the recording itself'],
   ['fit_music', 'track', { length: '6' }, 'and musicfit reads sound and video files: give it the recording itself'],
@@ -6045,13 +6056,13 @@ test('a tool that reads a program from a setting that names no program file does
     writeFileSync(path.join(baseDir, 'words.srt'), '1\n00:00:00,000 --> 00:00:01,000\nHello\n');
     for (const [tool, args] of [
       ['plan_reframe', { video: 'film.mp4' }], ['reframe_video', { video: 'film.mp4' }], ['check_place_limits', { target: 'film.mp4' }],
-      ['plan_gif', { video: 'film.mp4' }], ['make_gif', { video: 'film.mp4' }],
+      ['plan_gif', { video: 'film.mp4' }], ['make_gif', { video: 'film.mp4' }], ['compress_video', { video: 'film.mp4' }],
       ['caption_video', { video: 'film.mp4', words: 'words.srt' }], ['make_subtitles', { words: 'words.srt', video: 'film.mp4' }],
       ['fit_voice', { voice: 'film.mp4', cues: '0' }], ['clean_voice', { voice: 'film.mp4' }], ['check_voice', { voice: 'film.mp4' }],
     ]) {
       await notStarted(noProbe, tool, args, noProgram('FFPROBE_PATH', gone));
     }
-    for (const folder of ['reframekit-film', 'reframekit-gif-film', 'reframekit-check-film', 'easycaptionkit-film', 'easycaptionkit-subtitles-words', 'voiceoverfit-fit-film', 'voiceoverfit-clean-film', 'check-film']) {
+    for (const folder of ['reframekit-film', 'reframekit-gif-film', 'reframekit-whole-film', 'reframekit-check-film', 'easycaptionkit-film', 'easycaptionkit-subtitles-words', 'voiceoverfit-fit-film', 'voiceoverfit-clean-film', 'check-film']) {
       assert.ok(!existsSync(path.join(baseDir, folder)), `${folder} was not made`);
     }
     await starts(noProbe, 'check_video', { film: 'film.mp4', out_dir: 'probe-check' });
@@ -6670,6 +6681,7 @@ function canaryCalls(c, dir, site, named) {
     ['check_place_limits', { target: `films-${c}/reframekit-clip-${c}` }, 'ffmpeg'],
     ['plan_gif', { video: film, area: '0,0 320x180' }, 'ffmpeg'],
     ['make_gif', { video: film, mb: 1, to: '2' }, 'ffmpeg'],
+    ['compress_video', { video: film, mb: 1 }, 'ffmpeg'],
     ['plan_sound_effects', { video: film }, 'ffmpeg'],
     ['add_sound_effects', { video: film, add: ['1.2 click', '3 whoosh-in'] }, 'ffmpeg'],
     ['make_subtitles', { words: `words-${c}.srt`, video: film, for: ['youtube'] }, 'ffmpeg'],
@@ -7072,6 +7084,7 @@ const REFUSE_LINKS_OUT = new Map([
   ['plan_reframe', [{ video: 'no-sound.mp4', for: ['square'] }]],
   ['make_gif', [{ video: 'no-sound.mp4' }]],
   ['plan_gif', [{ video: 'no-sound.mp4' }]],
+  ['compress_video', [{ video: 'no-sound.mp4', mb: 5 }, 'whole-cover.jpg', 'done']],
   ['check_place_limits', [{ target: 'silent.wav' }, 'it is not a kind of video reframekit reads']],
   ['add_sound_effects', [{ video: 'no-sound.mp4', add: ['9 click'] }, 'is at 9 s, and the video ends at 2 s']],
   ['plan_sound_effects', [{ video: 'no-sound.mp4' }, 'SOUNDS.md', 'done']],
@@ -7198,7 +7211,7 @@ test('a folder a tool saves in by default that is a link refuses the call before
     make_launch_stills: { source: site.url }, check_video: { film: video.video },
     fit_music: { track: 'films/track.wav', length: '6' }, analyze_music: { track: 'films/track.wav' },
     reframe_video: { ...video, for: ['square'] }, plan_reframe: { ...video, for: ['square'] }, check_place_limits: { target: video.video },
-    make_gif: video, plan_gif: video,
+    make_gif: video, plan_gif: video, compress_video: video,
     add_sound_effects: video, plan_sound_effects: video,
     fit_voice: { voice: 'films/take.wav', cues: '0,2' }, clean_voice: { voice: 'films/take.wav' }, check_voice: { voice: 'films/take.wav' },
     caption_video: { ...video, words: 'films/words.srt' }, make_subtitles: { words: 'films/words.srt' }, make_carousel: { outline: '# Find the leak' },

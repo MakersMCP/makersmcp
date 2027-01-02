@@ -196,7 +196,7 @@ Each is for the user, never yours to answer:
 - "s, and the video ends at <n> s": a time past the end.
 - "easysfxkit takes videos of <n> second to <n> minutes": {fact:easysfxkit.seconds_min} to {fact:easysfxkit.seconds_max} seconds; ask for a shorter cut.
 - "and easysfxkit reads video files: give it the recording itself": the file only names others, as a playlist does. Ask for the recording.
-- "This makes a copy that works:": neither an MP4 nor a WebM holds that picture as it is. The ffmpeg command after it makes a copy, the user's to run.
+- "This makes a copy that works:": the picture cannot go into the new video as it is, for the reason the message gives. The ffmpeg command after it makes a copy, the user's to run.
 <!-- hosted -->
   It names the job's copy of the video: tell the user to put their own file in its place, and ask for a link to the copy it makes.
 <!-- end -->

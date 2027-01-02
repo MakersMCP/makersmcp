@@ -109,7 +109,7 @@ Read the result first: its first line says what happened, and the text under it 
 
 - Chrome "not found in the usual places. Install Chrome, Chromium, Edge or Brave, or set CHROME_PATH.": the kits that open a site stop with "No Chrome, Chromium, Edge or Brave found".
 <!-- with launch-film -->
-  launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another, as a line "launch-film's Chrome: <path>" then shows.
+  launch-film says "Chrome was not found. Install Google Chrome or Chromium, or set LAUNCH_FILM_CHROME to its path." CHROME_PATH reaches it too, unless LAUNCH_FILM_CHROME names another, as "launch-film's Chrome: <path>" then shows.
 <!-- end -->
 - "<name> did not start. Try again, or point CHROME_PATH at another browser.": the browser was found.
 <!-- with easycarouselkit -->
@@ -122,7 +122,7 @@ Read the result first: its first line says what happened, and the text under it 
 - easyscreenshotkit stops with "preloads pages though its profile asks it not to", "did not use the profile the run made for it" or "the proxy the run starts for it" when a Chrome policy, the CHROME_PATH program, a snap or a firewall is in the way: tell the user what it says.
 - "could not write the browser's Local State": have the user set TMPDIR in this server's entry to a folder they can write to.
 <!-- end -->
-- ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop, with "musicfit needs ffmpeg", "launch-film needs <ffmpeg or ffprobe>" or "The demo needs ffmpeg, and none was found".
+- ffmpeg "not found on PATH. Install ffmpeg or set FFMPEG_PATH.": the kits that write video or sound stop with "musicfit needs ffmpeg", "launch-film needs <ffmpeg or ffprobe>" or "The demo needs ffmpeg, and none was found".
 <!-- with reframekit -->
   reframekit says "reframekit needs ffmpeg and ffprobe", and needs an ffmpeg built with --enable-gpl, as Ubuntu's is.
 <!-- end -->
@@ -170,7 +170,7 @@ A kit's messages can name its command line flags. A result writes them as their 
 - `make_press_kit` and `check_press_page`: the press topic.
 <!-- end -->
 <!-- with make_launch_film, plan_launch_film -->
-- `make_launch_film`, `plan_launch_film`, `render_launch_film`, `make_launch_stills` and `launch_film_guide`: the launch-film topic, and a film.json's problems the film-json topic.
+- `make_launch_film`, `plan_launch_film`, `render_launch_film`, `make_launch_stills` and `launch_film_guide`: the launch-film topic, a film.json's problems the film-json topic.
 <!-- end -->
 <!-- with launch_film_guide -->
 <!-- without make_launch_film, plan_launch_film -->
@@ -184,13 +184,13 @@ A kit's messages can name its command line flags. A result writes them as their 
 - `fit_music` and `analyze_music`: the music topic.
 <!-- end -->
 <!-- with reframekit -->
-- `reframe_video`, `plan_reframe` and `check_place_limits`: the reframe topic. `plan_gif` and `make_gif`: the gif topic.
+- `reframe_video`, `plan_reframe`, `check_place_limits`: the reframe topic. `plan_gif`, `make_gif`: the gif topic. `compress_video`: the compress topic.
 <!-- end -->
 <!-- with easycaptionkit -->
-- `caption_video`, `make_subtitles` and `list_caption_styles`: the captions topic.
+- `caption_video`, `make_subtitles`, `list_caption_styles`: the captions topic.
 <!-- end -->
 <!-- with voiceoverfit -->
-- `fit_voice`, `clean_voice` and `check_voice`: the voiceover topic.
+- `fit_voice`, `clean_voice`, `check_voice`: the voiceover topic.
 <!-- end -->
 <!-- with easysfxkit -->
 - `add_sound_effects` and `plan_sound_effects`: the sound-effects topic.

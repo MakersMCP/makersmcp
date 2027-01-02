@@ -5,7 +5,7 @@
   "paramsSince": "0.2.0",
   "judged": true,
   "field": "video",
-  "about": "One finished video, or a part of it, in the shape, length and size each place takes: 9:16, 4:5, 1:1 and 16:9, with a crop that follows what moves or the one thing you point at, and a check of any file against a place's limits.",
+  "about": "One finished video, or a part of it, in the shape, length and size each place takes: 9:16, 4:5, 1:1 and 16:9, with a crop that follows what moves or the one thing you point at, the video itself under a size in MB, and a check of any file against a place's limits.",
   "repository": "https://github.com/MakersMCP/reframekit",
   "needs": ["ffmpeg"],
   "facts": {
@@ -48,6 +48,7 @@
         "steps": { "type": "path", "flag": "--steps", "description": "The steps.json of the demo this video is, when it is not beside the video under its name: it gives the pages, the page box and each click." },
         "seconds": { "type": "string", "flag": "--seconds", "description": "Keep at most this long in each place's video, cut at a shot change: seconds like \"30\", or \"1:30\"." },
         "trim": { "type": "boolean", "flag": "--no-trim", "when": false, "default": true, "description": "Set to false never to cut a file to its place's length, for an account a place allows more, like TikTok's 10 minutes; FORMATS.md then says the file is over." },
+        "mb": { "type": "number", "flag": "--mb", "min": 0.5, "max": 10000, "description": "With the places in for, the most megabytes each file may weigh, of a million bytes each, like 25; a place's own lower limit stays. Without for it makes the video itself under that size, which is compress_video's job." },
         "lufs": { "type": "number", "flag": "--lufs", "min": -40, "max": -5, "default": -14, "description": "The loudness of every file in LUFS (default {default:reframe_video.lufs})." },
         "sound_tracks": { "type": "string", "flag": "--sound-tracks", "description": "Which of the video's sound tracks the new videos have, where it has more than one, by their numbers from 1: \"2\", or \"1,2\" for two as one (default: those a player plays together). FORMATS.md names the ones they have." },
         "fps": { "type": "number", "flag": "--fps", "min": 10, "max": 60, "description": "The files' frame rate, like 30 or 29.97 (default: the video's own, within what the places take)." },
@@ -151,6 +152,95 @@
           "When focus is not given yet and the user named one thing to keep, find its number in {shown:look.png}, or on a page after it, and plan again with that number's point as focus, like \"3 670,511\", one for each shot it is in: the point the summary below gives, never one read off the picture. Where several things fit, give the user the {name:look.png} link and ask for the number.",
           "When focus is not given yet and the user named one thing to keep, give them the {unshown:look.png} link and those of any look-2.png and on, ask for the number on it in each, and plan again with that number's point, which the summary below gives, as focus, like \"3 670,511\", one for each shot it is in.",
           "A crop.json cannot be changed here: when the windows are right, call reframe_video with the same arguments but look, which renders them as planned."
+        ]
+      }
+    },
+    {
+      "name": "compress_video",
+      "title": "A video under a size",
+      "makes": ["videos under a size"],
+      "makesFrom": "media",
+      "asks": "a video compressed to a size in MB for an issue, a chat or a mail, made 720p, or an MP4 that opens everywhere",
+      "playbook": "compress",
+      "description": "Makes one MP4 of a video, or of its part between from and to, that weighs no more than mb: all of its picture at its own frame rate, nothing cropped or padded, its sound at the level it has, in H.264 and AAC, which browsers, phones and computers play. It is encoded in high quality first and, where that weighs more, again at the bit rate that fits, until it does. The picture keeps its own size while mb holds it, and is made smaller where that would leave it in blocks. A size too small for the length is refused, with the size that would do and the length that fits. Without mb it is made in high quality alone, for a MOV, a WebM, an MKV, an HEVC or an HDR recording that does not open somewhere. Writes whole.mp4, a frame of it to judge it by, whole-cover.jpg, and FORMATS.md, which the result shows, with what it and the video weigh. For a place with a shape and limits of its own, like TikTok or a shop, reframe_video makes the version, and takes mb too.",
+      "stdin": { "video": "{video}", "for": "whole" },
+      "out": {
+        "flag": "--out",
+        "most": 3553,
+        "name": "{dir:video}/reframekit-whole-{stem:video}",
+        "runsOf": "video",
+        "part": ["from", "to"]
+      },
+      "destructive": true,
+      "params": {
+        "video": {
+          "type": "path",
+          "required": true,
+          "description": "The video, in any common format, like a .mov from a Mac, a phone's recording, a browser's .webm or a finished film."
+        },
+        "mb": {
+          "type": "number",
+          "flag": "--mb",
+          "min": 0.5,
+          "max": 10000,
+          "description": "The most megabytes it may weigh, of a million bytes each, like 10, which GitHub takes in an issue or a pull request of a repository on a free plan. Left out, it weighs what high quality needs."
+        },
+        "resolution": {
+          "type": "string",
+          "flag": "--resolution",
+          "description": "The most lines of its picture, counted on its shorter side, like \"1080p\" or \"720p\", which spares most of the time a 4K video takes (default: its own, or what mb holds). A picture with fewer lines stays as it is.",
+          "hostedDescription": "The most lines of its picture, counted on its shorter side, like \"1080p\" or \"720p\" (default: its own, or what mb holds). A 4K video needs it here, \"1440p\" at most, as its whole picture takes more memory than a job has. A picture with fewer lines stays as it is."
+        },
+        "from": {
+          "type": "string",
+          "flag": "--from",
+          "description": "With to, take this part of the video alone, which looks better in the same size: the time it begins at, as a player shows it, like \"0:55\", or in seconds. Without to it goes to the video's end."
+        },
+        "to": {
+          "type": "string",
+          "flag": "--to",
+          "description": "The time the part ends at, like \"1:20\", not how long it lasts. Without from it begins with the video."
+        },
+        "fps": {
+          "type": "number",
+          "flag": "--fps",
+          "min": 10,
+          "max": 60,
+          "description": "Its frame rate, like 30, where a small size is better spent on fewer frames (default: the video's own, up to 60)."
+        },
+        "lufs": {
+          "type": "number",
+          "flag": "--lufs",
+          "min": -40,
+          "max": -5,
+          "description": "Set its loudness to this, in LUFS, like -14 (default: the level it has)."
+        },
+        "sound_tracks": {
+          "type": "string",
+          "flag": "--sound-tracks",
+          "description": "Which of the video's sound tracks it has, where the video has more than one, by their numbers from 1: \"2\", or \"1,2\" for two as one (default: those a player plays together). FORMATS.md names the ones it has."
+        },
+        "cover": {
+          "type": "string",
+          "flag": "--cover",
+          "description": "The moment whole-cover.jpg shows, the frame to judge the new video by: one with small letters, in seconds like \"4.5\" or as \"0:04.5\" (default: picked)."
+        }
+      },
+      "docs": ["FORMATS.md"],
+      "writes": ["whole.mp4", "whole-cover.jpg", "formats.json", "FORMATS.md"],
+      "pictures": [{ "file": "whole-cover.jpg", "of": "video" }],
+      "next": {
+        "done": [
+          "Look at {shown:whole-cover.jpg}, a frame of the new file: where its small letters have gone soft, offer the part that matters with from and to, or a larger mb.",
+          "Look at {unshown:whole-cover.jpg}, a frame of the new file: where its small letters have gone soft, offer the part that matters with from and to, or a larger mb.",
+          "Tell the user what {file:whole.mp4} weighs and how long it is, and what the video weighed, as FORMATS.md below says, and give it to them."
+        ]
+      },
+      "hostedNext": {
+        "done": [
+          "Look at {shown:whole-cover.jpg}, a frame of the new file: where its small letters have gone soft, offer the part that matters with from and to, or a larger mb.",
+          "Give the user the {unshown:whole-cover.jpg} link too, a frame of the new file that shows what the size left of its small letters.",
+          "Give the user the {name:whole.mp4} link from the list below, and tell them what it weighs and how long it is, and what the video weighed, as FORMATS.md below says."
         ]
       }
     },

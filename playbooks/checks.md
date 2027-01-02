@@ -17,7 +17,7 @@ A press page that is online has a check of its own, `check_press_page` (the pres
 
 ## Decide first
 
-- `check_video` measures size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping, and, with a track's cues, whether the cuts land on the beat. It does not measure file size, codec, bitrate or the space an app's buttons cover. When the user asks whether a video passes a platform's limits, check what it measures and say what it does not, without stating a platform's rule as fact.
+- `check_video` measures size, frame rate, length, black, still and silent stretches, loudness, true peak, clipping, whether the sound is on one side alone, which players do not take the picture or the sound, and, with a track's cues, whether the cuts land on the beat. It does not measure file size, bitrate or the space an app's buttons cover. When the user asks whether a video passes a platform's limits, check what it measures and say what it does not, without stating a platform's rule as fact.
 <!-- with reframekit -->
   `check_place_limits` measures what this leaves out against each place's own published limits: shape, length, file size, codecs and burned captions against a 9:16 place's safe area (the reframe topic).
 <!-- end -->
@@ -60,12 +60,15 @@ check_video {"film": "job:<job_id>/film.mp4", "expect": "{fact:launch-film.size_
 
 | Check | Passes when |
 | --- | --- |
+| whole file | there only as a failure, alone in the report: the picture breaks off before the end the file states, as in a download that was cut short. Ask the user for the file anew |
 | size, frame rate | they match `expect` |
 | length | it matches `seconds` |
 | black, still picture, silence | no long stretch: up to {fact:launch-film.check_start.black} s black, {fact:launch-film.check_start.still} s still or {fact:launch-film.check_start.silence} s silent at the start; up to {fact:launch-film.check_end.black} s black, {fact:launch-film.check_end.still} s still, as an end card, or {fact:launch-film.check_end.silence} s silent at the end; inside the film, under {fact:launch-film.check_hold.black} s black, {fact:launch-film.check_hold.still} s still or {fact:launch-film.check_hold.silence} s silent |
 | loudness | it is within {fact:launch-film.check_lufs_tolerance} LU of `lufs` |
 | true peak | it is {fact:launch-film.check_true_peak} dBTP or lower; up to 0 is a warning |
 | clipping | the sound never reaches full scale or sits flat on its peak |
+| players | there only as a warning: some players do not open the film, show no picture or play it without its sound. CHECK.md names them and gives the ffmpeg command of a copy that plays there, the user's to run |
+| both sides | there only as a warning: the sound is on one side, as a microphone on one input is recorded, or its two sides take each other away on a phone's one speaker |
 | cuts on beats | each hard cut is within {fact:launch-film.check_beat_frames} frame of a beat in `cues`, and within {fact:launch-film.check_near_beat_frames} is a warning; for a track with no steady beat, whose cues hold no beat, of a hit or a seam in them, and a cut farther than {fact:launch-film.check_near_beat_frames} frames from all of them is not judged; no cut judged is a warning |
 
 A longer stretch is a warning to look at, not a failure. Black or silent stretches that add up to {fact:launch-film.check_most} of the film or more fail it, except a sound that is silent throughout, which only warns, with "the sound is silent throughout", unless `lufs` is given; a film mostly still only warns. The stretches given in `allow` count as meant. A steady frame rate and square pixels are checked too, as warnings.

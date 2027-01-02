@@ -129,7 +129,7 @@ Only ads have published margins, and apps move their buttons, so tell the user t
 
 ## What it writes
 
-`caption_video` writes captioned.mp4, every frame of the video at its own time, or at a steady rate where it has too few frames for the captions, with its sound copied, several tracks as one; captions.srt, captions.vtt and captions.ass; words.json, the words as read; captions.json, every caption with its time; sheet.png; safe-zones.png; and CAPTIONS.md, which comes back in the result.
+`caption_video` writes captioned.mp4, every frame of the video at its own time, or at a steady rate where it has too few for the captions, its AAC sound copied, another made AAC, tracks as one; captions.srt, captions.vtt and captions.ass; words.json, the words as read; captions.json, every caption with its time; sheet.png; safe-zones.png; and CAPTIONS.md, which comes back in the result.
 <!-- with make_launch_film, plan_launch_film -->
 For a launch film, it copies the film's timeline beside the result as captioned.timeline.json.
 <!-- end -->

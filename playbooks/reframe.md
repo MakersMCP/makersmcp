@@ -16,7 +16,7 @@ order: 72
 
 - The video: a finished video in any common format. Nothing here joins parts, adds a title or changes its sound but in loudness.
 - A clip out of a longer video, like 12:30 to 13:15 of a talk: give its times as `from` and `to`. Nothing here hears speech: ask for them, or read them in a transcript. For something seen, the sheet of a plan gives each shot's seconds. One call a clip.
-- The places, as `for`. With none named, make all in the table and say which.
+- The places, as `for`. With none named, make all in the table and say which. The video itself under a size in MB: the compress topic.
 <!-- hosted -->
 - The video's size here: at most as many pixels as 3840x2160 has, in 4:2:0 at 8 or 10 bits, as phones and cameras record it, and a size given in `for` at most as many as 2560x1440 has. A larger video, or a ProRes or 4:4:4 master, fails before its kit starts: ask the user for an H.264 or HEVC copy first.
 <!-- end -->
@@ -95,7 +95,7 @@ reframe_video {"video": "job:<job_id>/film.mp4", "for": ["feed", "square", "x", 
 ## Every parameter
 
 `reframe_video` and `plan_reframe` take the same:
-- `video`, the file. A launch film's timeline or a demo's steps file beside it, under its name, gives its shots; `steps` gives a demo's steps file that is not beside it, and `cuts` every shot change by hand, as seconds like "3.2,7.5" or a .json file, in place of all found: one left out is no cut.
+- `video`, the file. A launch film's timeline or a demo's steps file beside it, under its name, gives its shots; `steps` gives a demo's steps file that is not beside it, and `cuts` every shot change by hand, as seconds like "3.2,7.5" or a .json file, in place of all found.
 <!-- with fit_music -->
   For a launch film with the user's track under it by `fit_music`:
 <!-- local -->
@@ -111,18 +111,19 @@ reframe_video {"video": "job:<fit_job_id>/video.mp4", "cuts": "job:<film_job_id>
 <!-- end -->
 <!-- end -->
 - `for`, at most {fact:reframekit.places_max} places in one run.
-- `from` and `to`: the part of the video to use, as a player shows its times, like "12:30", or in seconds; one alone goes to the end, or from the start. `to` is where the part ends, not its length. Every other time, given or read off a sheet, counts from the video's own beginning; the files begin at 0.
+- `from` and `to`: the part of the video to use, as a player shows its times, like "12:30", or in seconds; one alone goes to the end, or from the start. `to` is where it ends, not its length. Every other time is the video's own; the files begin at 0.
 - `focus`, with `close` and `steady`, and `look` for `plan_reframe`: the focus topic.
-- `mode`: follow (default), center, pad, or fit, which keeps the picture's shape and only fits each place's limits, so places can share one file.
+- `mode`: follow (default), center, pad, or fit, which keeps the picture's shape.
 - `pad`: what a padded shot sits on, blur (default), black, white, a color like #0f172a, or brand with `brand`, a brand kit whose page background is used.
 <!-- with easybrandkit -->
   `make_brand_kit` makes that kit.
 <!-- end -->
 - `seconds`: at most this long in every file, cut at a shot change, like "30" or "1:30". `trim` false cuts none to its place's length.
-- `lufs`: the loudness, {default:reframe_video.lufs} LUFS unless given. `fps`: the files' frame rate, the video's unless given. `cover`: the moment of every cover, picked unless given.
+- `mb`, with `for`: the most megabytes each file may weigh. A note on too few bits names the megabytes that would do.
+- Unless given, `lufs`, the loudness, is {default:reframe_video.lufs}, `fps`, the frame rate, the video's, and `cover`, the moment of every cover, picked.
 <!-- local -->
 - `crop`: a crop.json to render as it is. It takes no `focus`, `cuts` or `steps`, and no `mode` but fit.
-- `out_dir`: by default reframekit-<video's name> next to the video, with a part's times after it, like reframekit-talk-12m30s-13m15s. A later run of the same video or part keeps the other places' files there; a folder that holds anything else is refused.
+- `out_dir`: by default reframekit-<video's name> next to the video, with a part's times after it, like reframekit-talk-12m30s-13m15s. A later run of the same video or part keeps other places' files there; a folder with anything else is refused.
 <!-- end -->
 <!-- local -->
 - `wait_seconds`: a plan takes up to a minute, of an hour's video several, and every place of a long video minutes. Of a part, its own length counts.

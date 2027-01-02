@@ -10,7 +10,7 @@ order: 70
 ---
 # Music fitted to a film or a demo
 
-`fit_music` makes a music track as long as a video by cutting or looping whole bars, lands its drop on a chosen moment (the hit), ends it on a beat, ducks it under a voice and sets its loudness. Given the video, it also writes video.mp4, the video with the track under it. `analyze_music` reads the track's tempo, bars, drop and ending first.
+`fit_music` makes a music track as long as a video by cutting or looping whole bars, lands its drop on a chosen moment (the hit), ends it on a beat, ducks it under a voice and sets its loudness. Of a `video` it writes video.mp4 with the track under it. `analyze_music` reads its tempo, bars, drop and ending first.
 
 ## Decide first
 
@@ -97,7 +97,7 @@ fit_music {"track": "https://example.com/track.mp3", "length": "32", "hit": "27.
 
 ## Laying it under the video
 
-`video` lays it: video.mp4 has the video's picture, copied, with the track under it at `lufs`, and the video's own sound as `video_sound` says. `sound_tracks`, like "2", takes others of its sound tracks than those a player plays together. The video has to be `length` long, to a frame.
+`video` lays it: video.mp4 has the video's picture, copied, the track under it at `lufs`, and the video's own sound as `video_sound` says. `sound_tracks`, like "2", takes other sound tracks than those a player plays together. `length` is the video's, to a frame, or its own sound's where that is laid in and ends up to 5 s later.
 <!-- local -->
 Without `video`, one ffmpeg command does it when you can run commands, with the paths the results gave:
 
@@ -151,9 +151,9 @@ For a film already made, say which cuts `check_video` found off the beat.
 - `voice`, a recording on the video's timeline from its first frame, like the voice.wav of `fit_voice`. The music dips by `duck` dB (default {default:fit_music.duck}) wherever it speaks; `mix.wav` is the voice over the ducked music at `lufs`, and `fitted.wav` the ducked music alone. With `video_sound` keep, `duck` is also the most the music dips under one of the video's own sounds.
 <!-- end -->
 - `lufs` (default {default:fit_music.lufs}), set with one gain. A limiter keeps the true peak at {fact:musicfit.true_peak} dBTP or under, so a peaky track can come out quieter.
-- `end`: auto ends on the track's own last hit when it has one and there is room after the hit, else with a fade; natural or fade asks for one. `fade` is in seconds, rounded to whole beats, a bar by default.
-- `bpm` and `meter` ("3" or "4"), to correct a tempo or a bar that `FIT.md` warns about.
-- `length` from {fact:musicfit.length_min} to {fact:musicfit.length_max} seconds, and `hit` at least {fact:musicfit.hit_tail} s before its end, one a run. Without `hit` the track starts as it starts.
+- `end`: auto ends on the track's own last hit when it has one with room after the hit, else with a fade; natural or fade asks for one. `fade` is in seconds, rounded to whole beats, a bar by default.
+- `bpm` and `meter` ("3" or "4") correct a tempo or a bar that `FIT.md` warns about.
+- `length` from {fact:musicfit.length_min} to {fact:musicfit.length_max} seconds, and `hit` at least {fact:musicfit.hit_tail} s before its end, one a run. Without `hit` it starts as it starts.
 <!-- local -->
 - `out_dir`: by default musicfit-<track's name> in {base_dir} for `fit_music`, and musicfit-<track's name>.analysis for `analyze_music`, so an analysis never replaces a fit.
 <!-- end -->
