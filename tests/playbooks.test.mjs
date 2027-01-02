@@ -6441,7 +6441,7 @@ test('the launch-film topic and tools say what launch-film 0.3.2 opens, refuses 
   const hosted = await readTopics({ where: 'hosted', limits: LIMITS }, ['launch-film']);
   for (const [words, onLocal, onHosted] of [
     ['A social profile is refused, and so is a host without a dot, like localhost, or an IPv6 address, like [::1].\n', true, true],
-    ["  A logo, styles, scripts or data from another port or name here are left out of its kit and `words.json`, and a kit with no logo has no logo close: have the user serve all on one port and name.\n", true, false],
+    ["  A logo, styles, scripts or data from another port or name here are left out of its kit and `words.json`, and a film of a kit with no logo closes on the name: have the user serve all on one port and name.\n", true, false],
     ['from `make_launch_stills`: the host has no dot, like localhost, or is an IPv6 address.\n', true, true],
     ["- `Could not be had from Google Fonts, so the look's own typeface stood in: <family>.` is a note, not a failure: tell the user. So is `While launch-film read <page>, the browser asked for <address>, which <reason>: it was not reached.`, with `not reached either` for the rest: the words were read without it.\n", true, true],
     ["- `url` is the product's website, or its App Store listing at apps.apple.com or itunes.apple.com or its Google Play listing,", true, true],

@@ -28,7 +28,7 @@ order: 70
 ## Where the numbers come from
 
 <!-- with make_launch_film, plan_launch_film -->
-- A launch film runs at {fact:launch-film.fps} frames a second. `film.timeline.json` beside its `film.mp4` gives its length as `seconds`, and its logo close, the usual hit, as the `start` of the clip whose `kind` is logo.
+- A launch film runs at {fact:launch-film.fps} frames a second. `film.timeline.json` beside its `film.mp4` gives its length as `seconds`, and its close, the usual hit, as the `start` of its last clip.
 <!-- with check_video -->
   Without access to that file, `check_video` without `cues` gives the same in `CHECK.md`: the length and frame rate of any video, and a launch film's cuts with their times and kinds.
 <!-- end -->

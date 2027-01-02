@@ -527,8 +527,8 @@ const measured = file => JSON.parse(readFileSync(path.join(path.dirname(file), '
 // its length in the line under the heading, and each clip's start a row of its Cuts table, the logo close last. The slow
 // test below holds launch-film's CHECK.md to these on a rendered film.
 const FROM_CHECK = {
-  'jobs-and-files': "The `CHECK.md` that `check_video` returns has them too: the length in the line under its heading, and the logo close's start as the last row of its Cuts table.",
-  'launch-kit': "Its `CHECK.md` gives the film's length under its heading and each cut's time in its Cuts table, the logo close last.",
+  'jobs-and-files': "The `CHECK.md` that `check_video` returns has them too: the length in the line under its heading, and its last clip's start as the last row of its Cuts table.",
+  'launch-kit': "Its `CHECK.md` gives the film's length under its heading and each cut's time in its Cuts table, the close last.",
 };
 
 test('jobs-and-files and launch-kit say where CHECK.md gives a film\'s length and its logo close, on both sides while check_video and fit_music are listed', async () => {

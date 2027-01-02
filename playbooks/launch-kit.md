@@ -139,7 +139,7 @@ make_brand_kit {"url": "https://linear.app"}
 <!-- with easyscreenshotkit -->
 2. Show `sheet.png`, and check that every page the places need is there.
 <!-- end -->
-3. Plan the film with `plan_launch_film`, so its words can be read before it renders. Give the `look` (`launch_film_guide` with topic looks says what each suits), `seconds` from {fact:launch-film.length_min} to {fact:launch-film.length_max} and the `aspect`, and `music` false when the user's track goes under the film. The plan never stretches a clip, so the film can end several seconds away from `seconds`, often short, most when the page has little to show; the render's film.timeline.json has its length. For the other shape, plan again with `words` set to the first plan's words.json and the other `aspect`, so both films say the same.
+3. Plan the film with `plan_launch_film`, so its words can be read before it renders. Give the `look` (`launch_film_guide` with topic looks says what each suits), `seconds` from {fact:launch-film.length_min} to {fact:launch-film.length_max} and the `aspect`, and `music` false when the user's track goes under the film. The film can end several seconds away from `seconds`, often short, most when the page has little to say; the render's film.timeline.json has its length. For the other shape, plan again with `words` set to the first plan's words.json and the other `aspect`, so both films say the same.
 <!-- without easybrandkit -->
    The plan reads the brand itself: check the name, logo and colors in its brand/BRAND.md before the render.
 <!-- local -->
@@ -208,7 +208,7 @@ make_launch_stills {"source": "job:<job_id>/film.json", "for": ["ph", "og", "x"]
 <!-- end -->
 5. Render each plan with `render_launch_film`.
 <!-- with check_video -->
-   Once each render is done, check its film with `check_video` and `expect` {fact:launch-film.size_16_9}@{fact:launch-film.fps}, or {fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16. Its `CHECK.md` gives the film's length under its heading and each cut's time in its Cuts table, the logo close last.
+   Once each render is done, check its film with `check_video` and `expect` {fact:launch-film.size_16_9}@{fact:launch-film.fps}, or {fact:launch-film.size_9_16}@{fact:launch-film.fps} for 9:16. Its `CHECK.md` gives the film's length under its heading and each cut's time in its Cuts table, the close last.
 <!-- end -->
 <!-- hosted -->
 <!-- with fit_music, reframekit -->
@@ -234,7 +234,7 @@ check_video {"film": "job:<job_id>/film.mp4", "expect": "{fact:launch-film.size_
 <!-- end -->
 <!-- end -->
 <!-- with fit_music -->
-6. For the user's track, follow the music topic: `analyze_music` before the plan, as Tempo below says, then `fit_music` with `length` the film's length and `hit` the time of its logo close, both from its film.timeline.json, and `fps` {fact:launch-film.fps}. Given the film as `video`, it also writes video.mp4, the film with the track under it.
+6. For the user's track, follow the music topic: `analyze_music` before the plan, as Tempo below says, then `fit_music` with `length` the film's length and `hit` the start of its last clip, the close, both from its film.timeline.json, and `fps` {fact:launch-film.fps}. Given the film as `video`, it also writes video.mp4, the film with the track under it.
 <!-- local -->
    Give `fit_music` an `out_dir` inside the film's folder, like its music/, so that folder holds the film's track.
 ```call

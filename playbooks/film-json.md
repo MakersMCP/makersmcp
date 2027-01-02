@@ -67,7 +67,7 @@ To reach a length exactly, give `seconds` to the last clip only.
 | kind | What it shows | Fields |
 | --- | --- | --- |
 | scene | words in motion | `scene`, a scene object |
-| screen | a screenshot in a browser window | `image`; `mode` pan, or zoom with `box` [x, y, w, h] in the picture's pixels; `side`, where the slow push in is anchored: center, left, right, top or bottom |
+| screen | a screenshot in a browser window | `image`; `mode` pan, or zoom with `box` [x, y, w, h] in the picture's pixels; `side` top, bottom, left or right, for a screen shown again: a closer look with that side at the frame's edge |
 | shots | one to three pictures, each whole: store screenshots side by side, or in a fan in 9:16, and pictures of other shapes in a row or a column, the smaller the more of them | `images` |
 | phone | a phone's own screen capture in a drawn phone, not a store screenshot, which often shows a phone already | `image` |
 | scroll | a tall page scrolling in a window; one that does not fill it stands still | `image` |
@@ -88,7 +88,7 @@ launch_film_guide {"topic": "types"}
 ```
 These fields are optional, and the list leaves them out:
 
-- `text`: on an opener, a second line in the accent color; on a number, the line under it; also on spotlight, donut, gauge and rating.
+- `text`: on an opener, a second line; on a number, the line under it; also on spotlight, donut, gauge and rating.
 - `kicker`, a small label above the words: opener (not in pop), headline, bigword, wordstack, typewriter, number, and features when it has a `title`.
 - `icon`: on an opener, drawn in aurora and pop.
 - `title`: on strike, the answer after the struck phrases; elsewhere a heading over the scene, on spotlight, donut, gauge, rating, progress, proscons, code and every type with items but wordstack, term and search.
@@ -96,7 +96,7 @@ These fields are optional, and the list leaves them out:
 
 Each field has a length limit, which the render checks before it starts: an opener's `title` {fact:launch-film.scene_max.opener_title} characters, a point's {fact:launch-film.scene_max.point_title}, a headline's {fact:launch-film.scene_max.headline_title}, a bigword's {fact:launch-film.scene_max.bigword_title} and any other `title` {fact:launch-film.scene_max.title}; a number's `value` {fact:launch-film.scene_max.number_value}; a feature's `title` {fact:launch-film.scene_max.feature_title} and its `text` {fact:launch-film.scene_max.feature_text}; a typewriter's `text` {fact:launch-film.scene_max.typewriter_text}, a quote's {fact:launch-film.scene_max.quote_text} and any other `text` {fact:launch-film.scene_max.text}; a `kicker` {fact:launch-film.scene_max.kicker}. Asterisks do not count.
 
-Words between asterisks take the accent color, as in `Notes that think with *you*`. Icons are Phosphor names, and no tool searches them. These work: lightning, shield-check, users-three, magnifying-glass, sparkle, chart-line-up, plugs-connected, device-mobile, cloud-arrow-up, calendar-check, chat-circle-dots, globe-hemisphere-west, code, paint-brush, credit-card, check-circle, rocket-launch, lightbulb, target, heart, bell-ringing, note-pencil, plant.
+Words between asterisks take the accent color, as in `Notes that think with *you*`, or stand on a field of it where it is too light to read; a brand without a color has them in ink or white. Icons are Phosphor names, and no tool searches them. These work: lightning, shield-check, users-three, magnifying-glass, sparkle, chart-line-up, plugs-connected, device-mobile, cloud-arrow-up, calendar-check, chat-circle-dots, globe-hemisphere-west, code, paint-brush, credit-card, check-circle, rocket-launch, lightbulb, target, heart, bell-ringing, note-pencil, plant.
 
 ## The words on screen
 
@@ -105,7 +105,7 @@ Words between asterisks take the accent color, as in `Notes that think with *you
 - A scene has time to be read: about {fact:launch-film.read_letters_per_second} letters a second, plus {fact:launch-film.read_extra_seconds} seconds.
 - One or two words a scene are marked, not more.
 - No em or en dash is on screen, only commas and periods. The render does not check this.
-- The film opens with an opener, closes with the logo, has a scene between any two screens, and lasts {fact:launch-film.length_min} to {fact:launch-film.length_max} seconds.
+- The film opens with an opener, closes with the logo, or the name where no logo can, has a scene between any two screens, and lasts {fact:launch-film.length_min} to {fact:launch-film.length_max} seconds.
 - The brand's name shows in the opener's `title`; the logo's `site` is the line under the logo, mostly the site's address. A plan takes the name from the site's name, its title or its host: check it first.
 <!-- local -->
 - Shorten the page's sentences freely, keeping what they say.
