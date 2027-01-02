@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 const read = file => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
 const { version, mcpName } = read('package.json');
@@ -10,6 +13,7 @@ test('every manifest carries the version in package.json', () => {
   assert.equal(read('plugin.json').version, version);
   assert.equal(read('.claude-plugin/marketplace.json').plugins[0].version, version);
   assert.equal(read('.codex-plugin/plugin.json').version, version);
+  assert.equal(read('.antigravity-plugin/plugin.json').version, version);
   // Gemini CLI's extension, which its extension gallery lists from the repository.
   const gemini = read('gemini-extension.json');
   assert.equal(gemini.name, 'makersmcp');
@@ -108,6 +112,46 @@ test('mcp.json, which a client that takes plugins in the Agent Plugins format re
   // Hermes' entry holds them itself, so whoever copies it has the plugin's limits without a look at another section.
   const entry = readme.split('\n### Hermes\n')[1].split('```yaml\n')[1].split('```')[0];
   assert.deepEqual(Object.fromEntries([...(entry.split('\n    env:\n')[1] ?? '').matchAll(/^ {6}([A-Z_]+): "([^"]*)"$/gm)].map(([, name, value]) => [name, value])), kept);
+});
+
+// Antigravity reads its own manifest before the root's plugin.json, and with it mcp_config.json in place of mcp.json. It may start a
+// server in the plugin's own folder too, so the entry is that of mcp.json, but for the sign-in's variable, as it fills in only those
+// an entry declares. Its marketplace asks for a description of 120 to 160 characters, a logo and prompts to begin with.
+test('Antigravity\'s own manifest holds what its marketplace asks for, with the server and the limits of mcp.json', () => {
+  const plugin = read('.antigravity-plugin/plugin.json');
+  const { name, author, license, repository } = read('plugin.json');
+  assert.deepEqual([plugin.$schema, plugin.name, plugin.author, plugin.license, plugin.repository], ['https://antigravity.google/schemas/v1/plugin.json', name, author, license, repository]);
+  assert.ok(plugin.description.length >= 120 && plugin.description.length <= 160, `${plugin.description.length} characters`);
+  assert.ok(plugin.suggestedPrompts.length >= 3);
+  assert.match(readFileSync(new URL(`../${plugin.logo}`, import.meta.url), 'utf8'), /^<svg /);
+  const { args, env: { MAKERSMCP_SITE_LOGIN, ...env } } = read('mcp.json').mcpServers.makersmcp;
+  assert.deepEqual(read('mcp_config.json'), { mcpServers: { makersmcp: { command: 'npx', args, env } } });
+});
+
+// DeepSeek Harness adds the rows of cordis.patch.yml to a profile, and its own MCP client then starts the copy the plugin command
+// put there. The line that finds the copy is worked out as the harness does, with the profile's folder as baseUrl.
+test('the rows DeepSeek Harness adds to a profile start the copy of makersmcp installed there', t => {
+  assert.deepEqual(read('package.json').dsh, { bundle: { patch: './cordis.patch.yml' } });
+  assert.ok(read('package.json').files.includes('cordis.patch.yml'));
+  const rows = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n').split('\n').filter(line => !line.startsWith('#')).join('\n');
+  const where = "process.getBuiltinModule('node:module').createRequire(baseUrl + 'package.json').resolve('makersmcp/package.json').replace(/package\\.json$/, 'dist/index.js')";
+  assert.equal(rows, `- insert:
+    - id: makersmcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: makersmcp
+        transport: stdio
+        command: node
+        args:
+          - !!js ${where}
+`);
+  const profile = realpathSync(mkdtempSync(path.join(tmpdir(), 'makersmcp-profile-')));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const copy = path.join(profile, 'node_modules', 'makersmcp');
+  mkdirSync(copy, { recursive: true });
+  copyFileSync(new URL('../package.json', import.meta.url), path.join(copy, 'package.json'));
+  assert.equal(path.normalize(new Function('baseUrl', `return ${where}`)(`${pathToFileURL(profile)}/`)), path.join(copy, 'dist', 'index.js'));
+  assert.equal(read('package.json').bin.makersmcp, 'dist/index.js');
 });
 
 // A kit stops on a list it cannot read, and one that left out a form of a local address would open it.

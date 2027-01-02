@@ -19,6 +19,7 @@
     "dist",
     "kits",
     "playbooks",
+    "cordis.patch.yml",
     "LICENSE"
   ],
   "scripts": {
@@ -51,8 +52,15 @@
     "voiceover",
     "narration",
     "sound-effects",
-    "makers"
+    "makers",
+    "dsh-plugin",
+    "deepseek-harness"
   ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "author": "Emin Budak (https://eminbudak.com)",
   "license": "MIT",
   "repository": {

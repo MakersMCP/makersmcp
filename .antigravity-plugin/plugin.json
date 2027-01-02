@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "makersmcp",
+  "displayName": "MakersMCP",
+  "version": "0.10.0",
+  "description": "Brand kits, clean screenshots, demo videos, launch films, carousels and press pages, and captions, music and voice for a video, made on your computer.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Make a brand kit from my website: the logo files, colors and fonts",
+    "Record a short demo video of my site and make a GIF of it for my README",
+    "Take my finished video and make the vertical version with captions burned in"
+  ],
+  "author": {
+    "name": "Emin Budak",
+    "url": "https://eminbudak.com"
+  },
+  "homepage": "https://makersmcp.com",
+  "repository": "https://github.com/MakersMCP/makersmcp",
+  "license": "MIT",
+  "keywords": ["brand", "fonts", "screenshots", "carousel", "press kit", "video", "gif", "music", "captions", "voiceover", "sound effects", "launch"]
+}

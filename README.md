@@ -122,6 +122,14 @@ Add it under `mcp.servers` in your OpenClaw config:
 
 Check it with `openclaw mcp doctor makersmcp --probe`.
 
+### DeepSeek Harness
+
+```bash
+dsh plugin --profile web add makersmcp
+```
+
+It is then a plugin of that profile, here `web`, which starts the copy the command installs. The command needs pnpm.
+
 ### Hermes
 
 Add it under `mcp_servers` in `~/.hermes/config.yaml`, then run `/reload-mcp`:

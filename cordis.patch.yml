@@ -1,0 +1,11 @@
+# makersmcp as a DeepSeek Harness plugin: the harness's own MCP client starts the copy of makersmcp
+# that `dsh plugin add makersmcp` put into the profile, so npx downloads nothing a second time.
+- insert:
+    - id: makersmcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: makersmcp
+        transport: stdio
+        command: node
+        args:
+          - !!js process.getBuiltinModule('node:module').createRequire(baseUrl + 'package.json').resolve('makersmcp/package.json').replace(/package\.json$/, 'dist/index.js')
